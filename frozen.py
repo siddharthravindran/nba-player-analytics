@@ -30,7 +30,7 @@ from awards import AWARD_HISTORY, KNOWN_ABSENCES, fit_allstar_model, predict_all
 from nba_viz_utils import DATA_DIR
 from player_ranking import _regular_season, rank_players
 from salary_market import contracts_vs_market, score_market
-from team_projection import load_games, project_season
+from team_projection import RETURNING, load_games, project_season
 from trade_machine import add_market_value
 
 __all__ = ["freeze_predictions", "frozen_dates", "load_frozen", "grade_win_totals", "grade_player_wins"]
@@ -105,6 +105,7 @@ def freeze_predictions(df_master, model, proj, every=7, absences=None, root=FROZ
             "uncommitted_code": None if code is None else bool(code), "price_of_a_win": float(price),
             "settings": {"cap_growth": 0.07, "TITLE_VALUE": T.TITLE_VALUE, "RESIGN_YEARS": T.RESIGN_YEARS, "REAL_TERMS": T.REAL_TERMS,
                          "ROOKIE_GROWTH": T.ROOKIE_GROWTH, "MINUTES_CHANGE": T.MINUTES_CHANGE},
+            "returning": {k: list(v) for k, v in RETURNING.items()},
             "absences": {k: int(v) for k, v in sorted(absences.items())}}
     out = root / str(today.date())
     tmp = root / f".{today.date()}.partial"

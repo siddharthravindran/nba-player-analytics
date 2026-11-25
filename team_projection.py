@@ -46,7 +46,7 @@ from scipy.stats import norm
 
 from nba_viz_utils import cached_fetch
 
-__all__ = ["fit_projection", "load_or_fit_projection", "project_season", "vote_standings", "load_games", "player_ratings"]
+__all__ = ["fit_projection", "load_or_fit_projection", "project_season", "vote_standings", "RETURNING", "load_games", "player_ratings"]
 
 SEASONS = [f"{y}-{str(y + 1)[2:]}" for y in range(2015, 2027)]
 CURRENT = SEASONS[-1]
@@ -69,6 +69,11 @@ ROTATION_MPG = 20                              # rotation players' minutes going
 TEAM_MINUTES = 240
 STARTERS = 5                                   # minutes freed up go to the bench (players 6 and down) first
 MAX_MPG = 36                                   # nobody is pushed past this to fill minutes
+# Players who haven't played this season but are expected to: {name as in the master: (team, date back)}. KNOWN_ABSENCES can't hold them
+# (it is for players with games this season). From that date on he plays his last season's minutes, times his usual availability, at his
+# past rating: nothing is taken off for the injury. A third entry overrides the minutes, a fourth the rating: (team, date, 26, 1.5).
+# An entry is ignored once he has played. Dates are judgments; delete or change one with RETURNING["..."] = ... in the notebook.
+RETURNING = {"Jimmy Butler III": ("GSW", "2027-01-15")}     # torn ACL; reported as January or February (Nov 22, 2026)
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 
@@ -427,6 +432,32 @@ def _allocate(wanted):
     return m
 
 
+def _returning(df_master, proj, season, rest):
+    """RETURNING as roster rows: TEAM, NAME, R, MPG (per team game), AVAIL and OUT (his team's games before the date)."""
+    from player_ranking import _regular_season
+    cols = ["TEAM", "NAME", "R", "MPG", "AVAIL", "OUT"]
+    if season != CURRENT or not RETURNING:
+        return pd.DataFrame(columns=cols)
+    d = _regular_season(df_master)
+    played = set(d.loc[d["SEASON"] == season, "PLAYER_NAME"])
+    rows = []
+    for name, (team, date, *more) in RETURNING.items():
+        past = d[(d["PLAYER_NAME"] == name) & (d["SEASON"] < season)]
+        if name in played:
+            continue
+        if past.empty:
+            print(f"⚠️ RETURNING: no past season for {name!r}; left out")
+            continue
+        pid = [int(past["PLAYER_ID"].iloc[0])]
+        avail = float(_availability(pid, season, proj.ratings).iloc[0])
+        last = past.sort_values(["SEASON", "GP"]).iloc[-1]
+        mpg = more[0] if more and more[0] else float(last["MIN"])
+        rating = more[1] if len(more) > 1 and more[1] is not None else float(_known_rating(pid, season, proj.ratings, current=True).iloc[0])
+        out = int((((rest["HOME"] == team) | (rest["AWAY"] == team)) & (rest["DATE"] < pd.Timestamp(date))).sum())
+        rows.append((team, name, rating, mpg * avail, avail, out))
+    return pd.DataFrame(rows, columns=cols)
+
+
 def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw, team_gp, moves=None):
     """Per remaining game, each side's change in strength from who is available, against the lineup so far.
 
@@ -456,6 +487,10 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     team_now = cur["PLAYER_NAME"].map(moves or {}).fillna(cur["TEAM_ABBREVIATION"]).to_numpy()   # trades: who plays where from now on
     roster = pd.DataFrame({"TEAM": team_now, "NAME": cur["PLAYER_NAME"].to_numpy(),
                            "R": rating, "MPG": share, "AVAIL": avail, "OUT": cur["PLAYER_NAME"].map(absences or {}).fillna(0).to_numpy()})
+    back = _returning(df_master, proj, season, rest)
+    if len(back):
+        back["TEAM"] = back["NAME"].map(moves or {}).fillna(back["TEAM"])
+        roster = pd.concat([roster, back], ignore_index=True)
     long = pd.concat([pd.DataFrame({"G": np.arange(len(rest)), "T": rest["HOME"].to_numpy(), "SIDE": "H", "DATE": rest["DATE"].to_numpy()}),
                       pd.DataFrame({"G": np.arange(len(rest)), "T": rest["AWAY"].to_numpy(), "SIDE": "A", "DATE": rest["DATE"].to_numpy()})])
     long = long.sort_values(["DATE", "G"])
