@@ -71,11 +71,15 @@ def current_end_year(today=None):
     return today.year + 1 if today.month >= 10 else today.year
 
 
+NAME_ALIASES = {"ronald holland": "ron holland"}      # the NBA's name -> Basketball-Reference's; keep in step with nba_viz_utils
+
+
 def name_key(name):
     """Same normalisation as nba_viz_utils.norm_name, so the two sources join."""
     x = unidecode(str(name)).lower().strip().replace(".", "")
     x = re.sub(r"\s+(jr|sr|iv|iii|ii|v)$", "", x)
-    return re.sub(r"\s+", " ", x).strip()
+    x = re.sub(r"\s+", " ", x).strip()
+    return NAME_ALIASES.get(x, x)
 
 
 def _get(url):
@@ -296,7 +300,10 @@ def parse_contract_years(html):
     """The same page, every season it lists: one row per player per contract year.
 
     OPTION is "player", "team" or "early termination" where that year is not yet
-    certain, and "" for a guaranteed year.
+    certain, "non-guaranteed" where the team can still waive him for free, and ""
+    for a guaranteed year. Guarantees come from the page's total: a later season
+    with none of it left is non-guaranteed (one only partly covered counts as
+    guaranteed), and a team option inside it has already been picked up.
     """
     start = html.find('id="player-contracts"')
     end = html.find("</table>", start)
@@ -307,8 +314,16 @@ def parse_contract_years(html):
         if not slug:
             continue
         cells = {k: _TAG.sub("", v).replace("&nbsp;", " ").strip() for k, v in _CELL.findall(row)}
-        for css, col, amount in _YEAR_CELL.findall(row):
+        gtd = re.search(r'data-stat="remain_gtd"[^>]*csk="(\d+)"', row)
+        gtd = int(gtd.group(1)) if gtd else 0
+        paid = 0
+        for n, (css, col, amount) in enumerate(_YEAR_CELL.findall(row)):
             option = next((label for key, label in _OPTION.items() if key in css), "")
+            if n and not option and paid >= gtd - 10_000:             # this season (n = 0) is settled either way
+                option = "non-guaranteed"
+            elif n and option == "team" and paid + int(amount) <= gtd + 10_000:
+                option = ""
+            paid += int(amount)
             rows.append({"BBR_ID": slug.group(1), "Player": cells.get("player", ""), "Tm": cells.get("team_id", ""),
                          "SEASON": seasons.get(col, col), "Salary": int(amount), "OPTION": option})
     df = pd.DataFrame(rows)

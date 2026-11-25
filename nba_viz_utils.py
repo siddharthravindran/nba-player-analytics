@@ -417,11 +417,14 @@ def _normalize_names(df):
     return df
     
     
+NAME_ALIASES = {"ronald holland": "ron holland"}      # the NBA's name -> Basketball-Reference's; keep in step with bbref_stats
+
+
 def norm_name(x):
     x = unidecode(str(x)).lower().strip().replace('.', '')   # P.J. -> pj
     x = re.sub(r'\s+(jr|sr|iv|iii|ii|v)$', '', x)            # drop Jr/Sr/III suffixes
-    return re.sub(r'\s+', ' ', x).strip()
-
+    x = re.sub(r'\s+', ' ', x).strip()
+    return NAME_ALIASES.get(x, x)
 
 
 def _apply_prefix(df, stat_type, prefixes=PREFIXES, exclude=EXCLUDE):

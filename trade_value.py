@@ -459,7 +459,7 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
     y["SALARY_M"] = y["Salary"] * left / 1e6
     y["SURPLUS_M"] = y["WORTH_M"] - y["SALARY_M"]
     # an option is exercised by whoever it favours
-    y["COUNTED"] = np.select([y["OPTION"] == "player", y["OPTION"] == "team"],
+    y["COUNTED"] = np.select([y["OPTION"] == "player", y["OPTION"].isin(["team", "non-guaranteed"])],
                              [y["SURPLUS_M"] < 0, y["SURPLUS_M"] > 0], default=True)
     y.loc[y["AHEAD"] == 0, "COUNTED"] = True          # this season's options were settled last summer
     # once one year is declined, the contract is over
