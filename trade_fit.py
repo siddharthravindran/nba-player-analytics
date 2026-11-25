@@ -118,7 +118,8 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     rest = _remaining_schedule(SEASON)
     for name, (team, date, *_) in RETURNING.items():                  # yet to play this season: the games before he is due back
         games = rest[(rest["HOME"] == team) | (rest["AWAY"] == team)]["DATE"]
-        out = out.mask(p["Player"] == name, (games < pd.Timestamp(date)).mean())
+        missed = absences[name] / max(len(games), 1) if name in absences else (games < pd.Timestamp(date)).mean()
+        out = out.mask(p["Player"] == name, missed)
     p["OUT_SHARE"] = out.clip(0, 1)                                    # of the games left
     for c in ("WINS_NOW_M", "POINTS"):
         p[c] = p[c] * (1 - out.clip(0, 1))

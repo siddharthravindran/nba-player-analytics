@@ -312,7 +312,8 @@ def _voter_table(df_master, rating_model, award="nba"):
     table = pd.concat(parts, ignore_index=True)
     out = table["PLAYER_NAME"].map(KNOWN_ABSENCES) if KNOWN_ABSENCES else pd.Series(np.nan, index=table.index)
     table["OUT"] = out.where(table["SEASON"] == in_progress).fillna(0).astype(float)
-    unknown = set(KNOWN_ABSENCES) - set(df.loc[df["SEASON"] == in_progress, "PLAYER_NAME"])
+    from team_projection import RETURNING
+    unknown = set(KNOWN_ABSENCES) - set(df.loc[df["SEASON"] == in_progress, "PLAYER_NAME"]) - set(RETURNING)
     if unknown:
         print(f"⚠️ KNOWN_ABSENCES names not found this season: {sorted(unknown)}")
     table = table.sort_values("GP").drop_duplicates(["PLAYER_ID", "SEASON"], keep="last").sort_index().reset_index(drop=True)
@@ -1530,15 +1531,26 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
     games minus his team's games played on or after that date; at 0 the entry
     has expired and is dropped. Remaining ones go into KNOWN_ABSENCES (after
     use_injury_report, so they win over it). Returns a table of every entry.
+    A player in team_projection.RETURNING (yet to play this season) counts too, on that
+    team's games, and his line wins over the date there, even at 0 games left.
     """
-    from team_projection import load_games
+    from team_projection import RETURNING, load_games
     from player_ranking import _regular_season
     games = load_games(season)
     cur = _regular_season(df_master)
     cur = cur[cur["SEASON"] == season].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last")
     team = dict(zip(cur["PLAYER_NAME"], cur["TEAM_ABBREVIATION"]))
+    played_names = {norm_name(p): p for p in team}
+    back = {norm_name(p): (p, v[0]) for p, v in RETURNING.items() if norm_name(p) not in played_names}
     rows = []
     for name, (n, since) in overrides.items():
+        key = norm_name(name)
+        returning = name not in team and key in back
+        if name not in team and key in played_names and any(norm_name(p) == key for p in RETURNING):
+            name = played_names[key]                  # back from RETURNING: now an ordinary entry
+        if returning:
+            name, t = back[key]
+            team[name] = t
         t = team.get(name)
         if t is None:
             rows.append({"Player": name, "TEAM": None, "SET": since, "GAMES": n, "PLAYED_SINCE": None, "LEFT": None,
@@ -1548,13 +1560,17 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
         played = int((((games["HOME"] == t) | (games["AWAY"] == t)) & (games["DATE"] >= day)).sum())
         left = max(n - played, 0)
         rows.append({"Player": name, "TEAM": t, "SET": since, "GAMES": n, "PLAYED_SINCE": played, "LEFT": left,
-                     "STATUS": "out" if left else "expired: delete this line"})
-        if left:
+                     "STATUS": "out" if left else "yet to play: update this line" if returning else "expired: delete this line"})
+        if left or returning:
             KNOWN_ABSENCES[name] = left
         else:
             KNOWN_ABSENCES.pop(name, None)       # the report may still list him; your read says he's back
     out = pd.DataFrame(rows)
     done = out.loc[out["STATUS"] != "out", "Player"].tolist()
+    late = out.loc[out["STATUS"].str.startswith("yet to play"), "Player"].tolist() if len(out) else []
+    done = [p for p in done if p not in late]
+    if late:
+        print(f"⚠️ due back by your estimate but yet to play, update: {late}")
     if done:
         print(f"⚠️ expired or not found, delete from the cell: {done}")
     return out

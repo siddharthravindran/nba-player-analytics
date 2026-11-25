@@ -69,8 +69,8 @@ ROTATION_MPG = 20                              # rotation players' minutes going
 TEAM_MINUTES = 240
 STARTERS = 5                                   # minutes freed up go to the bench (players 6 and down) first
 MAX_MPG = 36                                   # nobody is pushed past this to fill minutes
-# Players who haven't played this season but are expected to: {name as in the master: (team, date back)}. KNOWN_ABSENCES can't hold them
-# (it is for players with games this season). From that date on he plays his last season's minutes, times his usual availability, at his
+# Players who haven't played this season but are expected to: {name as in the master: (team, date back)}. A line in the injury
+# cell (add_absences) wins over the date. From that date on he plays his last season's minutes, times his usual availability, at his
 # past rating: nothing is taken off for the injury. A third entry overrides the minutes, a fourth the rating: (team, date, 26, 1.5).
 # An entry is ignored once he has played. Dates are judgments; delete or change one with RETURNING["..."] = ... in the notebook.
 RETURNING = {"Jimmy Butler III": ("GSW", "2027-01-15")}     # torn ACL; reported as January or February (Nov 22, 2026)
@@ -432,8 +432,8 @@ def _allocate(wanted):
     return m
 
 
-def _returning(df_master, proj, season, rest):
-    """RETURNING as roster rows: TEAM, NAME, R, MPG (per team game), AVAIL and OUT (his team's games before the date)."""
+def _returning(df_master, proj, season, rest, absences=None):
+    """RETURNING as roster rows: TEAM, NAME, R, MPG (per team game), AVAIL and OUT (his team's games before the date, or `absences`)."""
     from player_ranking import _regular_season
     cols = ["TEAM", "NAME", "R", "MPG", "AVAIL", "OUT"]
     if season != CURRENT or not RETURNING:
@@ -454,6 +454,7 @@ def _returning(df_master, proj, season, rest):
         mpg = more[0] if more and more[0] else float(last["MIN"])
         rating = more[1] if len(more) > 1 and more[1] is not None else float(_known_rating(pid, season, proj.ratings, current=True).iloc[0])
         out = int((((rest["HOME"] == team) | (rest["AWAY"] == team)) & (rest["DATE"] < pd.Timestamp(date))).sum())
+        out = (absences or {}).get(name, out)
         rows.append((team, name, rating, mpg * avail, avail, out))
     return pd.DataFrame(rows, columns=cols)
 
@@ -487,7 +488,7 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     team_now = cur["PLAYER_NAME"].map(moves or {}).fillna(cur["TEAM_ABBREVIATION"]).to_numpy()   # trades: who plays where from now on
     roster = pd.DataFrame({"TEAM": team_now, "NAME": cur["PLAYER_NAME"].to_numpy(),
                            "R": rating, "MPG": share, "AVAIL": avail, "OUT": cur["PLAYER_NAME"].map(absences or {}).fillna(0).to_numpy()})
-    back = _returning(df_master, proj, season, rest)
+    back = _returning(df_master, proj, season, rest, absences)
     if len(back):
         back["TEAM"] = back["NAME"].map(moves or {}).fillna(back["TEAM"])
         roster = pd.concat([roster, back], ignore_index=True)
