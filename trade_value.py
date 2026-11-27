@@ -449,6 +449,7 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
     y["WINS"] = per_point * (y["RATING"] + replacement).clip(lower=0) * y["MPG_THEN"] * SEASON_GAMES * y["AVAILABILITY"]
     cap = SALARY_CAP[this] * (1 + cap_growth) ** y["AHEAD"]
     left = np.where(y["AHEAD"] == 0, ((SEASON_GAMES - y["TEAM_GAMES"]) / SEASON_GAMES).clip(0, 1), 1.0)
+    y["LEFT"] = left                                   # share of this season still to play (1 for later seasons)
     y["WORTH_M"] = y["WINS"] * price * cap * left / 1e6
     y["TITLE_M"] = 0.0
     if title is not None and title[2]:                 # (beta, field, title value in caps)
@@ -473,6 +474,7 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
         deflate = (1 + cap_growth) ** -y["AHEAD"].astype(float)
         for col in ("WORTH_M", "SALARY_M", "TITLE_M", "SURPLUS_M"):
             y[col] = y[col] * deflate
+    y["DEFLATE"] = deflate if REAL_TERMS else 1.0
     return y, price
 
 
@@ -520,6 +522,8 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
     THROUGH         the last of them
     LEVEL           his rating today (see current_level); AGE, MPG and AVAILABILITY feed the projection
     WORTH_NOW_M / SALARY_NOW_M   full-season rates for this season, for a quick read
+    WORTH_FULL_M / OWED_FULL_M   WORTH_M / OWED_M as a contract is quoted: every season whole (this one too) and in that
+                    season's dollars (WORTH_M and OWED_M count only the games left and are in today's cap dollars)
 
     TITLE_M         the part of WORTH_M that is title value (see TITLE_VALUE)
     RESIGN_M        the edge of holding his rights when the deal ends: re-signed at market (max-capped) with chance RESIGN_CHANCE (see RESIGN_YEARS)
@@ -546,6 +550,8 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
     kept_contract = kept[~kept["RESIGN"]]
     g = kept_contract.groupby("PLAYER_ID")
     first = y[y["AHEAD"] == 0].set_index("PLAYER_ID")
+    # the same contract years as whole seasons in that season's dollars, as a contract is quoted: no proration, no deflating
+    full = kept_contract["LEFT"].clip(lower=1e-9) * kept_contract["DEFLATE"]
     out = pd.DataFrame({
         "Player": first["Player"], "TEAM": first["TEAM"], "AGE": first["AGE"],
         "LEVEL": first["LEVEL"], "MPG": first["MPG"], "AVAILABILITY": first["AVAILABILITY"],
@@ -555,6 +561,8 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
         "OWED_M": (kept["SALARY_M"] * kept["DISCOUNT"]).groupby(kept["PLAYER_ID"]).sum(),
         "WORTH_NOW_M": first["WINS"] * price * SALARY_CAP[first["SEASON"].iloc[0]] / 1e6,
         "SALARY_NOW_M": first["Salary"] / 1e6,
+        "WORTH_FULL_M": (kept_contract["WORTH_M"] / full).groupby(kept_contract["PLAYER_ID"]).sum(),
+        "OWED_FULL_M": (kept_contract["SALARY_M"] / full).groupby(kept_contract["PLAYER_ID"]).sum(),
     })
     out["RESIGN_M"] = ((resign["WORTH_M"] - resign["SALARY_M"]) * resign["DISCOUNT"]).groupby(resign["PLAYER_ID"]).sum()
     out["RESIGN_M"] = out["RESIGN_M"].fillna(0.0)
@@ -564,7 +572,7 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
     out = out.dropna(subset=["TRADE_VALUE_M"]).sort_values("TRADE_VALUE_M", ascending=False).reset_index(drop=True)
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     cols = ["RANK", "Player", "TEAM", "AGE", "TRADE_VALUE_M", "WORTH_M", "TITLE_M", "OWED_M", "RESIGN_M", "YEARS", "THROUGH", "LEVEL",
-            "MPG", "AVAILABILITY", "WORTH_NOW_M", "SALARY_NOW_M"]
+            "MPG", "AVAILABILITY", "WORTH_NOW_M", "SALARY_NOW_M", "WORTH_FULL_M", "OWED_FULL_M"]
     out = out[cols]
     out.attrs.update(price_of_a_win=price, cap_growth=cap_growth, discount=discount, n=len(out), title_value=title_value)
     if verbose:
