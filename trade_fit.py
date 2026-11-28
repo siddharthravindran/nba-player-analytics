@@ -5,6 +5,8 @@
     trade_fit("Tyler Herro", ctx)                              # every team, best fits first
     trade_fit("Tyler Herro", ctx, buyers=["DET"], keep=["Duncan Robinson"], packages=10)
     ctx.value("Tyler Herro", "DET"), ctx.value("Tyler Herro", "MIL")
+    ctx.payroll("ORL"); ctx.cost("ORL", out=["Wendell Carter Jr."], into=["Kristaps Porzingis"])
+    ctx.commitments["ORL"] = {"2027-28": 24}       # a deal you expect that isn't signed yet (Anthony Black's), $M that season
 
 A fit, not a forecast: it ranks trades that work for both sides. It has NOT been checked against past trades (there is no
 history of trade dates and contracts here), and it can't see fit on the court, motives, or who wants out.
@@ -21,8 +23,17 @@ How it works
     BUYER_MAX_M   the most the buyer could add in picks and still break even
     ROOM_M        BUYER_MAX_M - SELLER_MIN_M: what there is to split. Below 0, no price works for both on these numbers.
   - The package shown is the one with the most ROOM_M; WINS_BEFORE / WINS_AFTER simulate the buyer's season with it.
+  - Luxury tax and aprons (cost): what a trade changes in each team's tax bill, its share of the tax other teams pay (only
+    teams under the line get one), and a judged cost for each season over an apron, every season of the contracts moved,
+    in today's cap dollars like everything else. BUYER_TAX_M / SELLER_TAX_M are that change (negative: it saves money) and
+    are already inside BUYER_MAX_M / SELLER_MIN_M. ctx.value includes it unless tax=False.
+    The tax is billed on the salaries on the roster at the end of the season, in full: a player traded in now counts for his
+    whole salary, one traded away not at all. Later seasons are the contracts signed so far (options as the model expects
+    them to go), the roster filled to ROSTER players at about the minimum, plus ctx.commitments: deals you expect (a
+    restricted free agent, a pending extension). Without those a team's later seasons look cheaper than they will be.
 
-Rough spots: salary rules are the matching bands and the first-apron limit on payrolls added up from Basketball-Reference, with no cap-space
+Rough spots: the apron costs, TAX_SHARE_M and REPEATERS are judgments or partly known (check them). The tax isn't
+probability-weighted: a team $1M under the line is treated as sure to stay there. Salary rules are the matching bands and the first-apron limit on payrolls added up from Basketball-Reference, with no cap-space
 deals, exceptions, hard caps or sign-date limits (pass `untradable`). Pick ownership isn't known. A seller may hold out for more than break-even, and with several
 interested teams the price is set by the second-best offer, not by SELLER_MIN_M.
 """
@@ -38,7 +49,7 @@ import trade_value as T
 from nba_viz_utils import SALARY_CAP, norm_name
 from team_projection import SEASON_GAMES, project_season
 
-__all__ = ["trade_context", "trade_fit", "max_incoming"]
+__all__ = ["trade_context", "trade_fit", "max_incoming", "tax_bill"]
 
 SEASON = max(SALARY_CAP)
 TAX_M, FIRST_APRON_M, SECOND_APRON_M = 200.428, 209.015, 221.686          # 2026-27, set by the league
@@ -49,6 +60,39 @@ KEEP_TOP = 3                 # a buyer's three most productive players aren't of
 PROTECT_M = 40.0             # nor is anyone whose contract is worth more than this to it
 MAX_PICKS_M = 45.0           # about two firsts: a package needing more than this to work is really a different trade
 MIN_SALARY_M = 2.0           # below this he isn't used to match salary
+
+# Luxury tax, 2023 CBA: each bracket of BRACKET_M over the line is taxed at the next rate, then +0.50 a bracket after the
+# fourth. A repeater (a taxpayer in 3 of the last 4 seasons) pays REPEATER_ADD more on every bracket.
+TAX_RATES = (1.50, 1.75, 2.50, 3.25)
+REPEATER_ADD = 1.50
+BRACKET_M = 5.0 * SALARY_CAP[SEASON] / 136_021_000                         # $5M in 2023-24, grows with the cap
+# Repeaters in 2026-27 if they're taxpayers, per Hoops Rumors (April 2026). Unconfirmed: CLE, NYK, HOU, MIN.
+REPEATERS = {"GSW", "LAL", "LAC", "MIL", "BOS", "PHX", "DEN"}
+TAX_SHARE_M = 6.0            # what a team under the tax gets of the tax paid: about half of it, split among them. Rough
+FIRST_APRON_COST_M = 4.0     # a season over the first apron: the smaller exception, no taking back salary, no buyout pickups. A judgment
+SECOND_APRON_COST_M = 10.0   # and over the second, on top: no exception, no aggregating, a frozen first. A judgment
+ROSTER = 14                  # later seasons are filled to this many players
+FILL_M = 2.3                 # at about this each (this season's minimum for a two-year veteran, growing with the cap)
+CAP_GROWTH = 0.07
+
+
+def tax_bill(payroll_m, line_m=TAX_M, bracket_m=BRACKET_M, repeater=False):
+    """The luxury tax ($M) on a payroll."""
+    over, bill, i = payroll_m - line_m, 0.0, 0
+    while over > 0:
+        rate = (TAX_RATES[i] if i < len(TAX_RATES) else TAX_RATES[-1] + 0.5 * (i - len(TAX_RATES) + 1)) + REPEATER_ADD * repeater
+        bill += rate * min(over, bracket_m)
+        over, i = over - bracket_m, i + 1
+    return bill
+
+
+def _season_cost(payroll_m, ahead, repeater, left=1.0):
+    """What a payroll costs a team beyond the salaries in one season, $M that season: tax, lost share, apron costs."""
+    g = (1 + CAP_GROWTH) ** ahead
+    tax = tax_bill(payroll_m, TAX_M * g, BRACKET_M * g, repeater)
+    share = 0.0 if payroll_m > TAX_M * g else TAX_SHARE_M * g
+    aprons = (FIRST_APRON_COST_M * (payroll_m > FIRST_APRON_M * g) + SECOND_APRON_COST_M * (payroll_m > SECOND_APRON_M * g)) * g * left
+    return tax - share + aprons
 
 
 def max_incoming(out_m, over_apron=False):
@@ -68,6 +112,9 @@ class TradeContext:
     df_master: pd.DataFrame = field(repr=False)
     absences: dict = field(repr=False)
     picks: pd.DataFrame = field(default=None, repr=False)
+    salaries: pd.DataFrame = field(default=None, repr=False)     # team x season: payroll $M from contracts, and players
+    pay_by: dict = field(default_factory=dict, repr=False)        # name -> {season: salary $M}
+    commitments: dict = field(default_factory=dict)              # {team: {season: $M}}: deals expected but not signed
     _cache: dict = field(default_factory=dict, repr=False)
 
     def row(self, name):
@@ -79,8 +126,61 @@ class TradeContext:
                              + (f" Did you mean {', '.join(close)}?" if close else ""))
         return self.players.loc[k]
 
-    def value(self, name, team):
-        """What his contract is worth to one team, $M in today's cap dollars."""
+    def _seasons(self, team, out=(), into=()):
+        """[(season, years ahead, payroll $M that season)] with `out` sent and `into` taken, later seasons filled out."""
+        key = ("base", team)
+        if key not in self._cache:
+            seasons = sorted(self.salaries.index.get_level_values("SEASON").unique())
+            sal = self.salaries.to_dict("index")
+            self._cache[key] = [(s, int(s[:4]) - int(SEASON[:4]), *(lambda r: (r["PAY"], r["N"]))(sal.get((team, s), {"PAY": 0.0, "N": 0})))
+                                for s in seasons]
+        moved, dn = {}, len(into) - len(out)
+        for sign, names in ((-1, out), (1, into)):
+            for n in names:
+                for season, m in self.pay_by.get(norm_name(n), {}).items():
+                    moved[season] = moved.get(season, 0.0) + sign * m
+        extra = self.commitments.get(team, {})
+        rows = []
+        for season, ahead, pay, n in self._cache[key]:
+            pay += extra.get(season, 0.0) + moved.get(season, 0.0)
+            if ahead:
+                n += dn + (season in extra)
+                pay += max(ROSTER - n, 0) * FILL_M * (1 + CAP_GROWTH) ** ahead
+            rows.append((season, ahead, pay))
+        return rows
+
+    def payroll(self, team, out=(), into=()):
+        """A team's payroll by season ($M that season; later seasons filled to ROSTER players) and what it costs beyond the
+        salaries: TAX_BILL_M, and COST_M (tax, less any tax share, plus apron costs), REAL_COST_M in today's cap dollars."""
+        rep, left, rows = team in REPEATERS, float(self.players["LEFT"].max()), []
+        for season, ahead, pay in self._seasons(team, out, into):
+            g = (1 + CAP_GROWTH) ** ahead
+            cost = _season_cost(pay, ahead, rep, left if not ahead else 1.0)
+            rows.append({"SEASON": season, "PAYROLL_M": pay, "TAX_LINE_M": TAX_M * g, "FIRST_APRON_M": FIRST_APRON_M * g,
+                         "SECOND_APRON_M": SECOND_APRON_M * g, "TAX_BILL_M": tax_bill(pay, TAX_M * g, BRACKET_M * g, rep),
+                         "COST_M": cost, "REAL_COST_M": cost / g})
+        return pd.DataFrame(rows).set_index("SEASON").round(1)
+
+    def _real_cost(self, team, out=(), into=()):
+        rep, left = team in REPEATERS, float(self.players["LEFT"].max())
+        return sum(_season_cost(pay, ahead, rep, 1.0 if ahead else left) / (1 + CAP_GROWTH) ** ahead
+                   for _, ahead, pay in self._seasons(team, out, into))
+
+    def cost(self, team, out=(), into=()):
+        """What sending `out` and taking `into` changes in a team's tax, tax share and apron costs, $M in today's cap dollars
+        (negative: it saves). Every season of the contracts; a team's repeater status is taken as fixed."""
+        return self._real_cost(team, out, into) - self._real_cost(team)
+
+    def value(self, name, team, tax=True):
+        """What his contract is worth to one team, $M in today's cap dollars. tax: less what he adds to its tax and apron
+        costs (to a team that has him, what moving him would save)."""
+        base = self._value(name, team)
+        if not tax:
+            return base
+        mine = self.row(name)["TEAM"] == team
+        return base - (-self.cost(team, out=[name]) if mine else self.cost(team, into=[name]))
+
+    def _value(self, name, team):
         key = (norm_name(name), team)
         if key not in self._cache:
             p, t = self.row(name), self.teams.loc[team]
@@ -92,8 +192,9 @@ class TradeContext:
         return self._cache[key]
 
 
-def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, contracts=None):
-    """Everything trade_fit needs, worked out once. curve and odds (slot_values, pick_odds) add what each team's picks are worth."""
+def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, contracts=None, commitments=None):
+    """Everything trade_fit needs, worked out once. curve and odds (slot_values, pick_odds) add what each team's picks are worth.
+    commitments: {team: {season: $M}}, deals expected but not signed (also settable later: ctx.commitments)."""
     absences = dict(absences or {})
     contracts = T.fetch_contract_years() if contracts is None else contracts
     aging, price, (beta, field_) = T.fit_aging_curve(model, df_master), T.price_of_a_win(model, df_master), T.fit_title_odds()
@@ -134,11 +235,23 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     pay = contracts[contracts["SEASON"] == SEASON].copy()
     pay["TEAM"] = pay["Tm"].replace(T.BBR_TEAM)
     teams["PAYROLL_M"] = pay.groupby("TEAM")["Salary"].sum().reindex(teams.index).fillna(0) / 1e6
+    # every season's payroll, option years as the model expects them to go
+    counted = y[~y["RESIGN"]].set_index(["BBR_ID", "SEASON"])["COUNTED"]
+    allc = contracts.copy()
+    allc["TEAM"] = allc["Tm"].replace(T.BBR_TEAM)
+    allc = allc[allc["SEASON"] >= SEASON]
+    keep = pd.Series(list(zip(allc["BBR_ID"], allc["SEASON"]))).map(counted.to_dict()).fillna(True).astype(bool).values
+    allc = allc[keep]
+    salaries = allc.groupby(["TEAM", "SEASON"]).agg(PAY=("Salary", "sum"), N=("Salary", "size"))
+    salaries["PAY"] = salaries["PAY"] / 1e6
+    mine = y[~y["RESIGN"]].copy()
+    mine["name"] = mine["Player"].map(norm_name)
+    pay_by = {k: dict(zip(g["SEASON"], g["Salary"] / 1e6)) for k, g in mine.groupby("name")}
     picks = None
     if curve is not None and odds is not None:
         from draft_picks import all_picks, carry_over
         picks = all_picks(curve, odds, years=3, carry=carry_over(proj))
-    return TradeContext(p, y, teams, title, proj, df_master, absences, picks)
+    return TradeContext(p, y, teams, title, proj, df_master, absences, picks, salaries, pay_by, dict(commitments or {}))
 
 
 def _legal(ctx, seller, buyer, salary, pay):
@@ -151,11 +264,11 @@ def _legal(ctx, seller, buyer, salary, pay):
     return True
 
 
-def _packages(ctx, player, buyer, keep, offer, untradable):
+def _packages(ctx, player, buyer, keep, offer, untradable, tax=True):
     star = ctx.row(player)
     seller = star["TEAM"]
     mine = ctx.players[ctx.players["TEAM"] == buyer]
-    worth = pd.Series({k: ctx.value(k, buyer) for k in mine.index}, dtype=float)
+    worth = pd.Series({k: ctx.value(k, buyer, tax=False) for k in mine.index}, dtype=float)
     blocked = {norm_name(k) for k in (*keep, *untradable)}
     stars = (set(mine["TALENT"].nlargest(KEEP_TOP).index) | set(mine.index[mine["TALENT"] >= star["TALENT"]])
              | set(worth[worth > PROTECT_M].index))
@@ -168,13 +281,16 @@ def _packages(ctx, player, buyer, keep, offer, untradable):
             pay = float(mine.loc[list(combo), "SALARY_M"].sum())
             if not _legal(ctx, seller, buyer, star["SALARY_M"], pay):
                 continue
-            to_buyer = ctx.value(player, buyer) - sum(worth[k] for k in combo)
-            to_seller = sum(ctx.value(k, seller) for k in combo) - ctx.value(player, seller)
+            tax_b = ctx.cost(buyer, out=combo, into=[player]) if tax else 0.0
+            tax_s = ctx.cost(seller, out=[player], into=combo) if tax else 0.0
+            to_buyer = ctx.value(player, buyer, tax=False) - sum(worth[k] for k in combo) - tax_b
+            to_seller = sum(ctx.value(k, seller, tax=False) for k in combo) - ctx.value(player, seller, tax=False) - tax_s
             if -to_seller > MAX_PICKS_M:
                 continue
             rows.append({"TEAM": buyer, "SENDS": ", ".join(mine.loc[list(combo), "Player"]), "SALARY_OUT_M": pay,
-                         "SELLER_MIN_M": -to_seller, "BUYER_MAX_M": to_buyer, "ROOM_M": to_buyer + to_seller, "_keys": combo})
-    cols = ["TEAM", "SENDS", "SALARY_OUT_M", "SELLER_MIN_M", "BUYER_MAX_M", "ROOM_M", "_keys"]
+                         "SELLER_MIN_M": -to_seller, "BUYER_MAX_M": to_buyer, "ROOM_M": to_buyer + to_seller,
+                         "BUYER_TAX_M": tax_b, "SELLER_TAX_M": tax_s, "_keys": combo})
+    cols = ["TEAM", "SENDS", "SALARY_OUT_M", "SELLER_MIN_M", "BUYER_MAX_M", "ROOM_M", "BUYER_TAX_M", "SELLER_TAX_M", "_keys"]
     return pd.DataFrame(rows, columns=cols).sort_values("ROOM_M", ascending=False)
 
 
@@ -189,11 +305,12 @@ def _price(low, high):
     return f"even, or buyer adds up to ${high:.0f}M in picks"
 
 
-def trade_fit(player, ctx, buyers=None, keep=(), offer=(), untradable=(), packages=1, simulate=8, sims=4000):
+def trade_fit(player, ctx, buyers=None, keep=(), offer=(), untradable=(), packages=1, simulate=8, sims=4000, tax=True):
     """Every buyer's best package for `player` (or its `packages` best), most ROOM_M first. See the module notes for the columns.
 
     keep: names no buyer sends. offer: names to allow even if they'd be protected. untradable: can't be moved yet (recently signed).
     simulate: how many of the top rows to run through the season projection (about three seconds each).
+    tax: count each side's change in luxury tax and apron costs (BUYER_TAX_M / SELLER_TAX_M).
     """
     star = ctx.row(player)
     if norm_name(star["Player"]) in {norm_name(k) for k in untradable}:
@@ -203,7 +320,7 @@ def trade_fit(player, ctx, buyers=None, keep=(), offer=(), untradable=(), packag
         print(f"⚠️ {star['Player']} plays for {seller} but is paid by another team: his salary here is the old contract's")
     parts = []
     for b in buyers or sorted(set(ctx.teams.index) - {seller}):
-        g = _packages(ctx, player, b, keep, offer, untradable)
+        g = _packages(ctx, player, b, keep, offer, untradable, tax)
         if g.empty and buyers:
             print(f"{b}: no package of up to {MAX_OUT} players matches ${star['SALARY_M']:.1f}M")
         parts.append(g.head(packages))
