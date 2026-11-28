@@ -32,6 +32,7 @@ How it works
     them to go), the roster filled to ROSTER players at about the minimum, plus ctx.commitments: deals you expect (a
     restricted free agent, a pending extension). Without those a team's later seasons look cheaper than they will be.
 
+Hard caps: HARD_CAPS (who triggered one this season, by hand) and the ones a trade itself triggers are enforced.
 Rough spots: the apron costs, TAX_SHARE_M and REPEATERS are judgments or partly known (check them). The tax isn't
 probability-weighted: a team $1M under the line is treated as sure to stay there. Salary rules are the matching bands and the first-apron limit on payrolls added up from Basketball-Reference, with no cap-space
 deals, exceptions, hard caps or sign-date limits (pass `untradable`). Pick ownership isn't known. A seller may hold out for more than break-even, and with several
@@ -49,7 +50,7 @@ import trade_value as T
 from nba_viz_utils import SALARY_CAP, norm_name
 from team_projection import SEASON_GAMES, project_season
 
-__all__ = ["trade_context", "trade_fit", "max_incoming", "tax_bill"]
+__all__ = ["trade_context", "trade_fit", "max_incoming", "tax_bill", "HARD_CAPS"]
 
 SEASON = max(SALARY_CAP)
 TAX_M, FIRST_APRON_M, SECOND_APRON_M = 200.428, 209.015, 221.686          # 2026-27, set by the league
@@ -74,6 +75,13 @@ SECOND_APRON_COST_M = 10.0   # and over the second, on top: no exception, no agg
 ROSTER = 14                  # later seasons are filled to this many players
 FILL_M = 2.3                 # at about this each (this season's minimum for a two-year veteran, growing with the cap)
 CAP_GROWTH = 0.07
+
+# Hard caps for 2026-27: a team that triggered one can't go above that apron at any point this season, trades included.
+# Hoops Rumors' list (July 10, 2026), plus GSW and HOU at the second apron for the taxpayer MLE (Bleacher Report).
+# Moves since then aren't tracked (Toronto was expected to trigger one): update by hand.
+HARD_CAPS = {**{t: "first" for t in ("ATL", "BOS", "CHA", "CHI", "DAL", "DET", "IND", "LAC", "LAL", "MEM", "MIA", "MIL",
+                                     "PHI", "POR", "SAC", "SAS", "UTA", "WAS")},
+             **{t: "second" for t in ("PHX", "GSW", "HOU")}}
 
 
 def tax_bill(payroll_m, line_m=TAX_M, bracket_m=BRACKET_M, repeater=False):
@@ -254,12 +262,18 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     return TradeContext(p, y, teams, title, proj, df_master, absences, picks, salaries, pay_by, dict(commitments or {}))
 
 
-def _legal(ctx, seller, buyer, salary, pay):
-    """Do the salaries match for both teams? (`pay` goes to the seller, `salary` to the buyer)"""
+def _legal(ctx, seller, buyer, salary, pay, sent=1):
+    """Do the salaries match for both teams? (`pay`, `sent` players, goes to the seller, `salary` to the buyer)
+
+    Above the first apron after the trade, no more than 100% back (taking more would hard-cap it there). A team that's
+    hard-capped can't end above its apron, and sending two or more players (aggregating) hard-caps a team at the second."""
     roll = ctx.teams["PAYROLL_M"]
-    for team, gives, gets in ((buyer, pay, salary), (seller, salary, pay)):
+    for team, gives, gets, n in ((buyer, pay, salary, sent), (seller, salary, pay, 1)):
         after = roll[team] - gives + gets
         if gets > max_incoming(gives, after > FIRST_APRON_M) + 1e-6:
+            return False
+        caps = [FIRST_APRON_M] * (HARD_CAPS.get(team) == "first") + [SECOND_APRON_M] * (HARD_CAPS.get(team) == "second" or n > 1)
+        if caps and (gets > gives or n > 1) and after > min(caps) + 1e-6:
             return False
     return True
 
@@ -279,7 +293,7 @@ def _packages(ctx, player, buyer, keep, offer, untradable, tax=True):
     for n in range(1, MAX_OUT + 1):
         for combo in combinations(pool, n):
             pay = float(mine.loc[list(combo), "SALARY_M"].sum())
-            if not _legal(ctx, seller, buyer, star["SALARY_M"], pay):
+            if not _legal(ctx, seller, buyer, star["SALARY_M"], pay, len(combo)):
                 continue
             tax_b = ctx.cost(buyer, out=combo, into=[player]) if tax else 0.0
             tax_s = ctx.cost(seller, out=[player], into=combo) if tax else 0.0
