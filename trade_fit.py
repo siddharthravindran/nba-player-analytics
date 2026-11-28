@@ -33,9 +33,11 @@ How it works
     restricted free agent, a pending extension). Without those a team's later seasons look cheaper than they will be.
 
 Hard caps: HARD_CAPS (who triggered one this season, by hand) and the ones a trade itself triggers are enforced.
+Cap space: a team under the cap after a trade needs no matching, so a buyer with room can send nobody back ("(cap room)").
 Rough spots: the apron costs, TAX_SHARE_M and REPEATERS are judgments or partly known (check them). The tax isn't
-probability-weighted: a team $1M under the line is treated as sure to stay there. Salary rules are the matching bands and the first-apron limit on payrolls added up from Basketball-Reference, with no cap-space
-deals, exceptions, hard caps or sign-date limits (pass `untradable`). Pick ownership isn't known. A seller may hold out for more than break-even, and with several
+probability-weighted: a team $1M under the line is treated as sure to stay there. Salary rules are the matching bands,
+the apron limits and cap room on payrolls added up from Basketball-Reference, with no trade exceptions or sign-date
+limits (pass `untradable`). Pick ownership isn't known. A seller may hold out for more than break-even, and with several
 interested teams the price is set by the second-best offer, not by SELLER_MIN_M.
 """
 import contextlib
@@ -54,6 +56,7 @@ __all__ = ["trade_context", "trade_fit", "max_incoming", "tax_bill", "HARD_CAPS"
 
 SEASON = max(SALARY_CAP)
 TAX_M, FIRST_APRON_M, SECOND_APRON_M = 200.428, 209.015, 221.686          # 2026-27, set by the league
+CAP_M = SALARY_CAP[SEASON] / 1e6
 BAND_M = 7.5 * SALARY_CAP[SEASON] / 136_021_000                           # the matching cushion, $7.5M in 2023-24, grows with the cap
 MIN_WIN_WEIGHT = 0.25        # what a win this season is worth to a team with no playoff chance, against a sure one. A judgment
 MAX_OUT = 3                  # players in a package
@@ -270,6 +273,8 @@ def _legal(ctx, seller, buyer, salary, pay, sent=1):
     roll = ctx.teams["PAYROLL_M"]
     for team, gives, gets, n in ((buyer, pay, salary, sent), (seller, salary, pay, 1)):
         after = roll[team] - gives + gets
+        if after <= CAP_M + 1e-6:                     # under the cap after it: room absorbs it, no matching needed
+            continue
         if gets > max_incoming(gives, after > FIRST_APRON_M) + 1e-6:
             return False
         caps = [FIRST_APRON_M] * (HARD_CAPS.get(team) == "first") + [SECOND_APRON_M] * (HARD_CAPS.get(team) == "second" or n > 1)
@@ -290,7 +295,7 @@ def _packages(ctx, player, buyer, keep, offer, untradable, tax=True):
     pool = [k for k in mine.index if k not in blocked and k not in stars and mine.at[k, "SALARY_M"] >= MIN_SALARY_M
             and not mine.at[k, "ELSEWHERE"] and mine.at[k, "OUT_SHARE"] < 0.9]
     rows = []
-    for n in range(1, MAX_OUT + 1):
+    for n in range(0, MAX_OUT + 1):                                   # 0: he goes into cap room, nobody back
         for combo in combinations(pool, n):
             pay = float(mine.loc[list(combo), "SALARY_M"].sum())
             if not _legal(ctx, seller, buyer, star["SALARY_M"], pay, len(combo)):
@@ -301,7 +306,7 @@ def _packages(ctx, player, buyer, keep, offer, untradable, tax=True):
             to_seller = sum(ctx.value(k, seller, tax=False) for k in combo) - ctx.value(player, seller, tax=False) - tax_s
             if -to_seller > MAX_PICKS_M:
                 continue
-            rows.append({"TEAM": buyer, "SENDS": ", ".join(mine.loc[list(combo), "Player"]), "SALARY_OUT_M": pay,
+            rows.append({"TEAM": buyer, "SENDS": ", ".join(mine.loc[list(combo), "Player"]) or "(cap room)", "SALARY_OUT_M": pay,
                          "SELLER_MIN_M": -to_seller, "BUYER_MAX_M": to_buyer, "ROOM_M": to_buyer + to_seller,
                          "BUYER_TAX_M": tax_b, "SELLER_TAX_M": tax_s, "_keys": combo})
     cols = ["TEAM", "SENDS", "SALARY_OUT_M", "SELLER_MIN_M", "BUYER_MAX_M", "ROOM_M", "BUYER_TAX_M", "SELLER_TAX_M", "_keys"]

@@ -69,6 +69,15 @@ ROTATION_MPG = 20                              # rotation players' minutes going
 TEAM_MINUTES = 240
 STARTERS = 5                                   # minutes freed up go to the bench (players 6 and down) first
 MAX_MPG = 36                                   # nobody is pushed past this to fill minutes
+POSITIONS = True                               # minutes freed up go first to the same position group (guards, forwards, centers),
+                                               # and a player added takes them from his own group: each team keeps its usual mix
+# Minutes a player plays when his team's rotation is healthy, where this season's are inflated by teammates' injuries
+# (or he'd lose minutes when someone returns). Those above it are given back first once the rotation is full. Without an
+# entry, nobody's minutes are treated as a fill-in (AUTO_ROLES). From game logs: his minutes in games the injured players all played.
+AUTO_ROLES = False   # True: without an entry, last season's minutes are his role. Off: it also cuts young players who earned more
+ROLES = {"Anthony Black": 27.5}     # 2025-26 games with Suggs and Banchero both playing (33, BBRef); 32.4 with one out
+POSITION_WEIGHT = 0.5                          # share of a group's missing minutes kept in the group (the rest: anyone). A judgment
+POSITION_GROUP = {"PG": "G", "SG": "G", "SF": "F", "PF": "F", "C": "C"}
 # Players who haven't played this season but are expected to: {name as in the master: (team, date back)}. A line in the injury
 # cell (add_absences) wins over the date. From that date on he plays his last season's minutes, times his usual availability, at his
 # past rating: nothing is taken off for the injury. A third entry overrides the minutes, a fourth the rating: (team, date, 26, 1.5).
@@ -400,17 +409,23 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
     return Projection(pg, c, sigma, scale, final, check, w, ratings)
 
 
-def _allocate(wanted):
+def _allocate(wanted, bump=None, rank=None):
     """Minutes per game for each player, summing to TEAM_MINUTES, from the minutes each would normally play.
 
-    Bench first, as coaches do: with too many minutes (someone added), the
-    deepest bench loses them first; with too few (someone out), the bench
+    Bench first, as coaches do: with too many minutes (someone added or back), the minutes a player has been getting
+    above his usual role (`bump`: more than last season, filling in for someone) go first, then the deepest bench's; with too few (someone out), the bench
     (players STARTERS+1 and down, most-used first) picks them up, up to MAX_MPG,
     then anyone left with room.
     """
     m = np.asarray(wanted, float).copy()
-    order = np.argsort(-m)                                      # biggest role first
+    order = np.argsort(-(m if rank is None else np.asarray(rank, float)))   # biggest role first (rank: when he plays)
     excess = m.sum() - TEAM_MINUTES
+    if excess > 0 and bump is not None:
+        b = np.minimum(np.asarray(bump, float).clip(min=0), m)
+        if b.sum() > 0:
+            cut = b * min(excess / b.sum(), 1.0)
+            m -= cut
+            excess -= cut.sum()
     if excess > 0:
         for i in order[::-1]:                                   # deepest bench gives up minutes first
             cut = min(m[i], excess)
@@ -429,6 +444,59 @@ def _allocate(wanted):
                     return m
         if need > 1e-9:                                         # not enough players under the cap: spread the rest
             m += need * m / m.sum()
+    return m
+
+
+def _position_groups(df_master, names):
+    """G, F or C for each name: Basketball-Reference's position, else the NBA's (first listed), else F."""
+    d = df_master.reset_index() if "PLAYER_NAME" not in df_master.columns else df_master
+    d = d.sort_values("SEASON").drop_duplicates("PLAYER_NAME", keep="last").set_index("PLAYER_NAME")
+    bbr = d["BBR_POS"].astype(str).str.split("-").str[0].map(POSITION_GROUP) if "BBR_POS" in d else pd.Series(dtype=object)
+    nba = d["PLAYER_POSITION"].astype(str).str[0].where(lambda x: x.isin(["G", "F", "C"])) if "PLAYER_POSITION" in d else pd.Series(dtype=object)
+    pos = bbr.fillna(nba) if len(bbr) else nba
+    return pd.Series(names).map(pos).fillna("F").to_numpy()
+
+
+def _by_position(m, wanted, pos, target, rank=None):
+    """Move minutes between position groups so each gets POSITION_WEIGHT of the way back to its usual total (`target`). A
+    group short of minutes takes them, spread over its players in proportion to their minutes (up to MAX_MPG); they come from the
+    groups with too many: first whatever was handed out above what a player would play, then the deepest bench. The total
+    is unchanged."""
+    m = m.copy()
+    wanted = np.asarray(wanted, float)
+    rank = wanted if rank is None else np.asarray(rank, float)
+    top = set(np.argsort(-rank)[:STARTERS])
+    gap = {g: POSITION_WEIGHT * (target.get(g, 0.0) - m[pos == g].sum()) for g in ("G", "F", "C")}
+    added = 0.0
+    for g in ("G", "F", "C"):
+        need = gap[g]
+        for tier in ([i for i in range(len(m)) if pos[i] == g],):
+            while need > 1e-9:
+                room = [i for i in tier if m[i] < MAX_MPG - 1e-9]
+                if not room:
+                    break
+                w = np.array([max(m[i], 1.0) for i in room])
+                give = need * w / w.sum()
+                for i, x in zip(room, give):
+                    x = min(x, MAX_MPG - m[i])
+                    m[i] += x
+                    need -= x
+                    added += x
+    for g in ("G", "F", "C"):
+        spare = min(-gap[g], added) if gap[g] < 0 else 0.0
+        idx = [i for i in np.argsort(-rank) if pos[i] == g]
+        for i in sorted([i for i in idx if m[i] > wanted[i] + 1e-9], key=lambda i: -(m[i] - wanted[i])):
+            cut = min(m[i] - wanted[i], spare)
+            m[i] -= cut
+            spare -= cut
+            added -= cut
+        for i in idx[::-1]:                                     # then the deepest bench
+            if spare <= 1e-9:
+                break
+            cut = min(m[i], spare)
+            m[i] -= cut
+            spare -= cut
+            added -= cut
     return m
 
 
@@ -465,6 +533,8 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     Minutes are then fitted to TEAM_MINUTES bench first (_allocate): a player
     who is out hands his minutes to the bench, a player added takes them from
     the deepest bench, rather than everyone's minutes moving in proportion.
+    With POSITIONS, minutes are then moved between guards, forwards and centers
+    so each group plays what it usually does for that team (_by_position).
     A rotation player's share going forward (ROTATION_MPG+ when he plays) is
     his minutes per game x his expected availability (_availability: his last
     three seasons' games played, pulled toward the usual rate), so a player who
@@ -485,23 +555,45 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     tgp = cur["TEAM_ABBREVIATION"].map(team_gp).clip(lower=1).to_numpy(float)
     so_far = cur["MIN"].to_numpy(float) * cur["GP"].to_numpy(float) / tgp           # minutes per team game so far
     share = np.where(mpg >= ROTATION_MPG, mpg * avail, so_far)
+    # minutes above last season's role: filling in for someone hurt, given back first when the rotation is full again
+    before = pd.Series(pids).map(last).to_numpy(float)
+    role = cur["PLAYER_NAME"].map(ROLES).to_numpy(float)
+    if not AUTO_ROLES:
+        before = role
+    before = np.where(np.isnan(role), before, role)
+    bump = np.where((cur["GP"].to_numpy() >= SETTLED_GP) & ~np.isnan(before), np.clip(mpg - before, 0, None) * avail, 0.0)
     team_now = cur["PLAYER_NAME"].map(moves or {}).fillna(cur["TEAM_ABBREVIATION"]).to_numpy()   # trades: who plays where from now on
     roster = pd.DataFrame({"TEAM": team_now, "NAME": cur["PLAYER_NAME"].to_numpy(),
-                           "R": rating, "MPG": share, "AVAIL": avail, "OUT": cur["PLAYER_NAME"].map(absences or {}).fillna(0).to_numpy()})
+                           "R": rating, "MPG": share, "BUMP": np.minimum(bump, share), "AVAIL": avail, "OUT": cur["PLAYER_NAME"].map(absences or {}).fillna(0).to_numpy()})
+    roster["HOME_TEAM"] = cur["TEAM_ABBREVIATION"].to_numpy()          # before any trade: whose usual mix he is part of
     back = _returning(df_master, proj, season, rest, absences)
     if len(back):
+        back["HOME_TEAM"] = back["TEAM"]
+        back["BUMP"] = 0.0
         back["TEAM"] = back["NAME"].map(moves or {}).fillna(back["TEAM"])
         roster = pd.concat([roster, back], ignore_index=True)
+    roster["POS"] = _position_groups(df_master, roster["NAME"])
+    target = {}                                                        # each team's usual minutes by group, everyone healthy
+    if POSITIONS:
+        for team, t in roster.groupby("HOME_TEAM"):
+            rk = (t["MPG"] / t["AVAIL"].clip(lower=0.05)).to_numpy(float)
+            m0 = _allocate(t["MPG"].to_numpy(float), t["BUMP"].to_numpy(float), rk)
+            target[team] = {g: float(m0[t["POS"].to_numpy() == g].sum()) for g in ("G", "F", "C")}
     long = pd.concat([pd.DataFrame({"G": np.arange(len(rest)), "T": rest["HOME"].to_numpy(), "SIDE": "H", "DATE": rest["DATE"].to_numpy()}),
                       pd.DataFrame({"G": np.arange(len(rest)), "T": rest["AWAY"].to_numpy(), "SIDE": "A", "DATE": rest["DATE"].to_numpy()})])
     long = long.sort_values(["DATE", "G"])
     long["J"] = long.groupby("T").cumcount()                       # 0 = his team's next game
 
+    _LAST.update(roster=roster, target=target)
+
     def strength(team, j):
         t = roster[(roster["TEAM"] == team) & (roster["OUT"] <= j)]
         if not len(t):
             return np.nan
-        m = _allocate(t["MPG"].to_numpy(float))
+        rk = (t["MPG"] / t["AVAIL"].clip(lower=0.05)).to_numpy(float)
+        m = _allocate(t["MPG"].to_numpy(float), t["BUMP"].to_numpy(float), rk)
+        if POSITIONS and team in target:
+            m = _by_position(m, t["MPG"].to_numpy(float), t["POS"].to_numpy(), target[team], rk)
         return float((t["R"].to_numpy() * m).sum() / m.sum() * 5)
 
     cache = {}
@@ -519,6 +611,23 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     end = (proj.roster_weight * (healthy - now_raw.reindex(teams))).fillna(0.0).to_numpy()
     avg = long.groupby("T")["ADJ"].mean().reindex(teams).fillna(0.0)
     return (ha, aa, end), avg
+
+
+_LAST = {}
+
+
+def rotation(proj, df_master, team, absences=None, moves=None, healthy=True, season=CURRENT):
+    """The minutes per game the projection gives a team's players: everyone healthy (healthy=True) or as of its next game.
+    WANTED is his usual share going in (minutes x availability), BUMP the part of it above last season's role."""
+    _outlook(proj, df_master, season, absences, moves)
+    roster, target = _LAST["roster"], _LAST["target"]
+    t = roster[(roster["TEAM"] == team) & ((roster["OUT"] <= 0) | healthy)].copy()
+    rk = (t["MPG"] / t["AVAIL"].clip(lower=0.05)).to_numpy(float)
+    m = _allocate(t["MPG"].to_numpy(float), t["BUMP"].to_numpy(float), rk)
+    if POSITIONS and team in target:
+        m = _by_position(m, t["MPG"].to_numpy(float), t["POS"].to_numpy(), target[team], rk)
+    t["PROJ_MPG"] = m
+    return t[["NAME", "POS", "R", "MPG", "BUMP", "PROJ_MPG"]].rename(columns={"MPG": "WANTED"}).sort_values("PROJ_MPG", ascending=False).round(1)
 
 
 def _outlook(proj, df_master, season, absences, moves=None):
