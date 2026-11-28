@@ -252,13 +252,7 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     # games he is already known to miss don't help whoever has him
     p["TALENT"] = p["POINTS"] * p["AVAILABILITY"]                     # before injuries: who a team thinks of as its best players
     p["ELSEWHERE"] = now["Tm"].replace(T.BBR_TEAM) != now["TEAM"]      # bought out: the salary is another team's
-    out = p["Player"].map(absences).fillna(0) / (SEASON_GAMES * p["LEFT"]).clip(lower=1)
-    from team_projection import RETURNING, _remaining_schedule
-    rest = _remaining_schedule(SEASON)
-    for name, (team, date, *_) in RETURNING.items():                  # yet to play this season: the games before he is due back
-        games = rest[(rest["HOME"] == team) | (rest["AWAY"] == team)]["DATE"]
-        missed = absences[name] / max(len(games), 1) if name in absences else (games < pd.Timestamp(date)).mean()
-        out = out.mask(p["Player"] == name, missed)
+    out = pd.Series(T.absent_share(p["Player"], p["LEFT"], absences).to_numpy(), index=p.index)
     p["OUT_SHARE"] = out.clip(0, 1)                                    # of the games left
     for c in ("WINS_NOW_M", "POINTS"):
         p[c] = p[c] * (1 - out.clip(0, 1))

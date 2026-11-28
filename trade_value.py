@@ -512,8 +512,24 @@ def _resign_years(y, per_point, replacement, price, this, cap_growth, title, dri
     return out[out["COUNTED"]]
 
 
+def absent_share(names, left, absences):
+    """Share of this season's games left that each player will miss: his line in `absences` (KNOWN_ABSENCES, games), or for
+    a player in team_projection.RETURNING without one, his team's games before the date he is due back."""
+    from team_projection import RETURNING, _remaining_schedule, CURRENT
+    absences = absences or {}
+    names = pd.Series(names)
+    out = names.map(absences).fillna(0).astype(float) / (SEASON_GAMES * pd.Series(left, index=names.index)).clip(lower=1)
+    if RETURNING:
+        rest = _remaining_schedule(CURRENT)
+        for name, (team, date, *_) in RETURNING.items():
+            games = rest[(rest["HOME"] == team) | (rest["AWAY"] == team)]["DATE"]
+            missed = absences[name] / max(len(games), 1) if name in absences else (games < pd.Timestamp(date)).mean()
+            out = out.mask(names == name, missed)
+    return out.clip(0, 1)
+
+
 def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None, price=None, curve=None, verbose=True,
-                title_value=TITLE_VALUE, title_odds=None):
+                title_value=TITLE_VALUE, title_odds=None, absences=None):
     """Every player under contract, most valuable contract first.
 
     TRADE_VALUE_M   projected worth minus pay over the years he is likely to play out, in $ millions
@@ -544,6 +560,11 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
         title = (beta, field, title_value)
     market = market_shares(df_master) if (title is not None and RESIGN_YEARS) else None
     y, price = _years(model, df_master, cap_growth, contracts, price, curve, title=title, market=market)
+    now = (y["AHEAD"] == 0) & ~y["RESIGN"]
+    keep = 1 - absent_share(y.loc[now, "Player"], y.loc[now, "LEFT"], absences)
+    for c in ("WORTH_M", "TITLE_M"):
+        y.loc[now, c] = y.loc[now, c] * keep.to_numpy()
+    y["SURPLUS_M"] = y["WORTH_M"] - y["SALARY_M"]
     y["DISCOUNT"] = (1 + discount) ** -y["AHEAD"]
     kept = y[y["COUNTED"]]
     resign = kept[kept["RESIGN"]]

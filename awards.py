@@ -314,6 +314,7 @@ def _voter_table(df_master, rating_model, award="nba"):
     table["OUT"] = out.where(table["SEASON"] == in_progress).fillna(0).astype(float)
     from team_projection import RETURNING
     unknown = set(KNOWN_ABSENCES) - set(df.loc[df["SEASON"] == in_progress, "PLAYER_NAME"]) - set(RETURNING)
+    unknown = {n for n in unknown if _contract_team(n) is None}          # yet to play but under contract: fine
     if unknown:
         print(f"⚠️ KNOWN_ABSENCES names not found this season: {sorted(unknown)}")
     table = table.sort_values("GP").drop_duplicates(["PLAYER_ID", "SEASON"], keep="last").sort_index().reset_index(drop=True)
@@ -1522,6 +1523,15 @@ def award_movers(since=None, until=None, award=None, top=8, min_change=0.005, pa
     return res
 
 
+def _contract_team(name):
+    """The team a player is under contract with this season (Basketball-Reference), or None."""
+    from bbref_stats import fetch_contract_years
+    from trade_value import BBR_TEAM
+    c = fetch_contract_years()
+    c = c[(c["SEASON"] == max(c["SEASON"].min(), "2026-27")) & (c["Player"].map(norm_name) == norm_name(name))]
+    return None if c.empty else c["Tm"].replace(BBR_TEAM).iloc[0]
+
+
 def add_absences(df_master, overrides, season="2026-27", today=None):
     """Your own absence estimates, counted down as the team plays, so they expire on their own.
 
@@ -1532,7 +1542,8 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
     has expired and is dropped. Remaining ones go into KNOWN_ABSENCES (after
     use_injury_report, so they win over it). Returns a table of every entry.
     A player in team_projection.RETURNING (yet to play this season) counts too, on that
-    team's games, and his line wins over the date there, even at 0 games left.
+    team's games, and his line wins over the date there, even at 0 games left. So does anyone else yet to play
+    (out since before the season): on the team his contract is with.
     """
     from team_projection import RETURNING, load_games
     from player_ranking import _regular_season
@@ -1552,6 +1563,11 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
             name, t = back[key]
             team[name] = t
         t = team.get(name)
+        if t is None:                                 # yet to play this season: the team his contract is with
+            t = _contract_team(name)
+            if t is not None:
+                team[name] = t
+                returning = True
         if t is None:
             rows.append({"Player": name, "TEAM": None, "SET": since, "GAMES": n, "PLAYED_SINCE": None, "LEFT": None,
                          "STATUS": "name not found this season"})
