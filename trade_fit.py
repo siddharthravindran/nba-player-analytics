@@ -4,6 +4,9 @@
     ctx = trade_context(model, df_master, proj, absences=KNOWN_ABSENCES, curve=curve, odds=odds)     # once; about a minute
     trade_fit("Tyler Herro", ctx)                              # every team, best fits first
     trade_fit("Tyler Herro", ctx, buyers=["DET"], keep=["Duncan Robinson"], packages=10)
+    trade(ctx, {"Wendell Carter Jr.": "GSW", "Kristaps Porzingis": "ORL", "Jevon Carter": "BKN"},
+          picks=[("GSW", "ORL", ctx.pick("GSW", 2027, protect=20, otherwise=[(2028, 2), (2029, 2)]))])   # any number of teams
+    third_team(ctx, {"Wendell Carter Jr.": "GSW", "Kristaps Porzingis": "ORL"})   # a third team that makes it legal
     ctx.value("Tyler Herro", "DET"), ctx.value("Tyler Herro", "MIL")
     ctx.payroll("ORL"); ctx.cost("ORL", out=["Wendell Carter Jr."], into=["Kristaps Porzingis"])
     ctx.commitments["ORL"] = {"2027-28": 24}       # a deal you expect that isn't signed yet (Anthony Black's), $M that season
@@ -52,7 +55,7 @@ import trade_value as T
 from nba_viz_utils import SALARY_CAP, norm_name
 from team_projection import SEASON_GAMES, project_season
 
-__all__ = ["trade_context", "trade_fit", "max_incoming", "tax_bill", "HARD_CAPS"]
+__all__ = ["trade_context", "trade_fit", "trade", "third_team", "max_incoming", "tax_bill", "HARD_CAPS"]
 
 SEASON = max(SALARY_CAP)
 TAX_M, FIRST_APRON_M, SECOND_APRON_M = 200.428, 209.015, 221.686          # 2026-27, set by the league
@@ -126,7 +129,31 @@ class TradeContext:
     salaries: pd.DataFrame = field(default=None, repr=False)     # team x season: payroll $M from contracts, and players
     pay_by: dict = field(default_factory=dict, repr=False)        # name -> {season: salary $M}
     commitments: dict = field(default_factory=dict)              # {team: {season: $M}}: deals expected but not signed
+    curve: pd.DataFrame = field(default=None, repr=False)         # slot_values and pick_odds, for ctx.pick
+    odds: pd.DataFrame = field(default=None, repr=False)
+    carry: float = 0.6
     _cache: dict = field(default_factory=dict, repr=False)
+
+    def pick(self, team, year, rnd=1, protect=None, otherwise=()):
+        """A team's pick in $M (today's cap dollars). protect=N: top-N protected. otherwise: what it turns into if it
+        doesn't convey, [(year, round), ...] of the same team's picks; that year's 2nd is valued for the slots it's
+        protected in (a bad year: a better 2nd), later ones as usual."""
+        from draft_picks import pick_value, _slot_probs, DRAFT_NOW
+        if self.curve is None or self.odds is None:
+            raise ValueError("trade_context was built without curve and odds")
+        if not protect:
+            return pick_value(team, year, rnd, self.curve, self.odds, carry=self.carry)
+        info = pick_value(team, year, rnd, self.curve, self.odds, protect=protect, carry=self.carry, detail=True)
+        value, miss = info["VALUE_M"], 1 - info["CONVEYS"]
+        p = _slot_probs(team, year, rnd, self.odds, self.carry)
+        kept = np.where(np.arange(1, 31) <= protect, p, 0.0)
+        for y, r in otherwise:
+            if y == year and r == 2 and rnd == 1:
+                v = self.curve.loc[np.arange(31, 61), "VALUE"].to_numpy() * SALARY_CAP[SEASON] * (1 + CAP_GROWTH) ** -(year - DRAFT_NOW + 1) / 1e6
+                value += float(kept @ v)
+            else:
+                value += miss * pick_value(team, y, r, self.curve, self.odds, carry=self.carry)
+        return value
 
     def row(self, name):
         k = norm_name(name)
@@ -262,7 +289,12 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     if curve is not None and odds is not None:
         from draft_picks import all_picks, carry_over
         picks = all_picks(curve, odds, years=3, carry=carry_over(proj))
-    return TradeContext(p, y, teams, title, proj, df_master, absences, picks, salaries, pay_by, dict(commitments or {}))
+    carry = None
+    if curve is not None and odds is not None:
+        from draft_picks import carry_over
+        carry = carry_over(proj)
+    return TradeContext(p, y, teams, title, proj, df_master, absences, picks, salaries, pay_by, dict(commitments or {}),
+                        curve, odds, 0.6 if carry is None else carry)
 
 
 def _legal(ctx, seller, buyer, salary, pay, sent=1):
@@ -364,3 +396,122 @@ def trade_fit(player, ctx, buyers=None, keep=(), offer=(), untradable=(), packag
     out = out.drop(columns="_keys").round(1)
     out.attrs.update(player=star["Player"], seller=seller, salary=float(star["SALARY_M"]))
     return out
+
+
+def _team_check(ctx, team, out_m, in_m, n_out):
+    """'' if a team's side of a trade is legal, else why not."""
+    after = ctx.teams.at[team, "PAYROLL_M"] - out_m + in_m
+    if after <= CAP_M + 1e-6:
+        return ""
+    over = after > FIRST_APRON_M
+    if in_m > max_incoming(out_m, over) + 1e-6:
+        return (f"takes back ${in_m:.1f}M for ${out_m:.1f}M" + (" (over the first apron after: 100% at most)" if over else "")
+                + f", at ${after:.1f}M")
+    hard = HARD_CAPS.get(team)
+    if hard and in_m > out_m and after > (FIRST_APRON_M if hard == "first" else SECOND_APRON_M) + 1e-6:
+        return f"hard-capped at the {hard} apron, ${after:.1f}M after"
+    if n_out > 1 and after > SECOND_APRON_M + 1e-6:
+        return f"sends {n_out} players (aggregating) and ends over the second apron, ${after:.1f}M"
+    return ""
+
+
+def _sides(ctx, moves):
+    """Per team: players out, players in, salary out and in ($M this season)."""
+    sides = {}
+    for name, to in moves.items():
+        p = ctx.row(name)
+        frm = p["TEAM"]
+        if frm == to:
+            raise ValueError(f"{p['Player']} is already on {to}")
+        for t in (frm, to):
+            sides.setdefault(t, {"out": [], "in": [], "out_m": 0.0, "in_m": 0.0})
+        sides[frm]["out"].append(name)
+        sides[frm]["out_m"] += float(p["SALARY_M"])
+        sides[to]["in"].append(name)
+        sides[to]["in_m"] += float(p["SALARY_M"])
+    return sides
+
+
+def trade(ctx, moves, picks=(), simulate=True, sims=4000, tax=True):
+    """Any trade, between two teams or more: is each side legal, and what is it worth to each team ($M, today's cap dollars).
+
+    moves: {player: the team he goes to}. picks: [(from team, to team, $M)], e.g. with ctx.pick(...) for the $M.
+    Per team: PLAYERS_M (what it gets less what it sends, ctx.value without tax), TAX_M (what the trade saves it in tax,
+    tax share and apron costs; negative: costs it), PICKS_M, NET_M (all three), and LEGAL ('' = fine, else why not).
+    simulate: this season's projected wins and playoff odds with and without it.
+    """
+    sides = _sides(ctx, moves)
+    for frm, to, _ in picks:
+        for t in (frm, to):
+            sides.setdefault(t, {"out": [], "in": [], "out_m": 0.0, "in_m": 0.0})
+    rows = []
+    for team, s in sides.items():
+        players = sum(ctx.value(n, team, tax=False) for n in s["in"]) - sum(ctx.value(n, team, tax=False) for n in s["out"])
+        saves = -ctx.cost(team, out=s["out"], into=s["in"]) if tax else 0.0
+        pk = sum(m for f, t, m in picks if t == team) - sum(m for f, t, m in picks if f == team)
+        rows.append({"TEAM": team, "SENDS": ", ".join(ctx.row(n)["Player"] for n in s["out"]),
+                     "GETS": ", ".join(ctx.row(n)["Player"] for n in s["in"]), "OUT_M": s["out_m"], "IN_M": s["in_m"],
+                     "PAYROLL_AFTER_M": ctx.teams.at[team, "PAYROLL_M"] - s["out_m"] + s["in_m"],
+                     "PLAYERS_M": players, "TAX_M": saves, "PICKS_M": pk, "NET_M": players + saves + pk,
+                     "LEGAL": _team_check(ctx, team, s["out_m"], s["in_m"], len(s["out"]))})
+    out = pd.DataFrame(rows)
+    if simulate:
+        with contextlib.redirect_stdout(io.StringIO()):
+            before = project_season(ctx.proj, ctx.df_master, absences=ctx.absences, sims=sims).set_index("TEAM")
+            after = project_season(ctx.proj, ctx.df_master, absences=ctx.absences, sims=sims,
+                                   moves={ctx.row(n)["Player"]: t for n, t in moves.items()}).set_index("TEAM")
+        for c, src in (("WINS_BEFORE", before["PROJ_W"]), ("WINS_AFTER", after["PROJ_W"]),
+                       ("PLAYOFFS_BEFORE", before["PLAYOFFS"]), ("PLAYOFFS_AFTER", after["PLAYOFFS"])):
+            out[c] = out["TEAM"].map(src).astype(float)
+    bad = out[out["LEGAL"] != ""]
+    if len(bad):
+        print("⚠️ not legal as is: " + "; ".join(f"{t}: {w}" for t, w in zip(bad["TEAM"], bad["LEGAL"]))
+              + ". third_team(ctx, moves) looks for a team to fix it")
+    return out.round(2)
+
+
+def third_team(ctx, moves, picks=(), teams=None, top=10, min_salary=1.0, max_add_m=10.0):
+    """Ways to make a trade legal by adding a team: one more player (paid up to max_add_m) from a team in the deal goes to a
+    third team, into its cap room or for one of its players (who goes to a team in the deal). The smallest fix first
+    (ADDED_M: salary added to the deal), then the most total NET_M. The third team's NET_M is what it gains (negative: it
+    would want that much in picks). No simulation, for speed: run trade() on the one you like."""
+    sides = _sides(ctx, moves)
+    deal = set(sides) | {t for f, to, _ in picks for t in (f, to)}
+    moved = {norm_name(n) for n in moves}
+    others = [t for t in (teams or ctx.teams.index) if t not in deal]
+    pl = ctx.players[~ctx.players["ELSEWHERE"] & (ctx.players["SALARY_M"] >= min_salary) & (ctx.players["OUT_SHARE"] < 0.9)]
+
+    def legal(sd):
+        return all(_team_check(ctx, t, s["out_m"], s["in_m"], len(s["out"])) == "" for t, s in sd.items())
+
+    rows = []
+    for frm in sorted(set(sides)):
+        for x in pl.index[(pl["TEAM"] == frm) & ~pl.index.isin(moved) & (pl["SALARY_M"] <= max_add_m)]:
+            for third in others:
+                options = [None] + [(y, to) for y in pl.index[(pl["TEAM"] == third) & (pl["SALARY_M"] <= max_add_m)]
+                                    for to in sorted(set(sides))]
+                for opt in options:
+                    m = {**moves, x: third}
+                    if opt:
+                        m[opt[0]] = opt[1]
+                    if not legal(_sides(ctx, m)):
+                        continue
+                    rows.append(m)
+    if not rows:
+        print("no third team found with one player each way")
+        return pd.DataFrame()
+    scored = []
+    with contextlib.redirect_stdout(io.StringIO()):
+        for m in rows:
+            t = trade(ctx, m, picks, simulate=False).set_index("TEAM")
+            extra = {k: v for k, v in m.items() if k not in moves}
+            scored.append({"ADD": "; ".join(f"{ctx.row(k)['Player']} to {v}" for k, v in extra.items()),
+                           "ADDED_M": sum(float(ctx.row(k)["SALARY_M"]) for k in extra),
+                           "THIRD": [v for k, v in extra.items() if ctx.row(k)["TEAM"] in sides][0],
+                           **{f"{k}_NET_M": t.at[k, "NET_M"] for k in t.index if k in deal},
+                           "THIRD_NET_M": t.loc[[i for i in t.index if i not in deal], "NET_M"].sum(),
+                           "TOTAL_NET_M": t["NET_M"].sum(), "_moves": m})
+    out = (pd.DataFrame(scored).assign(_n=lambda d: d["ADD"].str.count(";"))
+           .sort_values(["_n", "ADDED_M", "TOTAL_NET_M"], ascending=[True, True, False]).drop(columns="_n")
+           .head(top).reset_index(drop=True))
+    return out.round(1)
