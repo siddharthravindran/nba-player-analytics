@@ -74,6 +74,11 @@ RESIGN_YEARS = 3
 # (their next-season salaries look the same whether they re-signed or not), and only ~20% of small expiring deals
 # stayed with the same team. Every re-signing is priced at the market rate, capped at the max.
 RESIGN_CHANCE = 0.6
+# Players whose pay this season is being withheld. Their salary still counts on the cap, the tax and the aprons
+# (trade_fit's payrolls), but whoever holds them pays no cash for the rest of this season, so OWED_M leaves it out.
+UNPAID = {
+    "Kristaps Porzingis",            # Warriors withholding pay since Nov 2026 (not rendering services); a grievance could reverse it
+}
 
 
 def _games_tables(df):
@@ -564,6 +569,7 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
     keep = 1 - absent_share(y.loc[now, "Player"], y.loc[now, "LEFT"], absences)
     for c in ("WORTH_M", "TITLE_M"):
         y.loc[now, c] = y.loc[now, c] * keep.to_numpy()
+    y.loc[now & y["Player"].isin(UNPAID), "SALARY_M"] = 0.0          # cap hit stays; the cash doesn't
     y["SURPLUS_M"] = y["WORTH_M"] - y["SALARY_M"]
     y["DISCOUNT"] = (1 + discount) ** -y["AHEAD"]
     kept = y[y["COUNTED"]]

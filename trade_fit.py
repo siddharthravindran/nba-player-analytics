@@ -244,7 +244,8 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     per_point, replacement = model.war
     p = pd.DataFrame({
         "Player": now["Player"], "TEAM": now["TEAM"], "AGE": now["AGE"], "LEVEL": now["LEVEL"], "AVAILABILITY": now["AVAILABILITY"],
-        "SALARY_M": now["Salary"] / 1e6, "SALARY_LEFT_M": now["SALARY_M"], "WINS_NOW_M": now["WORTH_M"] - now["TITLE_M"],
+        "SALARY_M": now["Salary"] / 1e6, "SALARY_LEFT_M": now["SALARY_M"].where(~now["Player"].isin(T.UNPAID), 0.0),   # cash; SALARY_M stays the cap hit
+        "WINS_NOW_M": now["WORTH_M"] - now["TITLE_M"],
         "POINTS": (now["LEVEL"] + replacement).clip(lower=0) * now["MPG_THEN"] / 48,
         "LEFT": ((SEASON_GAMES - now["TEAM_GAMES"]) / SEASON_GAMES).clip(0, 1)})
     p["FUTURE_M"] = later.groupby("PLAYER_ID")["SURPLUS_M"].sum().reindex(p.index).fillna(0.0)
