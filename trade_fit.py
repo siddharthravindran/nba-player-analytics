@@ -132,6 +132,10 @@ class TradeContext:
     curve: pd.DataFrame = field(default=None, repr=False)         # slot_values and pick_odds, for ctx.pick
     odds: pd.DataFrame = field(default=None, repr=False)
     carry: float = 0.6
+    # {name: $M}: what he'd take to be bought out (all he's paid this season, the rest of his deal folded in). Whoever holds
+    # him buys him out when the tax and apron saved beat the cash it costs; the cap hit becomes that amount. He has to agree,
+    # so it's a guess at his number. Set it any time: ctx.buyouts = {"Kristaps Porzingis": 5.0}
+    buyouts: dict = field(default_factory=dict)
     _cache: dict = field(default_factory=dict, repr=False)
 
     def pick(self, team, year, rnd=1, protect=None, otherwise=()):
@@ -164,7 +168,7 @@ class TradeContext:
                              + (f" Did you mean {', '.join(close)}?" if close else ""))
         return self.players.loc[k]
 
-    def _seasons(self, team, out=(), into=()):
+    def _seasons(self, team, out=(), into=(), cut=()):
         """[(season, years ahead, payroll $M that season)] with `out` sent and `into` taken, later seasons filled out."""
         key = ("base", team)
         if key not in self._cache:
@@ -177,6 +181,9 @@ class TradeContext:
             for n in names:
                 for season, m in self.pay_by.get(norm_name(n), {}).items():
                     moved[season] = moved.get(season, 0.0) + sign * m
+        for n in cut:                                  # bought out: this season's hit is the buyout, later seasons are gone
+            for season, m in self.pay_by.get(norm_name(n), {}).items():
+                moved[season] = moved.get(season, 0.0) - m + (self.buyouts[n] if season == SEASON else 0.0)
         extra = self.commitments.get(team, {})
         rows = []
         for season, ahead, pay, n in self._cache[key]:
@@ -199,14 +206,38 @@ class TradeContext:
                          "COST_M": cost, "REAL_COST_M": cost / g})
         return pd.DataFrame(rows).set_index("SEASON").round(1)
 
-    def _real_cost(self, team, out=(), into=()):
+    def _held(self, team, out=(), into=()):
+        """Players in ctx.buyouts the team has after sending `out` and taking `into`."""
+        outn, inn = {norm_name(n) for n in out}, {norm_name(n) for n in into}
+        return [n for n in self.buyouts if norm_name(n) in inn
+                or (norm_name(n) in self.players.index and self.players.at[norm_name(n), "TEAM"] == team and norm_name(n) not in outn)]
+
+    def _tax_cost(self, team, out=(), into=(), cut=()):
         rep, left = team in REPEATERS, float(self.players["LEFT"].max())
         return sum(_season_cost(pay, ahead, rep, 1.0 if ahead else left) / (1 + CAP_GROWTH) ** ahead
-                   for _, ahead, pay in self._seasons(team, out, into))
+                   for _, ahead, pay in self._seasons(team, out, into, cut))
+
+    def _real_cost(self, team, out=(), into=()):
+        cost = self._tax_cost(team, out, into)
+        for n in self._held(team, out, into):          # buy him out if the tax saved beats the cash
+            cash = self.buyouts[n] - float(self.row(n)["SALARY_LEFT_M"])
+            cost = min(cost, self._tax_cost(team, out, into, cut=[n]) + cash)
+        return cost
+
+    def buyout(self, name, team=None):
+        """What buying him out at ctx.buyouts[name] does for the team holding him (or `team`, if he were traded there):
+        the tax and apron saved, the cash it costs, and the net ($M, today's cap dollars)."""
+        team = team or self.row(name)["TEAM"]
+        into = [] if self.row(name)["TEAM"] == team else [name]
+        keep, cut = self._tax_cost(team, into=into), self._tax_cost(team, into=into, cut=[name])
+        cash = self.buyouts[name] - float(self.row(name)["SALARY_LEFT_M"])
+        return pd.Series({"TEAM": team, "BUYOUT_M": self.buyouts[name], "TAX_SAVED_M": round(keep - cut, 1),
+                          "CASH_M": round(cash, 1), "NET_M": round(keep - cut - cash, 1)})
 
     def cost(self, team, out=(), into=()):
         """What sending `out` and taking `into` changes in a team's tax, tax share and apron costs, $M in today's cap dollars
-        (negative: it saves). Every season of the contracts; a team's repeater status is taken as fixed."""
+        (negative: it saves). Every season of the contracts; a team's repeater status is taken as fixed. A player in
+        ctx.buyouts is bought out when that's cheaper, and then his buyout cash counts here too."""
         return self._real_cost(team, out, into) - self._real_cost(team)
 
     def value(self, name, team, tax=True):
