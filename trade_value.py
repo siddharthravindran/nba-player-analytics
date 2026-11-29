@@ -74,6 +74,12 @@ RESIGN_YEARS = 3
 # (their next-season salaries look the same whether they re-signed or not), and only ~20% of small expiring deals
 # stayed with the same team. Every re-signing is priced at the market rate, capped at the max.
 RESIGN_CHANCE = 0.6
+# Star premium, playoff side: rotations shorten in the playoffs, so the title term uses playoff minutes, fitted from
+# every player's regular-season and playoff minutes (fit_playoff_minutes): ~35 mpg stars play ~37, 18 mpg bench players ~15.
+# The regular-season price of a win stays flat: veteran pay per win (on last two seasons' wins) is about the same, ~3.8% of
+# the cap, from 2 to 8 wins, so the salary market shows no premium for concentrated wins below the max.
+PLAYOFF_MINUTES = True
+_PLAYOFF_FIT = {}
 # Players whose pay this season is being withheld. Their salary still counts on the cap, the tax and the aprons
 # (trade_fit's payrolls), but whoever holds them pays no cash for the rest of this season, so OWED_M leaves it out.
 UNPAID = {
@@ -371,6 +377,33 @@ def price_of_a_win(model, df_master, last=3, veteran_after=4):
     return float(np.mean(shares))
 
 
+def fit_playoff_minutes(df_master, min_gp=(30, 4), verbose=False):
+    """(a, b): playoff minutes a game = a + b x regular-season minutes, over every player who played both
+    (min_gp regular-season and playoff games) the same season."""
+    key = id(df_master)
+    if key not in _PLAYOFF_FIT:
+        d = df_master.reset_index() if "SEASON_TYPE" not in df_master.columns else df_master
+        d = d.drop_duplicates(["PLAYER_ID", "SEASON", "SEASON_TYPE"])
+        both = d[d["SEASON_TYPE"] == "Regular Season"].merge(d[d["SEASON_TYPE"] == "Playoffs"], on=["PLAYER_ID", "SEASON"],
+                                                             suffixes=("_rs", "_po"))
+        both = both[(both["GP_rs"] >= min_gp[0]) & (both["GP_po"] >= min_gp[1])]
+        b, a = np.polyfit(both["MIN_rs"].astype(float), both["MIN_po"].astype(float), 1)
+        _PLAYOFF_FIT.clear()
+        _PLAYOFF_FIT[key] = (float(a), float(b))
+        if verbose:
+            print(f"Playoff minutes from {len(both):,} player-seasons: {a:.1f} + {b:.2f} x regular-season minutes "
+                  f"(18 mpg -> {a + b * 18:.1f}, 35 -> {a + b * 35:.1f})")
+    return _PLAYOFF_FIT[key]
+
+
+def playoff_mpg(mpg, df_master):
+    """Minutes a game he'd play in the playoffs (his regular-season minutes when PLAYOFF_MINUTES is off)."""
+    if not PLAYOFF_MINUTES:
+        return mpg
+    a, b = fit_playoff_minutes(df_master)
+    return np.clip(a + b * np.asarray(mpg, float), 0, 42)
+
+
 def fit_title_odds(seasons=None):
     """How a team's rating turns into title odds: a softmax over each season's teams, fitted to the champions.
 
@@ -459,7 +492,8 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
     y["TITLE_M"] = 0.0
     if title is not None and title[2]:                 # (beta, field, title value in caps)
         beta, field, caps = title
-        points = (y["RATING"] + replacement).clip(lower=0) * y["MPG_THEN"] / 48           # points per game over a replacement player
+        # points per game over a replacement player, at playoff minutes
+        points = (y["RATING"] + replacement).clip(lower=0) * playoff_mpg(y["MPG_THEN"], df_master) / 48
         y["TITLE_M"] = _title_gain(points, beta, field) * y["AVAILABILITY"] * caps * cap * left / 1e6
         y["WORTH_M"] = y["WORTH_M"] + y["TITLE_M"]
     y["SALARY_M"] = y["Salary"] * left / 1e6
@@ -472,7 +506,7 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
     y["COUNTED"] = y.groupby("PLAYER_ID")["COUNTED"].cummin().astype(bool)
     y["RESIGN"] = False
     if title is not None and RESIGN_YEARS:
-        y = pd.concat([y, _resign_years(y, per_point, replacement, price, this, cap_growth, title, drift, market, minutes)], ignore_index=True)
+        y = pd.concat([y, _resign_years(y, per_point, replacement, price, this, cap_growth, title, drift, market, minutes, df_master)], ignore_index=True)
     # Real terms: the cap grows, but a contract's dollars don't. Every season's worth and salary is divided by how much
     # the cap has grown by then, so all of it reads in today's cap dollars (sign-based option decisions are unaffected).
     if REAL_TERMS:
@@ -483,7 +517,7 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
     return y, price
 
 
-def _resign_years(y, per_point, replacement, price, this, cap_growth, title, drift, market=None, minutes=None):
+def _resign_years(y, per_point, replacement, price, this, cap_growth, title, drift, market=None, minutes=None, df_master=None):
     """Seasons after the contract. The team re-signs him at his market rate (capped at the max) if he's worth more,
     with probability RESIGN_CHANCE, so only the gain above that price counts. See RESIGN_YEARS."""
     last = y[y["COUNTED"]].sort_values("AHEAD").groupby("PLAYER_ID").tail(1)
@@ -500,7 +534,7 @@ def _resign_years(y, per_point, replacement, price, this, cap_growth, title, dri
         r["WINS"] = per_point * (r["RATING"] + replacement).clip(lower=0) * r["MPG_THEN"] * SEASON_GAMES * r["AVAILABILITY"]
         cap = SALARY_CAP[this] * (1 + cap_growth) ** r["AHEAD"]
         beta, field, caps = title
-        points = (r["RATING"] + replacement).clip(lower=0) * r["MPG_THEN"] / 48
+        points = (r["RATING"] + replacement).clip(lower=0) * playoff_mpg(r["MPG_THEN"], df_master) / 48
         r["TITLE_M"] = _title_gain(points, beta, field) * r["AVAILABILITY"] * caps * cap / 1e6
         r["WORTH_M"] = r["WINS"] * price * cap / 1e6 + r["TITLE_M"]
         exp = (r["AGE_THEN"] - 19).clip(lower=0)                      # rough years in the league, for the max tier

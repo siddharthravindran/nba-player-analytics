@@ -225,7 +225,7 @@ class TradeContext:
             beta, field_, caps = self.title
             # a team that already has him is stronger because of him: measure from the team without him
             base = t["RATING"] - (p["POINTS"] * p["AVAILABILITY"] if p["TEAM"] == team else 0.0)
-            title = float(T._title_gain(p["POINTS"], beta, field_, base)) * p["AVAILABILITY"] * caps * SALARY_CAP[SEASON] * p["LEFT"] / 1e6
+            title = float(T._title_gain(p["PLAYOFF_POINTS"], beta, field_, base)) * p["AVAILABILITY"] * caps * SALARY_CAP[SEASON] * p["LEFT"] / 1e6
             self._cache[key] = p["FUTURE_M"] + t["WIN_WEIGHT"] * p["WINS_NOW_M"] + title - p["SALARY_LEFT_M"]
         return self._cache[key]
 
@@ -247,6 +247,7 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
         "SALARY_M": now["Salary"] / 1e6, "SALARY_LEFT_M": now["SALARY_M"].where(~now["Player"].isin(T.UNPAID), 0.0),   # cash; SALARY_M stays the cap hit
         "WINS_NOW_M": now["WORTH_M"] - now["TITLE_M"],
         "POINTS": (now["LEVEL"] + replacement).clip(lower=0) * now["MPG_THEN"] / 48,
+        "PLAYOFF_POINTS": (now["LEVEL"] + replacement).clip(lower=0) * T.playoff_mpg(now["MPG_THEN"], df_master) / 48,
         "LEFT": ((SEASON_GAMES - now["TEAM_GAMES"]) / SEASON_GAMES).clip(0, 1)})
     p["FUTURE_M"] = later.groupby("PLAYER_ID")["SURPLUS_M"].sum().reindex(p.index).fillna(0.0)
     p["THROUGH"] = y[~y["RESIGN"]].groupby("PLAYER_ID")["SEASON"].max()
@@ -255,7 +256,7 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     p["ELSEWHERE"] = now["Tm"].replace(T.BBR_TEAM) != now["TEAM"]      # bought out: the salary is another team's
     out = pd.Series(T.absent_share(p["Player"], p["LEFT"], absences).to_numpy(), index=p.index)
     p["OUT_SHARE"] = out.clip(0, 1)                                    # of the games left
-    for c in ("WINS_NOW_M", "POINTS"):
+    for c in ("WINS_NOW_M", "POINTS", "PLAYOFF_POINTS"):
         p[c] = p[c] * (1 - out.clip(0, 1))
     p["name"] = p["Player"].map(norm_name)
     p = p.sort_values("SALARY_M", ascending=False).drop_duplicates("name").set_index("name")
