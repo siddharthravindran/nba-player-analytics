@@ -198,23 +198,52 @@ def _expected_wins(rest, r, home, sigma, teams):
             + pd.Series(1 - p, index=rest["AWAY"].to_numpy()).groupby(level=0).sum().reindex(teams).fillna(0))
 
 
-def player_ratings(df_master, rating_model):
-    """Every season's player ratings from player_ranking: {season: DataFrame PLAYER_ID, RATING, MINUTES, MPG}."""
+def _season_ratings(df_master, rating_model, season):
+    """One season's player ratings: DataFrame by PLAYER_ID with RATING, MINUTES, GP, MPG (raises ValueError with no rows)."""
     import contextlib, io
     from player_ranking import rank_players
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = rank_players(rating_model, df_master, season, min_min=0, min_gp=0)
+    r = r.assign(PLAYER_ID=r["PLAYER_ID"].astype(int), MINUTES=r["MIN"] * r["GP"])
+    g = r.groupby("PLAYER_ID")
+    out = pd.DataFrame({"RATING": g.apply(lambda t: np.average(t["RATING"], weights=t["MINUTES"].clip(lower=1e-6))),
+                        "MINUTES": g["MINUTES"].sum(), "GP": g["GP"].sum()})
+    out["MPG"] = out["MINUTES"] / out["GP"].clip(lower=1)
+    return out
+
+
+def player_ratings(df_master, rating_model):
+    """Every season's player ratings from player_ranking: {season: DataFrame PLAYER_ID, RATING, MINUTES, MPG}."""
     out = {}
     for s in SEASONS:
         try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                r = rank_players(rating_model, df_master, s, min_min=0, min_gp=0)
+            out[s] = _season_ratings(df_master, rating_model, s)
         except ValueError:
             continue
-        r = r.assign(PLAYER_ID=r["PLAYER_ID"].astype(int), MINUTES=r["MIN"] * r["GP"])
-        g = r.groupby("PLAYER_ID")
-        out[s] = pd.DataFrame({"RATING": g.apply(lambda t: np.average(t["RATING"], weights=t["MINUTES"].clip(lower=1e-6))),
-                               "MINUTES": g["MINUTES"].sum(), "GP": g["GP"].sum()})
-        out[s]["MPG"] = out[s]["MINUTES"] / out[s]["GP"].clip(lower=1)
     return out
+
+
+def _refresh_current(proj, df_master, season):
+    """Replace the fit's snapshot of this season's player ratings with ones from df_master as it is now.
+
+    The fit stores every season's ratings when it is made (up to a week ago), and
+    this season's feed the rookie and second-year blends. Needs proj.rating_model
+    (load_or_fit_projection attaches it); redone only when this season's minutes change.
+    """
+    model = getattr(proj, "rating_model", None)
+    if model is None or df_master is None or season != CURRENT or proj.ratings is None:
+        return
+    from player_ranking import _regular_season
+    cur = _regular_season(df_master)
+    cur = cur[cur["SEASON"] == season]
+    key = (len(cur), float((cur["MIN"] * cur["GP"]).sum()), id(model))
+    if getattr(proj, "_fresh_key", None) == key:
+        return
+    try:
+        proj.ratings[season] = _season_ratings(df_master, model, season)
+    except ValueError:
+        return
+    proj._fresh_key = key
 
 
 def _known_rating(pids, season, ratings, current=False, now=None, sophomore_games=None):
@@ -729,6 +758,8 @@ def _outlook(proj, df_master, season, absences, moves=None):
     prior = proj.final[SEASONS[-2]].reindex(teams).fillna(0).to_numpy() * proj.carry
     use_players = proj.roster_weight > 0 and df_master is not None
     if use_players:
+        _refresh_current(proj, df_master, season)
+    if use_players:
         from player_ranking import _regular_season
         cur = _regular_season(df_master)
         cur = cur[cur["SEASON"] == season]
@@ -860,8 +891,10 @@ def load_or_fit_projection(df_master, rating_model, max_age_days=7, refit=False)
             proj = pickle.load(f)
         print(f"📂 Season projection fit from {time.strftime('%b %d', time.localtime(path.stat().st_mtime))} "
               f"(refit=True to redo); past-season check: {proj.check.drop(columns='IN_80_RANGE').mean().round(1).to_dict()}")
-        return proj
-    proj = fit_projection(df_master, rating_model)
-    with open(path, "wb") as f:
-        pickle.dump(proj, f)
+    else:
+        proj = fit_projection(df_master, rating_model)
+        with open(path, "wb") as f:
+            pickle.dump(proj, f)
+    proj.rating_model = rating_model          # not saved: lets project_season rate this season's players from today's data
+    proj._fresh_key = None
     return proj
