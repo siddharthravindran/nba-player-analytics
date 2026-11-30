@@ -13,7 +13,11 @@ How it works
     for opponents and home court: a least-squares fit of every game's margin.
   - Early on that is pulled toward a prior built from the roster: each
     player's rating from player_ranking (last season's, so it is known before
-    the games), weighted by his share of the team's minutes so far. Trades and
+    the games), weighted by his share of the team's minutes so far. Rookies'
+    ratings come from this season once they have games (ROOKIE_GAMES), and
+    second-year players' blend this season into their rookie year's
+    (Projection.sophomore_games, fitted: past seasons use a box-score stand-in
+    for the rating at the freeze point). Trades and
     signings count from day one. Some of last season's team rating can be kept
     too. How hard to pull (the prior counts like PRIOR_GAMES games), the weight
     on the roster and the carry-over are fitted on past seasons, frozen at the
@@ -24,8 +28,7 @@ How it works
     every season. Known absences (project_season's `absences`, e.g.
     KNOWN_ABSENCES from awards.py: games still to miss) take him out for that
     stretch. Minutes go to teammates, and the change in roster strength is
-    applied at the weight fitted above. Rookies' ratings come from this
-    season once they have games (ROOKIE_GAMES). This part can't be tested on past
+    applied at the weight fitted above. This part can't be tested on past
     seasons (there are no old injury reports), so treat it as a reasoned
     adjustment, not a measured one.
   - Every remaining game gets a home win chance from the two ratings, home
@@ -62,6 +65,12 @@ ROOKIE_RATING = -1.5                           # a player with no reliable past 
 RELIABLE_MIN = 500                             # minutes in a season before his rating there is used
 SETTLED_GP = 5                                 # games this season before his minutes per game are trusted
 ROOKIE_GAMES = 10                              # a new player's own rating this season counts like this many games against ROOKIE_RATING
+# Second-year players: this season's rating is blended into last season's (his rookie year), last season counting like
+# Projection.sophomore_games games. Fitted from these (None = off). Past seasons use a box-score stand-in for the rating
+# at the freeze point (_box_rating: per-36 box stats fitted to the model's rating on full seasons, r = 0.96 held out).
+SOPHOMORE_GAMES = (None, 5, 10, 20, 40, 80)
+BOX_STATS = ["PTS", "FGA", "FTA", "FG3M", "OREB", "DREB", "AST", "TOV", "STL", "BLK", "PF", "PLUS_MINUS"]
+BOX_MIN = 50                                   # minutes so far before the box-score stand-in is used
 USUAL_AVAILABILITY = 0.82                      # share of games the typical rotation player plays
 AVAILABILITY_SEASONS = (0.5, 0.3, 0.2)         # weights on the last three seasons' share of games played
 AVAILABILITY_PRIOR = 0.5                       # the usual rate counts like half a season against his own history
@@ -208,12 +217,16 @@ def player_ratings(df_master, rating_model):
     return out
 
 
-def _known_rating(pids, season, ratings, current=False):
+def _known_rating(pids, season, ratings, current=False, now=None, sophomore_games=None):
     """Each player's rating going into `season`: last season, else the one before, else ROOKIE_RATING.
 
-    current=True (this season's projection only, never the backtest): a player
-    with no reliable past season gets his own rating this season, weighed
-    against ROOKIE_RATING by games: after 10 games it is half his own.
+    With this season's ratings so far (`now`: RATING and GP by PLAYER_ID; with
+    current=True, the model's own for this season), a player with no reliable
+    past season gets his own rating this season, weighed against ROOKIE_RATING
+    by games: after 10 games it is half his own. With sophomore_games, a
+    second-year player's (first minutes last season) is blended the same way
+    into last season's, which counts like that many games. The backtest passes
+    `now` from the box-score stand-in at the freeze point.
     """
     vals = pd.Series(ROOKIE_RATING, index=pd.Index(pids, dtype=int), dtype=float)
     known = pd.Series(False, index=vals.index)
@@ -224,12 +237,58 @@ def _known_rating(pids, season, ratings, current=False):
             r = r[r["MINUTES"] >= RELIABLE_MIN]["RATING"].reindex(vals.index).dropna()
             vals.update(r)
             known[r.index] = True
-    if current and season in ratings:
-        now = ratings[season].reindex(vals.index)
-        new = ~known & now["RATING"].notna()
-        gp = now.loc[new, "GP"]
-        vals[new] = (gp * now.loc[new, "RATING"] + ROOKIE_GAMES * ROOKIE_RATING) / (gp + ROOKIE_GAMES)
+    if now is None and current:
+        now = ratings.get(season)
+    if now is None:
+        return vals
+    now = now.reindex(vals.index)
+    has = now["RATING"].notna()
+    gp = now["GP"].fillna(0)
+    new = ~known & has
+    vals[new] = (gp[new] * now.loc[new, "RATING"] + ROOKIE_GAMES * ROOKIE_RATING) / (gp[new] + ROOKIE_GAMES)
+    if sophomore_games and i >= 2 and SEASONS[i - 1] in ratings:
+        earlier = set().union(*(ratings[s].index[ratings[s]["MINUTES"] > 0] for s in SEASONS[:i - 1] if s in ratings))
+        last = ratings[SEASONS[i - 1]]
+        rookie_year = vals.index.isin(last.index[last["MINUTES"] > 0]) & ~vals.index.isin(list(earlier))
+        soph = known & has & rookie_year
+        k = float(sophomore_games)
+        vals[soph] = (gp[soph] * now.loc[soph, "RATING"] + k * vals[soph]) / (gp[soph] + k)
     return vals
+
+
+_BOX = {}
+
+
+def _box_coefs(ratings):
+    """Per-36 box stats -> the model's rating, fitted on past full seasons (players with RELIABLE_MIN+), minutes-weighted."""
+    from nba_api.stats.endpoints import LeagueDashPlayerStats
+    key = tuple(sorted(ratings))
+    if key in _BOX:
+        return _BOX[key]
+    rows = []
+    for s in SEASONS[:-1]:
+        if s not in ratings:
+            continue
+        b = cached_fetch(f"player_box_totals_{s}",
+                         lambda s=s: LeagueDashPlayerStats(season=s, season_type_all_star="Regular Season",
+                                                           per_mode_detailed="Totals", timeout=60).get_data_frames()[0])
+        b = b[b["MIN"] >= RELIABLE_MIN]
+        x = b[BOX_STATS].div(b["MIN"], axis=0) * 36
+        x["Y"] = b["PLAYER_ID"].astype(int).map(ratings[s]["RATING"]).to_numpy()
+        x["W"] = np.sqrt(b["MIN"].to_numpy(float))
+        rows.append(x.dropna())
+    a = pd.concat(rows)
+    X = np.c_[np.ones(len(a)), a[BOX_STATS]] * a[["W"]].to_numpy()
+    _BOX[key] = np.linalg.lstsq(X, a["Y"] * a["W"], rcond=None)[0]
+    return _BOX[key]
+
+
+def _box_rating(stats, coefs):
+    """The box-score stand-in for each player's rating from season totals so far: RATING and GP by PLAYER_ID."""
+    s = stats[stats["MIN"] >= BOX_MIN]
+    x = s[BOX_STATS].div(s["MIN"], axis=0) * 36
+    r = np.c_[np.ones(len(x)), x] @ coefs
+    return pd.DataFrame({"RATING": r, "GP": s["GP"].to_numpy(float)}, index=pd.Index(s["PLAYER_ID"].astype(int), name="PLAYER_ID"))
 
 
 def _availability(pids, season, ratings):
@@ -255,14 +314,16 @@ def _asof_minutes(season, day):
                       lambda: LeagueDashPlayerStats(season=season, season_type_all_star="Regular Season", per_mode_detailed="Totals",
                                                     date_to_nullable=day.strftime("%m/%d/%Y"), timeout=60).get_data_frames()[0])
     time.sleep(0.5)
-    return pd.DataFrame({"PLAYER_ID": df["PLAYER_ID"].astype(int), "TEAM": df["TEAM_ABBREVIATION"],
-                         "GP": df["GP"], "MINUTES": df["MIN"].astype(float)})
+    out = pd.DataFrame({"PLAYER_ID": df["PLAYER_ID"].astype(int), "TEAM": df["TEAM_ABBREVIATION"],
+                        "GP": df["GP"], "MINUTES": df["MIN"].astype(float)})
+    out.attrs["stats"] = df                                          # the box score so far, for _box_rating
+    return out
 
 
-def _roster_raw(minutes, season, ratings, teams, current=False):
+def _roster_raw(minutes, season, ratings, teams, current=False, now=None, sophomore_games=None):
     """Minutes-weighted player rating x 5 per team: roughly points per game better than average."""
     m = minutes[minutes["MINUTES"] > 0].copy()
-    m["R"] = _known_rating(m["PLAYER_ID"].to_numpy(), season, ratings, current).to_numpy()
+    m["R"] = _known_rating(m["PLAYER_ID"].to_numpy(), season, ratings, current, now, sophomore_games).to_numpy()
     s = (m["R"] * m["MINUTES"]).groupby(m["TEAM"]).sum() / m.groupby("TEAM")["MINUTES"].sum() * 5
     return s.reindex(teams)
 
@@ -304,6 +365,8 @@ class Projection:
     check: pd.DataFrame = field(default=None, repr=False)
     roster_weight: float = 0.0     # points of team margin per point of roster strength; 0 when players are left out
     ratings: dict = field(default=None, repr=False)   # player_ratings(), when players are used
+    sophomore_games: float = None  # second-year players' blend (see SOPHOMORE_GAMES); None = off
+    blend_errors: dict = field(default=None, repr=False)   # the fit's error with each blend setting
 
 
 def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=None):
@@ -324,21 +387,27 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
     sigma = float(pd.concat(resid).std())
 
     roster = {}
+    coefs = _box_coefs(ratings) if ratings is not None else None
 
-    def strength(s, per_team, teams):
+    def strength(s, per_team, teams, soph="old"):
+        """soph: "old" = last season's ratings only (rookies at ROOKIE_RATING); None = rookies blended
+        with their box-score rating so far; a number = second-year players blended too, at that many games."""
         if ratings is None:
             return np.zeros(len(teams))
-        if (s, per_team) not in roster:
+        if (s, per_team, soph) not in roster:
             day = _cut(games[s], per_team)[2]
-            roster[(s, per_team)] = _centered(_roster_raw(_asof_minutes(s, day), s, ratings, teams)).to_numpy()
-        return roster[(s, per_team)]
+            mins = _asof_minutes(s, day)
+            now = None if soph == "old" else _box_rating(mins.attrs["stats"], coefs)
+            k = None if soph == "old" else soph
+            roster[(s, per_team, soph)] = _centered(_roster_raw(mins, s, ratings, teams, now=now, sophomore_games=k)).to_numpy()
+        return roster[(s, per_team, soph)]
 
-    def frozen(s, per_team, prior_games, carry, weight=0.0):
+    def frozen(s, per_team, prior_games, carry, weight=0.0, soph="old"):
         g = games[s]
         teams = sorted(final[s].index)
         prior = final[SEASONS[SEASONS.index(s) - 1]].reindex(teams).fillna(0).to_numpy() * carry
         if weight:
-            prior = prior + weight * strength(s, per_team, teams)
+            prior = prior + weight * strength(s, per_team, teams, soph)
         played, rest, _ = _cut(g, per_team)
         r, h, n = _ratings(played, teams, prior, prior_games)
         wins_now, gp = _record(played, teams)
@@ -348,26 +417,42 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
 
     test_seasons = SEASONS[1:-1]
 
-    def search(carries, weights):
+    def error(pg, c, w, soph="old"):
+        e = []
+        for s in test_seasons:
+            for cut in CUTOFFS:
+                *_, exp, actual, total, teams, _ = frozen(s, cut, pg, c, w, soph)
+                e.append((((exp - actual) / total * 82) ** 2).mean())
+        return float(np.mean(e))
+
+    def search(carries, weights, soph="old"):
         best, err = None, np.inf
         for pg in PRIOR_GAMES:
             for c in carries:
                 for w in weights:
-                    e = []
-                    for s in test_seasons:
-                        for cut in CUTOFFS:
-                            *_, exp, actual, total, teams, _ = frozen(s, cut, pg, c, w)
-                            e.append((((exp - actual) / total * 82) ** 2).mean())
-                    if np.mean(e) < err:
-                        err, best = np.mean(e), (pg, c, w)
-        return best
+                    e = error(pg, c, w, soph)
+                    if e < err:
+                        err, best = e, (pg, c, w)
+        return best, err
 
-    plain = search(CARRY, (0.0,))
-    pg, c, w = search(CARRY_WITH_ROSTER, ROSTER_WEIGHT) if ratings is not None else plain
+    plain, _ = search(CARRY, (0.0,))
+    soph, blends = "old", {}
+    if ratings is not None:
+        old, old_err = search(CARRY_WITH_ROSTER, ROSTER_WEIGHT)
+        blends = {k: error(*old, k) for k in SOPHOMORE_GAMES}           # at the old fit's settings, then refit at the best
+        k = min(blends, key=blends.get)
+        (pg, c, w), new_err = search(CARRY_WITH_ROSTER, ROSTER_WEIGHT, k)
+        if new_err < old_err:
+            soph = k
+        else:
+            pg, c, w = old
+    else:
+        pg, c, w = plain
 
     now = cutoff_now or int(np.median(_record(load_games(CURRENT), sorted(final[SEASONS[-2]].index))[1]))
-    frozen_now = {s: frozen(s, now, pg, c, w) for s in test_seasons}
+    frozen_now = {s: frozen(s, now, pg, c, w, soph) for s in test_seasons}
     plain_now = {s: frozen(s, now, *plain) for s in test_seasons} if ratings is not None else None
+    old_now = {s: frozen(s, now, *old) for s in test_seasons} if ratings is not None else None
 
     def coverage(scale):
         inside = []
@@ -394,6 +479,7 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
         methods = [("MODEL", exp), ("PACE", pace), ("POINT_DIFF", pyth), ("LAST_SEASON", last_wins)]
         if plain_now is not None:
             methods.append(("MODEL_NO_PLAYERS", plain_now[s][7]))
+            methods.append(("MODEL_LAST_SEASON_RATINGS", old_now[s][7]))     # no in-season blend for rookies or second-years
         for name, guess in methods:
             rows.append({"SEASON": s, "METHOD": name, "MAE_WINS": float(((guess - actual).abs() * per82).mean())})
         rows.append({"SEASON": s, "METHOD": "IN_80_RANGE", "MAE_WINS": float(((actual >= lo) & (actual <= hi)).mean())})
@@ -406,7 +492,13 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
         print("  " + ", ".join(f"{k.lower().replace('_', ' ')} {v:.1f}" for k, v in m.sort_values().items()))
         print(f"  share of teams finishing inside the 80% range: {check['IN_80_RANGE'].mean():.0%} "
               f"(rating uncertainty widened {scale:g}x; at 1x it was {cover[1.0]:.0%})")
-    return Projection(pg, c, sigma, scale, final, check, w, ratings)
+        if blends:
+            print("  in-season blend, error at all freeze points (RMSE wins per 82): last season's ratings only "
+                  f"{np.sqrt(old_err):.2f}; rookies blended {np.sqrt(blends[None]):.2f}; second-years too, last season counting as "
+                  + ", ".join(f"{k} games {np.sqrt(v):.2f}" for k, v in blends.items() if k) +
+                  f" -> using {'second-years at ' + str(soph) + ' games' if soph not in ('old', None) else 'rookies only' if soph is None else 'neither'}")
+    return Projection(pg, c, sigma, scale, final, check, w, ratings,
+                      sophomore_games=soph if soph != "old" else None, blend_errors=blends)
 
 
 def _allocate(wanted, bump=None, rank=None):
@@ -520,7 +612,7 @@ def _returning(df_master, proj, season, rest, absences=None):
         avail = float(_availability(pid, season, proj.ratings).iloc[0])
         last = past.sort_values(["SEASON", "GP"]).iloc[-1]
         mpg = more[0] if more and more[0] else float(last["MIN"])
-        rating = more[1] if len(more) > 1 and more[1] is not None else float(_known_rating(pid, season, proj.ratings, current=True).iloc[0])
+        rating = more[1] if len(more) > 1 and more[1] is not None else float(_known_rating(pid, season, proj.ratings, current=True, sophomore_games=proj.sophomore_games).iloc[0])
         out = int((((rest["HOME"] == team) | (rest["AWAY"] == team)) & (rest["DATE"] < pd.Timestamp(date))).sum())
         out = (absences or {}).get(name, out)
         rows.append((team, name, rating, mpg * avail, avail, out))
@@ -547,7 +639,7 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     cur = _regular_season(df_master)
     cur = cur[cur["SEASON"] == season].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last")   # his main team
     pids = cur["PLAYER_ID"].astype(int).to_numpy()
-    rating = _known_rating(pids, season, proj.ratings, current=True).to_numpy()
+    rating = _known_rating(pids, season, proj.ratings, current=True, sophomore_games=proj.sophomore_games).to_numpy()
     last = proj.ratings.get(SEASONS[SEASONS.index(season) - 1], pd.DataFrame(columns=["MPG"]))["MPG"]
     mpg = np.where(cur["GP"].to_numpy() >= SETTLED_GP, cur["MIN"].to_numpy(float),
                    pd.Series(pids).map(last).fillna(pd.Series(cur["MIN"].to_numpy(float))).to_numpy())
@@ -642,7 +734,7 @@ def _outlook(proj, df_master, season, absences, moves=None):
         cur = cur[cur["SEASON"] == season]
         minutes = pd.DataFrame({"PLAYER_ID": cur["PLAYER_ID"].astype(int).to_numpy(), "TEAM": cur["TEAM_ABBREVIATION"].to_numpy(),
                                 "GP": cur["GP"].to_numpy(), "MINUTES": (cur["MIN"] * cur["GP"]).astype(float).to_numpy()})
-        now_raw = _roster_raw(minutes, season, proj.ratings, teams, current=True)
+        now_raw = _roster_raw(minutes, season, proj.ratings, teams, current=True, sophomore_games=proj.sophomore_games)
         prior = prior + proj.roster_weight * _centered(now_raw).to_numpy()
     r, h, n = _ratings(played, teams, prior, proj.prior_games)
     _, gp = _record(played, teams)
