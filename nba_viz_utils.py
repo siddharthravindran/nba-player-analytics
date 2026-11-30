@@ -2198,7 +2198,13 @@ def analyze_player_changes(
     n: int = 25,
     palette: str = "coolwarm",
     show: bool = True,
+    season_type: str = "Regular Season",
 ):
+    """Change in `stat_column` from `base` to `comp` of `compare_col`, biggest riser first.
+
+    season_type: when comparing anything other than SEASON_TYPE (seasons, say), only rows of this season type are used.
+    Without it a season's regular-season and playoff rows were averaged together. None keeps every row.
+    """
     import pandas as pd
     import matplotlib.pyplot as plt
     import seaborn as sns
@@ -2221,6 +2227,8 @@ def analyze_player_changes(
     # 2. APPLY SEASON FILTER
     if season_filter:
         subset = subset[subset['SEASON'] == str(season_filter)]
+    if season_type and compare_col != 'SEASON_TYPE' and 'SEASON_TYPE' in subset.columns:
+        subset = subset[subset['SEASON_TYPE'] == str(season_type)]
 
     # 3. QUALIFIED PLAYERS FILTER
     if query_conditions:
@@ -2273,7 +2281,8 @@ def analyze_player_changes(
         colors = sns.color_palette(palette, n_colors=len(plot_df))
 
     sns.barplot(data=plot_df, x="DIFFERENCE", y="PLAYER_NAME", palette=colors, ax=ax, hue="PLAYER_NAME", legend=False)
-    ax.set_title(f"Change in {stat_column}: {base} vs {comp} ({season_filter})")
+    scope = season_filter if compare_col == 'SEASON_TYPE' else (season_type or 'all season types')
+    ax.set_title(f"Change in {stat_column}: {base} vs {comp} ({scope})")
     plt.tight_layout()
     
     if show: plt.show()
