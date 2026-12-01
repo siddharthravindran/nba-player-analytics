@@ -335,13 +335,38 @@ def _playoff_ratings(model, df_master, season):
     return out.reset_index(drop=True)
 
 
-def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=1500, playoffs=False, playoff_weight=1.0):
+SHORT_MIN_GP = 5                               # games in a season below the pool's floor that still count in multi-season ranks
+
+
+def _short_season_ratings(model, df_master, season):
+    """Players outside a season's rotation pool for too few games (an injury year), 5+ games at 10+ minutes,
+    rated against that season's pool averages: the same scale as everyone else. Same columns as rank_players."""
+    reg = _regular_season(df_master)
+    reg = reg[reg["SEASON"] == season]
+    pool = _pool(reg)
+    short = reg[(reg["MIN"] >= POOL_MIN) & (reg["GP"] >= SHORT_MIN_GP) & ~reg.index.isin(pool.index)]
+    if pool.empty or short.empty:
+        return None
+    pred = _predict(_standardize(short, model.features, model.counts, reference=pool), model.coef, model.intercept)
+    out = pd.DataFrame({"Player": short["PLAYER_NAME"].to_numpy(), "PLAYER_ID": short["PLAYER_ID"].to_numpy(),
+                        "TEAM": short["TEAM_ABBREVIATION"].to_numpy(), "GP": short["GP"].astype(int).to_numpy(),
+                        "MIN": short["MIN"].to_numpy()})
+    out = pd.concat([out, pred[["RATING", "O_RATING", "D_RATING"]].reset_index(drop=True)], axis=1)
+    per_point, replacement = model.war
+    out["WINS"] = per_point * (out["RATING"] + replacement) * out["MIN"] * out["GP"]
+    return out
+
+
+def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, playoffs=False, playoff_weight=1.0):
     """Several seasons combined: rating averaged by minutes played, wins added up.
 
     seasons: an explicit list, or None for the most recent `last` seasons in
     the master (the one in progress included). min_minutes is total
-    regular-season minutes across the window. One column per season shows the
-    regular-season trend; a blank means he wasn't in that season's rotation pool.
+    regular-season minutes across the window (default 500 per season in it:
+    1500 for three). One column per season shows the regular-season trend; a
+    blank means he played under SHORT_MIN_GP games at 10+ minutes that season.
+    A season cut short by injury (outside the rotation pool's games floor) still
+    counts, rated against that season's pool, weighted by its few minutes.
 
     playoffs=True also counts each season's playoff games (4+ games at 10+
     minutes). playoff_weight is how much one playoff minute counts against one
@@ -362,9 +387,14 @@ def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=1500, pl
     """
     every = sorted(_regular_season(df_master)["SEASON"].unique())
     seasons = list(seasons) if seasons is not None else every[-last:]
+    if min_minutes is None:
+        min_minutes = 500 * len(seasons)
     parts = []
     for season in seasons:
         one = rank_players(model, df_master, season, min_min=0, min_gp=0)
+        short = _short_season_ratings(model, df_master, season)
+        if short is not None:
+            one = pd.concat([one, short], ignore_index=True)
         one["SEASON"], one["PLAYOFFS"] = season, False
         parts.append(one)
         post = _playoff_ratings(model, df_master, season) if playoffs else None
