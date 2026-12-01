@@ -33,7 +33,7 @@ import pandas as pd
 from bbref_stats import _get
 from nba_viz_utils import DATA_DIR, cached_fetch
 
-__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations", "coaching_excess", "deserving_coy", "coy_history",
+__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations", "coaching_excess", "deserving_coy", "coy_history", "age_curve",
            "COACH_STATS"]
 
 FIRST_SEASON = "2004-05"                     # team shot zones and the coaches pages are complete from here
@@ -538,6 +538,33 @@ def style_changes(stats, season, before=None, cols=None):
 # ---------------------------------------------------------------- who deserves Coach of the Year
 
 WINS_PER_POINT = 2.7                           # a point per game of margin is about 2.7 wins over 82
+AGE_CURVE = True                               # expected = last rating + the typical change at his age (young players improve)
+
+
+def age_curve(df_master, ratings, min_minutes=500, smooth=1):
+    """Typical change in a player's rating from one season to the next, by his age in the second: Series age -> points.
+
+    Players with min_minutes in both seasons, weighted by the smaller of the two. Ages under 20 and over 36 are
+    pooled with their neighbours; a rolling mean of +-`smooth` years evens out single ages. Survivors only: a
+    player who fell out of the league isn't counted, so the old-age declines are, if anything, too gentle.
+    """
+    from player_ranking import _regular_season
+    reg = _regular_season(df_master)
+    age = reg.assign(PLAYER_ID=reg["PLAYER_ID"].astype(int)).groupby(["SEASON", "PLAYER_ID"])["BBR_AGE"].max()
+    seasons = sorted(ratings)
+    rows = []
+    for a, b in zip(seasons, seasons[1:]):
+        x, y = ratings[a], ratings[b]
+        both = x.index.intersection(y.index)
+        both = both[(x.loc[both, "MINUTES"] >= min_minutes) & (y.loc[both, "MINUTES"] >= min_minutes)]
+        rows.append(pd.DataFrame({"AGE": [age.get((b, p), np.nan) for p in both], "DELTA": (y.loc[both, "RATING"] - x.loc[both, "RATING"]).to_numpy(),
+                                  "W": np.minimum(x.loc[both, "MINUTES"], y.loc[both, "MINUTES"]).to_numpy()}))
+    d = pd.concat(rows).dropna()
+    d["AGE"] = d["AGE"].round().clip(20, 36)
+    g = d.groupby("AGE").apply(lambda t: np.average(t["DELTA"], weights=t["W"]))
+    curve = g.rolling(2 * smooth + 1, center=True, min_periods=1).mean()
+    curve.attrs["n"] = d.groupby("AGE").size().to_dict()
+    return curve
 
 
 def _team_minutes(season):
@@ -559,7 +586,10 @@ def coaching_excess(df_master, rating_model, seasons=None, refresh=False):
 
     MARGIN    points per game better than average, adjusted for opponents and home court (team_projection's ratings)
     EXPECTED  what its players' ratings from before the season say, weighted by the minutes each actually played
-              for this team (so injuries, trades and benchings are the players', not the coach's), at the fitted roster weight
+              for this team (so injuries, trades and benchings are the players', not the coach's), at the fitted roster weight.
+              With AGE_CURVE each rating first gets the typical change at his age (age_curve): a 21-year-old is
+              expected to improve, a 34-year-old to decline. Only improvement beyond that is left for the coach. Using
+              this season's own ratings instead would be circular: good coaching shows up in them.
     EXCESS    MARGIN - EXPECTED: the part the players' past ratings don't explain. Coaching, but also luck,
               young players improving, veterans declining and anything else new this season
     SHRUNK    EXCESS pulled toward 0 by how noisy it is: a season's margin carries about 13 / sqrt(games) points of
@@ -567,7 +597,7 @@ def coaching_excess(df_master, rating_model, seasons=None, refresh=False):
     From 2016-17 (player ratings start in 2015-16). Cached at data/coaching_excess.parquet; this season is redone each call.
     """
     import contextlib, io
-    from team_projection import CURRENT, SEASONS as TP_SEASONS, _centered, _known_rating, _ratings, load_games, load_or_fit_projection
+    from team_projection import CURRENT, RELIABLE_MIN, SEASONS as TP_SEASONS, _centered, _known_rating, _ratings, load_games, load_or_fit_projection
     path = DATA_DIR / "coaching_excess.parquet"
     seasons = seasons or TP_SEASONS[1:]
     have = pd.read_parquet(path) if path.exists() and not refresh else pd.DataFrame(columns=["SEASON"])
@@ -575,6 +605,11 @@ def coaching_excess(df_master, rating_model, seasons=None, refresh=False):
     with contextlib.redirect_stdout(io.StringIO()):
         proj = load_or_fit_projection(df_master, rating_model, max_age_days=400)
     rows = [have[~have["SEASON"].isin(todo)].drop(columns=["SHRUNK"], errors="ignore")]
+    if AGE_CURVE:
+        from player_ranking import _regular_season
+        curve = age_curve(df_master, proj.ratings)
+        reg = _regular_season(df_master)
+        reg_age = reg.assign(PLAYER_ID=reg["PLAYER_ID"].astype(int)).groupby(["SEASON", "PLAYER_ID"])["BBR_AGE"].max()
     for s in todo:
         g = load_games(s)
         teams = sorted(set(g["HOME"]) | set(g["AWAY"]))
@@ -583,6 +618,13 @@ def coaching_excess(df_master, rating_model, seasons=None, refresh=False):
         mins = mins[mins["MINUTES"] > 0]
         pids = mins["PLAYER_ID"].unique()
         rating = _known_rating(pids, s, proj.ratings)                    # one lookup per player; traded players have a row per team
+        if AGE_CURVE:                                                    # plus the typical change at his age (none for rookies)
+            ages = reg_age.reindex([(s, p) for p in pids]).to_numpy()
+            known = set().union(*(set(proj.ratings[x].index[proj.ratings[x]["MINUTES"] >= RELIABLE_MIN])
+                                  for x in TP_SEASONS[max(TP_SEASONS.index(s) - 2, 0):TP_SEASONS.index(s)] if x in proj.ratings))
+            prior = pd.Series([p in known for p in pids], index=rating.index)      # rookies stay at ROOKIE_RATING
+            bump = pd.Series(np.round(ages).clip(20, 36), index=rating.index).map(curve).fillna(0.0)
+            rating = rating + bump.where(prior, 0.0)
         mins = mins.assign(R=mins["PLAYER_ID"].map(rating))
         raw = (mins["R"] * mins["MINUTES"]).groupby(mins["TEAM"]).sum() / mins.groupby("TEAM")["MINUTES"].sum() * 5
         exp = proj.roster_weight * _centered(raw.reindex(teams))
