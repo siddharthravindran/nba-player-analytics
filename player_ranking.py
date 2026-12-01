@@ -5,7 +5,8 @@
     rank = rank_players(model, df_master)              # 2026-27, best first
     rank.head(20)
     rank_players(model, df_master, "2023-24")          # any season in the master
-    rank_multi_year(model, df_master, last=3)          # the last three seasons combined
+    rank_multi_year(model, df_master, last=3)          # the last three seasons combined, recent ones weighted by age
+    rank_multi_year(model, df_master, recency=1)       # ... minutes only: the whole body of work
     rank_multi_year(model, df_master, playoffs=True)   # ... with playoff games counted too
     rank_players(model, df_master, by="D_RATING")      # best defenders (or "O_RATING", "WINS")
     most_improved(model, df_master)                    # biggest jumps from last season to this one
@@ -375,7 +376,7 @@ def _recency_factor(recency, ages):
 
 
 def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, playoffs=False, playoff_weight=1.0,
-                    recency=1.0):
+                    recency="age"):
     """Several seasons combined: rating averaged by minutes played, wins added up.
 
     seasons: an explicit list, or None for the most recent `last` seasons in
@@ -387,9 +388,9 @@ def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, pl
     counts, rated against that season's pool, weighted by its few minutes.
 
     recency: how many times a season counts against the one before it, on top
-    of minutes. 1 (default) is minutes only: the whole body of work. 2 makes
-    last season count double the one before; "age" uses RECENCY_BY_AGE (x6
-    through 23, x2 for 24-31, x3 for 32+), which predicted the next season best.
+    of minutes. "age" (default) uses RECENCY_BY_AGE (x6 through 23, x2 for
+    24-31, x3 for 32+), which predicted the next season best. 1 is minutes
+    only: the whole body of work. 2 makes last season count double the one before.
     The season in progress counts as the most recent one at its minutes so far.
     WEIGHT_RECENT shows each player's share of weight on the latest season.
 
