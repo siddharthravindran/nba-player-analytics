@@ -783,8 +783,10 @@ def _wins_added(df_master, rating_model, bpm_model, season):
     d = d[d["MIN"] >= POOL_MIN].copy()
     for name, w in wins.items():
         d[f"{name}_W"] = w["WINS"].reindex(d.index)
+        d[f"{name}_R"] = w["RATING"].reindex(d.index)                   # per 100 possessions, for per-possession rankings
     d = d.dropna(subset=["LEBRON_W", "BPM_W"])
     d["VALUE"] = (d["LEBRON_W"] + d["BPM_W"]) / 2
+    d["PER_POSS"] = (d["LEBRON_R"] + d["BPM_R"]) / 2
     return d
 
 
@@ -861,7 +863,11 @@ def deserving_allnba(df_master, rating_model, bpm_model=None, season="2026-27", 
     return out
 
 
-def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None):
+MVP_MIN_SHARE = 0.4                            # by="per_possession": share of his team's minutes he must have played (1,574 of 82 x 48,
+                                               # about 65 games at 24; 0.5 left out 2025-26 Wembanyama at 1,869)
+
+
+def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None, by="value"):
     """Who has earned the MVP: the most wins added so far, among players who can still reach 65 games.
 
     Built like deserving_allnba (same VALUE and caveats): no team record, scoring, narrative or past votes
@@ -876,24 +882,37 @@ def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top
     For a finished season, VOTE_FINISH and VOTE_SHARE are the real voting; for this one, with voters
     (fit_mvp_model), WIN_CHANCE is what predict_mvp gives him. "Deserves" is a choice, not something
     past seasons can test.
+
+    by="value" (default): the most valuable season, wins added in total. by="per_possession": the best
+    player when on the floor, PER_POSS (the two ratings averaged, per 100 possessions), among players who
+    have played MVP_MIN_SHARE of their team's minutes (in total, not per game: missed games count) and can
+    reach 65 games. It doesn't punish a star for sitting out blowouts, and does punish missed games
+    only through the floor. AGREE then counts LEBRON, BPM and Basketball-Reference's own BPM.
     """
+    if by not in ("value", "per_possession"):
+        raise ValueError('by must be "value" or "per_possession"')
     d = _wins_added(df_master, rating_model, bpm_model, season)
     current = season == _regular_season(df_master)["SEASON"].max()
-    d["TEAM_GAMES"] = d.groupby("TEAM_ABBREVIATION")["GP"].transform("max") if current else SEASON_GAMES
+    d["TEAM_GAMES"] = d.groupby("TEAM_ABBREVIATION")["GP"].transform("max")      # games so far; the real count in short seasons
     d["SEASON"] = season
     d["OUT"] = d["PLAYER_NAME"].map(KNOWN_ABSENCES).fillna(0).astype(float) if current else 0.0
     d = d[_can_reach(d)].copy()
-    by = {"LEBRON_RANK": "LEBRON_W", "BPM_RANK": "BPM_W", "WS_RANK": "BBR_WS"}
-    for rank, col in by.items():
+    if by == "value":
+        key, ranks = "VALUE", {"LEBRON_RANK": "LEBRON_W", "BPM_RANK": "BPM_W", "WS_RANK": "BBR_WS"}
+    else:
+        d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
+        key, ranks = "PER_POSS", {"LEBRON_RANK": "LEBRON_R", "BPM_RANK": "BPM_R", "BBR_BPM_RANK": "BBR_BPM"}
+    for rank, col in ranks.items():
         d[rank] = d[col].rank(ascending=False, method="min").astype("Int64")
-    d["AGREE"] = (d[list(by)] == 1).fillna(False).sum(axis=1)
-    d["RANK"] = d["VALUE"].rank(ascending=False, method="first").astype(int)
-    d["FROM_1"] = d["VALUE"] - d["VALUE"].max()
+    d["AGREE"] = (d[list(ranks)] == 1).fillna(False).sum(axis=1)
+    d["RANK"] = d[key].rank(ascending=False, method="first").astype(int)
+    d["FROM_1"] = d[key] - d[key].max()
+    by = ranks
     rating = rank_players(rating_model, df_master, season, min_min=0, min_gp=0).drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")["RATING"]
     out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "GP": d["GP"].astype(int),
                         "MIN": d["MIN"], **_box(d), "TS_PCT": d["TS_PCT"], "W_PCT": d["W_PCT"], "VALUE": d["VALUE"].round(2),
-                        "FROM_1": d["FROM_1"].round(2), **{c: d[c] for c in by}, "AGREE": d["AGREE"],
-                        "RATING": d.index.map(rating).to_numpy().round(2)})
+                        "PER_POSS": d["PER_POSS"].round(2), "FROM_1": d["FROM_1"].round(2), **{c: d[c] for c in by},
+                        "AGREE": d["AGREE"], "RATING": d.index.map(rating).to_numpy().round(2)})
     if not current:
         votes = _mvp_votes()
         votes = votes[votes["yr"] == int(season[:4])].set_index("name_key")       # yr is the season's first year
@@ -908,12 +927,13 @@ def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top
     return out
 
 
-def mvp_history(df_master, rating_model, bpm_model=None, seasons=None):
+def mvp_history(df_master, rating_model, bpm_model=None, seasons=None, by="value"):
     """Every finished season: who won the MVP next to who deserved it by deserving_mvp.
 
     DESERVED      the most wins added (among players eligible that season)
     WINNER_RANK   where the winner ranks by that; 1 = he deserved it
     MARGIN        the deserving player's VALUE minus the winner's: how big a miss it was, in wins
+                  (by="per_possession": PER_POSS, points per 100 possessions; see deserving_mvp)
     AGREE         how many of the three yardsticks (LEBRON, BPM, win shares) had the deserving player first
     RUNNER_UP     the second-most deserving and his gap to first, for how close it was
     """
@@ -924,14 +944,20 @@ def mvp_history(df_master, rating_model, bpm_model=None, seasons=None):
     seasons = seasons or every[:-1]
     rows = []
     for s in seasons:
-        d = deserving_mvp(df_master, rating_model, bpm_model, s, top=1000)
-        if "VOTE_FINISH" not in d or not (d["VOTE_FINISH"] == 1).any():
+        d = deserving_mvp(df_master, rating_model, bpm_model, s, top=1000, by=by)
+        if "VOTE_FINISH" not in d:
             continue
-        win = d[d["VOTE_FINISH"] == 1].iloc[0]
+        col = "VALUE" if by == "value" else "PER_POSS"
+        votes = _mvp_votes()
+        winner = votes[(votes["yr"] == int(s[:4])) & (votes["finish"] == 1)]
+        if winner.empty:
+            continue
+        win = d[d["VOTE_FINISH"] == 1]
         best, second = d.iloc[0], d.iloc[1]
-        rows.append({"SEASON": s, "WINNER": win["Player"], "DESERVED": best["Player"], "WINNER_RANK": int(win["RANK"]),
-                     "MARGIN": round(float(best["VALUE"] - win["VALUE"]), 2), "AGREE": int(best["AGREE"]),
-                     "RUNNER_UP": second["Player"], "RUNNER_UP_GAP": round(float(best["VALUE"] - second["VALUE"]), 2)})
+        rows.append({"SEASON": s, "WINNER": win["Player"].iloc[0] if len(win) else winner["name_key"].iloc[0] + " (below the floor)",
+                     "DESERVED": best["Player"], "WINNER_RANK": int(win["RANK"].iloc[0]) if len(win) else None,
+                     "MARGIN": round(float(best[col] - win[col].iloc[0]), 2) if len(win) else None, "AGREE": int(best["AGREE"]),
+                     "RUNNER_UP": second["Player"], "RUNNER_UP_GAP": round(float(best[col] - second[col]), 2)})
     return pd.DataFrame(rows)
 
 
