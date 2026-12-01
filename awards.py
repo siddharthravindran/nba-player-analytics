@@ -103,7 +103,7 @@ TEAM_NAMES = {3: "1st", 2: "2nd", 1: "3rd"}
 DEFENSE_TEAM_NAMES = {2: "1st", 1: "2nd"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
-__all__ = ["KNOWN_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "fit_alldefense_model", "pick_all_defense",
+__all__ = ["KNOWN_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_alldefense_model", "pick_all_defense",
            "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp"]
 
 
@@ -859,6 +859,80 @@ def deserving_allnba(df_master, rating_model, bpm_model=None, season="2026-27", 
     out = out[out["RANK"] <= spots + next_up].sort_values("RANK").reset_index(drop=True)
     out.attrs.update(season=season)
     return out
+
+
+def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None):
+    """Who has earned the MVP: the most wins added so far, among players who can still reach 65 games.
+
+    Built like deserving_allnba (same VALUE and caveats): no team record, scoring, narrative or past votes
+    for their own sake. A great player on a great team gets no extra credit for the team; his rating already
+    counts what he does on the floor. Missed games cost him the wins he didn't add.
+
+    VALUE        wins added so far, the average of the LEBRON- and BPM-based ratings
+    FROM_1       VALUE minus the leader's: how far behind he is
+    LEBRON_RANK, BPM_RANK, WS_RANK   league rank by each of the two ratings and Basketball-Reference's win shares
+    AGREE        how many of the three have him first: 3 is clear, 0-1 for the leader means it's close
+    RATING       per-possession rating (the LEBRON one), for how good he is when on the floor
+    For a finished season, VOTE_FINISH and VOTE_SHARE are the real voting; for this one, with voters
+    (fit_mvp_model), WIN_CHANCE is what predict_mvp gives him. "Deserves" is a choice, not something
+    past seasons can test.
+    """
+    d = _wins_added(df_master, rating_model, bpm_model, season)
+    current = season == _regular_season(df_master)["SEASON"].max()
+    d["TEAM_GAMES"] = d.groupby("TEAM_ABBREVIATION")["GP"].transform("max") if current else SEASON_GAMES
+    d["SEASON"] = season
+    d["OUT"] = d["PLAYER_NAME"].map(KNOWN_ABSENCES).fillna(0).astype(float) if current else 0.0
+    d = d[_can_reach(d)].copy()
+    by = {"LEBRON_RANK": "LEBRON_W", "BPM_RANK": "BPM_W", "WS_RANK": "BBR_WS"}
+    for rank, col in by.items():
+        d[rank] = d[col].rank(ascending=False, method="min").astype("Int64")
+    d["AGREE"] = (d[list(by)] == 1).fillna(False).sum(axis=1)
+    d["RANK"] = d["VALUE"].rank(ascending=False, method="first").astype(int)
+    d["FROM_1"] = d["VALUE"] - d["VALUE"].max()
+    rating = rank_players(rating_model, df_master, season, min_min=0, min_gp=0).drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")["RATING"]
+    out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "GP": d["GP"].astype(int),
+                        "MIN": d["MIN"], **_box(d), "TS_PCT": d["TS_PCT"], "W_PCT": d["W_PCT"], "VALUE": d["VALUE"].round(2),
+                        "FROM_1": d["FROM_1"].round(2), **{c: d[c] for c in by}, "AGREE": d["AGREE"],
+                        "RATING": d.index.map(rating).to_numpy().round(2)})
+    if not current:
+        votes = _mvp_votes()
+        votes = votes[votes["yr"] == int(season[:4])].set_index("name_key")       # yr is the season's first year
+        key = out["Player"].map(norm_name)
+        out["VOTE_FINISH"] = key.map(votes["finish"]).astype("Int64")
+        out["VOTE_SHARE"] = key.map(votes["share"]).fillna(0.0).round(3)
+    elif voters is not None:
+        p = predict_mvp(voters, df_master, rating_model, season, top=None, tracker=False).set_index("Player")
+        out["WIN_CHANCE"] = out["Player"].map(p["WIN_CHANCE"]).fillna(0.0).round(3)
+    out = out[out["RANK"] <= top].sort_values("RANK").reset_index(drop=True)
+    out.attrs.update(season=season)
+    return out
+
+
+def mvp_history(df_master, rating_model, bpm_model=None, seasons=None):
+    """Every finished season: who won the MVP next to who deserved it by deserving_mvp.
+
+    DESERVED      the most wins added (among players eligible that season)
+    WINNER_RANK   where the winner ranks by that; 1 = he deserved it
+    MARGIN        the deserving player's VALUE minus the winner's: how big a miss it was, in wins
+    AGREE         how many of the three yardsticks (LEBRON, BPM, win shares) had the deserving player first
+    RUNNER_UP     the second-most deserving and his gap to first, for how close it was
+    """
+    from player_ranking import fit_rating_model
+    if bpm_model is None:
+        bpm_model = fit_rating_model(df_master, target="bpm", verbose=False)
+    every = sorted(_regular_season(df_master)["SEASON"].unique())
+    seasons = seasons or every[:-1]
+    rows = []
+    for s in seasons:
+        d = deserving_mvp(df_master, rating_model, bpm_model, s, top=1000)
+        if "VOTE_FINISH" not in d or not (d["VOTE_FINISH"] == 1).any():
+            continue
+        win = d[d["VOTE_FINISH"] == 1].iloc[0]
+        best, second = d.iloc[0], d.iloc[1]
+        rows.append({"SEASON": s, "WINNER": win["Player"], "DESERVED": best["Player"], "WINNER_RANK": int(win["RANK"]),
+                     "MARGIN": round(float(best["VALUE"] - win["VALUE"]), 2), "AGREE": int(best["AGREE"]),
+                     "RUNNER_UP": second["Player"], "RUNNER_UP_GAP": round(float(best["VALUE"] - second["VALUE"]), 2)})
+    return pd.DataFrame(rows)
 
 
 def picked_vs_deserving(award, voters, df_master, rating_model, bpm_model=None, season="2026-27"):
