@@ -33,7 +33,7 @@ import pandas as pd
 from bbref_stats import _get
 from nba_viz_utils import DATA_DIR, cached_fetch
 
-__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations",
+__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations", "coaching_excess", "deserving_coy", "coy_history",
            "COACH_STATS"]
 
 FIRST_SEASON = "2004-05"                     # team shot zones and the coaches pages are complete from here
@@ -533,3 +533,126 @@ def style_changes(stats, season, before=None, cols=None):
                                     for _, r in d.iterrows()]})
     out.attrs.update(season=season, before=before)
     return out.join(d.round(2)).sort_values("CHANGE", ascending=False)
+
+
+# ---------------------------------------------------------------- who deserves Coach of the Year
+
+WINS_PER_POINT = 2.7                           # a point per game of margin is about 2.7 wins over 82
+
+
+def _team_minutes(season):
+    """Every player's minutes for each team he played for that season (a traded player has a row per team)."""
+    from nba_api.stats.endpoints import LeagueDashPlayerStats
+    from team_stats import TEAM_ABBR
+    rows = []
+    for tid, abbr in TEAM_ABBR.items():
+        d = cached_fetch(f"team_player_minutes_{season}_{abbr}", lambda tid=tid: LeagueDashPlayerStats(
+            season=season, team_id_nullable=tid, season_type_all_star="Regular Season", per_mode_detailed="Totals",
+            timeout=60).get_data_frames()[0])
+        time.sleep(0.4)
+        rows.append(pd.DataFrame({"PLAYER_ID": d["PLAYER_ID"].astype(int), "TEAM": abbr, "GP": d["GP"], "MINUTES": d["MIN"].astype(float)}))
+    return pd.concat(rows, ignore_index=True)
+
+
+def coaching_excess(df_master, rating_model, seasons=None, refresh=False):
+    """How much better each team played than the players it actually used: SEASON, TEAM, MARGIN, EXPECTED, EXCESS, SHRUNK.
+
+    MARGIN    points per game better than average, adjusted for opponents and home court (team_projection's ratings)
+    EXPECTED  what its players' ratings from before the season say, weighted by the minutes each actually played
+              for this team (so injuries, trades and benchings are the players', not the coach's), at the fitted roster weight
+    EXCESS    MARGIN - EXPECTED: the part the players' past ratings don't explain. Coaching, but also luck,
+              young players improving, veterans declining and anything else new this season
+    SHRUNK    EXCESS pulled toward 0 by how noisy it is: a season's margin carries about 13 / sqrt(games) points of
+              noise, so 20 games in it is shrunk much harder than after 82
+    From 2016-17 (player ratings start in 2015-16). Cached at data/coaching_excess.parquet; this season is redone each call.
+    """
+    import contextlib, io
+    from team_projection import CURRENT, SEASONS as TP_SEASONS, _centered, _known_rating, _ratings, load_games, load_or_fit_projection
+    path = DATA_DIR / "coaching_excess.parquet"
+    seasons = seasons or TP_SEASONS[1:]
+    have = pd.read_parquet(path) if path.exists() and not refresh else pd.DataFrame(columns=["SEASON"])
+    todo = [s for s in seasons if s not in set(have["SEASON"]) or s == CURRENT]
+    with contextlib.redirect_stdout(io.StringIO()):
+        proj = load_or_fit_projection(df_master, rating_model, max_age_days=400)
+    rows = [have[~have["SEASON"].isin(todo)].drop(columns=["SHRUNK"], errors="ignore")]
+    for s in todo:
+        g = load_games(s)
+        teams = sorted(set(g["HOME"]) | set(g["AWAY"]))
+        r, _, n = _ratings(g, teams, prior_games=0.5)
+        mins = _team_minutes(s)
+        mins = mins[mins["MINUTES"] > 0]
+        pids = mins["PLAYER_ID"].unique()
+        rating = _known_rating(pids, s, proj.ratings)                    # one lookup per player; traded players have a row per team
+        mins = mins.assign(R=mins["PLAYER_ID"].map(rating))
+        raw = (mins["R"] * mins["MINUTES"]).groupby(mins["TEAM"]).sum() / mins.groupby("TEAM")["MINUTES"].sum() * 5
+        exp = proj.roster_weight * _centered(raw.reindex(teams))
+        rows.append(pd.DataFrame({"SEASON": s, "TEAM": teams, "GAMES": np.asarray(n, float), "MARGIN": np.asarray(r, float),
+                                  "EXPECTED": exp.to_numpy()}))
+    out = pd.concat(rows, ignore_index=True)
+    out["EXCESS"] = out["MARGIN"] - out["EXPECTED"]
+    out.to_parquet(path, index=False)
+    # shrinkage: true spread of EXCESS = observed spread less noise, from finished seasons
+    done = out[out["SEASON"] != CURRENT]
+    noise = (GAME_SD ** 2 / done["GAMES"]).mean()
+    true_var = max(done["EXCESS"].var() - noise, 0.0)
+    out["SHRUNK"] = out["EXCESS"] * true_var / (true_var + GAME_SD ** 2 / out["GAMES"])
+    out.attrs.update(true_sd=float(np.sqrt(true_var)), noise_sd_82=float(GAME_SD / np.sqrt(82)))
+    return out
+
+
+def deserving_coy(df_master, rating_model, coaches, stats=None, votes=None, season="2026-27", top=10, voters=None):
+    """Who has earned Coach of the Year: the most wins his team added beyond what its players explain.
+
+    VALUE       SHRUNK excess margin (coaching_excess) in wins over an 82-game season: about 2.7 wins per point per game
+    EXCESS      the same before shrinking, points per game; MARGIN and EXPECTED, its two parts
+    XEFG_Z, OPP_XEFG_Z   shot quality created and allowed, in standard deviations from the league (allowed: lower is
+                better). Both follow the coach when he moves (follow_the_coach), so they are shown as support, not added in
+    Only coaches who ran 70% of their team's games. Nothing about the record, the preseason talk or last season:
+    a team expected to be bad that wins with players who were already good gets credit for its players, not its coach.
+    For a finished season VOTE_SHARE / FINISH are the real voting; this season, with voters (fit_coy_model), WIN_CHANCE.
+    "Deserves" here is a choice, and the weakest of the award models. Tested 2016-17 to 2025-26, EXCESS does not
+    follow the coach: when a coach moves, his old team's EXCESS predicts nothing about his new one (carryover -0.03,
+    90% interval -0.47 to 0.39, 21 moves), a coaching change doesn't move it, and it barely repeats year to year even
+    under the same coach (correlation 0.10). So it measures a season, not a coach: it says how far a team outplayed
+    its players' past ratings this year, which coaching is part of, along with young players improving faster than
+    their ratings (OKC 2022-25, San Antonio 2025-26), luck and health. Style (shot quality, three-point rate) does
+    follow the coach; this measures results.
+    """
+    e = coaching_excess(df_master, rating_model)
+    e = e[e["SEASON"] == season]
+    prim = primary_coaches(coaches)
+    d = prim[prim["SEASON"] == season].merge(e, on=["SEASON", "TEAM"])
+    d["VALUE"] = d["SHRUNK"] * WINS_PER_POINT
+    if stats is not None:
+        z = _z(stats[stats["SEASON"] == season], ["XEFG", "OPP_XEFG", "W_PCT"]).set_index("TEAM")
+        d["XEFG_Z"], d["OPP_XEFG_Z"], d["W_PCT"] = d["TEAM"].map(z["XEFG"]), d["TEAM"].map(z["OPP_XEFG"]), d["TEAM"].map(stats[stats["SEASON"] == season].set_index("TEAM")["W_PCT"])
+    d = d.sort_values("VALUE", ascending=False).reset_index(drop=True)
+    d.insert(0, "RANK", np.arange(1, len(d) + 1))
+    cols = ["RANK", "COACH", "TEAM", "W_PCT", "MARGIN", "EXPECTED", "EXCESS", "VALUE", "XEFG_Z", "OPP_XEFG_Z"]
+    out = d[[c for c in cols if c in d]].round(2)
+    if votes is not None and (votes["SEASON"] == season).any():
+        vv = votes[votes["SEASON"] == season].set_index("COACH")
+        out["VOTE_SHARE"], out["FINISH"] = out["COACH"].map(vv["SHARE"]).fillna(0.0), out["COACH"].map(vv["FINISH"])
+    elif voters is not None and stats is not None:
+        p = predict_coy(voters, stats, coaches, votes, season, top=100).set_index("COACH")
+        out["WIN_CHANCE"] = out["COACH"].map(p["WIN_CHANCE"]).fillna(0.0)
+    out.attrs.update(season=season)
+    return out.head(top)
+
+
+def coy_history(df_master, rating_model, coaches, votes, stats=None):
+    """Every finished season since 2016-17: the Coach of the Year next to who deserved it by deserving_coy."""
+    from team_projection import CURRENT, SEASONS as TP_SEASONS
+    rows = []
+    for s in [x for x in TP_SEASONS[1:] if x != CURRENT]:
+        d = deserving_coy(df_master, rating_model, coaches, stats, votes, season=s, top=100)
+        won = votes[(votes["SEASON"] == s) & (votes["FINISH"] == 1)]
+        if won.empty:
+            continue
+        w = won["COACH"].iloc[0]
+        here = d[d["COACH"] == w]
+        rows.append({"SEASON": s, "WINNER": w, "DESERVED": d["COACH"].iloc[0], "DESERVED_TEAM": d["TEAM"].iloc[0],
+                     "WINNER_RANK": int(here["RANK"].iloc[0]) if len(here) else None,
+                     "WINNER_VALUE": float(here["VALUE"].iloc[0]) if len(here) else None, "BEST_VALUE": float(d["VALUE"].iloc[0]),
+                     "RUNNER_UP": d["COACH"].iloc[1], "GAP": round(float(d["VALUE"].iloc[0] - d["VALUE"].iloc[1]), 2)})
+    return pd.DataFrame(rows)
