@@ -24,6 +24,7 @@ its roster, and a firing often comes with a teardown (the turnover term is
 there for that). Small samples: a few dozen movers. Read the intervals.
 """
 import time
+from dataclasses import dataclass
 from io import StringIO
 
 import numpy as np
@@ -32,7 +33,7 @@ import pandas as pd
 from bbref_stats import _get
 from nba_viz_utils import DATA_DIR, cached_fetch
 
-__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach",
+__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes",
            "COACH_STATS"]
 
 FIRST_SEASON = "2004-05"                     # team shot zones and the coaches pages are complete from here
@@ -337,3 +338,145 @@ def follow_the_coach(stats, coaches, cols=None, last=LAST_FINISHED):
     r = r.sort_values(["CARRYOVER"], ascending=False).reset_index(drop=True)
     r.attrs.update(seasons=(stats["SEASON"].min(), last))
     return r
+
+
+# ---------------------------------------------------------------- Coach of the Year voting
+
+COY_FEATURES = {
+    "W_PCT": "team record", "WIN_CHANGE": "record vs last season", "LAST_W_PCT": "last season's record (turnarounds)",
+    "NET": "net rating", "NET_CHANGE": "net rating vs last season", "SEED": "conference seed (lower is better)",
+    "FIRST_YEAR": "first season with the team", "PAST_WINS": "Coach of the Year wins before (since 2004-05)",
+    "RETURNING": "share of minutes from last season's players", "PART_SEASON": "coached only part of the season",
+}
+COY_PENALTIES = (0.003, 0.01, 0.03, 0.1, 0.3)
+EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
+
+
+def _coy_frame(stats, coaches, votes):
+    """One row per coach who ran half or more of a team-season, with COY_FEATURES (raw and z-scored within season) and his vote share."""
+    s = stats.sort_values("SEASON").copy()
+    order = sorted(s["SEASON"].unique())
+    prev = {b: a for a, b in zip(order, order[1:])}
+    last = s.set_index(["SEASON", "TEAM"])
+    s["LAST_W_PCT"] = [last["W_PCT"].get((prev.get(x), t), np.nan) for x, t in zip(s["SEASON"], s["TEAM"])]
+    s["LAST_NET"] = [last["NET"].get((prev.get(x), t), np.nan) for x, t in zip(s["SEASON"], s["TEAM"])]
+    s["WIN_CHANGE"], s["NET_CHANGE"] = s["W_PCT"] - s["LAST_W_PCT"], s["NET"] - s["LAST_NET"]
+    s["CONF"] = np.where(s["TEAM"].isin(EAST), "East", "West")
+    s["SEED"] = s.groupby(["SEASON", "CONF"])["W_PCT"].rank(ascending=False, method="min")
+    c = coaches.copy()
+    c["SHARE_G"] = c["G"] / c.groupby(["SEASON", "TEAM"])["G"].transform("sum")
+    c = c[c["SHARE_G"] >= 0.5]
+    on_team = set(zip(coaches["SEASON"], coaches["TEAM"], coaches["COACH"]))
+    c["FIRST_YEAR"] = [float((prev.get(x), t, n) not in on_team) for x, t, n in zip(c["SEASON"], c["TEAM"], c["COACH"])]
+    c["PART_SEASON"] = (c["SHARE_G"] < 0.95).astype(float)
+    won = votes[votes["FINISH"] == 1]
+    c["PAST_WINS"] = [float(((won["COACH"] == n) & (won["SEASON"] < x)).sum()) for x, n in zip(c["SEASON"], c["COACH"])]
+    f = c.merge(s, on=["SEASON", "TEAM"], how="inner")
+    v = votes.set_index(["SEASON", "COACH"])
+    f["VOTE_SHARE"] = [float(v["SHARE"].get((x, n), 0.0)) for x, n in zip(f["SEASON"], f["COACH"])]
+    f["FINISH"] = [v["FINISH"].get((x, n), np.nan) for x, n in zip(f["SEASON"], f["COACH"])]
+    f["VOTED"] = f["SEASON"].isin(set(votes["SEASON"]))
+    for k in COY_FEATURES:
+        g = f.groupby("SEASON")[k]
+        f[f"Z_{k}"] = ((f[k] - g.transform("mean")) / g.transform("std")).fillna(0.0)
+    return f.dropna(subset=["LAST_W_PCT"]).reset_index(drop=True)
+
+
+@dataclass
+class COYModel:
+    weights: pd.Series
+    penalty: float
+    temperature: float
+    check: pd.DataFrame
+
+
+def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True):
+    """Coach of the Year voting model: each season's vote shares as a softmax over its coaches, tested a season at a time.
+
+    check: every season predicted without seeing it, the real winner, the model's pick, the winner's rank
+    and chance, and two yardsticks (the best record, the biggest improvement).
+    """
+    from awards import _fit_shares, _softmax
+    from scipy.optimize import minimize_scalar
+    f = _coy_frame(stats, coaches, votes)
+    f = f[f["VOTED"]].reset_index(drop=True)
+    cols = [f"Z_{k}" for k in COY_FEATURES]
+    X = f[cols].to_numpy(float)
+    seasons = sorted(f["SEASON"].unique())
+    rows_of = {s: np.flatnonzero((f["SEASON"] == s).to_numpy()) for s in seasons}
+    target = {s: f.loc[ix, "VOTE_SHARE"].to_numpy() / f.loc[ix, "VOTE_SHARE"].sum() for s, ix in rows_of.items()}
+
+    def held_out(lam):
+        return {s: X[rows_of[s]] @ _fit_shares(X, [rows_of[x] for x in seasons if x != s],
+                                               [target[x] for x in seasons if x != s], lam) for s in seasons}
+    if penalty is None:
+        loss = {lam: -np.mean([target[s] @ np.log(_softmax(sc) + 1e-12) for s, sc in held_out(lam).items()]) for lam in COY_PENALTIES}
+        penalty = min(loss, key=loss.get)
+    scores = held_out(penalty)
+    win_ix = {s: int(np.argmax(f.loc[ix, "VOTE_SHARE"].to_numpy())) for s, ix in rows_of.items()}
+    temperature = float(minimize_scalar(lambda t: -sum(np.log(_softmax(t * scores[s])[win_ix[s]] + 1e-12) for s in seasons),
+                                        bounds=(0.5, 5.0), method="bounded").x)
+    rows = []
+    for s in seasons:
+        here, sc = f.loc[rows_of[s]], scores[s]
+        order, win = np.argsort(-sc), win_ix[s]
+        rows.append({"SEASON": s, "WINNER": here["COACH"].iloc[win], "TEAM": here["TEAM"].iloc[win],
+                     "PICKED": here["COACH"].iloc[order[0]], "WINNER_RANK": int(np.flatnonzero(order == win)[0]) + 1,
+                     "WIN_CHANCE": float(_softmax(temperature * sc)[win]),
+                     "BEST_RECORD": here["COACH"].iloc[int(np.argmax(here["W_PCT"].to_numpy()))],
+                     "MOST_IMPROVED": here["COACH"].iloc[int(np.argmax(here["WIN_CHANGE"].to_numpy()))]})
+    check = pd.DataFrame(rows)
+    w = pd.Series(_fit_shares(X, list(rows_of.values()), list(target.values()), penalty), index=list(COY_FEATURES))
+    w = w.sort_values(key=np.abs, ascending=False)
+    if verbose:
+        n = len(seasons)
+        hit = lambda c: int((check[c] == check["WINNER"]).sum())
+        print(f"\nCoach of the Year voting model: {n} seasons, penalty {penalty:g}, temperature {temperature:.2f}")
+        print(f"Each season predicted without seeing it: winner picked {hit('PICKED')} of {n}, "
+              f"in the top three {int((check['WINNER_RANK'] <= 3).sum())} of {n}")
+        print(f"  for comparison, the best record picks the winner {hit('BEST_RECORD')}, the biggest improvement {hit('MOST_IMPROVED')}")
+        print("What voters reward: " + ", ".join(f"{COY_FEATURES[k]} ({v:+.2f})" for k, v in w.head(6).items()))
+    return COYModel(w, penalty, temperature, check)
+
+
+def predict_coy(model, stats, coaches, votes, season, top=10):
+    """Each coach's chance of Coach of the Year for `season` (stats must include it), with what pushes him up.
+
+    Early in a season it is "if the vote were today", on records so far, and far too sure of itself."""
+    from awards import _softmax
+    f = _coy_frame(stats, coaches, votes)
+    f = f[f["SEASON"] == season].reset_index(drop=True)
+    if f.empty:
+        raise ValueError(f"no coaches with stats for {season}")
+    Z = f[[f"Z_{k}" for k in COY_FEATURES]].set_axis(list(COY_FEATURES), axis=1)
+    pull = Z * model.weights.reindex(Z.columns)
+    score = pull.sum(axis=1).to_numpy()
+    out = pd.DataFrame({"COACH": f["COACH"], "TEAM": f["TEAM"], "W_PCT": f["W_PCT"].round(3), "LAST_W_PCT": f["LAST_W_PCT"].round(3),
+                        "NET": f["NET"], "NET_CHANGE": f["NET_CHANGE"].round(1), "SEED": f["SEED"].astype(int),
+                        "FIRST_YEAR": f["FIRST_YEAR"].astype(bool), "WIN_CHANCE": _softmax(model.temperature * score).round(3),
+                        "WHY": [", ".join(COY_FEATURES[k] for k, v in r.nlargest(2).items() if v > 0.15) for _, r in pull.iterrows()]})
+    if f["VOTED"].any():
+        out["VOTE_SHARE"], out["FINISH"] = f["VOTE_SHARE"], f["FINISH"]
+    return out.sort_values("WIN_CHANCE", ascending=False).head(top).reset_index(drop=True)
+
+
+STYLE_STATS = [k for k in COACH_STATS if k not in ("ORTG", "DRTG", "NET", "MAKING", "OPP_MAKING", "HALFCOURT_PPP", "OPP_HALFCOURT_PPP")]
+
+
+def style_changes(stats, season, before=None, cols=None):
+    """How much each team's style changed from `before` (default: the season before) to `season`.
+
+    Style only (shot profile, pace, play types, turnovers, rebounding: COACH_STATS less the results), each stat
+    in standard deviations within its season. CHANGE is the root-mean-square move over them; BIGGEST lists the
+    three largest moves (+ means more of it, e.g. more threes). Results (ratings, shot making) are left out:
+    they mostly follow the players."""
+    cols = cols or [c for c in STYLE_STATS if c in stats.columns]
+    order = sorted(stats["SEASON"].unique())
+    before = before or order[order.index(season) - 1]
+    z = _z(stats[stats["SEASON"].isin([before, season])], cols).set_index(["SEASON", "TEAM"])[cols]
+    d = (z.loc[season] - z.loc[before]).dropna(how="all")
+    out = pd.DataFrame({"CHANGE": np.sqrt((d ** 2).mean(axis=1)).round(2),
+                        "BIGGEST": [", ".join(f"{k} {v:+.1f}" for k, v in r.dropna().reindex(r.dropna().abs().sort_values(ascending=False).index[:3]).items())
+                                    for _, r in d.iterrows()]})
+    out.attrs.update(season=season, before=before)
+    return out.join(d.round(2)).sort_values("CHANGE", ascending=False)
