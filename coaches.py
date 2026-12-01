@@ -1,0 +1,339 @@
+"""Coaches: who ran each team, Coach of the Year voting, and which team stats follow the coach.
+
+    coaches = fetch_coaches()                  # every team-season's coaches, games each (Basketball-Reference)
+    votes = fetch_coy_votes()                  # Coach of the Year voting, every vote-getter
+    stats = team_coaching_stats()              # one row per team-season: style and efficiency, both ends
+    result = follow_the_coach(stats, coaches)  # which stats move with the coach
+
+Why "follow the coach": a team stat can reflect the coach or the players. If it
+is the coach, it should travel with him. Two tests, each stat standardized
+within its season (league average 0, one standard deviation 1):
+
+  1. Movers. A coach takes over a new team. Regress the new team's first season
+     on what that team did the season before (its players, mostly) and on what
+     his last team did under him. CARRYOVER is the second coefficient: 0 means
+     his old team's style says nothing about his new one, 0.5 means half of it
+     comes along. TEAM_KEEP is the first: how much the new team keeps of itself.
+  2. Change shock. Year to year, does a stat move more when the coach changes
+     than when he stays, beyond what roster turnover explains? SHOCK is the extra
+     change, in standard deviations, with the share of minutes from new players held fixed.
+
+A stat that passes both is something coaches carry. Neither test is free of
+confounds: a coach can bring players with him, a team can hire a coach to fit
+its roster, and a firing often comes with a teardown (the turnover term is
+there for that). Small samples: a few dozen movers. Read the intervals.
+"""
+import time
+from io import StringIO
+
+import numpy as np
+import pandas as pd
+
+from bbref_stats import _get
+from nba_viz_utils import DATA_DIR, cached_fetch
+
+__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach",
+           "COACH_STATS"]
+
+FIRST_SEASON = "2004-05"                     # team shot zones and the coaches pages are complete from here
+LAST_FINISHED = "2025-26"
+SYNERGY_FROM = "2015-16"                     # play types start here
+PRIMARY_SHARE = 0.7                          # a team-season's coach: the one who coached 70%+ of its games
+MOVER_GAP = 3                                # his last head job ended at most this many seasons before
+
+# Basketball-Reference team codes -> today's NBA abbreviations (relocated franchises keep the current name)
+BBR_TEAMS = {"BRK": "BKN", "NJN": "BKN", "CHO": "CHA", "PHO": "PHX", "NOH": "NOP", "NOK": "NOP", "SEA": "OKC",
+             "VAN": "MEM", "CHH": "NOP"}
+
+
+def _seasons(first=FIRST_SEASON, last=LAST_FINISHED):
+    a, b = int(first[:4]), int(last[:4])
+    return [f"{y}-{str(y + 1)[2:]}" for y in range(a, b + 1)]
+
+
+def _flat(t):
+    t.columns = [c[-1] if isinstance(c, tuple) else c for c in t.columns]
+    return t
+
+
+def _table(html, table_id):
+    at = html.find(f'id="{table_id}"')
+    if at < 0:
+        return None
+    return _flat(pd.read_html(StringIO(html[html.rfind("<table", 0, at):html.find("</table>", at) + 8]))[0])
+
+
+# ---------------------------------------------------------------- scrape
+
+def fetch_coaches(seasons=None, refresh=False):
+    """Every team-season's head coaches: SEASON, TEAM, COACH, G, W, L, ORDER (1 = started the season).
+
+    From Basketball-Reference's league coaches pages. A mid-season change gives the team two rows;
+    ORDER follows the page, which lists them in the order they coached.
+    """
+    path = DATA_DIR / "coaches.parquet"
+    seasons = seasons or _seasons(last="2026-27")
+    have = pd.read_parquet(path) if path.exists() and not refresh else pd.DataFrame(columns=["SEASON"])
+    todo = [s for s in seasons if s not in set(have["SEASON"]) or s == seasons[-1]]
+    rows = [have[~have["SEASON"].isin(todo)]]
+    for s in todo:
+        html = _get(f"https://www.basketball-reference.com/leagues/NBA_{int(s[:4]) + 1}_coaches.html")
+        t = pd.read_html(StringIO(html[html.rfind("<table", 0, html.find('id="NBA_coaches"')):]))[0]
+        t = pd.DataFrame({"COACH": t.iloc[:, 0], "TEAM": t.iloc[:, 1], "G": t.iloc[:, 6], "W": t.iloc[:, 7], "L": t.iloc[:, 8]})
+        t = t[pd.to_numeric(t["G"], errors="coerce").notna() & (t["COACH"] != "Coach")].copy()
+        t[["G", "W", "L"]] = t[["G", "W", "L"]].astype(int)
+        t["TEAM"] = t["TEAM"].replace(BBR_TEAMS)
+        t["SEASON"] = s
+        t["ORDER"] = t.groupby("TEAM").cumcount() + 1
+        rows.append(t[["SEASON", "TEAM", "COACH", "G", "W", "L", "ORDER"]])
+    out = pd.concat(rows, ignore_index=True).sort_values(["SEASON", "TEAM", "ORDER"]).reset_index(drop=True)
+    out.to_parquet(path, index=False)
+    return out
+
+
+def fetch_coy_votes(seasons=None, refresh=False):
+    """Coach of the Year voting: SEASON, COACH, TEAM, FINISH, FIRST (first-place votes), SHARE, G, W, L."""
+    path = DATA_DIR / "coy_voting.parquet"
+    seasons = seasons or _seasons()
+    have = pd.read_parquet(path) if path.exists() and not refresh else pd.DataFrame(columns=["SEASON"])
+    todo = [s for s in seasons if s not in set(have["SEASON"])]
+    rows = [have]
+    for s in todo:
+        t = _table(_get(f"https://www.basketball-reference.com/awards/awards_{int(s[:4]) + 1}.html"), "coy")
+        if t is None:
+            continue                                                    # not voted on yet
+        t = t.rename(columns={"Coach": "COACH", "Tm": "TEAM", "First": "FIRST", "Share": "SHARE", "Rank": "FINISH"})
+        t["FINISH"] = pd.to_numeric(t["FINISH"].astype(str).str.rstrip("T"), errors="coerce")
+        t["TEAM"] = t["TEAM"].replace(BBR_TEAMS)
+        t["SEASON"] = s
+        rows.append(t[["SEASON", "COACH", "TEAM", "FINISH", "FIRST", "SHARE", "G", "W", "L"]])
+    out = pd.concat(rows, ignore_index=True)
+    out.to_parquet(path, index=False)
+    return out
+
+
+def primary_coaches(coaches, share=PRIMARY_SHARE):
+    """The coach of each team-season who ran `share` of its games: SEASON, TEAM, COACH (teams with no such coach are left out)."""
+    c = coaches.copy()
+    c["SHARE"] = c["G"] / c.groupby(["SEASON", "TEAM"])["G"].transform("sum")
+    return c[c["SHARE"] >= share][["SEASON", "TEAM", "COACH", "G", "W", "L"]].reset_index(drop=True)
+
+
+# ---------------------------------------------------------------- team stats
+
+# name: (description, side). Offense = what the team does, defense = what it allows / forces.
+COACH_STATS = {
+    "ORTG": ("offensive rating", "off"), "DRTG": ("defensive rating (lower is better)", "def"),
+    "NET": ("net rating", "both"), "PACE": ("pace", "both"),
+    "TOV_PCT": ("turnover rate", "off"), "FTA_RATE": ("free throw rate", "off"), "OREB_PCT": ("offensive rebounding", "off"),
+    "AST_PCT": ("share of baskets assisted", "off"), "FG3A_RATE": ("share of shots from three", "off"),
+    "RIM_FREQ": ("share of shots at the rim", "off"), "MID_FREQ": ("share of shots from mid-range", "off"),
+    "CORNER3_FREQ": ("share of shots from the corners", "off"),
+    "XEFG": ("shot quality: eFG the shot locations would give at league-average accuracy", "off"),
+    "MAKING": ("shot making: eFG above what the locations would give", "off"),
+    "OPP_TOV_PCT": ("turnovers forced", "def"), "OPP_FTA_RATE": ("free throws allowed", "def"),
+    "DREB_PCT": ("defensive rebounding", "def"), "OPP_FG3A_RATE": ("share of opponents' shots from three", "def"),
+    "OPP_RIM_FREQ": ("share of opponents' shots at the rim", "def"), "OPP_MID_FREQ": ("share of opponents' shots from mid-range", "def"),
+    "OPP_CORNER3_FREQ": ("share of opponents' shots from the corners", "def"),
+    "OPP_XEFG": ("shot quality allowed", "def"), "OPP_MAKING": ("opponents' shot making over location", "def"),
+    # Synergy, from 2015-16
+    "TRANSITION_FREQ": ("share of plays in transition", "off"), "ISO_FREQ": ("share of plays in isolation", "off"),
+    "PNR_FREQ": ("share of plays as pick-and-roll ball handler", "off"), "CUT_FREQ": ("share of plays on cuts", "off"),
+    "SPOTUP_FREQ": ("share of plays as spot-ups", "off"), "OFFSCREEN_FREQ": ("share of plays off screens", "off"),
+    "HALFCOURT_PPP": ("half-court points per play", "off"),
+    "OPP_TRANSITION_FREQ": ("share of opponents' plays in transition", "def"), "OPP_HALFCOURT_PPP": ("half-court points per play allowed", "def"),
+}
+
+
+def _zones(season, side):
+    """Shot attempts and makes by zone for every team, taken (offense) or allowed (defense)."""
+    from team_stats import fetch_team_zones
+    z = fetch_team_zones(season, "Regular Season", "Totals", 60, False)
+    return z[z["SIDE"] == side] if len(z) else z
+
+
+def _one_season(season):
+    from team_stats import fetch_team_dash, fetch_team_play_types
+    d = fetch_team_dash(season, "Regular Season", "Totals", 60, False)
+    if d.empty:
+        return None
+    t = pd.DataFrame({"TEAM": d["TEAM"], "SEASON": season, "GP": d["GP"], "W_PCT": d["W_PCT"]})
+    t["ORTG"], t["DRTG"], t["NET"], t["PACE"] = d["OFF_RATING"], d["DEF_RATING"], d["NET_RATING"], d["PACE"]
+    t["TOV_PCT"], t["FTA_RATE"], t["OREB_PCT"], t["AST_PCT"] = d["TM_TOV_PCT"], d["FTA_RATE"], d["OREB_PCT"], d["AST_PCT"]
+    t["FG3A_RATE"] = d["FG3A"] / d["FGA"]
+    t["OPP_TOV_PCT"], t["OPP_FTA_RATE"], t["DREB_PCT"] = d["OPP_TOV_PCT"], d["OPP_FTA_RATE"], d["DREB_PCT"]
+    t["OPP_FG3A_RATE"] = d["OPP_FG3A"] / d["OPP_FGA"]
+    t["EFG"], t["OPP_EFG"] = d["EFG_PCT"], d["OPP_EFG_PCT"]
+    t = t.set_index("TEAM")
+    for side, pre in (("offense", ""), ("defense", "OPP_")):
+        z = _zones(season, side)
+        if z.empty:
+            continue
+        share = z.pivot_table(index="TEAM", columns="ZONE", values="SHARE")
+        t[pre + "RIM_FREQ"], t[pre + "MID_FREQ"], t[pre + "CORNER3_FREQ"] = share["Rim"], share["Mid-range"], share["Corner 3"]
+        # each zone's league-average accuracy this season x its points, at each team's mix: what its shots are worth
+        league = z.groupby("ZONE")["FGM"].sum() / z.groupby("ZONE")["FGA"].sum()
+        points = pd.Series({zone: 3 if "3" in zone else 2 for zone in league.index})
+        t[pre + "XEFG"] = (share * (league * points).reindex(share.columns)).sum(axis=1) / 2
+        t[pre + "MAKING"] = t[pre + "EFG"] - t[pre + "XEFG"]
+    if season >= SYNERGY_FROM:
+        pt = fetch_team_play_types(season, "Regular Season", "Totals", 60, False)
+        if len(pt):
+            for side, pre in (("offense", ""), ("defense", "OPP_")):
+                p = pt[pt["SIDE"] == side]
+                poss = p.pivot_table(index="TEAM", columns="PLAY_TYPE", values="POSS")
+                ppp = p.pivot_table(index="TEAM", columns="PLAY_TYPE", values="PPP")
+                freq = poss.div(poss.sum(axis=1), axis=0)
+                if "Transition" in freq:
+                    t[pre + "TRANSITION_FREQ"] = freq["Transition"]
+                if pre == "":
+                    for name, col in (("ISO_FREQ", "Isolation"), ("PNR_FREQ", "P&R handler"), ("CUT_FREQ", "Cut"),
+                                      ("SPOTUP_FREQ", "Spot up"), ("OFFSCREEN_FREQ", "Off screen")):
+                        if col in freq:
+                            t[name] = freq[col]
+                half = [c for c in poss.columns if c not in ("Transition", "Putback")]
+                t[pre + "HALFCOURT_PPP"] = (poss[half] * ppp[half]).sum(axis=1) / poss[half].sum(axis=1)
+    return t.drop(columns=["EFG", "OPP_EFG"]).reset_index()
+
+
+def _returning(seasons):
+    """Each team-season's share of minutes played by players who were on the team the season before (by TEAM_ID)."""
+    from nba_api.stats.endpoints import LeagueDashPlayerStats
+    from team_stats import TEAM_ABBR
+    box = {}
+    for s in seasons:
+        b = cached_fetch(f"player_box_totals_{s}", lambda s=s: LeagueDashPlayerStats(
+            season=s, season_type_all_star="Regular Season", per_mode_detailed="Totals", timeout=60).get_data_frames()[0])
+        time.sleep(0.3)
+        box[s] = pd.DataFrame({"PLAYER_ID": b["PLAYER_ID"].astype(int), "TEAM": b["TEAM_ID"].map(TEAM_ABBR),
+                               "MIN": b["MIN"].astype(float)})
+    rows = []
+    for prev, s in zip(seasons, seasons[1:]):
+        before = set(zip(box[prev]["PLAYER_ID"], box[prev]["TEAM"]))
+        now = box[s].assign(BACK=[(p, t) in before for p, t in zip(box[s]["PLAYER_ID"], box[s]["TEAM"])])
+        g = now.groupby("TEAM")
+        rows.append(pd.DataFrame({"SEASON": s, "RETURNING": (g.apply(lambda x: (x["MIN"] * x["BACK"]).sum()) / g["MIN"].sum())}))
+    return pd.concat(rows).reset_index()
+
+
+def team_coaching_stats(seasons=None, refresh=False):
+    """One row per team-season: COACH_STATS plus RETURNING (share of minutes from last season's players).
+
+    Cached at data/team_coaching_stats.parquet. The first build makes about 400 requests (team stats
+    from 2004-05, play types from 2015-16), roughly 15-20 minutes; the cached files make later builds instant.
+    """
+    path = DATA_DIR / "team_coaching_stats.parquet"
+    seasons = seasons or _seasons()
+    if path.exists() and not refresh:
+        t = pd.read_parquet(path)
+        if set(seasons) <= set(t["SEASON"]):
+            return t[t["SEASON"].isin(seasons)].reset_index(drop=True)
+    parts = []
+    for s in seasons:
+        print(f"   {s}", flush=True)
+        one = _one_season(s)
+        if one is not None:
+            parts.append(one)
+    t = pd.concat(parts, ignore_index=True)
+    y = int(seasons[0][:4]) - 1
+    t = t.merge(_returning(_seasons(f"{y}-{str(y + 1)[2:]}", seasons[-1])), on=["SEASON", "TEAM"], how="left")
+    t.to_parquet(path, index=False)
+    return t
+
+
+# ---------------------------------------------------------------- the tests
+
+def _z(stats, cols):
+    z = stats.copy()
+    for c in cols:
+        g = z.groupby("SEASON")[c]
+        z[c] = (z[c] - g.transform("mean")) / g.transform("std")
+    return z
+
+
+def _ols(y, X):
+    X = np.column_stack([np.ones(len(y)), X])
+    return np.linalg.lstsq(X, y, rcond=None)[0][1:]
+
+
+def _boot(y, X, n=2000, seed=0):
+    rng = np.random.default_rng(seed)
+    est = _ols(y, X)
+    draws = np.array([_ols(y[i], X[i]) for i in (rng.integers(0, len(y), len(y)) for _ in range(n))])
+    return est, np.percentile(draws, 5, axis=0), np.percentile(draws, 95, axis=0)
+
+
+def _movers(z, prim, col, coaches=None):
+    """Coach moves: (new team this season, new team last season, his old team in his last season there).
+
+    A move where he had already coached the new team the season before (a mid-season hire) is left out:
+    that season is partly his, so it can't stand for the team without him."""
+    order = {s: i for i, s in enumerate(sorted(z["SEASON"].unique()))}
+    val = z.set_index(["SEASON", "TEAM"])[col]
+    p = prim[prim["SEASON"].isin(order)].assign(I=lambda d: d["SEASON"].map(order)).sort_values("I")
+    rows = []
+    for coach, jobs in p.groupby("COACH"):
+        jobs = jobs.reset_index(drop=True)
+        for k in range(1, len(jobs)):
+            new, old = jobs.iloc[k], jobs.iloc[k - 1]
+            if new["TEAM"] == old["TEAM"] or new["I"] - old["I"] > MOVER_GAP or new["I"] == 0:
+                continue
+            last = [s for s, i in order.items() if i == new["I"] - 1][0]
+            if coaches is not None and ((coaches["SEASON"] == last) & (coaches["TEAM"] == new["TEAM"]) & (coaches["COACH"] == coach)).any():
+                continue
+            y, a, b = val.get((new["SEASON"], new["TEAM"])), val.get((last, new["TEAM"])), val.get((old["SEASON"], old["TEAM"]))
+            if pd.notna(y) and pd.notna(a) and pd.notna(b):
+                rows.append((coach, new["SEASON"], new["TEAM"], old["TEAM"], y, a, b))
+    return pd.DataFrame(rows, columns=["COACH", "SEASON", "TEAM", "FROM", "Y", "TEAM_BEFORE", "COACH_BEFORE"])
+
+
+def _changes(z, prim, col):
+    """Consecutive team-seasons with a primary coach both years: |change|, coach changed, new players' share."""
+    order = sorted(z["SEASON"].unique())
+    c = prim.set_index(["SEASON", "TEAM"])["COACH"]
+    v = z.set_index(["SEASON", "TEAM"])
+    rows = []
+    for prev, s in zip(order, order[1:]):
+        for team in v.loc[s].index:
+            if (prev, team) not in c.index or (s, team) not in c.index or (prev, team) not in v.index:
+                continue
+            a, b, ret = v.loc[(prev, team), col], v.loc[(s, team), col], v.loc[(s, team), "RETURNING"]
+            if pd.notna(a) and pd.notna(b) and pd.notna(ret):
+                rows.append((s, team, abs(b - a), float(c[(s, team)] != c[(prev, team)]), 1 - ret))
+    return pd.DataFrame(rows, columns=["SEASON", "TEAM", "MOVE", "CHANGE", "NEW_PLAYERS"])
+
+
+def follow_the_coach(stats, coaches, cols=None, last=LAST_FINISHED):
+    """For each stat: does it travel with the coach? One row per stat (see the module docstring).
+
+    N_MOVERS          coach moves with the stat on both teams
+    CARRYOVER (LO-HI) his old team's level -> his new team's, holding the new team's own last season (90% interval)
+    TEAM_KEEP         the new team's last season -> this one, on the same moves: how much is the players'
+    N_CHANGES         consecutive team-seasons with one main coach each year; SHOCK (LO-HI) the extra year-to-year
+                      change when the coach changes, in standard deviations, at the same roster turnover
+    TURNOVER          the change per 100% of new minutes, for scale
+    VERDICT           "follows the coach" when both intervals are above 0, "some sign" when one is, "players" otherwise
+    """
+    cols = cols or [c for c in COACH_STATS if c in stats.columns]
+    stats = stats[stats["SEASON"] <= last]
+    z = _z(stats, cols)
+    prim = primary_coaches(coaches)
+    out = []
+    for col in cols:
+        mv = _movers(z, prim, col, coaches)
+        ch = _changes(z, prim, col)
+        row = {"STAT": col, "WHAT": COACH_STATS[col][0], "N_MOVERS": len(mv)}
+        if len(mv) >= 10:
+            est, lo, hi = _boot(mv["Y"].to_numpy(), mv[["TEAM_BEFORE", "COACH_BEFORE"]].to_numpy())
+            row.update(TEAM_KEEP=est[0], CARRYOVER=est[1], CARRY_LO=lo[1], CARRY_HI=hi[1])
+        if len(ch) >= 30:
+            est, lo, hi = _boot(ch["MOVE"].to_numpy(), ch[["CHANGE", "NEW_PLAYERS"]].to_numpy())
+            row.update(N_CHANGES=len(ch), N_COACH_CHANGES=int(ch["CHANGE"].sum()), SHOCK=est[0], SHOCK_LO=lo[0], SHOCK_HI=hi[0],
+                       TURNOVER=est[1])
+        out.append(row)
+    r = pd.DataFrame(out)
+    up = (r.get("CARRY_LO", 0) > 0).astype(int) + (r.get("SHOCK_LO", 0) > 0).astype(int)
+    r["VERDICT"] = np.select([up == 2, up == 1], ["follows the coach", "some sign"], "players")
+    r = r.sort_values(["CARRYOVER"], ascending=False).reset_index(drop=True)
+    r.attrs.update(seasons=(stats["SEASON"].min(), last))
+    return r
