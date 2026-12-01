@@ -357,7 +357,25 @@ def _short_season_ratings(model, df_master, season):
     return out
 
 
-def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, playoffs=False, playoff_weight=1.0):
+# recency="age": how many times one season counts against the season before it, by age in the window's last season.
+# Tested by predicting next season's rating from up to three past ones (1,908 player-seasons, 2019-20 on): young
+# players' last season is nearly all that matters, prime-age players' trend a little, and 32+ declines are a trend too.
+# RMSE vs minutes-only, players with 2+ past seasons: <=23 1.25 -> 1.09 (x6), 24-31 1.00 -> 0.96 (x2), 32+ 1.09 -> 1.03 (x3).
+RECENCY_BY_AGE = ((23, 6.0), (31, 2.0), (200, 3.0))
+RECENCY_DEFAULT = 2.0                          # no age on file
+
+
+def _recency_factor(recency, ages):
+    if recency == "age":
+        f = pd.Series(RECENCY_DEFAULT, index=ages.index)
+        for top, val in reversed(RECENCY_BY_AGE):
+            f[ages <= top] = val
+        return f
+    return pd.Series(float(recency), index=ages.index)
+
+
+def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, playoffs=False, playoff_weight=1.0,
+                    recency=1.0):
     """Several seasons combined: rating averaged by minutes played, wins added up.
 
     seasons: an explicit list, or None for the most recent `last` seasons in
@@ -367,6 +385,13 @@ def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, pl
     blank means he played under SHORT_MIN_GP games at 10+ minutes that season.
     A season cut short by injury (outside the rotation pool's games floor) still
     counts, rated against that season's pool, weighted by its few minutes.
+
+    recency: how many times a season counts against the one before it, on top
+    of minutes. 1 (default) is minutes only: the whole body of work. 2 makes
+    last season count double the one before; "age" uses RECENCY_BY_AGE (x6
+    through 23, x2 for 24-31, x3 for 32+), which predicted the next season best.
+    The season in progress counts as the most recent one at its minutes so far.
+    WEIGHT_RECENT shows each player's share of weight on the latest season.
 
     playoffs=True also counts each season's playoff games (4+ games at 10+
     minutes). playoff_weight is how much one playoff minute counts against one
@@ -404,6 +429,18 @@ def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, pl
     long = pd.concat(parts, ignore_index=True)
     long["MINUTES"] = long["MIN"] * long["GP"]
     long["WEIGHT"] = long["MINUTES"] * np.where(long["PLAYOFFS"], playoff_weight, 1.0)
+    if recency != 1.0:
+        rs = _regular_season(df_master)
+        rs = rs[rs["SEASON"].isin(seasons)].assign(PLAYER_ID=lambda d: d["PLAYER_ID"].astype(int))
+        age = rs.sort_values("SEASON").groupby("PLAYER_ID")["BBR_AGE"].last() if "BBR_AGE" in rs else pd.Series(dtype=float)
+        pids = pd.Index(long["PLAYER_ID"].astype(int).unique())
+        age = age.reindex(pids)
+        age = age + pd.Series([len(seasons) - 1 - seasons.index(s) for s in
+                               rs.sort_values("SEASON").groupby("PLAYER_ID")["SEASON"].last().reindex(pids).fillna(seasons[-1])],
+                              index=pids)                   # his age in the window's last season
+        factor = _recency_factor(recency, age)
+        back = (len(seasons) - 1) - long["SEASON"].map({s: i for i, s in enumerate(seasons)})
+        long["WEIGHT"] *= long["PLAYER_ID"].astype(int).map(factor).to_numpy() ** (-back.to_numpy())
     reg, post = long[~long["PLAYOFFS"]], long[long["PLAYOFFS"]]
 
     def weighted(rows, col, by="WEIGHT"):
@@ -417,6 +454,9 @@ def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, pl
         "RATING": weighted(long, "RATING"), "O_RATING": weighted(long, "O_RATING"), "D_RATING": weighted(long, "D_RATING"),
         "WINS": reg.groupby("PLAYER_ID")["WINS"].sum(),
     })
+    if recency != 1.0:
+        out["WEIGHT_RECENT"] = (reg["WEIGHT"].where(reg["SEASON"] == seasons[-1], 0.0).groupby(reg["PLAYER_ID"]).sum()
+                                / reg.groupby("PLAYER_ID")["WEIGHT"].sum())
     if playoffs:
         out["REG_RATING"] = weighted(reg, "RATING")
         out["PO_RATING"] = weighted(post, "RATING", by="MINUTES")
@@ -429,7 +469,8 @@ def rank_multi_year(model, df_master, seasons=None, last=3, min_minutes=None, pl
     out = out[out["MINUTES"] >= min_minutes].sort_values("RATING", ascending=False).reset_index(drop=True)
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     out["WINS_RANK"] = out["WINS"].rank(ascending=False, method="min").astype(int)
-    out.attrs.update(seasons=seasons, min_minutes=min_minutes, n=len(out), playoffs=playoffs, playoff_weight=playoff_weight)
+    out.attrs.update(seasons=seasons, min_minutes=min_minutes, n=len(out), playoffs=playoffs, playoff_weight=playoff_weight,
+                     recency=recency)
     return out
 
 
