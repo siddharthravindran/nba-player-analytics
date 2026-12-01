@@ -33,7 +33,7 @@ import pandas as pd
 from bbref_stats import _get
 from nba_viz_utils import DATA_DIR, cached_fetch
 
-__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes",
+__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations",
            "COACH_STATS"]
 
 FIRST_SEASON = "2004-05"                     # team shot zones and the coaches pages are complete from here
@@ -340,6 +340,44 @@ def follow_the_coach(stats, coaches, cols=None, last=LAST_FINISHED):
     return r
 
 
+# ---------------------------------------------------------------- preseason expectations
+
+EXPECT_GAMES = 10                              # whose minutes count: each team's rotation over its first 10 games
+EXPECT_CARRY = 0.6                             # before player ratings exist: last season's net rating, this much of it
+GAME_SD = 12.97                                # spread of game margins (team_projection's fitted sigma): net rating -> win chance
+
+
+def preseason_expectations(df_master, rating_model, seasons=None, refresh=False):
+    """What each team's roster was expected to do: SEASON, TEAM, EXP_NET (points per game vs average), EXP_W_PCT.
+
+    The season projection's roster prior: every player's rating going into the season (last season's, or the one
+    before; ROOKIE_RATING for rookies), weighted by his minutes in the team's first EXPECT_GAMES games, times the
+    fitted roster weight. Nothing after those games is used, and none of their results. So an injury known before
+    the season (Tatum, 2025-26) is in the expectation, as it would be in a preseason forecast. Player ratings start
+    in 2015-16, so this covers 2016-17 on. Cached at data/preseason_expectations.parquet; this season is redone each call.
+    """
+    from scipy.stats import norm
+    from team_projection import CURRENT, SEASONS as TP_SEASONS, _asof_minutes, _centered, _cut, _roster_raw, load_games, load_or_fit_projection
+    path = DATA_DIR / "preseason_expectations.parquet"
+    seasons = seasons or [s for s in TP_SEASONS[1:]]
+    have = pd.read_parquet(path) if path.exists() and not refresh else pd.DataFrame(columns=["SEASON"])
+    todo = [s for s in seasons if s not in set(have["SEASON"]) or s == CURRENT]
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):
+        proj = load_or_fit_projection(df_master, rating_model, max_age_days=400)
+    rows = [have[~have["SEASON"].isin(todo)]]
+    for s in todo:
+        g = load_games(s)
+        teams = sorted(set(g["HOME"]) | set(g["AWAY"]))
+        day = _cut(g, EXPECT_GAMES)[2]
+        raw = _roster_raw(_asof_minutes(s, day), s, proj.ratings, teams)
+        net = proj.roster_weight * _centered(raw)
+        rows.append(pd.DataFrame({"SEASON": s, "TEAM": teams, "EXP_NET": net.to_numpy(), "EXP_W_PCT": norm.cdf(net.to_numpy() / GAME_SD)}))
+    out = pd.concat(rows, ignore_index=True)
+    out.to_parquet(path, index=False)
+    return out
+
+
 # ---------------------------------------------------------------- Coach of the Year voting
 
 COY_FEATURES = {
@@ -347,13 +385,18 @@ COY_FEATURES = {
     "NET": "net rating", "NET_CHANGE": "net rating vs last season", "SEED": "conference seed (lower is better)",
     "FIRST_YEAR": "first season with the team", "PAST_WINS": "Coach of the Year wins before (since 2004-05)",
     "RETURNING": "share of minutes from last season's players", "PART_SEASON": "coached only part of the season",
+    "OVER_EXPECT": "record vs preseason expectation", "EXP_W_PCT": "preseason expectation",
 }
 COY_PENALTIES = (0.003, 0.01, 0.03, 0.1, 0.3)
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 
-def _coy_frame(stats, coaches, votes):
-    """One row per coach who ran half or more of a team-season, with COY_FEATURES (raw and z-scored within season) and his vote share."""
+def _coy_frame(stats, coaches, votes, expectations=None):
+    """One row per coach who ran half or more of a team-season, with COY_FEATURES (raw and z-scored within season) and his vote share.
+
+    expectations: preseason_expectations(); where a season has none (before 2016-17, or not given), the expectation
+    is EXPECT_CARRY of last season's net rating. EXP_SOURCE says which."""
+    from scipy.stats import norm
     s = stats.sort_values("SEASON").copy()
     order = sorted(s["SEASON"].unique())
     prev = {b: a for a, b in zip(order, order[1:])}
@@ -361,6 +404,13 @@ def _coy_frame(stats, coaches, votes):
     s["LAST_W_PCT"] = [last["W_PCT"].get((prev.get(x), t), np.nan) for x, t in zip(s["SEASON"], s["TEAM"])]
     s["LAST_NET"] = [last["NET"].get((prev.get(x), t), np.nan) for x, t in zip(s["SEASON"], s["TEAM"])]
     s["WIN_CHANGE"], s["NET_CHANGE"] = s["W_PCT"] - s["LAST_W_PCT"], s["NET"] - s["LAST_NET"]
+    s["EXP_W_PCT"], s["EXP_SOURCE"] = norm.cdf(EXPECT_CARRY * s["LAST_NET"] / GAME_SD), "last season"
+    if expectations is not None:
+        e = expectations.set_index(["SEASON", "TEAM"])["EXP_W_PCT"]
+        roster = pd.Series([e.get((x, tm), np.nan) for x, tm in zip(s["SEASON"], s["TEAM"])], index=s.index)
+        s.loc[roster.notna(), "EXP_SOURCE"] = "roster"
+        s["EXP_W_PCT"] = roster.fillna(s["EXP_W_PCT"])
+    s["OVER_EXPECT"] = s["W_PCT"] - s["EXP_W_PCT"]
     s["CONF"] = np.where(s["TEAM"].isin(EAST), "East", "West")
     s["SEED"] = s.groupby(["SEASON", "CONF"])["W_PCT"].rank(ascending=False, method="min")
     c = coaches.copy()
@@ -388,9 +438,10 @@ class COYModel:
     penalty: float
     temperature: float
     check: pd.DataFrame
+    expectations: pd.DataFrame = None
 
 
-def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True):
+def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True, expectations=None, features=None):
     """Coach of the Year voting model: each season's vote shares as a softmax over its coaches, tested a season at a time.
 
     check: every season predicted without seeing it, the real winner, the model's pick, the winner's rank
@@ -398,9 +449,10 @@ def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True):
     """
     from awards import _fit_shares, _softmax
     from scipy.optimize import minimize_scalar
-    f = _coy_frame(stats, coaches, votes)
+    features = features or list(COY_FEATURES)
+    f = _coy_frame(stats, coaches, votes, expectations)
     f = f[f["VOTED"]].reset_index(drop=True)
-    cols = [f"Z_{k}" for k in COY_FEATURES]
+    cols = [f"Z_{k}" for k in features]
     X = f[cols].to_numpy(float)
     seasons = sorted(f["SEASON"].unique())
     rows_of = {s: np.flatnonzero((f["SEASON"] == s).to_numpy()) for s in seasons}
@@ -426,7 +478,7 @@ def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True):
                      "BEST_RECORD": here["COACH"].iloc[int(np.argmax(here["W_PCT"].to_numpy()))],
                      "MOST_IMPROVED": here["COACH"].iloc[int(np.argmax(here["WIN_CHANGE"].to_numpy()))]})
     check = pd.DataFrame(rows)
-    w = pd.Series(_fit_shares(X, list(rows_of.values()), list(target.values()), penalty), index=list(COY_FEATURES))
+    w = pd.Series(_fit_shares(X, list(rows_of.values()), list(target.values()), penalty), index=features)
     w = w.sort_values(key=np.abs, ascending=False)
     if verbose:
         n = len(seasons)
@@ -436,7 +488,7 @@ def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True):
               f"in the top three {int((check['WINNER_RANK'] <= 3).sum())} of {n}")
         print(f"  for comparison, the best record picks the winner {hit('BEST_RECORD')}, the biggest improvement {hit('MOST_IMPROVED')}")
         print("What voters reward: " + ", ".join(f"{COY_FEATURES[k]} ({v:+.2f})" for k, v in w.head(6).items()))
-    return COYModel(w, penalty, temperature, check)
+    return COYModel(w, penalty, temperature, check, expectations)
 
 
 def predict_coy(model, stats, coaches, votes, season, top=10):
@@ -444,14 +496,15 @@ def predict_coy(model, stats, coaches, votes, season, top=10):
 
     Early in a season it is "if the vote were today", on records so far, and far too sure of itself."""
     from awards import _softmax
-    f = _coy_frame(stats, coaches, votes)
+    f = _coy_frame(stats, coaches, votes, model.expectations)
     f = f[f["SEASON"] == season].reset_index(drop=True)
     if f.empty:
         raise ValueError(f"no coaches with stats for {season}")
-    Z = f[[f"Z_{k}" for k in COY_FEATURES]].set_axis(list(COY_FEATURES), axis=1)
+    Z = f[[f"Z_{k}" for k in model.weights.index]].set_axis(list(model.weights.index), axis=1)
     pull = Z * model.weights.reindex(Z.columns)
     score = pull.sum(axis=1).to_numpy()
     out = pd.DataFrame({"COACH": f["COACH"], "TEAM": f["TEAM"], "W_PCT": f["W_PCT"].round(3), "LAST_W_PCT": f["LAST_W_PCT"].round(3),
+                        "EXP_W_PCT": f["EXP_W_PCT"].round(3), "OVER_EXPECT": f["OVER_EXPECT"].round(3),
                         "NET": f["NET"], "NET_CHANGE": f["NET_CHANGE"].round(1), "SEED": f["SEED"].astype(int),
                         "FIRST_YEAR": f["FIRST_YEAR"].astype(bool), "WIN_CHANCE": _softmax(model.temperature * score).round(3),
                         "WHY": [", ".join(COY_FEATURES[k] for k, v in r.nlargest(2).items() if v > 0.15) for _, r in pull.iterrows()]})
