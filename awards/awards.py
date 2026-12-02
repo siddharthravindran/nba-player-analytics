@@ -2267,11 +2267,13 @@ def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", to
     return out.head(top).reset_index(drop=True)
 
 
-def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="per_possession", min_minutes_before=1000):
+def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", min_minutes_before=1000):
     """Who has improved the most since last season.
 
-    by="per_possession" (default): the rise in PER_POSS (the two ratings averaged, per 100 possessions): he got better.
-    by="value": the rise in wins added at an 82-game pace: he contributes more, which a bigger role counts toward.
+    by="value" (default): the rise in wins added at an 82-game pace: he contributes more, which a bigger role counts
+    toward. Closer to what the award rewards: every winner 2016-17 to 2025-26 ranks 1st to 12th by it (two 1st).
+    by="per_possession": the rise in PER_POSS (the two ratings averaged, per 100 possessions): he got better per
+    possession. Noisier, and far from the voters (Siakam 2019 30th, Daniels 2025 43rd).
     Needs min_minutes_before last season and 40%+ of his team's minutes this season, and the 65-game rule.
     AGE_NORM is the typical change at his age (coaches.age_curve) and BEYOND_AGE the rise over it, for the 21-year-olds
     whose growth is expected. AGREE counts our two ratings' and Basketball-Reference's BPM's rises (value: win shares
