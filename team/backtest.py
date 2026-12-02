@@ -7,7 +7,7 @@
     carried_forward(bt, df_master)               # against a tougher baseline: last season's wins, unchanged (~1 minute)
     calibration_chart(bt, "docs/backtest_calibration.png")
 
-    python3 backtest.py                          # runs it, saves data/backtest.parquet and prints the summary
+    python3 team/backtest.py                          # runs it, saves data/backtest.parquet and prints the summary
 
 For each season-end in STARTS the rating model, aging curve, price of a win, minutes, rookie growth and availability are
 refitted on that season and earlier. Every contract is then projected up to three seasons ahead and compared with the
@@ -20,6 +20,11 @@ Read with care
   - It is a season-end test: no 16-game samples. Title value, re-signing rights and options are left out.
   - The first two starts have too little history to price a win, so they borrow the next one's price.
 """
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+import nba_paths  # noqa: E402,F401  (every project folder on the import path)
+
 import contextlib
 import io
 

@@ -1,6 +1,6 @@
 """When do the NBA standings settle?
 
-    python3 standings_convergence.py            # seasons ending 2016..2026, 82-game ones only
+    python3 team/standings_convergence.py            # seasons ending 2016..2026, 82-game ones only
 
 Source: Basketball-Reference's "standings by date" pages, one per conference
 per season. Each row is a date and each cell a team with its record that day,
@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = Path(__file__).resolve().parents[1]                 # the repo root
 CACHE_DIR, DATA_DIR, FIG_DIR = PROJECT_DIR / "cache", PROJECT_DIR / "data", PROJECT_DIR / "figures"
 
 BASE = "https://www.basketball-reference.com"

@@ -1,0 +1,17 @@
+# Pipeline
+
+Data extraction and the charting utilities everything else is built on.
+
+- **`nba_viz_utils.py`**: pulls the NBA stats API (box, advanced, tracking, play types, shot locations, hustle, clutch,
+  on/off) into `df_master`, one row per player-season, with caching (`cache/`) and the chart helpers.
+- **`bbref_stats.py`**: Basketball-Reference: advanced stats, contracts, the injury report, the MVP tracker.
+- **`update_master.py`**: refreshes the season in progress, checks it and saves a backup. Scheduled nightly by
+  `launchd/com.nbadatavis.update-master.plist`.
+
+  ```bash
+  python3 pipeline/update_master.py --extras      # from the repo root
+  ```
+- **`team_stats.py`**: team-level shot zones, play types and contested shots, both ends of the floor.
+- **`monthly_splits.py`**, **`player_profiles.py`**, **`archetypes.py`**: month-by-month splits, style profiles, and
+  offensive roles clustered from play-type shares.
+- **`ask_plot.py`**: ask for a chart in plain English.

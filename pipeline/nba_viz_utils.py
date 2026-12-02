@@ -36,7 +36,7 @@ from nba_api.stats.static import teams as _static_teams
 # SECTION 1: NBA.com CONSTANTS & CONFIG
 # =============================================================================
 
-PROJECT_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
+PROJECT_DIR = Path(__file__).resolve().parents[1] if "__file__" in globals() else Path.cwd()   # the repo root
 CACHE_DIR = PROJECT_DIR / "cache"
 DATA_DIR  = PROJECT_DIR / "data"
 FIG_DIR   = PROJECT_DIR / "figures"

@@ -27,7 +27,7 @@ import pandas as pd
 import requests
 from unidecode import unidecode
 
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = Path(__file__).resolve().parents[1]                 # the repo root
 CACHE_DIR, DATA_DIR = PROJECT_DIR / "cache", PROJECT_DIR / "data"
 
 BASE = "https://www.basketball-reference.com"

@@ -1,9 +1,9 @@
 """Refresh the in-progress season in the master — the notebook's "Refresh the master" cells as a script.
 
-    python3 update_master.py              # refresh, check, save + timestamped backup
-    python3 update_master.py --dry-run    # refresh and check, write nothing
-    python3 update_master.py --extras     # also team tables and monthly splits
-    python3 update_master.py --keep-backups 30
+    python3 pipeline/update_master.py              # refresh, check, save + timestamped backup
+    python3 pipeline/update_master.py --dry-run    # refresh and check, write nothing
+    python3 pipeline/update_master.py --extras     # also team tables and monthly splits
+    python3 pipeline/update_master.py --keep-backups 30
 
 Meant to run unattended every morning (see launchd/com.nbadatavis.update-master.plist),
 so it is careful about what it writes:

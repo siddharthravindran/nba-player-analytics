@@ -3,7 +3,7 @@ Find players whose SHAP drivers are MOST DIFFERENT from the league norm.
 Great for showing that the feature SET is the same for everyone, but WHICH features
 matter varies by player — answering "are the attributes the same for all players?"
 
-Run from the repo root:  python3 find_distinctive_players.py
+Run from the repo root:  python3 salary/find_distinctive_players.py
 """
 import pandas as pd, numpy as np
 
