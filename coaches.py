@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 from bbref_stats import _get
-from nba_viz_utils import DATA_DIR, cached_fetch
+from nba_viz_utils import DATA_DIR, cached_fetch, should_refresh
 
 __all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations", "coaching_excess", "deserving_coy", "coy_history", "age_curve",
            "COACH_STATS"]
@@ -217,14 +217,22 @@ def _returning(seasons):
     return pd.concat(rows).reset_index()
 
 
-def team_coaching_stats(seasons=None, refresh=False):
+def team_coaching_stats(seasons=None, refresh=False, current=False):
     """One row per team-season: COACH_STATS plus RETURNING (share of minutes from last season's players).
 
     Cached at data/team_coaching_stats.parquet. The first build makes about 400 requests (team stats
     from 2004-05, play types from 2015-16), roughly 15-20 minutes; the cached files make later builds instant.
+    current=True adds the season in progress, rebuilt on every call (predict_coy, style_changes and
+    deserving_coy need it; follow_the_coach and fit_coy_model leave it out on their own).
     """
     path = DATA_DIR / "team_coaching_stats.parquet"
     seasons = seasons or _seasons()
+    if current:
+        from team_projection import CURRENT
+        done = team_coaching_stats(seasons, refresh)
+        prev = f"{int(CURRENT[:4]) - 1}-{CURRENT[2:4]}"
+        now = _one_season(CURRENT).merge(_returning([prev, CURRENT]), on=["SEASON", "TEAM"], how="left")
+        return pd.concat([done[done["SEASON"] != CURRENT], now], ignore_index=True)
     if path.exists() and not refresh:
         t = pd.read_parquet(path)
         if set(seasons) <= set(t["SEASON"]):
@@ -575,7 +583,7 @@ def _team_minutes(season):
     for tid, abbr in TEAM_ABBR.items():
         d = cached_fetch(f"team_player_minutes_{season}_{abbr}", lambda tid=tid: LeagueDashPlayerStats(
             season=season, team_id_nullable=tid, season_type_all_star="Regular Season", per_mode_detailed="Totals",
-            timeout=60).get_data_frames()[0])
+            timeout=60).get_data_frames()[0], force_refresh=should_refresh(season, "Regular Season"))   # the season in progress moves
         time.sleep(0.4)
         rows.append(pd.DataFrame({"PLAYER_ID": d["PLAYER_ID"].astype(int), "TEAM": abbr, "GP": d["GP"], "MINUTES": d["MIN"].astype(float)}))
     return pd.concat(rows, ignore_index=True)
@@ -642,7 +650,7 @@ def coaching_excess(df_master, rating_model, seasons=None, refresh=False):
     return out
 
 
-def deserving_coy(df_master, rating_model, coaches, stats=None, votes=None, season="2026-27", top=10, voters=None):
+def deserving_coy(df_master, rating_model, coaches, stats=None, votes=None, season="2026-27", top=10, voters=None, excess=None):
     """Who has earned Coach of the Year: the most wins his team added beyond what its players explain.
 
     VALUE       SHRUNK excess margin (coaching_excess) in wins over an 82-game season: about 2.7 wins per point per game
@@ -660,7 +668,7 @@ def deserving_coy(df_master, rating_model, coaches, stats=None, votes=None, seas
     their ratings (OKC 2022-25, San Antonio 2025-26), luck and health. Style (shot quality, three-point rate) does
     follow the coach; this measures results.
     """
-    e = coaching_excess(df_master, rating_model)
+    e = coaching_excess(df_master, rating_model) if excess is None else excess      # excess: a coaching_excess() to reuse
     e = e[e["SEASON"] == season]
     prim = primary_coaches(coaches)
     d = prim[prim["SEASON"] == season].merge(e, on=["SEASON", "TEAM"])
@@ -686,8 +694,9 @@ def coy_history(df_master, rating_model, coaches, votes, stats=None):
     """Every finished season since 2016-17: the Coach of the Year next to who deserved it by deserving_coy."""
     from team_projection import CURRENT, SEASONS as TP_SEASONS
     rows = []
+    excess = coaching_excess(df_master, rating_model)                    # once, not once a season
     for s in [x for x in TP_SEASONS[1:] if x != CURRENT]:
-        d = deserving_coy(df_master, rating_model, coaches, stats, votes, season=s, top=100)
+        d = deserving_coy(df_master, rating_model, coaches, stats, votes, season=s, top=100, excess=excess)
         won = votes[(votes["SEASON"] == s) & (votes["FINISH"] == 1)]
         if won.empty:
             continue
