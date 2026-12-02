@@ -12,17 +12,28 @@ Two kinds of model for each award, kept side by side rather than blended, becaus
 | Award | Voters (held-out seasons) | Deserves |
 |---|---|---|
 | MVP | winner picked 9 of 11, in the top three 11 of 11 | `deserving_mvp`: total wins added, or `by="per_possession"`; `mvp_history` compares every past winner |
-| Defensive Player of the Year | 7 of 11, top three 9 of 11 | `deserving_dpoy`: defensive wins added; box scores see rim protection better than perimeter defense |
+| Defensive Player of the Year | 7 of 11, top three 9 of 11 | `deserving_dpoy`: three defensive categories weighted equally (below); matches the winner 6 of 11 |
 | Coach of the Year | 11 of 21; the strongest input is the record against a preseason expectation from the roster | `deserving_coy`: margin beyond what the players' pre-season ratings explain |
 | All-NBA, All-Star | `predict_allnba`, `predict_allstars` | `deserving_allnba`, `deserving_allstars`, `picked_vs_deserving` |
 | Rookie of the Year | `fit_roy_model` | `deserving_roy`: wins added among rookies; matches the winner 7 of 10 seasons |
 | Sixth Man | `fit_smoy_model` | `deserving_smoy`: wins added in games off the bench only |
 | Most Improved | `fit_mip_model` | `deserving_mip`: rise in wins added at an 82-game pace (or per possession); every winner ranks 1st to 12th |
-| All-Defensive | `pick_all_defense` | `deserving_alldefense`: top ten by defensive wins added, two teams of five |
+| All-Defensive | `pick_all_defense` | `deserving_alldefense`: the same categories, defended FG% and activity measured within each position; 61 of 100 picks 2016-17 to 2025-26 match the real teams |
 
 `award_history("roy" / "smoy" / "mip", ...)` lists every past winner next to who deserved it.
 
 Each `fit_*` prints its season-by-season test; `.check` has the table and `.weights` what voters reward.
+
+## Defense, for "who deserves it"
+
+`defense_categories` scores every player on three categories, weighted equally: **advanced** (our defensive rating,
+defensive BPM, defensive win shares per 48), **defended FG%** (opponents' FG% against their usual with him the closest
+defender, FG% allowed at the rim, both shrunk by attempts) and **activity** (contests, deflections, charges per 36).
+Tested against team defense (each team's players' scores from the season before, at this season's minutes, 300
+team-seasons): advanced predicts it best (r 0.59), defended FG% next (0.42), activity 0.21. On/off is left out: a
+single season of it repeats at only 0.29. Equal weights are a choice: the advanced stats alone put defensive
+rebounders first (Jokic first for 2022-23); with all three he is out of the All-Defensive top ten in every season.
+Early in a season the categories are blended with last season's. None of it knows who a player guarded.
 
 ## What follows the coach (`coaches.py`)
 

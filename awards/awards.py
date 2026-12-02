@@ -103,7 +103,7 @@ TEAM_NAMES = {3: "1st", 2: "2nd", 1: "3rd"}
 DEFENSE_TEAM_NAMES = {2: "1st", 1: "2nd"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
-__all__ = ["KNOWN_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "fit_alldefense_model", "pick_all_defense",
+__all__ = ["KNOWN_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
            "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp"]
 
 
@@ -2094,7 +2094,7 @@ def predict_dpoy(voters, df_master, rating_model, season="2026-27", top=15):
     return out.head(top) if top else out
 
 
-def _defense_added(df_master, rating_model, bpm_model, season):
+def _defense_added(df_master, rating_model, bpm_model, season, min_min=None):
     """Rotation players' defensive value so far by the two models: LEBRON_DW / BPM_DW (defensive rating x minutes, in wins
     over an average defender), LEBRON_D / BPM_D (per 100 possessions), DVALUE and D_PER_POSS (their averages)."""
     from player_ranking import fit_rating_model
@@ -2102,7 +2102,7 @@ def _defense_added(df_master, rating_model, bpm_model, season):
         bpm_model = fit_rating_model(df_master, target="bpm", verbose=False)
     d = _regular_season(df_master)
     d = d[d["SEASON"] == season].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last").set_index("PLAYER_ID")
-    d = d[d["MIN"] >= POOL_MIN].copy()
+    d = d[d["MIN"] >= (POOL_MIN if min_min is None else min_min)].copy()
     for name, m in (("LEBRON", rating_model), ("BPM", bpm_model)):
         r = rank_players(m, df_master, season, min_min=0, min_gp=0).drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")
         per_point = m.war[0]
@@ -2114,7 +2114,83 @@ def _defense_added(df_master, rating_model, bpm_model, season):
     return d
 
 
-def deserving_dpoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None, by="value"):
+# Defense for "who deserves it", three categories weighted equally (each the mean of its z-scores within the season):
+#   ADVANCED   our defensive rating (LEBRON-based), defensive BPM, defensive win shares per 48
+#   DEFENDED   opponents' FG% below their usual with him the closest defender (shrunk by attempts), FG% allowed at the
+#              rim below the league's (shrunk by rim attempts)
+#   ACTIVITY   contests, deflections, charges drawn, per 36
+# Tested against team defense (each team's players' scores from LAST season, at this season's minutes, 300 team-seasons):
+# advanced predicts it best (r 0.59), defended FG% next (0.42), activity 0.21. On/off is left out: it repeats year to
+# year at only 0.29 and predicts team defense at 0.13, mostly lineup noise in a single season. Equal weights are a
+# choice, not what the test fits (it puts most on advanced): All-Defensive is about stopping people, and the advanced
+# stats alone put defensive rebounders first (Jokic: 1st in 2022-23 by them, 19th here).
+DEFENSE_CATEGORIES = {"ADVANCED": ["D_LEBRON", "BBR_DBPM", "DWS48"], "DEFENDED": ["DEFENDED", "RIM"],
+                      "ACTIVITY": ["CONTEST36", "DEFLECT36", "CHARGE36"]}
+DEFENDED_SHRINK, RIM_SHRINK = 300, 200          # attempts at which his own number counts half (the rest: average)
+FULL_SEASON_MINUTES = 2000                       # DVALUE = DSCORE x minutes / this
+ALLDEFENSE_BY_POSITION = ("DEFENDED", "ACTIVITY")  # deserving_alldefense compares these within G / F / C
+
+
+def _position_group(pos):
+    """Basketball-Reference position -> G, F or C by its first listing (PG-SG and SG -> G, C-PF -> C, SF-PF -> F)."""
+    p = str(pos)
+    return "C" if p.startswith("C") else "G" if p.startswith(("PG", "SG")) else "F"
+
+
+def defense_categories(df_master, rating_model, season, by_position=(), prior_games=None):
+    """Every rotation player's three defensive category scores for a season and their average DSCORE (see DEFENSE_CATEGORIES).
+
+    Standard deviations from the season's rotation players (15+ minutes a game, 30% of the most games played):
+    0 is an average rotation defender, +1 is about the top sixth. Indexed by PLAYER_ID. by_position: categories
+    measured against his own position group instead (guards against guards): a guard defends few rim shots and
+    contests fewer, which says where he plays, not how well. POS is the group.
+
+    The season in progress is blended with last season's scores (prior_games, default EARLY_PRIOR_GAMES: at 20 games
+    this season counts 20 against last season's 25), as the All-Defensive vote model does: 20 games of defended FG%
+    are noise (a full season repeats at only 0.47), and z-scoring stretches the noise back out. A player with no last
+    season is pulled toward average. Finished seasons are their own numbers. CURRENT_WEIGHT shows this season's share."""
+    r = _regular_season(df_master)
+    r = r[r["SEASON"] == season].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last").copy()
+    r.index = r["PLAYER_ID"].astype(int).to_numpy()
+    num = lambda c: pd.to_numeric(r[c], errors="coerce") if c in r else pd.Series(np.nan, index=r.index)
+    rated = rank_players(rating_model, df_master, season, min_min=0, min_gp=0)
+    r["D_LEBRON"] = rated.assign(PID=rated["PLAYER_ID"].astype(int)).groupby("PID")["D_RATING"].mean().reindex(r.index)
+    r["MINUTES"] = num("MIN") * num("GP")
+    r["DWS48"] = num("BBR_DWS") / r["MINUTES"].replace(0, np.nan) * 48
+    for name, col in (("CONTEST36", "CONTESTED_SHOTS"), ("DEFLECT36", "DEFLECTIONS"), ("CHARGE36", "CHARGES_DRAWN")):
+        r[name] = num(col) / num("MIN").replace(0, np.nan) * 36
+    dfga, rfga = num("D_FGA") * num("GP"), num("DEF_RIM_FGA") * num("GP")
+    league_rim = (num("DEF_RIM_FG_PCT") * rfga).sum() / rfga.sum()
+    r["DEFENDED"] = -num("PCT_PLUSMINUS") * dfga / (dfga + DEFENDED_SHRINK)
+    r["RIM"] = -(num("DEF_RIM_FG_PCT") - league_rim) * 100 * rfga / (rfga + RIM_SHRINK)
+    ref = r[(num("MIN") >= 15) & (num("GP") >= POOL_GP_SHARE * num("GP").max())]
+    for cols in DEFENSE_CATEGORIES.values():
+        for c in cols:
+            r["Z_" + c] = ((r[c] - ref[c].mean()) / ref[c].std()).clip(-3, 3)
+    for cat, cols in DEFENSE_CATEGORIES.items():
+        r[cat] = r[["Z_" + c for c in cols]].mean(axis=1)
+    r["POS"] = r["BBR_POS"].map(_position_group) if "BBR_POS" in r else "F"
+    inref = r.index.isin(ref.index)
+    for cat in by_position:
+        g = r.loc[inref].groupby("POS")[cat]
+        r[cat] = ((r[cat] - r["POS"].map(g.mean())) / r["POS"].map(g.std())).clip(-3, 3)
+    r["CURRENT_WEIGHT"] = 1.0
+    every = sorted(_regular_season(df_master)["SEASON"].unique())
+    k = EARLY_PRIOR_GAMES if prior_games is None else prior_games
+    if season == every[-1] and k and every.index(season) > 0:
+        before = defense_categories(df_master, rating_model, every[every.index(season) - 1], by_position, prior_games=0)
+        before = before[before["MINUTES"] >= 500]
+        gp = pd.to_numeric(r["GP"], errors="coerce").fillna(0)
+        r["CURRENT_WEIGHT"] = gp / (gp + k)
+        for cat in DEFENSE_CATEGORIES:
+            r[cat] = r["CURRENT_WEIGHT"] * r[cat] + (1 - r["CURRENT_WEIGHT"]) * before[cat].reindex(r.index).fillna(0.0)
+    r["DSCORE"] = r[list(DEFENSE_CATEGORIES)].mean(axis=1)
+    r["DVALUE_C"] = r["DSCORE"] * r["MINUTES"] / FULL_SEASON_MINUTES
+    return r[list(DEFENSE_CATEGORIES) + ["DSCORE", "DVALUE_C", "MINUTES", "POS", "CURRENT_WEIGHT"]]
+
+
+def deserving_dpoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None, by="value", measure="categories",
+                   by_position=()):
     """Who has earned Defensive Player of the Year: the most defensive value so far, among players who can reach 65 games.
 
     by="value": DVALUE, defensive wins added (defensive rating x minutes, the two models averaged).
@@ -2122,34 +2198,52 @@ def deserving_dpoy(df_master, rating_model, bpm_model=None, season="2026-27", to
     AGREE counts how many of three have him first: our two defensive ratings and Basketball-Reference's defensive
     win shares (by="value") or defensive BPM (by="per_possession"). No reputation, no team defense for its own sake.
 
-    The weakest box score area: all three lean on blocks, steals and defensive rebounds, so rim protectors are
-    easier to see than perimeter stoppers. RIM columns (shots defended at the rim and opponents' FG% there) are
-    shown for the bigs. For a finished season VOTE_FINISH / VOTE_SHARE are the real voting; this season, with
-    voters (fit_dpoy_model), WIN_CHANCE.
+    measure="categories" (default): the three DEFENSE_CATEGORIES weighted equally (defense_categories). by="value":
+    DVALUE = DSCORE x minutes / 2,000, so playing more counts; by="per_possession": DSCORE. AGREE then counts how many of
+    the three categories have him first (All-Defensive: top ten). measure="rating": the defensive half of the two
+    ratings only, as above; it leans on defensive rebounds and steals (Jokic first for 2022-24).
+
+    Every version sees rim protection better than perimeter stoppers: none of them knows who he guarded. For a finished
+    season VOTE_FINISH / VOTE_SHARE are the real voting; this season, with voters (fit_dpoy_model), WIN_CHANCE.
     """
     if by not in ("value", "per_possession"):
         raise ValueError('by must be "value" or "per_possession"')
-    d = _defense_added(df_master, rating_model, bpm_model, season)
+    if measure not in ("categories", "rating"):
+        raise ValueError('measure must be "categories" or "rating"')
+    d = _defense_added(df_master, rating_model, bpm_model, season, min_min=DEFENSE_POOL_MIN)
+    cats = defense_categories(df_master, rating_model, season, by_position)
+    cats.index = cats.index.astype(str) if d.index.dtype == object else cats.index      # the master keeps ids as text
+    d = d.join(cats.drop(columns="MINUTES"), how="left")
     current = season == _regular_season(df_master)["SEASON"].max()
     d["TEAM_GAMES"] = d.groupby("TEAM_ABBREVIATION")["GP"].transform("max")
     d["SEASON"] = season
     d["OUT"] = d["PLAYER_NAME"].map(KNOWN_ABSENCES).fillna(0).astype(float) if current else 0.0
     d = d[_can_reach(d)].copy()
-    if by == "value":
+    if by == "per_possession":
+        d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
+    if measure == "categories":
+        share = d["MIN"] * d["GP"] / FULL_SEASON_MINUTES if by == "value" else 1.0
+        for cat in DEFENSE_CATEGORIES:
+            d[f"{cat}_V"] = d[cat] * share
+        key = "DVALUE_C" if by == "value" else "DSCORE"
+        ranks = {f"{cat}_RANK": f"{cat}_V" for cat in DEFENSE_CATEGORIES}
+    elif by == "value":
         key, ranks = "DVALUE", {"LEBRON_RANK": "LEBRON_DW", "BPM_RANK": "BPM_DW", "DWS_RANK": "BBR_DWS"}
     else:
-        d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
         key, ranks = "D_PER_POSS", {"LEBRON_RANK": "LEBRON_D", "BPM_RANK": "BPM_D", "BBR_DBPM_RANK": "BBR_DBPM"}
+    d = d.dropna(subset=[key])
     for rank, col in ranks.items():
         d[rank] = pd.to_numeric(d[col], errors="coerce").rank(ascending=False, method="min").astype("Int64")
     d["AGREE"] = (d[list(ranks)] == 1).fillna(False).sum(axis=1)
     d["RANK"] = d[key].rank(ascending=False, method="first").astype(int)
     d["FROM_1"] = d[key] - d[key].max()
     out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "GP": d["GP"].astype(int),
-                        "MIN": d["MIN"], "STL": d["STL"], "BLK": d["BLK"], "DREB": d.get("DREB"),
+                        "POS": d.get("POS"), "MIN": d["MIN"], "STL": d["STL"], "BLK": d["BLK"], "DREB": d.get("DREB"),
                         "RIM_FGA": d.get("DEF_RIM_FGA"), "RIM_FG_PCT": d.get("DEF_RIM_FG_PCT"),
-                        "DVALUE": d["DVALUE"].round(2), "D_PER_POSS": d["D_PER_POSS"].round(2), "FROM_1": d["FROM_1"].round(2),
-                        **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
+                        **({cat: d[cat].round(2) for cat in DEFENSE_CATEGORIES} if measure == "categories" else {}),
+                        **({"DSCORE": d["DSCORE"].round(2), "DVALUE": d["DVALUE_C"].round(2)} if measure == "categories" else
+                           {"DVALUE": d["DVALUE"].round(2), "D_PER_POSS": d["D_PER_POSS"].round(2)}),
+                        "FROM_1": d["FROM_1"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
     if not current:
         votes = _dpoy_votes()
         votes = votes[votes["yr"] == int(season[:4])].set_index("name_key")
@@ -2160,11 +2254,11 @@ def deserving_dpoy(df_master, rating_model, bpm_model=None, season="2026-27", to
         p = predict_dpoy(voters, df_master, rating_model, season, top=None).set_index("Player")
         out["WIN_CHANCE"] = out["Player"].map(p["WIN_CHANCE"]).fillna(0.0).round(3)
     out = out[out["RANK"] <= top].sort_values("RANK").reset_index(drop=True)
-    out.attrs.update(season=season, by=by)
+    out.attrs.update(season=season, by=by, measure=measure, key={"DVALUE_C": "DVALUE"}.get(key, key))
     return out
 
 
-def dpoy_history(df_master, rating_model, bpm_model=None, seasons=None, by="value"):
+def dpoy_history(df_master, rating_model, bpm_model=None, seasons=None, by="value", measure="categories"):
     """Every finished season: the Defensive Player of the Year next to who deserved it by deserving_dpoy."""
     from player_ranking import fit_rating_model
     if bpm_model is None:
@@ -2173,11 +2267,11 @@ def dpoy_history(df_master, rating_model, bpm_model=None, seasons=None, by="valu
     votes = _dpoy_votes()
     rows = []
     for s in seasons or every[:-1]:
-        d = deserving_dpoy(df_master, rating_model, bpm_model, s, top=1000, by=by)
+        d = deserving_dpoy(df_master, rating_model, bpm_model, s, top=1000, by=by, measure=measure)
         won = votes[(votes["yr"] == int(s[:4])) & (votes["finish"] == 1)]
         if won.empty:
             continue
-        col = "DVALUE" if by == "value" else "D_PER_POSS"
+        col = d.attrs["key"]
         win = d[d["VOTE_FINISH"] == 1]
         best = d.iloc[0]
         rows.append({"SEASON": s, "WINNER": win["Player"].iloc[0] if len(win) else won["name_key"].iloc[0] + " (not in the pool)",
@@ -2319,11 +2413,16 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
     return out.head(top).reset_index(drop=True)
 
 
-def deserving_alldefense(df_master, rating_model, bpm_model=None, season="2026-27", by="value", next_up=5):
+def deserving_alldefense(df_master, rating_model, bpm_model=None, season="2026-27", by="value", next_up=5, measure="categories",
+                         by_position=ALLDEFENSE_BY_POSITION):
     """Who has earned an All-Defensive team: the top ten by defensive wins added (deserving_dpoy), five a team, no positions
-    (the league dropped them in 2023-24). AGREE here: how many of the three yardsticks have him in the top ten.
+    (the league dropped them in 2023-24). AGREE here: how many of the three categories (measure="rating": yardsticks)
+    have him in the top ten. Defended FG% and activity are measured against his position group (ALLDEFENSE_BY_POSITION):
+    league-wide, both are big men's numbers and the teams come out all centers (2023-24: ten of ten). By position, 61 of
+    the 100 picks 2016-17 to 2025-26 match the real teams (rating only: 55; league-wide: 49). DPOY stays league-wide:
+    it asks for the best defender, and by position it matched 2 of 11 winners against 6.
     MADE is the team he was really named to, for a finished season."""
-    d = deserving_dpoy(df_master, rating_model, bpm_model, season, top=10 + next_up, by=by)
+    d = deserving_dpoy(df_master, rating_model, bpm_model, season, top=10 + next_up, by=by, measure=measure, by_position=by_position)
     cols = [c for c in d.columns if c.endswith("_RANK")]
     d["AGREE"] = (d[cols] <= 10).fillna(False).sum(axis=1)
     d.insert(1, "DESERVES", np.select([d["RANK"] <= 5, d["RANK"] <= 10], ["1st", "2nd"], ""))
