@@ -103,7 +103,7 @@ TEAM_NAMES = {3: "1st", 2: "2nd", 1: "3rd"}
 DEFENSE_TEAM_NAMES = {2: "1st", 1: "2nd"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
-__all__ = ["KNOWN_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "fit_alldefense_model", "pick_all_defense",
+__all__ = ["KNOWN_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "fit_alldefense_model", "pick_all_defense",
            "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp"]
 
 
@@ -802,8 +802,9 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
 _defense_cache = {}
 
 
-def _wins_added(df_master, rating_model, bpm_model, season):
-    """Rotation players' wins so far by the two ratings: LEBRON_W, BPM_W and VALUE, their average."""
+def _wins_added(df_master, rating_model, bpm_model, season, min_min=None):
+    """Rotation players' wins so far by the two ratings: LEBRON_W, BPM_W and VALUE, their average.
+    min_min: minutes a game to be included (default POOL_MIN, the All-NBA floor; rookies and bench players need less)."""
     from player_ranking import fit_rating_model
     if bpm_model is None:
         bpm_model = fit_rating_model(df_master, target="bpm", verbose=False)
@@ -812,7 +813,7 @@ def _wins_added(df_master, rating_model, bpm_model, season):
         wins[name] = rank_players(m, df_master, season, min_min=0, min_gp=0).drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")
     d = _regular_season(df_master)
     d = d[d["SEASON"] == season].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last").set_index("PLAYER_ID")
-    d = d[d["MIN"] >= POOL_MIN].copy()
+    d = d[d["MIN"] >= (POOL_MIN if min_min is None else min_min)].copy()
     for name, w in wins.items():
         d[f"{name}_W"] = w["WINS"].reindex(d.index)
         d[f"{name}_R"] = w["RATING"].reindex(d.index)                   # per 100 possessions, for per-possession rankings
@@ -2183,4 +2184,171 @@ def dpoy_history(df_master, rating_model, bpm_model=None, seasons=None, by="valu
                      "DESERVED": best["Player"], "WINNER_RANK": int(win["RANK"].iloc[0]) if len(win) else None,
                      "MARGIN": round(float(best[col] - win[col].iloc[0]), 2) if len(win) else None, "AGREE": int(best["AGREE"]),
                      "RUNNER_UP": d["Player"].iloc[1], "RUNNER_UP_GAP": round(float(best[col] - d[col].iloc[1]), 2)})
+    return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------- who deserves the rest
+# Rookie of the Year, Sixth Man, Most Improved and All-Defensive, built like deserving_mvp: no voters, wins added from
+# the two ratings (or per 100 possessions), AGREE against an outside yardstick, the 65-game rule from 2023-24.
+
+def _eligible_now(d, season, df_master):
+    """The 65-game rule (from 2023-24), as for the other awards: can he still get there?"""
+    current = season == _regular_season(df_master)["SEASON"].max()
+    d = d.copy()
+    d["TEAM_GAMES"] = d.groupby("TEAM_ABBREVIATION")["GP"].transform("max")
+    d["SEASON"] = season
+    d["OUT"] = d["PLAYER_NAME"].map(KNOWN_ABSENCES).fillna(0).astype(float) if current else 0.0
+    return d[_can_reach(d)], current
+
+
+def _rank_by(d, key, ranks, first=1):
+    """RANK and FROM_1 by `key`; each yardstick's league rank; AGREE = how many of them have him in the top `first`."""
+    for rank, col in ranks.items():
+        d[rank] = pd.to_numeric(d[col], errors="coerce").rank(ascending=False, method="min").astype("Int64")
+    d["AGREE"] = (d[list(ranks)] <= first).fillna(False).sum(axis=1)
+    d["RANK"] = d[key].rank(ascending=False, method="first").astype(int)
+    d["FROM_1"] = d[key] - d[key].max()
+    return d.sort_values("RANK")
+
+
+def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value"):
+    """Who has earned Rookie of the Year: the most wins added so far among rookies (the Rookie of the Year pool:
+    first NBA season, 12+ minutes a game), or by="per_possession" (40%+ of his team's minutes). AGREE counts our two
+    ratings and Basketball-Reference's win shares (per possession: BPM) having him first. VOTE_SHARE for a finished season."""
+    pool = _award_pool(df_master, rating_model, "roy")
+    pool = pool[pool["SEASON"] == season]
+    d = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
+    d = d[d.index.astype(str).isin(pool["PID"])]
+    d, current = _eligible_now(d, season, df_master)
+    if by == "value":
+        key, ranks = "VALUE", {"LEBRON_RANK": "LEBRON_W", "BPM_RANK": "BPM_W", "WS_RANK": "BBR_WS"}
+    else:
+        d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]]
+        key, ranks = "PER_POSS", {"LEBRON_RANK": "LEBRON_R", "BPM_RANK": "BPM_R", "BBR_BPM_RANK": "BBR_BPM"}
+    d = _rank_by(d.copy(), key, ranks)
+    out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "GP": d["GP"].astype(int),
+                        "MIN": d["MIN"], **_box(d), "VALUE": d["VALUE"].round(2), "PER_POSS": d["PER_POSS"].round(2),
+                        "FROM_1": d["FROM_1"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
+    if not current:
+        share = pool.set_index("PID")["SHARE"]
+        out["VOTE_SHARE"] = d.index.astype(str).map(share).fillna(0.0).to_numpy().round(3)
+    return out.head(top).reset_index(drop=True)
+
+
+def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value"):
+    """Who has earned Sixth Man of the Year: wins added in his games off the bench only (the Sixth Man pool: came off
+    the bench in more games than he started, 15+ minutes a game), so his starts don't count toward a bench award.
+
+    BENCH_VALUE  wins added x his share of minutes that came in bench games (NBA stats' starter/bench split)
+    by="per_possession": the rating, among bench players with 40%+ of... (his bench minutes are the floor: 1,000+ over 82)
+    AGREE counts our two ratings and Basketball-Reference's win shares (scaled the same way) having him first."""
+    pool = _award_pool(df_master, rating_model, "smoy")
+    pool = pool[pool["SEASON"] == season]
+    d = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
+    d = d[d.index.astype(str).isin(pool["PID"])]
+    d, current = _eligible_now(d, season, df_master)
+    bench = _bench_split(season).reindex(d.index.astype(str))
+    share = (bench["GP"].to_numpy(float) * bench["MIN"].to_numpy(float)) / (d["GP"] * d["MIN"]).to_numpy(float)
+    d = d.assign(BENCH_SHARE=np.clip(np.nan_to_num(share), 0, 1), BENCH_GP=bench["GP"].to_numpy(), BENCH_MIN=bench["MIN"].to_numpy())
+    for c in ("LEBRON_W", "BPM_W", "VALUE", "BBR_WS"):
+        d[c] = pd.to_numeric(d[c], errors="coerce") * d["BENCH_SHARE"]
+    if by == "value":
+        key, ranks = "VALUE", {"LEBRON_RANK": "LEBRON_W", "BPM_RANK": "BPM_W", "WS_RANK": "BBR_WS"}
+    else:
+        d = d[d["BENCH_GP"].fillna(0) * d["BENCH_MIN"].fillna(0) >= 1000 / 82 * d["TEAM_GAMES"]]
+        key, ranks = "PER_POSS", {"LEBRON_RANK": "LEBRON_R", "BPM_RANK": "BPM_R", "BBR_BPM_RANK": "BBR_BPM"}
+    d = _rank_by(d.copy(), key, ranks)
+    out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "GP": d["GP"].astype(int),
+                        "BENCH_GP": d["BENCH_GP"], "BENCH_MIN": d["BENCH_MIN"], "PTS": d["PTS"], "BENCH_VALUE": d["VALUE"].round(2),
+                        "PER_POSS": d["PER_POSS"].round(2), "FROM_1": d["FROM_1"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
+    if not current:
+        share = pool.set_index("PID")["SHARE"]
+        out["VOTE_SHARE"] = d.index.astype(str).map(share).fillna(0.0).to_numpy().round(3)
+    return out.head(top).reset_index(drop=True)
+
+
+def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="per_possession", min_minutes_before=1000):
+    """Who has improved the most since last season.
+
+    by="per_possession" (default): the rise in PER_POSS (the two ratings averaged, per 100 possessions): he got better.
+    by="value": the rise in wins added at an 82-game pace: he contributes more, which a bigger role counts toward.
+    Needs min_minutes_before last season and 40%+ of his team's minutes this season, and the 65-game rule.
+    AGE_NORM is the typical change at his age (coaches.age_curve) and BEYOND_AGE the rise over it, for the 21-year-olds
+    whose growth is expected. AGREE counts our two ratings' and Basketball-Reference's BPM's rises (value: win shares
+    per 82) being in the top three. For a finished season, VOTE_FINISH is his place in the real top five.
+    """
+    from coaches import age_curve
+    from team_projection import load_or_fit_projection
+    import contextlib, io
+    every = sorted(_regular_season(df_master)["SEASON"].unique())
+    before = every[every.index(season) - 1]
+    now = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
+    then = _wins_added(df_master, rating_model, bpm_model, before, min_min=10)
+    then = then[then["MIN"] * then["GP"] >= min_minutes_before]
+    d, current = _eligible_now(now[now.index.isin(then.index)], season, df_master)
+    d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
+    t = then.reindex(d.index)
+    pace = lambda x: 82 / x.groupby("TEAM_ABBREVIATION")["GP"].transform("max").clip(lower=1)
+    for c in ("LEBRON_R", "BPM_R", "PER_POSS"):
+        d[f"UP_{c}"] = d[c] - t[c]
+    d["UP_BBR_BPM"] = pd.to_numeric(d["BBR_BPM"], errors="coerce") - pd.to_numeric(t["BBR_BPM"], errors="coerce")
+    for c in ("LEBRON_W", "BPM_W", "VALUE", "BBR_WS"):
+        d[f"UP_{c}"] = pd.to_numeric(d[c], errors="coerce") * pace(d) - pd.to_numeric(t[c], errors="coerce") * pace(then).reindex(d.index)
+    with contextlib.redirect_stdout(io.StringIO()):
+        curve = age_curve(df_master, load_or_fit_projection(df_master, rating_model, max_age_days=400).ratings)
+    d["AGE_NORM"] = pd.to_numeric(d.get("BBR_AGE"), errors="coerce").round().clip(20, 36).map(curve).fillna(0.0)
+    d["BEYOND_AGE"] = d["UP_PER_POSS"] - d["AGE_NORM"]
+    if by == "per_possession":
+        key, ranks = "UP_PER_POSS", {"LEBRON_RANK": "UP_LEBRON_R", "BPM_RANK": "UP_BPM_R", "BBR_BPM_RANK": "UP_BBR_BPM"}
+    elif by == "value":
+        key, ranks = "UP_VALUE", {"LEBRON_RANK": "UP_LEBRON_W", "BPM_RANK": "UP_BPM_W", "WS_RANK": "UP_BBR_WS"}
+    else:
+        raise ValueError('by must be "per_possession" or "value"')
+    d = _rank_by(d, key, ranks, first=3)
+    out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "AGE": d.get("BBR_AGE"),
+                        "GP": d["GP"].astype(int), "MIN": d["MIN"], "MIN_BEFORE": t["MIN"].reindex(d.index), "PTS": d["PTS"],
+                        "PER_POSS": d["PER_POSS"].round(2), "PER_POSS_BEFORE": t["PER_POSS"].reindex(d.index).round(2),
+                        "UP_PER_POSS": d["UP_PER_POSS"].round(2), "AGE_NORM": d["AGE_NORM"].round(2), "BEYOND_AGE": d["BEYOND_AGE"].round(2),
+                        "UP_WINS_82": d["UP_VALUE"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
+    if not current:
+        sel = _mip_selections()
+        sel = sel[sel["yr"] == int(season[:4])].set_index("name_key")["finish"]
+        out["VOTE_FINISH"] = out["Player"].map(norm_name).map(sel).astype("Int64")
+    return out.head(top).reset_index(drop=True)
+
+
+def deserving_alldefense(df_master, rating_model, bpm_model=None, season="2026-27", by="value", next_up=5):
+    """Who has earned an All-Defensive team: the top ten by defensive wins added (deserving_dpoy), five a team, no positions
+    (the league dropped them in 2023-24). AGREE here: how many of the three yardsticks have him in the top ten.
+    MADE is the team he was really named to, for a finished season."""
+    d = deserving_dpoy(df_master, rating_model, bpm_model, season, top=10 + next_up, by=by)
+    cols = [c for c in d.columns if c.endswith("_RANK")]
+    d["AGREE"] = (d[cols] <= 10).fillna(False).sum(axis=1)
+    d.insert(1, "DESERVES", np.select([d["RANK"] <= 5, d["RANK"] <= 10], ["1st", "2nd"], ""))
+    if season != _regular_season(df_master)["SEASON"].max():
+        picks = _alldefense_selections()
+        picks = picks[picks["yr"] == int(season[:4])].set_index("name_key")["weight"].map({2: "1st", 1: "2nd"})
+        d["MADE"] = d["Player"].map(norm_name).map(picks).fillna("")
+    return d.drop(columns=[c for c in ("VOTE_FINISH", "VOTE_SHARE", "WIN_CHANCE") if c in d])
+
+
+def award_history(award, df_master, rating_model, bpm_model=None, by=None):
+    """Every finished season since 2016-17 for "roy", "smoy" or "mip": the winner next to who deserved it, and the
+    winner's rank by that measure. ("mvp" and "dpoy": mvp_history / dpoy_history; All-Defensive: deserving_alldefense's MADE.)"""
+    from player_ranking import fit_rating_model
+    if bpm_model is None:
+        bpm_model = fit_rating_model(df_master, target="bpm", verbose=False)
+    fn = {"roy": deserving_roy, "smoy": deserving_smoy, "mip": deserving_mip}[award]
+    kw = {} if by is None else {"by": by}
+    rows = []
+    for s in [x for x in sorted(_regular_season(df_master)["SEASON"].unique())[:-1] if x >= "2016-17"]:
+        d = fn(df_master, rating_model, bpm_model, s, top=1000, **kw)
+        win = d[d["VOTE_FINISH"] == 1] if "VOTE_FINISH" in d else d[d["VOTE_SHARE"] == d["VOTE_SHARE"].max()]
+        if win.empty or (("VOTE_SHARE" in d) and d["VOTE_SHARE"].max() == 0):
+            winner = "(not in the pool)"
+            rank = None
+        else:
+            winner, rank = win["Player"].iloc[0], int(win["RANK"].iloc[0])
+        rows.append({"SEASON": s, "WINNER": winner, "DESERVED": d["Player"].iloc[0], "WINNER_RANK": rank,
+                     "AGREE": int(d["AGREE"].iloc[0]), "RUNNER_UP": d["Player"].iloc[1]})
     return pd.DataFrame(rows)

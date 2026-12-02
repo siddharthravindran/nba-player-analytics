@@ -15,7 +15,12 @@ Two kinds of model for each award, kept side by side rather than blended, becaus
 | Defensive Player of the Year | 7 of 11, top three 9 of 11 | `deserving_dpoy`: defensive wins added; box scores see rim protection better than perimeter defense |
 | Coach of the Year | 11 of 21; the strongest input is the record against a preseason expectation from the roster | `deserving_coy`: margin beyond what the players' pre-season ratings explain |
 | All-NBA, All-Star | `predict_allnba`, `predict_allstars` | `deserving_allnba`, `deserving_allstars`, `picked_vs_deserving` |
-| All-Defensive, Rookie, Sixth Man, Most Improved | `pick_all_defense`, `fit_roy_model`, `fit_smoy_model`, `fit_mip_model` | |
+| Rookie of the Year | `fit_roy_model` | `deserving_roy`: wins added among rookies; matches the winner 7 of 10 seasons |
+| Sixth Man | `fit_smoy_model` | `deserving_smoy`: wins added in games off the bench only |
+| Most Improved | `fit_mip_model` | `deserving_mip`: rise in wins added at an 82-game pace (or per possession); every winner ranks 1st to 12th |
+| All-Defensive | `pick_all_defense` | `deserving_alldefense`: top ten by defensive wins added, two teams of five |
+
+`award_history("roy" / "smoy" / "mip", ...)` lists every past winner next to who deserved it.
 
 Each `fit_*` prints its season-by-season test; `.check` has the table and `.weights` what voters reward.
 
