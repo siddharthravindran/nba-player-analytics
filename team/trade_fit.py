@@ -40,7 +40,8 @@ Cap space: a team under the cap after a trade needs no matching, so a buyer with
 Rough spots: the apron costs, TAX_SHARE_M and REPEATERS are judgments or partly known (check them). The tax isn't
 probability-weighted: a team $1M under the line is treated as sure to stay there. Salary rules are the matching bands,
 the apron limits and cap room on payrolls added up from Basketball-Reference, with no trade exceptions or sign-date
-limits (pass `untradable`). Pick ownership isn't known. A seller may hold out for more than break-even, and with several
+limits (pass `untradable`). Picks in trade() can be Pick objects (trade_machine): then they're valued with their
+swap terms and checked against pick_ownership (held by the sender, not frozen, the Stepien rule). A seller may hold out for more than break-even, and with several
 interested teams the price is set by the second-best offer, not by SELLER_MIN_M.
 """
 import contextlib
@@ -138,13 +139,26 @@ class TradeContext:
     buyouts: dict = field(default_factory=dict)
     _cache: dict = field(default_factory=dict, repr=False)
 
-    def pick(self, team, year, rnd=1, protect=None, otherwise=()):
+    def holdings(self):
+        """pick_ownership.pick_holdings for this context: who holds which pick."""
+        if "holdings" not in self._cache:
+            from pick_ownership import pick_holdings
+            self._cache["holdings"] = pick_holdings(self.curve, self.odds, carry=self.carry)
+        return self._cache["holdings"]
+
+    def pick(self, team, year, rnd=1, protect=None, otherwise=(), which=None):
         """A team's pick in $M (today's cap dollars). protect=N: top-N protected. otherwise: what it turns into if it
         doesn't convey, [(year, round), ...] of the same team's picks; that year's 2nd is valued for the slots it's
-        protected in (a bad year: a better 2nd), later ones as usual."""
+        protected in (a bad year: a better 2nd), later ones as usual.
+        which=N: instead the N-th pick `team` holds that year (pick_ownership.team_picks(team, ctx.holdings())),
+        with its swap or "least favorable of" terms; protect applies to it, otherwise doesn't."""
         from draft_picks import pick_value, _slot_probs, DRAFT_NOW
         if self.curve is None or self.odds is None:
             raise ValueError("trade_context was built without curve and odds")
+        if which is not None:
+            from pick_ownership import held_row, value_expr
+            h = held_row(self.holdings(), team, year, rnd, which)
+            return value_expr(h["EXPR"], year, rnd, self.curve, self.odds, carry=self.carry, protect=protect)["VALUE_M"]
         if not protect:
             return pick_value(team, year, rnd, self.curve, self.odds, carry=self.carry)
         info = pick_value(team, year, rnd, self.curve, self.odds, protect=protect, carry=self.carry, detail=True)
@@ -462,12 +476,25 @@ def _sides(ctx, moves):
 def trade(ctx, moves, picks=(), simulate=True, sims=4000, tax=True):
     """Any trade, between two teams or more: is each side legal, and what is it worth to each team ($M, today's cap dollars).
 
-    moves: {player: the team he goes to}. picks: [(from team, to team, $M)], e.g. with ctx.pick(...) for the $M.
+    moves: {player: the team he goes to}. picks: [(from team, to team, $M or Pick)]: a Pick (trade_machine) is valued
+    with ctx.pick and checked against pick_ownership (sender holds it, not frozen, Stepien rule).
     Per team: PLAYERS_M (what it gets less what it sends, ctx.value without tax), TAX_M (what the trade saves it in tax,
     tax share and apron costs; negative: costs it), PICKS_M, NET_M (all three), and LEGAL ('' = fine, else why not).
     simulate: this season's projected wins and playoff odds with and without it.
     """
     sides = _sides(ctx, moves)
+    from trade_machine import Pick
+    checks, priced = [], []
+    for frm, to, p in picks:
+        if isinstance(p, Pick):
+            checks.append((frm, to, p.team, p.year, p.rnd, p.which))
+            p = ctx.pick(p.team, p.year, p.rnd, protect=p.protect, which=p.which)
+        priced.append((frm, to, p))
+    picks = priced
+    if checks:
+        from pick_ownership import check_picks
+        for w in check_picks(checks, ctx.holdings()):
+            print(f"⚠️ {w}")
     for frm, to, _ in picks:
         for t in (frm, to):
             sides.setdefault(t, {"out": [], "in": [], "out_m": 0.0, "in_m": 0.0})

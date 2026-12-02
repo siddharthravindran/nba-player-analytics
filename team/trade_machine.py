@@ -9,6 +9,8 @@
 
     trade({"NOP": ["Trey Murphy III"], "MEM": ["Jaylen Wells", Pick("MEM", 2027), Pick("MEM", 2029)]},
           tv, curve=curve, odds=odds, proj=proj, df_master=df_master, absences=KNOWN_ABSENCES)
+    # a pick a team holds that isn't its own (swaps, "least favorable of"): team_picks("PHX", hold) lists them
+    trade({"WAS": ["Anthony Davis"], "PHX": ["Jalen Green", Pick("PHX", 2027, which=0), Pick("PHX", 2029, which=0, protect=5)]}, ...)
     value_chart(tv, top=30)              # the most valuable contracts
     value_chart(tv, team="MEM")          # one team's
 
@@ -24,6 +26,12 @@ What each column means
       real rules depend on cap room and the aprons, which this doesn't know.
   WINS_BEFORE / WINS_AFTER, PLAYOFFS_BEFORE / _AFTER   this season's projection
       with the players moved (team_projection's moves=), when proj is given.
+
+Picks are checked against pick_ownership (RealGM's table): a warning when a team sends a
+pick it doesn't hold, a frozen pick, or leaves itself without a 1st two drafts running
+(the Stepien rule). Pick(team, year) is that team's own pick; Pick(team, year, which=N)
+is the N-th pick `team` holds that year (pick_ownership.team_picks), valued with its swap
+or "least favorable of" terms.
 
 A value is what the contract is worth to an average team; it doesn't know fit,
 need or timeline (a rebuilding team values picks and young players more).
@@ -57,14 +65,20 @@ SALARY_CUSHION_M = 0.25
 
 @dataclass(frozen=True)
 class Pick:
-    """A draft pick: whose pick it is (team), the draft year, the round and an optional top-N protection."""
+    """A draft pick: whose pick it is (team), the draft year, the round and an optional top-N protection.
+
+    which=N: instead, the N-th pick `team` holds in that draft (pick_ownership.team_picks), swaps and
+    "least favorable of" terms included.
+    """
     team: str
     year: int
     rnd: int = 1
     protect: Optional[int] = None
+    which: Optional[int] = None
 
     def __str__(self):
-        s = f"{self.year} {self.team} {'1st' if self.rnd == 1 else '2nd'}"
+        rd = '1st' if self.rnd == 1 else '2nd'
+        s = f"{self.year} {self.team} {rd}" if self.which is None else f"{self.year} {rd} held by {self.team} (#{self.which})"
         return s + (f" (top-{self.protect} protected)" if self.protect else "")
 
 
@@ -154,23 +168,34 @@ def _moves(sends):
 
 
 def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=None, sims=10_000, verbose=True,
-          basis="wins"):
+          basis="wins", holdings=None):
     """One row per team: value and salary out and in, a rough salary check, and the projection before and after.
 
     sends: {team: [what it sends]}; players by name, picks as Pick(team, year, rnd, protect).
     curve, odds: from draft_picks.slot_values / pick_odds, needed when picks are in the deal.
     proj, df_master: to add WINS_BEFORE / WINS_AFTER (team_projection). absences: KNOWN_ABSENCES.
     basis: "wins" (TRADE_VALUE_M) or "market" (MARKET_VALUE_M, needs add_market_value); picks are
-    valued the same way either way. The per-asset table is in .attrs["assets"].
+    valued the same way either way. holdings: pick_ownership.pick_holdings (built from curve and odds when
+    left out). The per-asset table is in .attrs["assets"]; ownership warnings in .attrs["pick_warnings"].
     """
-    rows = []
-    for asset, frm, to in _moves(sends):
+    rows, sent_picks = [], []
+    moves = _moves(sends)
+    if any(isinstance(a, Pick) for a, _, _ in moves):
+        if curve is None or odds is None:
+            raise ValueError("picks need curve= (slot_values) and odds= (pick_odds)")
+        from pick_ownership import holdings_for, held_row, value_expr
+        holdings = holdings if holdings is not None else holdings_for(curve, odds, proj)
+    for asset, frm, to in moves:
         if isinstance(asset, Pick):
-            if curve is None or odds is None:
-                raise ValueError("picks need curve= (slot_values) and odds= (pick_odds)")
-            from draft_picks import pick_value
-            value = pick_value(asset.team, asset.year, asset.rnd, curve=curve, odds=odds, protect=asset.protect, proj=proj)
-            rows.append({"ASSET": str(asset), "FROM": frm, "TO": to, "VALUE_M": value, "SALARY_M": 0.0, "THROUGH": "", "KIND": "pick"})
+            if asset.which is None:
+                from draft_picks import pick_value
+                value, name = pick_value(asset.team, asset.year, asset.rnd, curve=curve, odds=odds, protect=asset.protect, proj=proj), str(asset)
+            else:
+                h = held_row(holdings, asset.team, asset.year, asset.rnd, asset.which)
+                value = value_expr(h["EXPR"], asset.year, asset.rnd, curve, odds, proj, protect=asset.protect)["VALUE_M"]
+                name = f"{asset.year} {'1st' if asset.rnd == 1 else '2nd'}: {h['READ_AS']}" + (f" (top-{asset.protect} protected)" if asset.protect else "")
+            sent_picks.append((frm, to, asset.team, asset.year, asset.rnd, asset.which))
+            rows.append({"ASSET": name, "FROM": frm, "TO": to, "VALUE_M": value, "SALARY_M": 0.0, "THROUGH": "", "KIND": "pick"})
         else:
             p = _player(tv, asset)
             if p["TEAM"] != frm and verbose:
@@ -205,6 +230,11 @@ def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=
 
     out = out.round(2)
     out.attrs["assets"] = assets.round(2)
+    if sent_picks:
+        from pick_ownership import check_picks
+        out.attrs["pick_warnings"] = check_picks(sent_picks, holdings)
+        for w in out.attrs["pick_warnings"]:
+            print(f"⚠️ {w}")
     if verbose:
         for r in out.itertuples():
             net = ("+" if r.NET_M >= 0 else "") + _money(r.NET_M)

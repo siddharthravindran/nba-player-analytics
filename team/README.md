@@ -9,10 +9,34 @@
 - **`trade_fit.py`**: which teams make sense for a player and what each could send, under salary matching, cap room and
   the aprons. **`trade_machine.py`**: what each team gives and gets in a deal, with a rough salary check.
 - **`draft_picks.py`**: what each pick slot has been worth, and this season's lottery odds, in the same dollars.
+- **`pick_ownership.py`**: who holds which pick through 2033, swaps, protections and "least favorable of" picks included,
+  each valued by simulating every team's slot. The trade tools use it to value a held pick (`Pick("PHX", 2027, which=0)`)
+  and to warn when a team sends a pick it doesn't hold, a frozen pick, or breaks the Stepien rule (no 1st two drafts
+  running).
 - **`frozen.py`**: dated copies of the forecasts, never edited, to grade after the season.
 - **`standings_convergence.py`**: when do the standings settle?
 
-## Backtest: did trade value pay off?
+## Pick ownership
+
+```python
+from pick_ownership import *
+hold = pick_holdings(curve, odds, proj)       # one row per pick held: TERMS (RealGM's words), READ_AS, STATUS, VALUE_M, CONVEYS
+team_picks("PHX", hold)                       # one team's; WHICH numbers its picks within a draft
+stepien("PHX", hold, sent=[2027, 2029])       # '' = legal
+```
+
+- **Data:** `data/pick_ownership_realgm.json` is a saved copy of
+  [RealGM's future-drafts table](https://basketball.realgm.com/nba/draft/future_drafts/team) (the `fetched` date is in the file).
+  RealGM refuses scripted requests, so it's refreshed by hand after trades: open the page in a browser, collect each team
+  table's rows (team, year, first-round cell, second-round cell, line breaks joined with " | "), and save them in the same format.
+- **Reading the terms:** each clause becomes an expression over the teams' slots: a team's pick (with protected ranges),
+  the k-th most or least favorable of several, or a swap. Of 216 first-round holdings, 200 parse as written; 14 are
+  approximate (a condition dropped, or a hand-written stand-in in `OVERRIDES` for the 2028 BKN-NYK-PHX-WAS chain and
+  the 2029 CHA-MIN-PHX one); 2 aren't parsed and carry no value. `COUNT_OK` flags cells where the parsed count differs from
+  RealGM's.
+- **Approximations:** each team's slot is drawn on its own (two teams can share one in a draw; it averages out), each
+  draft is valued separately (a protected pick that rolls over isn't followed, so "if not already settled" picks are
+  counted in every year they might convey), and the Stepien check counts protected picks as held.
 
 `trade_value.py` forecasts what each contract is worth to a
 team: the player's projected wins, priced at what the league pays for a win, minus what he is owed (plus title
