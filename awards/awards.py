@@ -2305,11 +2305,11 @@ def _rank_by(d, key, ranks, first=1):
     return d.sort_values("RANK")
 
 
-def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value"):
+def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", pool=None):
     """Who has earned Rookie of the Year: the most wins added so far among rookies (the Rookie of the Year pool:
     first NBA season, 12+ minutes a game), or by="per_possession" (40%+ of his team's minutes). AGREE counts our two
     ratings and Basketball-Reference's win shares (per possession: BPM) having him first. VOTE_SHARE for a finished season."""
-    pool = _award_pool(df_master, rating_model, "roy")
+    pool = _award_pool(df_master, rating_model, "roy") if pool is None else pool          # pool: reuse one (award_history)
     pool = pool[pool["SEASON"] == season]
     d = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
     d = d[d.index.astype(str).isin(pool["PID"])]
@@ -2329,14 +2329,14 @@ def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top
     return out.head(top).reset_index(drop=True)
 
 
-def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value"):
+def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", pool=None):
     """Who has earned Sixth Man of the Year: wins added in his games off the bench only (the Sixth Man pool: came off
     the bench in more games than he started, 15+ minutes a game), so his starts don't count toward a bench award.
 
     BENCH_VALUE  wins added x his share of minutes that came in bench games (NBA stats' starter/bench split)
     by="per_possession": the rating, among bench players with 40%+ of... (his bench minutes are the floor: 1,000+ over 82)
     AGREE counts our two ratings and Basketball-Reference's win shares (scaled the same way) having him first."""
-    pool = _award_pool(df_master, rating_model, "smoy")
+    pool = _award_pool(df_master, rating_model, "smoy") if pool is None else pool          # pool: reuse one (award_history)
     pool = pool[pool["SEASON"] == season]
     d = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
     d = d[d.index.astype(str).isin(pool["PID"])]
@@ -2441,6 +2441,8 @@ def award_history(award, df_master, rating_model, bpm_model=None, by=None):
         bpm_model = fit_rating_model(df_master, target="bpm", verbose=False)
     fn = {"roy": deserving_roy, "smoy": deserving_smoy, "mip": deserving_mip}[award]
     kw = {} if by is None else {"by": by}
+    if award in ("roy", "smoy"):
+        kw["pool"] = _award_pool(df_master, rating_model, award)          # every season's candidates, built once
     rows = []
     for s in [x for x in sorted(_regular_season(df_master)["SEASON"].unique())[:-1] if x >= "2016-17"]:
         d = fn(df_master, rating_model, bpm_model, s, top=1000, **kw)
