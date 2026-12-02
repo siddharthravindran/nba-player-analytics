@@ -684,11 +684,14 @@ def _box(pool):
     return {c: pd.to_numeric(pool[c], errors="coerce") if c in pool.columns else np.nan for c in _BOX}
 
 
-def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30):
+def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, sort_by="CHANCE"):
     """Each player's chance of an All-NBA spot for a season, best first, with the projected teams.
 
     CHANCE      probability of making any of the three teams
-    PROJECTED   1st / 2nd / 3rd if he is among the 15 most likely eligible players
+    CHANCE_IF_ELIGIBLE  the same if he reaches 65 games: the voters' view of him alone (CHANCE = this x REACH_65).
+                Near the top everyone is close to 1, so CHANCE's order there is mostly who is likelier to stay eligible
+    PROJECTED   1st / 2nd / 3rd if he is among the 15 most likely eligible players (by CHANCE)
+    sort_by     "CHANCE" (default) or "CHANCE_IF_ELIGIBLE"
     ACTUAL      what happened, for seasons already voted on
     CAN_REACH_65  False once he has missed too many games to qualify (2023-24 on)
     REACH_65    chance he gets there; CHANCE is already multiplied by it
@@ -707,13 +710,16 @@ def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30):
     out = pd.DataFrame({
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int),
         "TEAM_GAMES": pool["TEAM_GAMES"].astype(int), **_box(pool), "W_PCT": pool["W_PCT"],
-        "CHANCE": chance, "PROJECTED": _teams(chance, eligible),
+        "CHANCE": chance, "CHANCE_IF_ELIGIBLE": 1 / (1 + np.exp(-(pull.sum(axis=1) + voters.intercept))),
+        "PROJECTED": _teams(chance, eligible),
         "CAN_REACH_65": eligible, "REACH_65": pool["REACH_65"], "RATING_RANK": pool["RATING"].rank(ascending=False).astype(int),
         "WHY": [reasons(r, 1) for _, r in pull.iterrows()], "WHY_NOT": [reasons(r, -1) for _, r in pull.iterrows()],
     })
     if pool["DECIDED"].any():
         out.insert(out.columns.get_loc("CAN_REACH_65"), "ACTUAL", pool["VOTES"].map(TEAM_NAMES).fillna(""))
-    out = out.sort_values("CHANCE", ascending=False).reset_index(drop=True)
+    if sort_by not in ("CHANCE", "CHANCE_IF_ELIGIBLE"):
+        raise ValueError('sort_by must be "CHANCE" or "CHANCE_IF_ELIGIBLE"')
+    out = out.sort_values([sort_by, "CHANCE"], ascending=False).reset_index(drop=True)
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     out.attrs.update(season=season, n=len(out))
     return out.head(top) if top else out
