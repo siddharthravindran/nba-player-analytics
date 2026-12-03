@@ -2378,6 +2378,66 @@ def _stature_rank(w):
     return (pool["VALUE"] / pool["GP"]).rank(ascending=False, method="min")
 
 
+EXPERIENCE_CAP = 6                        # years in the league; 6th year and later share one expected climb
+
+
+def _years_in_league(df_master):
+    """(PLAYER_ID as str, SEASON) -> his year in the league (1 = rookie), capped at EXPERIENCE_CAP. Seasons before the
+    data come from the per-season player lists _played_before caches (2002-03 on)."""
+    from nba_viz_utils import cached_fetch
+    from nba_api.stats.endpoints import LeagueDashPlayerStats
+    first = int(SEASONS[0][:4])
+    before = {}
+    for y in range(first - 13, first):
+        ids = cached_fetch(f"players_in_{y}", lambda: LeagueDashPlayerStats(
+            season=f"{y}-{(y + 1) % 100:02d}", timeout=45).get_data_frames()[0][["PLAYER_ID"]], retries=6, backoff=6)
+        for p in ids["PLAYER_ID"].astype(str):
+            before[p] = before.get(p, 0) + 1
+    d = _regular_season(df_master)[["PLAYER_ID", "SEASON"]].drop_duplicates().assign(PID=lambda t: t["PLAYER_ID"].astype(str))
+    d = d.sort_values("SEASON").drop_duplicates(["PID", "SEASON"])
+    d["YEAR"] = d.groupby("PID").cumcount() + 1 + d["PID"].map(before).fillna(0).astype(int)
+    return d.set_index(["PID", "SEASON"])["YEAR"].clip(upper=EXPERIENCE_CAP)
+
+
+_CLIMBS = {}
+
+
+def _stature_climbs(df_master, rating_model, bpm_model, min_minutes_before=1000):
+    """Every finished season's deserving_mip pool: SEASON, YEAR (in the league) and UP_STATURE, built once per models."""
+    key = (id(df_master), id(rating_model), id(bpm_model), min_minutes_before)
+    if key not in _CLIMBS:
+        every = sorted(_regular_season(df_master)["SEASON"].unique())
+        years = _years_in_league(df_master)
+        rows = []
+        for season in every[1:-1]:
+            d = _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before)
+            rows.append(pd.DataFrame({"SEASON": season, "YEAR": [years.get((str(p), season), np.nan) for p in d.index],
+                                      "UP_STATURE": d["UP_STATURE"].to_numpy()}))
+        _CLIMBS[key] = pd.concat(rows, ignore_index=True).dropna()
+    return _CLIMBS[key]
+
+
+def _expected_climb(climbs, season):
+    """The average stature climb by year in the league, from every finished season but `season` (so a past season's
+    test never sees itself): what a second-year player, say, usually climbs."""
+    return climbs[climbs["SEASON"] != season].groupby("YEAR")["UP_STATURE"].mean()
+
+
+def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=1000):
+    """deserving_mip's candidates for `season`: last season's and this season's numbers side by side, with UP_STATURE."""
+    every = sorted(_regular_season(df_master)["SEASON"].unique())
+    before = every[every.index(season) - 1]
+    now = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
+    then = _wins_added(df_master, rating_model, bpm_model, before, min_min=10)
+    then = then[then["MIN"] * then["GP"] >= min_minutes_before]
+    d, current = _eligible_now(now[now.index.isin(then.index)], season, df_master)
+    d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
+    d["STATURE_BEFORE"], d["STATURE_NOW"] = _stature_rank(then).reindex(d.index), _stature_rank(now).reindex(d.index)
+    d["UP_STATURE"] = np.log(d["STATURE_BEFORE"]) - np.log(d["STATURE_NOW"])
+    d.attrs.update(then=then, current=current)
+    return d
+
+
 def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="stature", min_minutes_before=1000):
     """Who has improved the most since last season.
 
@@ -2385,8 +2445,11 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
     quality, not availability), ranked among rotation players (STATURE_MINUTES total minutes, scaled to the games
     played so far); the climb is log(rank last season) - log(rank now), so 150th -> 30th counts like 10th -> 2nd.
     Per game, a healthy season after a lost one is no climb (Giannis 2026-27 ranked 2nd by value, per possession
-    slightly worse). 2016-17 to 2025-26 the winner's median rank is 3 (6 of 10 in the top three), against 3.5 and 5
-    by value, where established stars back from a down year (Jokic, Lillard, Kawhi, Herro) topped four seasons.
+    slightly worse). Ranked by BEYOND_EXPERIENCE: the climb minus EXP_CLIMB, the average climb for his YEAR in the
+    league in the other finished seasons (2nd year +0.25, 3rd +0.21, 4th +0.13, 5th +0.07, 6th on -0.08), so a
+    sophomore gets credit only for climbing more than sophomores usually do. 2016-17 to 2025-26 the winner's median
+    rank is 3 (6 of 10 in the top three), against 3.5 and 5 by value, where established stars back from a down year
+    (Jokic, Lillard, Kawhi, Herro) topped four seasons.
     by="value": the rise in wins added at an 82-game pace: he contributes more, which a bigger role counts
     toward. Every winner 2016-17 to 2025-26 ranks 1st to 12th by it (two 1st).
     by="per_possession": the rise in PER_POSS (the two ratings averaged, per 100 possessions): he got better per
@@ -2397,15 +2460,13 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
     per 82) being in the top three. For a finished season, VOTE_FINISH is his place in the real top five.
     """
     from coaches import age_curve
+    from player_ranking import fit_rating_model
     from team_projection import load_or_fit_projection
     import contextlib, io
-    every = sorted(_regular_season(df_master)["SEASON"].unique())
-    before = every[every.index(season) - 1]
-    now = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
-    then = _wins_added(df_master, rating_model, bpm_model, before, min_min=10)
-    then = then[then["MIN"] * then["GP"] >= min_minutes_before]
-    d, current = _eligible_now(now[now.index.isin(then.index)], season, df_master)
-    d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
+    if bpm_model is None:
+        bpm_model = fit_rating_model(df_master, target="bpm", verbose=False)
+    d = _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before)
+    then, current = d.attrs["then"], d.attrs["current"]
     t = then.reindex(d.index)
     pace = lambda x: 82 / x.groupby("TEAM_ABBREVIATION")["GP"].transform("max").clip(lower=1)
     for c in ("LEBRON_R", "BPM_R", "PER_POSS"):
@@ -2417,10 +2478,13 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
         curve = age_curve(df_master, load_or_fit_projection(df_master, rating_model, max_age_days=400).ratings)
     d["AGE_NORM"] = pd.to_numeric(d.get("BBR_AGE"), errors="coerce").round().clip(20, 36).map(curve).fillna(0.0)
     d["BEYOND_AGE"] = d["UP_PER_POSS"] - d["AGE_NORM"]
-    d["STATURE_BEFORE"], d["STATURE_NOW"] = _stature_rank(then).reindex(d.index), _stature_rank(now).reindex(d.index)
-    d["UP_STATURE"] = np.log(d["STATURE_BEFORE"]) - np.log(d["STATURE_NOW"])
     if by == "stature":
-        key, ranks = "UP_STATURE", {"VALUE_RANK": "UP_VALUE", "PER_POSS_RANK": "UP_PER_POSS", "BBR_BPM_RANK": "UP_BBR_BPM"}
+        years = _years_in_league(df_master)
+        d["YEAR"] = [years.get((str(p), season), np.nan) for p in d.index]
+        norm = _expected_climb(_stature_climbs(df_master, rating_model, bpm_model, min_minutes_before), season)
+        d["EXP_CLIMB"] = d["YEAR"].map(norm).fillna(0.0)
+        d["BEYOND_EXPERIENCE"] = d["UP_STATURE"] - d["EXP_CLIMB"]
+        key, ranks = "BEYOND_EXPERIENCE", {"VALUE_RANK": "UP_VALUE", "PER_POSS_RANK": "UP_PER_POSS", "BBR_BPM_RANK": "UP_BBR_BPM"}
     elif by == "per_possession":
         key, ranks = "UP_PER_POSS", {"LEBRON_RANK": "UP_LEBRON_R", "BPM_RANK": "UP_BPM_R", "BBR_BPM_RANK": "UP_BBR_BPM"}
     elif by == "value":
@@ -2433,7 +2497,10 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
                         "PER_POSS": d["PER_POSS"].round(2), "PER_POSS_BEFORE": t["PER_POSS"].reindex(d.index).round(2),
                         "UP_PER_POSS": d["UP_PER_POSS"].round(2), "AGE_NORM": d["AGE_NORM"].round(2), "BEYOND_AGE": d["BEYOND_AGE"].round(2),
                         "STATURE_BEFORE": d["STATURE_BEFORE"].astype("Int64"), "STATURE_NOW": d["STATURE_NOW"].astype("Int64"),
-                        "UP_STATURE": d["UP_STATURE"].round(2), "UP_WINS_82": d["UP_VALUE"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
+                        "UP_STATURE": d["UP_STATURE"].round(2),
+                        **({"YEAR": d["YEAR"].astype("Int64"), "EXP_CLIMB": d["EXP_CLIMB"].round(2),
+                            "BEYOND_EXPERIENCE": d["BEYOND_EXPERIENCE"].round(2)} if by == "stature" else {}),
+                        "UP_WINS_82": d["UP_VALUE"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
     if not current:
         sel = _mip_selections()
         sel = sel[sel["yr"] == int(season[:4])].set_index("name_key")["finish"]

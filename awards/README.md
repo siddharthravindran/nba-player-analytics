@@ -17,7 +17,7 @@ Two kinds of model for each award, kept side by side rather than blended, becaus
 | All-NBA, All-Star | `predict_allnba`, `predict_allstars` | `deserving_allnba`, `deserving_allstars`, `picked_vs_deserving` |
 | Rookie of the Year | `fit_roy_model` | `deserving_roy`: wins added among rookies; matches the winner 7 of 10 seasons |
 | Sixth Man | `fit_smoy_model` | `deserving_smoy`: wins added in games off the bench only |
-| Most Improved | `fit_mip_model` | `deserving_mip`: climb in league stature (rank by wins added per game played, on a log scale), so a healthy season after a lost one isn't "improvement"; winners' median rank 3, 6 of 10 in the top three. `by="value"` (rise in wins at an 82-game pace) or `"per_possession"` |
+| Most Improved | `fit_mip_model` | `deserving_mip`: climb in league stature (rank by wins added per game played, on a log scale) beyond what's typical for his year in the league, so a healthy season after a lost one isn't "improvement" and a sophomore gets credit only for out-climbing other sophomores; winners' median rank 3, 6 of 10 in the top three. `by="value"` (rise in wins at an 82-game pace) or `"per_possession"` |
 | All-Defensive | `pick_all_defense` | `deserving_alldefense`: the same categories, defended FG% and activity measured within each position; 61 of 100 picks 2016-17 to 2025-26 match the real teams |
 
 `award_history("roy" / "smoy" / "mip", ...)` lists every past winner next to who deserved it.
