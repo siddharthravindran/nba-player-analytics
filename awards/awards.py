@@ -2423,16 +2423,32 @@ def _expected_climb(climbs, season):
     return climbs[climbs["SEASON"] != season].groupby("YEAR")["UP_STATURE"].mean()
 
 
+MIP_LOOKBACK = 3                          # seasons back to find his last full one (min_minutes_before)
+
+
 def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=1000):
-    """deserving_mip's candidates for `season`: last season's and this season's numbers side by side, with UP_STATURE."""
+    """deserving_mip's candidates for `season`: his last full season's numbers (BASE_SEASON) and this season's side by side.
+
+    The last full season is last season if he played min_minutes_before in it, else the most recent of the
+    MIP_LOOKBACK before that where he did: a year lost to injury is skipped, not compared against (Ty Jerome 2026-27,
+    15 games in 2025-26, is measured from 2024-25). Each season's stature rank and 82-game pace are its own."""
     every = sorted(_regular_season(df_master)["SEASON"].unique())
-    before = every[every.index(season) - 1]
+    i = every.index(season)
     now = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
-    then = _wins_added(df_master, rating_model, bpm_model, before, min_min=10)
-    then = then[then["MIN"] * then["GP"] >= min_minutes_before]
+    frames, taken = [], set()
+    for s in every[max(0, i - MIP_LOOKBACK):i][::-1]:                   # last season first
+        w = _wins_added(df_master, rating_model, bpm_model, s, min_min=10)
+        w["_PACE"] = 82 / w.groupby("TEAM_ABBREVIATION")["GP"].transform("max").clip(lower=1)
+        w["_STATURE"] = _stature_rank(w).reindex(w.index)
+        w["BASE_SEASON"] = s
+        w = w[(w["MIN"] * w["GP"] >= min_minutes_before) & ~w.index.isin(taken)]
+        taken |= set(w.index)
+        frames.append(w)
+    then = pd.concat(frames)
     d, current = _eligible_now(now[now.index.isin(then.index)], season, df_master)
     d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
-    d["STATURE_BEFORE"], d["STATURE_NOW"] = _stature_rank(then).reindex(d.index), _stature_rank(now).reindex(d.index)
+    d["STATURE_BEFORE"], d["STATURE_NOW"] = then["_STATURE"].reindex(d.index), _stature_rank(now).reindex(d.index)
+    d["BASE_SEASON"] = then["BASE_SEASON"].reindex(d.index)
     d["UP_STATURE"] = np.log(d["STATURE_BEFORE"]) - np.log(d["STATURE_NOW"])
     d.attrs.update(then=then, current=current)
     return d
@@ -2454,7 +2470,9 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
     toward. Every winner 2016-17 to 2025-26 ranks 1st to 12th by it (two 1st).
     by="per_possession": the rise in PER_POSS (the two ratings averaged, per 100 possessions): he got better per
     possession. Noisier, and far from the voters (Siakam 2019 30th, Daniels 2025 43rd).
-    Needs min_minutes_before last season and 40%+ of his team's minutes this season, and the 65-game rule.
+    Needs min_minutes_before in his last full season (BASE_SEASON: last season, or if he missed most of it the most
+    recent of the MIP_LOOKBACK before), 40%+ of his team's minutes this season, and the 65-game rule. With the
+    fallback the winner's median rank is 2.5 and 7 of 10 rank in the top three.
     AGE_NORM is the typical change at his age (coaches.age_curve) and BEYOND_AGE the rise over it, for the 21-year-olds
     whose growth is expected. AGREE counts our two ratings' and Basketball-Reference's BPM's rises (value: win shares
     per 82) being in the top three. For a finished season, VOTE_FINISH is his place in the real top five.
@@ -2473,7 +2491,7 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
         d[f"UP_{c}"] = d[c] - t[c]
     d["UP_BBR_BPM"] = pd.to_numeric(d["BBR_BPM"], errors="coerce") - pd.to_numeric(t["BBR_BPM"], errors="coerce")
     for c in ("LEBRON_W", "BPM_W", "VALUE", "BBR_WS"):
-        d[f"UP_{c}"] = pd.to_numeric(d[c], errors="coerce") * pace(d) - pd.to_numeric(t[c], errors="coerce") * pace(then).reindex(d.index)
+        d[f"UP_{c}"] = pd.to_numeric(d[c], errors="coerce") * pace(d) - pd.to_numeric(t[c], errors="coerce") * t["_PACE"]
     with contextlib.redirect_stdout(io.StringIO()):
         curve = age_curve(df_master, load_or_fit_projection(df_master, rating_model, max_age_days=400).ratings)
     d["AGE_NORM"] = pd.to_numeric(d.get("BBR_AGE"), errors="coerce").round().clip(20, 36).map(curve).fillna(0.0)
@@ -2493,7 +2511,8 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
         raise ValueError('by must be "stature", "per_possession" or "value"')
     d = _rank_by(d, key, ranks, first=3)
     out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "AGE": d.get("BBR_AGE"),
-                        "GP": d["GP"].astype(int), "MIN": d["MIN"], "MIN_BEFORE": t["MIN"].reindex(d.index), "PTS": d["PTS"],
+                        "GP": d["GP"].astype(int), "MIN": d["MIN"], "BASE_SEASON": d["BASE_SEASON"],
+                        "MIN_BEFORE": t["MIN"].reindex(d.index), "PTS": d["PTS"],
                         "PER_POSS": d["PER_POSS"].round(2), "PER_POSS_BEFORE": t["PER_POSS"].reindex(d.index).round(2),
                         "UP_PER_POSS": d["UP_PER_POSS"].round(2), "AGE_NORM": d["AGE_NORM"].round(2), "BEYOND_AGE": d["BEYOND_AGE"].round(2),
                         "STATURE_BEFORE": d["STATURE_BEFORE"].astype("Int64"), "STATURE_NOW": d["STATURE_NOW"].astype("Int64"),
