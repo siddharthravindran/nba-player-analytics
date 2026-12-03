@@ -2,7 +2,7 @@
 
     python3 pipeline/update_master.py              # refresh, check, save + timestamped backup
     python3 pipeline/update_master.py --dry-run    # refresh and check, write nothing
-    python3 pipeline/update_master.py --extras     # also team tables and monthly splits
+    python3 pipeline/update_master.py --extras     # also team tables, monthly splits and Inside the Game
     python3 pipeline/update_master.py --keep-backups 30
 
 Meant to run unattended every morning (see launchd/com.nbadatavis.update-master.plist),
@@ -141,9 +141,11 @@ def save(df_master, keep_backups=None):
 
 def extras():
     """Tables that live beside the master. A failure here never affects the master."""
+    from inside_the_game import fetch_inside_the_game
     from monthly_splits import build_monthly
     from team_stats import build_team_data
     jobs = {
+        "inside the game": lambda: fetch_inside_the_game(ACTIVE_SEASON, ACTIVE_SEASON_TYPE),
         "team tables": lambda: build_team_data(ACTIVE_SEASON, ACTIVE_SEASON_TYPE, force_refresh=True),
         "monthly players": lambda: build_monthly([ACTIVE_SEASON], season_type=ACTIVE_SEASON_TYPE, force_refresh=True),
         "monthly teams": lambda: build_monthly([ACTIVE_SEASON], who="team", season_type=ACTIVE_SEASON_TYPE,

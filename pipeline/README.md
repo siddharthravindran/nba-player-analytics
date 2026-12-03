@@ -12,6 +12,9 @@ Data extraction and the charting utilities everything else is built on.
   python3 pipeline/update_master.py --extras      # from the repo root
   ```
 - **`team_stats.py`**: team-level shot zones, play types and contested shots, both ends of the floor.
+- **`inside_the_game.py`**: NBA.com's Inside the Game stats (shot difficulty, gravity, leverage, handle score, zone
+  defense) into `data/inside_the_game/`, one file per stat and season. They start in 2025-26, so for now they're
+  context, not model inputs; the nightly `--extras` run saves the season in progress so the history builds up.
 - **`monthly_splits.py`**, **`player_profiles.py`**, **`archetypes.py`**: month-by-month splits, style profiles, and
   offensive roles clustered from play-type shares.
 - **`ask_plot.py`**: ask for a chart in plain English.
