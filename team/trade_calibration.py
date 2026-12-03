@@ -1,15 +1,17 @@
 """Price every completed trade with what the model knew at the time, and see where real trades disagree with it.
 
     from trade_calibration import *
-    sides = price_trades(df_master, curve)          # one row per team per trade: what it got, what it gave, NET
+    build_snapshots(df_master)                      # once, ~10 minutes: point-in-time contract values -> data/trade_snapshots.parquet
+    sides, assets = price_trades(df_master, curve)  # one row per team per trade: what it got, what it gave, NET
     calibration_fit(sides)                          # which kinds of assets the model under- or overprices
 
 curve: draft_picks.slot_values(model, df_master), what each pick slot is worth over the rookie deal.
 
 How a side is priced (all as a share of the cap, then in $M at the cap of the trade's season)
-  - A player: backtest.py's point-in-time forecast from the season-end before the trade (refitted on that season and
-    earlier): projected wins x the price of a win, minus his salary, over up to three seasons. A trade during the
-    season counts only the share of that season left. No title value or re-signing rights (backtest leaves them out).
+  - A player (full=True, the default): build_snapshots' value from the season-end before the trade (everything refitted
+    on that season and earlier): his whole remaining contract, title value and re-signing rights, as trade_value
+    prices them. full=False: backtest.py's forecast instead (three seasons, no title value or re-signing rights).
+    A trade during the season counts only the share of that season left.
   - A player traded on draft night: the value of the slot he was just picked at.
   - A pick: the slot curve over the slots the original team could land, from its record the season before the
     trade, mixed toward an average team by draft_picks' carry-over once per year ahead. Protections are ignored.
@@ -18,6 +20,25 @@ Unpriced players (no forecast: two-way and non-guaranteed deals, players abroad)
 
 Two teams accepted every one of these deals, so a well-calibrated model should find them roughly even. A side the
 model says lost again and again, for one kind of asset, is something teams value that the model doesn't.
+
+Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-team deals at least 75% priced)
+  - Overall the model is unbiased: the median side is about even (+$0.0M) and about half "won", whatever the team's cap
+    situation. But one side's NET has a typical error of ~$20M (RMS 19.6), so one trade's verdict is a rough read.
+  - Picks: the model prices picks above what teams trade them for, relative to players. Sides that got $5M+ more pick
+    value come out +$9.5M at the median and "won" 86% of the time; the payers mirror it. Ruled out: a contender premium,
+    time discounting (the gap doesn't grow with years ahead), recorded protections, the price of a win, cap situation
+    (the gap is the same under the cap, over it and in the tax), the shape of the slot curve (a "typical outcome" curve
+    shrinks pick values but the gap only closes when picks are worth ~0, which can't be right), who pick-payers bought
+    (younger, better rotation players on fair contracts, no reputation lag, and they played as projected), and tax
+    savings (below). Left: protections and swap terms the pages don't record (115 of 161 traded firsts have no terms
+    noted), and teams paying for good players on fair contracts, which this model values at about zero.
+  - Salary dumps into cap room: teams under the cap took on salary for far less than face value (-$13M median for the
+    absorbers). trade_fit.ROOM_DISCOUNT now counts this season's salary absorbed into room at half.
+  - Tax: counting the luxury tax a side saves (in-season trades only; an offseason dump changes the roster the tax is
+    billed on) takes in-season tax teams that paid picks from -$15.7M to -$8.8M, and tax teams shedding $5M+ from
+    -$5.3M to +$13.0M. trade_fit already counts the tax. It doesn't touch the picks gap elsewhere.
+  - Payrolls rebuilt from this data are rough: salaries are per player per season, not per team (a buyout signing
+    carries his old full salary), so single-trade tax numbers can be badly off; the direction holds.
 """
 import contextlib
 import io

@@ -13,6 +13,8 @@
   each valued by simulating every team's slot. The trade tools use it to value a held pick (`Pick("PHX", 2027, which=0)`)
   and to warn when a team sends a pick it doesn't hold, a frozen pick, or breaks the Stepien rule (no 1st two drafts
   running).
+- **`trade_history.py`** / **`trade_calibration.py`**: every completed trade from Basketball-Reference (July 2020 to
+  June 2026), priced with what the model knew at the time. See [Trade calibration](#trade-calibration).
 - **`frozen.py`**: dated copies of the forecasts, never edited, to grade after the season.
 - **`standings_convergence.py`**: when do the standings settle?
 
@@ -100,3 +102,32 @@ carried_forward(bt, df_master)
 calibration_chart(bt, "docs/backtest_calibration.png")
 ```
 
+
+## Trade calibration
+
+Two teams agreed to every completed trade, so a well-calibrated trade model should find them roughly even. `trade_calibration.py`
+prices 348 trades (July 2020 to June 2026) with point-in-time contract values: everything refitted at the season-end
+before the trade, whole contracts, title value and re-signing rights, as `trade_value` would have priced them then.
+
+| Sides of two-team trades (444) | Median NET | Model says "won" |
+|---|---|---|
+| All | +$0.0M | ~50% |
+| Got $5M+ more pick value | +$9.5M | 86% |
+| Under the cap, took on $10M+ salary | -$13.0M | 21% |
+| Tax team, paid picks in season (with tax saved) | -$15.7M (-$8.8M) | 4% (29%) |
+
+- **No overall bias, but noisy:** one side's NET is typically off by ~$20M, so read a single verdict as rough.
+- **Picks are priced above the market, relative to players, by about $9M per pick-heavy trade.** Nothing measurable
+  explains it: not the team's cap situation, contender status, time, the slot curve's shape, tax, or who was bought.
+  What's left is unrecorded protections and teams paying for fairly paid good players, which the model values near zero.
+  The pick curve is unchanged; treat a verdict that hinges on picks with that in mind.
+- **Cap room is cheap:** teams under the cap absorbed salary for far less than face value, so `trade_fit` now counts
+  this season's salary taken into room at half (`ROOM_DISCOUNT`).
+- **Tax relief explains deadline dumps:** with the tax saved counted, tax teams shedding salary in season come out ahead
+  (+$13.0M median). `trade_fit` already counts tax.
+
+```python
+from trade_calibration import *
+build_snapshots(df_master)                     # ~10 minutes, saves data/trade_snapshots.parquet
+sides, assets = price_trades(df_master, curve)
+```
