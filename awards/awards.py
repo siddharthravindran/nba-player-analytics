@@ -2367,11 +2367,28 @@ def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", to
     return out.head(top).reset_index(drop=True)
 
 
-def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", min_minutes_before=1000):
+STATURE_MINUTES = 500                     # deserving_mip(by="stature"): total minutes to be ranked, over a full season
+
+
+def _stature_rank(w):
+    """League rank (1 = best) by wins added per game played, among players with STATURE_MINUTES total minutes, scaled to
+    the share of the season played (so a season in progress ranks the same kind of pool)."""
+    played = min(w.groupby("TEAM_ABBREVIATION")["GP"].max().max() / SEASON_GAMES, 1.0)
+    pool = w[w["GP"] * w["MIN"] >= STATURE_MINUTES * played]
+    return (pool["VALUE"] / pool["GP"]).rank(ascending=False, method="min")
+
+
+def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="stature", min_minutes_before=1000):
     """Who has improved the most since last season.
 
-    by="value" (default): the rise in wins added at an 82-game pace: he contributes more, which a bigger role counts
-    toward. Closer to what the award rewards: every winner 2016-17 to 2025-26 ranks 1st to 12th by it (two 1st).
+    by="stature" (default): the climb in where he stands in the league. Stature is wins added per game played (role and
+    quality, not availability), ranked among rotation players (STATURE_MINUTES total minutes, scaled to the games
+    played so far); the climb is log(rank last season) - log(rank now), so 150th -> 30th counts like 10th -> 2nd.
+    Per game, a healthy season after a lost one is no climb (Giannis 2026-27 ranked 2nd by value, per possession
+    slightly worse). 2016-17 to 2025-26 the winner's median rank is 3 (6 of 10 in the top three), against 3.5 and 5
+    by value, where established stars back from a down year (Jokic, Lillard, Kawhi, Herro) topped four seasons.
+    by="value": the rise in wins added at an 82-game pace: he contributes more, which a bigger role counts
+    toward. Every winner 2016-17 to 2025-26 ranks 1st to 12th by it (two 1st).
     by="per_possession": the rise in PER_POSS (the two ratings averaged, per 100 possessions): he got better per
     possession. Noisier, and far from the voters (Siakam 2019 30th, Daniels 2025 43rd).
     Needs min_minutes_before last season and 40%+ of his team's minutes this season, and the 65-game rule.
@@ -2400,18 +2417,23 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
         curve = age_curve(df_master, load_or_fit_projection(df_master, rating_model, max_age_days=400).ratings)
     d["AGE_NORM"] = pd.to_numeric(d.get("BBR_AGE"), errors="coerce").round().clip(20, 36).map(curve).fillna(0.0)
     d["BEYOND_AGE"] = d["UP_PER_POSS"] - d["AGE_NORM"]
-    if by == "per_possession":
+    d["STATURE_BEFORE"], d["STATURE_NOW"] = _stature_rank(then).reindex(d.index), _stature_rank(now).reindex(d.index)
+    d["UP_STATURE"] = np.log(d["STATURE_BEFORE"]) - np.log(d["STATURE_NOW"])
+    if by == "stature":
+        key, ranks = "UP_STATURE", {"VALUE_RANK": "UP_VALUE", "PER_POSS_RANK": "UP_PER_POSS", "BBR_BPM_RANK": "UP_BBR_BPM"}
+    elif by == "per_possession":
         key, ranks = "UP_PER_POSS", {"LEBRON_RANK": "UP_LEBRON_R", "BPM_RANK": "UP_BPM_R", "BBR_BPM_RANK": "UP_BBR_BPM"}
     elif by == "value":
         key, ranks = "UP_VALUE", {"LEBRON_RANK": "UP_LEBRON_W", "BPM_RANK": "UP_BPM_W", "WS_RANK": "UP_BBR_WS"}
     else:
-        raise ValueError('by must be "per_possession" or "value"')
+        raise ValueError('by must be "stature", "per_possession" or "value"')
     d = _rank_by(d, key, ranks, first=3)
     out = pd.DataFrame({"RANK": d["RANK"], "Player": d["PLAYER_NAME"], "TEAM": d["TEAM_ABBREVIATION"], "AGE": d.get("BBR_AGE"),
                         "GP": d["GP"].astype(int), "MIN": d["MIN"], "MIN_BEFORE": t["MIN"].reindex(d.index), "PTS": d["PTS"],
                         "PER_POSS": d["PER_POSS"].round(2), "PER_POSS_BEFORE": t["PER_POSS"].reindex(d.index).round(2),
                         "UP_PER_POSS": d["UP_PER_POSS"].round(2), "AGE_NORM": d["AGE_NORM"].round(2), "BEYOND_AGE": d["BEYOND_AGE"].round(2),
-                        "UP_WINS_82": d["UP_VALUE"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
+                        "STATURE_BEFORE": d["STATURE_BEFORE"].astype("Int64"), "STATURE_NOW": d["STATURE_NOW"].astype("Int64"),
+                        "UP_STATURE": d["UP_STATURE"].round(2), "UP_WINS_82": d["UP_VALUE"].round(2), **{c: d[c] for c in ranks}, "AGREE": d["AGREE"]})
     if not current:
         sel = _mip_selections()
         sel = sel[sel["yr"] == int(season[:4])].set_index("name_key")["finish"]
