@@ -30,6 +30,9 @@ How it works
     teams under the line get one), and a judged cost for each season over an apron, every season of the contracts moved,
     in today's cap dollars like everything else. BUYER_TAX_M / SELLER_TAX_M are that change (negative: it saves money) and
     are already inside BUYER_MAX_M / SELLER_MIN_M. ctx.value includes it unless tax=False.
+    Cap room is in the same term: this season's salary a team under the cap absorbs into its room counts at only
+    (1 - ROOM_DISCOUNT) of face value (and room it frees and leaves unused saves it that much less), because past teams
+    took salary dumps into room for far less than face value.
     The tax is billed on the salaries on the roster at the end of the season, in full: a player traded in now counts for his
     whole salary, one traded away not at all. Later seasons are the contracts signed so far (options as the model expects
     them to go), the roster filled to ROSTER players at about the minimum, plus ctx.commitments: deals you expect (a
@@ -79,6 +82,11 @@ REPEATERS = {"GSW", "LAL", "LAC", "MIL", "BOS", "PHX", "DEN"}
 TAX_SHARE_M = 6.0            # what a team under the tax gets of the tax paid: about half of it, split among them. Rough
 FIRST_APRON_COST_M = 4.0     # a season over the first apron: the smaller exception, no taking back salary, no buyout pickups. A judgment
 SECOND_APRON_COST_M = 10.0   # and over the second, on top: no exception, no aggregating, a frozen first. A judgment
+# Cap room: salary a team under the cap takes into room it would otherwise leave unused costs it less than face value, so
+# only (1 - ROOM_DISCOUNT) of it counts. This season only: room in later seasons usually gets spent in free agency.
+# Fitted loosely on 2020-21 to 2025-26 trades (trade_calibration): 0.25 balances the 44 sides that absorbed salary into
+# room, the 10 big dumps ($10M+) need about 0.6 to 1.3. A judgment between them; the payrolls there miss dead money.
+ROOM_DISCOUNT = 0.5
 ROSTER = 14                  # later seasons are filled to this many players
 FILL_M = 2.3                 # at about this each (this season's minimum for a two-year veteran, growing with the cap)
 CAP_GROWTH = 0.07
@@ -215,7 +223,7 @@ class TradeContext:
         for season, ahead, pay in self._seasons(team, out, into):
             g = (1 + CAP_GROWTH) ** ahead
             cost = _season_cost(pay, ahead, rep, left if not ahead else 1.0)
-            rows.append({"SEASON": season, "PAYROLL_M": pay, "TAX_LINE_M": TAX_M * g, "FIRST_APRON_M": FIRST_APRON_M * g,
+            rows.append({"SEASON": season, "PAYROLL_M": pay, "ROOM_M": max(CAP_M * g - pay, 0.0), "TAX_LINE_M": TAX_M * g, "FIRST_APRON_M": FIRST_APRON_M * g,
                          "SECOND_APRON_M": SECOND_APRON_M * g, "TAX_BILL_M": tax_bill(pay, TAX_M * g, BRACKET_M * g, rep),
                          "COST_M": cost, "REAL_COST_M": cost / g})
         return pd.DataFrame(rows).set_index("SEASON").round(1)
@@ -228,8 +236,12 @@ class TradeContext:
 
     def _tax_cost(self, team, out=(), into=(), cut=()):
         rep, left = team in REPEATERS, float(self.players["LEFT"].max())
+        rows = self._seasons(team, out, into, cut)
+        # this season's salary inside the cap is discounted by ROOM_DISCOUNT: it cancels out of any trade except for
+        # salary moved below the cap line (absorbed into room, or room freed and left unused)
+        room = sum(ROOM_DISCOUNT * min(pay, CAP_M) * left for _, ahead, pay in rows if not ahead)
         return sum(_season_cost(pay, ahead, rep, 1.0 if ahead else left) / (1 + CAP_GROWTH) ** ahead
-                   for _, ahead, pay in self._seasons(team, out, into, cut))
+                   for _, ahead, pay in rows) - room
 
     def _real_cost(self, team, out=(), into=()):
         cost = self._tax_cost(team, out, into)
