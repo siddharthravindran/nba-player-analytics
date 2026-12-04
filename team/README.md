@@ -19,6 +19,8 @@
   June 2026), priced with what the model knew at the time. See [Trade calibration](#trade-calibration).
 - **`deadline_backtest.py`**: trade_deadline's rules against the 2021-2026 deadlines (who sold, who bought, who was
   moved, what picks cost then). Direction is a weak forecast; the pick premium is if anything larger at the deadline.
+- **`role_fit.py`**: does lineup fit (a point-of-attack defender, hidden defenders, small ball) move team margins beyond
+  the players' ratings? Not measurably, 2017-18 to 2025-26: the matchup cost of a lineup stays a note, not a number.
 - **`frozen.py`**: dated copies of the forecasts, never edited, to grade after the season.
 - **`standings_convergence.py`**: when do the standings settle?
 

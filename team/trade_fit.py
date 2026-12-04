@@ -80,7 +80,8 @@ POS_FULL_MP = 300            # minutes this season before his position shares ar
 POS_FALLBACK = {"G": [.5, .5, 0, 0, 0], "F": [0, 0, .5, .5, 0], "C": [0, 0, 0, 0, 1]}   # no BBR minutes at all
 MIN_C_MINUTES = 36           # a trade can't leave a team fewer usual center minutes than this (ctx.center_minutes);
                              # the thinnest teams in Dec 2026 had 39 (LAL, ATL), Golden State sending Horford and
-                             # Draymond for MPJ would have had 26
+                             # Draymond for MPJ would have had 26. A guardrail, not a finding: role_fit found
+                             # no measurable cost of small ball within the range real teams play
 KEEP_TOP = 3                 # a buyer's three most productive players aren't offered. A judgment; `offer` overrides
 PROTECT_M = 40.0             # nor is anyone whose contract is worth more than this to it
 MAX_PICKS_M = 45.0           # about two firsts: a package needing more than this to work is really a different trade
