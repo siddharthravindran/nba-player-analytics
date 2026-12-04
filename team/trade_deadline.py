@@ -24,6 +24,8 @@ Who is available (available): players on SELLER teams, and on MIDDLE teams over 
   Left out: players YOUNG_CORE or younger (rebuilders keep them), a MIDDLE team's MIDDLE_KEEP best players, out for the
   season, paid by another team, and anyone a
   buyer wouldn't want (LEVEL below MIN_LEVEL: below a replacement-level rotation player).
+  Also left out (paid_for=True): anyone his team traded a 1st for in the last PAID_FOR_DAYS (recent_acquisitions): a team
+  that just paid for a player isn't flipping him, whatever the model says his contract is worth (Zubac and Bridges, 2026).
   Signing dates aren't known, so a player signed this season who can't be traded yet still appears: check.
 
 Which trades work (deadline_trades): for each available player, trade_fit's best package from each buyer (BUYER and MIDDLE
@@ -32,6 +34,8 @@ teams), keeping the one with the most room for both sides once picks are priced 
     value picks below that: the side getting picks came out ahead by a median $9.5M on the model's numbers
     (trade_calibration). So when picks go to the seller, it needs PICK_PREMIUM_M more in model dollars than break-even.
   - MARKET_ROOM_M = ROOM_M less PICK_PREMIUM_M when the seller needs picks. FAIR: MARKET_ROOM_M >= 0.
+  - No star dumps: a star (LEVEL >= STAR_LEVEL) or his team's best player isn't given away with picks attached, however
+    negative the model says his contract is. His seller asks at least break-even, so a buyer has to pay something.
   - Ranked by MARKET_ROOM_M: the value a trade creates for the two teams together, after the market's pick discount.
     TAX_SAVED_M is the part of it that is the two teams' tax and apron savings, BASKETBALL_M the rest (by="BASKETBALL_M"
     ranks on that: tax teams dumping salary otherwise crowd the top).
@@ -54,6 +58,8 @@ VETERAN_AGE, YOUNG_CORE, SHORT_YEARS = 27, 24, 2
 MIN_LEVEL = -1.5                 # rating; about a replacement-level rotation player
 PICK_PREMIUM_M = 9.5             # trade_calibration: median edge of the side that got picks, on the model's pick values
 MIDDLE_KEEP = 3                  # a MIDDLE team's best players (by talent) aren't available
+STAR_LEVEL = 1.5                 # rating; a star, or his team's best player, isn't given away (see deadline_trades)
+PAID_FOR_DAYS = 365              # a player his team paid a 1st for this recently isn't available
 OUT_FOR_SEASON = 0.9             # OUT_SHARE at which he's treated as out for the season
 
 
@@ -78,7 +84,29 @@ def _years_left(through, season):
     return int(str(through)[:4]) - int(season[:4]) + 1 if isinstance(through, str) else np.nan
 
 
-def available(ctx, dirs=None):
+def recent_acquisitions(days=PAID_FOR_DAYS):
+    """Players traded for in the last `days`, with how many 1sts the team that got him sent in that trade. From
+    Basketball-Reference's trade pages: the saved history (trade_history) plus this season's page, fetched fresh."""
+    from bbref_stats import _get
+    from trade_history import load_trades, parse_page
+    from trade_value import BBR_TEAM
+    year = pd.Timestamp.today().year + (pd.Timestamp.today().month >= 7)
+    tr = load_trades()
+    try:
+        cur = pd.DataFrame(parse_page(_get(f"https://www.basketball-reference.com/leagues/NBA_{year}_transactions.html"), year))
+        tr = pd.concat([tr, cur], ignore_index=True).drop_duplicates(["TRADE_ID", "FROM", "TO", "KIND", "NAME", "PICK_YEAR"])
+    except Exception as e:
+        print(f"⚠️ this season's trades not available ({type(e).__name__}: {e}): only the saved history is used")
+    tr = tr[tr["DATE"] >= pd.Timestamp.today() - pd.Timedelta(days=days)].copy()
+    tr["FROM"], tr["TO"] = tr["FROM"].replace(BBR_TEAM), tr["TO"].replace(BBR_TEAM)
+    firsts = tr[(tr["KIND"] == "pick") & (tr["ROUND"] == 1)].groupby(["TRADE_ID", "FROM"]).size()
+    got = tr[tr["KIND"] == "player"].copy()
+    got["FIRSTS_SENT"] = [int(firsts.get((t, team), 0)) for t, team in zip(got["TRADE_ID"], got["TO"])]
+    got["name"] = got["NAME"].map(norm_name)
+    return got.sort_values("DATE").drop_duplicates("name", keep="last")[["name", "NAME", "TO", "DATE", "FIRSTS_SENT"]]
+
+
+def available(ctx, dirs=None, paid_for=True):
     """Players sellers would move at the deadline, and why (see the module notes). Most valuable to the league first."""
     dirs = team_direction(ctx) if dirs is None else dirs
     from trade_fit import SEASON
@@ -97,8 +125,22 @@ def available(ctx, dirs=None):
     p["WHY"] = [", ".join(w for w, on in (("veteran", v), ("expiring" if y == 1 else "short contract", s),
                                           ("costs his team more than he's worth", b), ("tax team", tm)) if on)
                 for v, s, b, y, tm in zip(vet[p.index], short[p.index], burden[p.index], p["YEARS_LEFT"], p["TAX_MOTIVE"])]
+    if paid_for:
+        got = recent_acquisitions().set_index("name")
+        k = p.index.to_series()
+        paid = k.map(got["FIRSTS_SENT"]).fillna(0).gt(0) & k.map(got["TO"]).eq(p["TEAM"])
+        if paid.any():
+            print("Left out, traded for with a 1st in the last year: " + ", ".join(
+                f"{n} ({t}, {got.at[i, 'DATE']:%b %Y})" for i, n, t in zip(p.index[paid], p.loc[paid, "Player"], p.loc[paid, "TEAM"])))
+        p = p[~paid]
     cols = ["Player", "TEAM", "DIRECTION", "AGE", "LEVEL", "SALARY_M", "YEARS_LEFT", "THROUGH", "VALUE_TO_TEAM_M", "WHY"]
     return p.sort_values("LEVEL", ascending=False)[cols].round(2)
+
+
+def _is_star(ctx, a):
+    """A star (LEVEL >= STAR_LEVEL) or his team's most productive player."""
+    team = ctx.players[ctx.players["TEAM"] == a["TEAM"]]
+    return a["LEVEL"] >= STAR_LEVEL or norm_name(a["Player"]) == team["TALENT"].idxmax()
 
 
 def _best(ctx, a, buyers, keep, untradable, premium):
@@ -108,6 +150,9 @@ def _best(ctx, a, buyers, keep, untradable, premium):
                       simulate=0)
     if f.empty:
         return None
+    if _is_star(ctx, a):                       # teams don't pay to give away a star: his seller asks at least break-even
+        f["SELLER_MIN_M"] = f["SELLER_MIN_M"].clip(lower=0)
+        f["ROOM_M"] = f["BUYER_MAX_M"] - f["SELLER_MIN_M"]
     f["MARKET_ROOM_M"] = f["ROOM_M"] - np.where(f["SELLER_MIN_M"] > 0, premium, 0.0)
     best = f.sort_values("MARKET_ROOM_M", ascending=False).iloc[0]
     tax = -(best["BUYER_TAX_M"] + best["SELLER_TAX_M"])          # what the two teams save in tax and apron costs together
@@ -159,6 +204,7 @@ def deadline_trades(ctx, dirs=None, avail=None, premium=PICK_PREMIUM_M, simulate
     out = pd.DataFrame(final)
     if out.empty:
         return out
+    out = out.sort_values(by, ascending=False).reset_index(drop=True)      # a re-fitted trade can land above earlier ones
     out["WINS_BEFORE"] = out["TO"].map(dirs["PROJ_W"])
     out["PLAYOFFS_BEFORE"] = out["TO"].map(dirs["PLAYOFFS"])
     out["WINS_AFTER"] = out["PLAYOFFS_AFTER"] = np.nan
