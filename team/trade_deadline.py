@@ -194,7 +194,7 @@ def _best(ctx, a, buyers, keep, untradable, premium):
             "TAX_SAVED_M": round(tax, 1), "BASKETBALL_M": round(best["MARKET_ROOM_M"] - tax, 1),
             "MARKET_ROOM_M": best["MARKET_ROOM_M"],
             "MARKET_PRICE": _market_price(best["SELLER_MIN_M"], best["BUYER_MAX_M"], premium),
-            "OTHER_BUYERS": int((f["MARKET_ROOM_M"] >= 0).sum()) - 1, "WHY": a["WHY"]}
+            "OTHER_BUYERS": int((f["MARKET_ROOM_M"] >= 0).sum()) - 1, "WHY": a["WHY"], "FLAG": best["FLAG"]}
 
 
 def _prospects(ctx, teams):
@@ -286,6 +286,8 @@ def buyer_options(ctx, team, dirs=None, avail=None, premium=PICK_PREMIUM_M, top=
     out = pd.DataFrame([r for r in rows if r is not None and r["MARKET_ROOM_M"] >= 0])
     if out.empty:
         return out
+    if not simulate:                                   # no projection runs: rank on the trade's basketball value
+        return out.sort_values("BASKETBALL_M", ascending=False).head(top).round(2).reset_index(drop=True)
     out = out.sort_values("BASKETBALL_M", ascending=False).head(simulate).reset_index(drop=True)
     w0, p0 = dirs.at[team, "PROJ_W"], dirs.at[team, "PLAYOFFS"]
     for i in out.index:

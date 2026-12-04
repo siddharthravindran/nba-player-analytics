@@ -23,6 +23,8 @@ How it works
     minutes of players there rated below him or sent out, plus those freed when a better teammate slides over to a
     neighbouring position he also plays. A 4/5 going to a team deep at the 4 and 5 is worth less to it this season;
     later seasons aren't touched (rosters change over a summer). Both sides: the seller's incoming players too.
+  - FLAG: a note, not part of the value, when a trade takes either team below a pick-and-roll stopper on the floor a
+    quarter of the time, or gives it one (pnr_defense.stopper_flag; role_fit found about -2 wins without one, t -1.9).
   - No package leaves a team without bigs: under MIN_C_MINUTES usual center minutes (ctx.center_minutes) after the
     trade, unless it was already that thin.
   - For each buyer, every package of up to MAX_OUT players that matches salary for both teams. Anyone the buyer wouldn't send
@@ -383,6 +385,17 @@ class TradeContext:
         self._cache[key] = res
         return res
 
+    def stopper_flags(self, buyer, seller, player, sent):
+        """pnr_defense.stopper_flag for both sides of `player` going to `buyer` for `sent`, joined: '' if neither."""
+        from pnr_defense import current_stoppers, stopper_flag
+        if "stoppers" not in self._cache:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self._cache["stoppers"] = current_stoppers(self.df_master)
+        rot, st = self._rotations(), self._cache["stoppers"]
+        flags = [stopper_flag(rot, st, buyer, out=sent, into=[player]),
+                 stopper_flag(rot, st, seller, out=[player], into=sent)]
+        return "; ".join(f for f in flags if f)
+
     def center_minutes(self, team, out=(), into=()):
         """A team's usual center minutes after sending `out` and taking `into`: each healthy rotation player's minutes
         (WANTED) times his share at C, counting players who play at least SLIDE_MIN of their minutes there."""
@@ -581,6 +594,7 @@ def trade_fit(player, ctx, buyers=None, keep=(), offer=(), untradable=(), packag
     out["WINS_BEFORE"] = out["TEAM"].map(ctx.teams["PROJ_W"])
     out["WINS_AFTER"] = np.nan
     out["PRICE"] = [_price(a, b) for a, b in zip(out["SELLER_MIN_M"], out["BUYER_MAX_M"])]
+    out["FLAG"] = [ctx.stopper_flags(t, seller, player, list(k)) for t, k in zip(out["TEAM"], out["_keys"])]
     for i in out.index[:simulate]:
         # the projection matches players by the NBA's spelling, which is the one in `players`
         moves = {ctx.players.at[k, "Player"]: seller for k in out.at[i, "_keys"]}

@@ -26,6 +26,8 @@ What each column means
       real rules depend on cap room and the aprons, which this doesn't know.
   WINS_BEFORE / WINS_AFTER, PLAYOFFS_BEFORE / _AFTER   this season's projection
       with the players moved (team_projection's moves=), when proj is given.
+  FLAG   with proj: a team losing or gaining its pick-and-roll stopper (pnr_defense.stopper_flag). A note, not in
+      the values: role_fit found about -2 wins without one, suggestive only (t -1.9).
 
 Picks are checked against pick_ownership (RealGM's table): a warning when a team sends a
 pick it doesn't hold, a frozen pick, or leaves itself without a 1st two drafts running
@@ -227,6 +229,16 @@ def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=
         out["WINS_AFTER"] = out["TEAM"].map(after["PROJ_W"])
         out["PLAYOFFS_BEFORE"] = out["TEAM"].map(before["PLAYOFFS"])
         out["PLAYOFFS_AFTER"] = out["TEAM"].map(after["PLAYOFFS"])
+        # a note, not part of the value: a team losing (or gaining) its pick-and-roll stopper (pnr_defense)
+        from pnr_defense import current_stoppers, stopper_flag
+        from team_projection import rotations
+        from nba_viz_utils import norm_name
+        with contextlib.redirect_stdout(io.StringIO()):
+            rot, st = rotations(proj, df_master, absences), current_stoppers(df_master)
+        rot = rot.assign(name=rot["NAME"].map(norm_name))
+        players = assets[assets["KIND"] == "player"]
+        out["FLAG"] = [stopper_flag(rot, st, t, out=list(players.loc[players["FROM"] == t, "ASSET"]),
+                                    into=list(players.loc[players["TO"] == t, "ASSET"])) for t in out["TEAM"]]
 
     out = out.round(2)
     out.attrs["assets"] = assets.round(2)
@@ -241,7 +253,8 @@ def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=
             line = f"{r.TEAM}: gets {_money(r.VALUE_IN_M)}, gives {_money(r.VALUE_OUT_M)}, net {net}"
             if "WINS_AFTER" in out.columns:
                 line += f" | projected wins {r.WINS_BEFORE:.1f} → {r.WINS_AFTER:.1f}"
-            print(line + ("" if r.SALARY_CHECK == "ok" else f" | salary: {r.SALARY_CHECK}"))
+            print(line + ("" if r.SALARY_CHECK == "ok" else f" | salary: {r.SALARY_CHECK}")
+                  + (f" | {r.FLAG}" if getattr(r, "FLAG", "") else ""))
     return out
 
 

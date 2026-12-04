@@ -68,7 +68,7 @@ import pandas as pd
 import bbref_stats as B
 import team_projection as TP
 from nba_viz_utils import norm_name
-from pnr_defense import ONBALL_LAST
+from pnr_defense import ONBALL_LAST, poa_tags
 
 __all__ = ["role_table", "fit_test", "scheme_test"]
 
@@ -116,17 +116,10 @@ def _roles(df, model, end, pnr=None, hx=None):
         # a guard who takes the handler a lot (top quarter, per 36) and holds him to the guards' median or better
         d["POA_PNR"] = (pool & (d["PNR_RATE"] >= hi_rate) & (d["PNR_PPP"] <= med_ppp)).astype(float)
     d["POA_HX"] = d["POA_HX_VOL"] = np.nan
-    if hx is not None:
-        x = hx[hx["SEASON"] == s].drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[["HX_PER36", "HX_VS_EXP_SHRUNK"]]
-        if len(x):
-            d = d.join(x, on="PLAYER_ID")
-            pool = ~center & (d["MIN"] * d["GP"] >= 500) & d["HX_PER36"].notna()
-            hi_rate = d.loc[pool, "HX_PER36"].quantile(0.75)
-            med = d.loc[pool & (d["HX_PER36"] >= hi_rate), "HX_VS_EXP_SHRUNK"].median()
-            vol = pool & (d["HX_PER36"] >= hi_rate)
-            # on handlers a lot (top quarter of non-centers, per 36); POA_HX also held them to the median or better
-            d["POA_HX_VOL"] = vol.astype(float)
-            d["POA_HX"] = (vol & (d["HX_VS_EXP_SHRUNK"] <= med)).astype(float)
+    if hx is not None and (hx["SEASON"] == s).any():
+        tags = poa_tags(df, hx[hx["SEASON"] == s]).set_index("PLAYER_ID")
+        d["POA_HX"] = d["PLAYER_ID"].map(tags["POA_HX"]).fillna(False).astype(float)
+        d["POA_HX_VOL"] = d["PLAYER_ID"].map(tags["POA_HX_VOL"]).fillna(False).astype(float)
     return d.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[
         ["RATING", "POA", "POA_GOOD", "POA_PNR", "POA_HX", "POA_HX_VOL", "HIDE", "C_PCT"]]
 
