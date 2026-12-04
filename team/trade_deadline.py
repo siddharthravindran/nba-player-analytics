@@ -14,12 +14,14 @@ Who is buying (team_direction)
   SELLER  TOP_10 <= SELL_TOP_10 (little chance of even the play-in) and outside the conference's top 10 today
           (CONF_RANK, by record): a team in the play-in race doesn't sell, whatever its projection (Dallas, 12-9 in Dec
           2026, projected 39 wins: MIDDLE, not a seller)
-  MIDDLE  in between: could go either way, so it appears as a buyer for anyone and a seller of TAX_MOTIVE players
+  MIDDLE  in between: could go either way, so it appears as a buyer for anyone and as a seller of everyone but its
+          MIDDLE_KEEP best players. At past deadlines (deadline_backtest) MIDDLE teams moved picks like SELLERs (got
+          net picks 44% of the time, paid 30%), not like buyers
   TAX_MOTIVE  over the tax line this season and not a BUYER: paying tax for a team that won't contend is the classic
           reason to dump salary at the deadline, whatever else it does
   OVER_TAX_M / NEXT_OVER_TAX_M  payroll minus the tax line, this season and next (negative: under it)
 
-Who is available (available): players on SELLER teams, and on MIDDLE teams over the tax, who are
+Who is available (available): players on SELLER and MIDDLE teams who are
   - 27 or older (VETERAN_AGE), or
   - on a contract ending this season or next (SHORT_YEARS): an expiring player is worth more to a contender now than to a
     rebuilder later, and a team that won't re-sign him gets nothing for him in July, or
@@ -35,8 +37,9 @@ Who is available (available): players on SELLER teams, and on MIDDLE teams over 
 Which trades work (deadline_trades): for each available player, trade_fit's best package from each buyer (BUYER and MIDDLE
 teams), keeping the one with the most room for both sides once picks are priced the way real teams price them:
   - trade_fit's numbers (SELLER_MIN_M, BUYER_MAX_M, ROOM_M) are in the model's pick dollars. Past trades say real teams
-    value picks below that: the side getting picks came out ahead by a median $9.5M on the model's numbers
-    (trade_calibration). So when picks go to the seller, it needs PICK_PREMIUM_M more in model dollars than break-even.
+    value picks below that: the side getting picks came out ahead by a median $9.5M on the model's numbers over all
+    trades (trade_calibration), and by $15.5M in the six weeks before past deadlines (deadline_backtest; 90% interval
+    9.5-19.4, 47 sides). So when picks go to the seller, it needs PICK_PREMIUM_M more in model dollars than break-even.
   - MARKET_ROOM_M = ROOM_M less PICK_PREMIUM_M when the seller needs picks. FAIR: MARKET_ROOM_M >= 0.
   - No star dumps: a star (LEVEL >= STAR_LEVEL) or his team's best player isn't given away with picks attached, however
     negative the model says his contract is. His seller asks at least break-even, so a buyer has to pay something.
@@ -60,8 +63,8 @@ from trade_fit import trade_fit
 BUY_PLAYOFFS, SELL_TOP_10 = 0.60, 0.35   # buyer: playoff chance; seller: chance of the top 10 (play-in), and out of it now
 VETERAN_AGE, YOUNG_CORE, SHORT_YEARS = 27, 24, 2
 MIN_LEVEL = -1.5                 # rating; about a replacement-level rotation player
-PICK_PREMIUM_M = 9.5             # trade_calibration: median edge of the side that got picks, on the model's pick values
-MIDDLE_KEEP = 3                  # a MIDDLE team's best players (by talent) aren't available
+PICK_PREMIUM_M = 15.5            # deadline_backtest: median edge of the side that got picks at past deadlines (9.5 all year)
+MIDDLE_KEEP = 3                  # a MIDDLE team's best players (by talent) aren't available: it may sell, not tear down
 STAR_LEVEL = 1.5                 # rating; a star, or his team's best player, isn't given away (see deadline_trades)
 BUYER_KEEP_AGE = 22             # buyers don't send their prospects this young for a deadline deal (keep_young)
 PAID_FOR_DAYS = 365              # a player his team paid a 1st for this recently isn't available
@@ -125,13 +128,13 @@ def available(ctx, dirs=None, paid_for=True):
     p = ctx.players.copy()
     p["DIRECTION"] = p["TEAM"].map(dirs["DIRECTION"])
     p["TAX_MOTIVE"] = p["TEAM"].map(dirs["TAX_MOTIVE"]).fillna(False).astype(bool)
-    selling = (p["DIRECTION"] == "SELLER") | ((p["DIRECTION"] == "MIDDLE") & p["TAX_MOTIVE"])
+    selling = p["DIRECTION"].isin(["SELLER", "MIDDLE"])
     p["YEARS_LEFT"] = [_years_left(t, SEASON) for t in p["THROUGH"]]
     p = p[selling & ~p["ELSEWHERE"] & (p["OUT_SHARE"] < OUT_FOR_SEASON) & (p["AGE"] > YOUNG_CORE) & (p["LEVEL"] >= MIN_LEVEL)].copy()
     with contextlib.redirect_stdout(io.StringIO()):
         p["VALUE_TO_TEAM_M"] = [ctx.value(r["Player"], r["TEAM"]) for _, r in p.iterrows()]
     vet, short, burden = p["AGE"] >= VETERAN_AGE, p["YEARS_LEFT"] <= SHORT_YEARS, p["VALUE_TO_TEAM_M"] < 0
-    # a MIDDLE team over the tax sheds salary, not its best players: leave out its top MIDDLE_KEEP by talent
+    # a MIDDLE team sells around its core, not the core: leave out its top MIDDLE_KEEP by talent
     top = ctx.players.sort_values("TALENT", ascending=False).groupby("TEAM").head(MIDDLE_KEEP).index
     p = p[(vet | short | burden) & ~((p["DIRECTION"] == "MIDDLE") & p.index.isin(top))].copy()
     p["WHY"] = [", ".join(w for w, on in (("veteran", v), ("expiring" if y == 1 else "short contract", s),

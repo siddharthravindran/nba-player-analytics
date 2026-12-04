@@ -29,7 +29,8 @@ Findings (Dec 2026; 6 deadlines, 180 team-deadlines, 45-day windows)
     established players about as often as they sell them (Washington 2026, Utah 2026, San Antonio 2025, Charlotte
     2025). What does separate: SELLERs are almost never QUIET (4%, BUYERs 18%), and near-locks (95%+ playoffs) sell
     least (18%).
-  - MIDDLE teams moved picks like SELLERs (got 44%, paid 30%), not like buyers. They were 8th-13th at the deadline
+  - MIDDLE teams moved picks like SELLERs (got 44%, paid 30%), not like buyers (so available() now takes players from
+    them too, all but their MIDDLE_KEEP best). They were 8th-13th at the deadline
     with 12-59% playoff odds (median 34%).
   - The play-in rule (no SELLER inside the top 10 today) changed no past deadline: by February no team in the top 10
     had a TOP_10 chance of 35% or less. It matters early in the season (Dallas, December 2026), which this can't test.
@@ -38,7 +39,7 @@ Findings (Dec 2026; 6 deadlines, 180 team-deadlines, 45-day windows)
     their packages, which the model has as package filler, not as available players.
   - Prices: at the deadline the side getting picks came out +$15.5M at the median (90% interval 9.5-19.4, 47 sides),
     against +$9.5M over all trades: teams pay even less for picks, relative to players, at the deadline than the rest
-    of the year, so PICK_PREMIUM_M (9.5) is if anything too small there.
+    of the year, so trade_deadline's PICK_PREMIUM_M went from 9.5 to 15.5.
 
 Not tested (no point-in-time data): the tax position (TAX_MOTIVE; payrolls rebuilt from salaries are too rough, see
 trade_calibration), the roster part of the projection's prior, a MIDDLE team's MIDDLE_KEEP best players, the star
