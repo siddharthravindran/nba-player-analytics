@@ -361,7 +361,7 @@ def _centered(s):
     return (s - s.mean()).fillna(0.0)
 
 
-def _simulate(rest, r, home, sigma, sd, teams, wins_now, sims=SIMS, seed=0, unscheduled=None, adj=None):
+def _simulate(rest, r, home, sigma, sd, teams, wins_now, sims=SIMS, seed=0, unscheduled=None, adj=None, return_draws=False):
     """Final wins for every team in every simulated season: a sims x teams array.
 
     unscheduled: games per team not on the schedule yet (the NBA Cup's last two
@@ -381,7 +381,7 @@ def _simulate(rest, r, home, sigma, sd, teams, wins_now, sims=SIMS, seed=0, unsc
     np.add.at(wins.T, a, ~home_won.T)
     if unscheduled is not None and np.any(unscheduled > 0):
         wins += rng.binomial(np.asarray(unscheduled, int)[None, :].repeat(sims, 0), norm.cdf((draws + end[None, :]) / sigma))
-    return wins
+    return (wins, draws) if return_draws else wins
 
 
 @dataclass
@@ -780,7 +780,7 @@ def _series(hi, lo, strength, home, sigma, rng, games=7):
     """Best-of-`games` series, `hi` (the better seed) at home in games 1, 2, 5, 7: True where hi wins. Arrays of team indexes."""
     pattern = [1, 1, 0, 0, 1, 0, 1][:games]
     need = games // 2 + 1
-    gap = strength[hi] - strength[lo]
+    gap = (strength[np.arange(len(hi)), hi] - strength[np.arange(len(hi)), lo]) if strength.ndim == 2 else strength[hi] - strength[lo]
     p_home, p_away = norm.cdf((home + gap) / sigma), norm.cdf((gap - home) / sigma)
     w = np.zeros(len(hi)); l = np.zeros(len(hi))
     for at_home in pattern:
@@ -797,8 +797,13 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
     PLAYOFFS adds the play-in: seeds 7-10 play it out (7 hosts 8, 9 hosts 10, the
     7/8 loser hosts the 9/10 winner), each game won by rating and home court.
     WIN_R1: the chance of winning a first-round series, best of seven with the better seed at home in games 1, 2, 5
-    and 7, every game won by the end-of-season ratings (injured players back) and home court. Untested against past
+    and 7, every game won by the end-of-season ratings (injured players back) and home court; each simulated season
+    plays its playoffs at the strengths its regular season was drawn with, so a rating's uncertainty carries into the
+    playoffs (without it the favorites' title odds came out far too high). Untested against past
     playoffs, and regular-season ratings: stars' heavier playoff minutes aren't in it, which undersells top-heavy teams.
+    WIN_R2 / WIN_CONF / TITLE: the rest of the bracket played the same way (reach the conference finals, win the
+    conference, win the title; the Finals' home court goes to the better record). SEED_1: the conference's 1 seed.
+    WORST: the league's worst record (ties broken at random). Same caveats, more so with each round.
 
     With df_master (and a proj fitted with players), the prior uses the roster
     and `absences` ({player name: games still to miss}, e.g. KNOWN_ABSENCES)
@@ -813,16 +818,22 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
     sd = pd.Series(proj.sd_scale * proj.sigma / np.sqrt(n + proj.prior_games), index=teams)
     scheduled = gp + rest["HOME"].value_counts().add(rest["AWAY"].value_counts(), fill_value=0).reindex(teams).fillna(0)
     unscheduled = (SEASON_GAMES - scheduled).clip(lower=0)
-    sim = _simulate(rest, r, h, proj.sigma, sd, teams, wins_now, sims=sims, unscheduled=unscheduled.to_numpy(), adj=adj)
+    sim, draws = _simulate(rest, r, h, proj.sigma, sd, teams, wins_now, sims=sims, unscheduled=unscheduled.to_numpy(), adj=adj,
+                           return_draws=True)
     conf = np.array(["East" if t in EAST else "West" for t in teams])
     seed = np.zeros_like(sim)
     playoffs = np.zeros_like(sim, dtype=bool)
     round1 = np.zeros_like(sim, dtype=bool)
+    round2, conf_win, title = (np.zeros_like(sim, dtype=bool) for _ in range(3))
     rng = np.random.default_rng(3)
     series_rng = np.random.default_rng(5)          # its own stream: adding the series leaves PLAYOFFS as it was
+    later_rng = np.random.default_rng(7)           # and the later rounds' own, so WIN_R1 stays as it was
     noise = rng.random(sim.shape) * 1e-3                                       # random tie-breaks
-    strength = r.to_numpy() + (adj[2] if adj is not None else 0.0)             # end-of-season lineup
+    # each simulated season's own team strengths (the ones its regular season was played with), at the end-of-season
+    # lineup: a team that was better than its rating in that season is better in its playoffs too
+    strength = draws + (adj[2] if adj is not None else 0.0)[None, :] if adj is not None else draws
     rows = np.arange(len(sim))
+    champs = {}
     for cf in ("East", "West"):
         cols = np.flatnonzero(conf == cf)
         order = np.argsort(-(sim[:, cols] + noise[:, cols]), axis=1)
@@ -831,7 +842,7 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
         seed[:, cols] = ranks
         # play-in: 7 hosts 8 (winner is the 7 seed); 9 hosts 10; 7/8 loser hosts 9/10 winner for the 8 seed
         s7, s8, s9, s10 = (cols[order[:, k]] for k in (6, 7, 8, 9))
-        game = lambda home, away: rng.random(len(sim)) < norm.cdf((h + strength[home] - strength[away]) / proj.sigma)
+        game = lambda home, away: rng.random(len(sim)) < norm.cdf((h + strength[rows, home] - strength[rows, away]) / proj.sigma)
         w1 = game(s7, s8)
         win1, lose1 = np.where(w1, s7, s8), np.where(w1, s8, s7)
         w2 = np.where(game(s9, s10), s9, s10)
@@ -842,16 +853,39 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
         # first round: 1 v 8, 2 v 7, 3 v 6, 4 v 5, the play-in winners as 7 and 8
         bracket = cols[order[:, :8]].copy()
         bracket[:, 6], bracket[:, 7] = win1, win3
+        slots = []
         for k in range(4):
             hi, lo = bracket[:, k], bracket[:, 7 - k]
             won = _series(hi, lo, strength, h, proj.sigma, series_rng)
             round1[rows, np.where(won, hi, lo)] = True
+            slots.append((np.where(won, hi, lo), np.where(won, k + 1, 8 - k)))
+        # then 1/8 v 4/5 and 2/7 v 3/6, and the conference final, the better seed at home
+        def play(a, b):
+            (ta, sa), (tb, sb) = a, b
+            a_hi = sa < sb
+            hi, lo = np.where(a_hi, ta, tb), np.where(a_hi, tb, ta)
+            won = _series(hi, lo, strength, h, proj.sigma, later_rng)
+            return np.where(won, hi, lo), np.where(won, np.minimum(sa, sb), np.maximum(sa, sb))
+        semis = [play(slots[0], slots[3]), play(slots[1], slots[2])]
+        for t_, _ in semis:
+            round2[rows, t_] = True
+        champs[cf] = play(*semis)[0]
+        conf_win[rows, champs[cf]] = True
+    # the Finals: the better record at home
+    e, w = champs["East"], champs["West"]
+    e_home = (sim[rows, e] + noise[rows, e]) >= (sim[rows, w] + noise[rows, w])
+    hi, lo = np.where(e_home, e, w), np.where(e_home, w, e)
+    won = _series(hi, lo, strength, h, proj.sigma, later_rng)
+    title[rows, np.where(won, hi, lo)] = True
+    worst = np.argmin(sim + noise, axis=1)
     out = pd.DataFrame({
         "TEAM": teams, "CONF": conf, "W": wins_now.astype(int).to_numpy(), "L": (gp - wins_now).astype(int).to_numpy(),
         "RATING": r.round(1).to_numpy(), "LINEUP_ADJ": lineup.round(1).to_numpy(), "PROJ_W": sim.mean(axis=0).round(1),
         "LOW_80": np.percentile(sim, 10, axis=0).round(0).astype(int), "HIGH_80": np.percentile(sim, 90, axis=0).round(0).astype(int),
         "UNSCHEDULED": unscheduled.astype(int).to_numpy(), "TOP_6": (seed <= 6).mean(axis=0).round(2), "TOP_10": (seed <= 10).mean(axis=0).round(2),
         "PLAYOFFS": playoffs.mean(axis=0).round(2), "WIN_R1": round1.mean(axis=0).round(2),
+        "WIN_R2": round2.mean(axis=0).round(3), "WIN_CONF": conf_win.mean(axis=0).round(3), "TITLE": title.mean(axis=0).round(3),
+        "SEED_1": (seed == 1).mean(axis=0).round(3), "WORST": np.bincount(worst, minlength=len(teams)) / len(sim),
     })
     out = out.sort_values(["CONF", "PROJ_W"], ascending=[True, False]).reset_index(drop=True)
     out.attrs.update(season=season, home_court=round(h, 2), remaining=len(rest))

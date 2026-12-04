@@ -255,7 +255,10 @@ def buyer_options(ctx, team, dirs=None, avail=None, premium=PICK_PREMIUM_M, top=
 
     Each available player's best package from `team` (trade_fit), with the market pick premium and the no-star-dump rule
     as in deadline_trades. The `simulate` fair trades with the most BASKETBALL_M are played out over the season and the
-    list is sorted by WINS_GAIN (then PLAYOFFS_GAIN). keep: players `team` won't send (its prospects too, keep_young)."""
+    list is sorted by FROM_PLAYER_W, the wins the incoming player adds: WINS_GAIN less FROM_SENDING_W, what sending the
+    same players away for nobody would gain by moving their minutes to the rest of the roster (Golden State, Dec 2026:
+    +2.1 wins from sending Niang and Will Richard anywhere, which made Ben Simmons look like a 2-win pickup).
+    keep: players `team` won't send (its prospects too, keep_young)."""
     dirs = team_direction(ctx) if dirs is None else dirs
     avail = available(ctx, dirs) if avail is None else avail
     keep = tuple(keep) + (_prospects(ctx, [team]) if keep_young else ())
@@ -266,12 +269,16 @@ def buyer_options(ctx, team, dirs=None, avail=None, premium=PICK_PREMIUM_M, top=
     out = out.sort_values("BASKETBALL_M", ascending=False).head(simulate).reset_index(drop=True)
     w0, p0 = dirs.at[team, "PROJ_W"], dirs.at[team, "PLAYOFFS"]
     for i in out.index:
-        moves = {ctx.players.at[k, "Player"]: out.at[i, "FROM"] for k in _names(out.at[i, "SENDS"]) if k in ctx.players.index}
-        moves[out.at[i, "Player"]] = team
+        sent = {ctx.players.at[k, "Player"]: out.at[i, "FROM"] for k in _names(out.at[i, "SENDS"]) if k in ctx.players.index}
         with contextlib.redirect_stdout(io.StringIO()):
-            s = project_season(ctx.proj, ctx.df_master, absences=ctx.absences, moves=moves, sims=sims).set_index("TEAM")
+            s = project_season(ctx.proj, ctx.df_master, absences=ctx.absences, moves={**sent, out.at[i, "Player"]: team},
+                               sims=sims).set_index("TEAM")
+            alone = project_season(ctx.proj, ctx.df_master, absences=ctx.absences, moves=sent, sims=sims).set_index("TEAM") \
+                if sent else None
         out.at[i, "WINS_GAIN"], out.at[i, "PLAYOFFS_GAIN"] = s.at[team, "PROJ_W"] - w0, s.at[team, "PLAYOFFS"] - p0
-        if "WIN_R1" in s.columns:
-            out.at[i, "WIN_R1"] = s.at[team, "WIN_R1"]
+        # the same players sent for nobody: what the trade gains just by giving their minutes to the rest of the roster
+        out.at[i, "FROM_SENDING_W"] = (alone.at[team, "PROJ_W"] - w0) if alone is not None else 0.0
+        out.at[i, "FROM_PLAYER_W"] = out.at[i, "WINS_GAIN"] - out.at[i, "FROM_SENDING_W"]
+        out.at[i, "WIN_R1"] = s.at[team, "WIN_R1"]
     out.attrs.update(team=team, wins=w0, playoffs=p0)
-    return out.sort_values(["WINS_GAIN", "PLAYOFFS_GAIN"], ascending=False).head(top).round(2).reset_index(drop=True)
+    return out.sort_values(["FROM_PLAYER_W", "WINS_GAIN"], ascending=False).head(top).round(2).reset_index(drop=True)
