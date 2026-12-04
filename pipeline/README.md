@@ -4,7 +4,7 @@ Data extraction and the charting utilities everything else is built on.
 
 - **`nba_viz_utils.py`**: pulls the NBA stats API (box, advanced, tracking, play types, shot locations, hustle, clutch,
   on/off) into `df_master`, one row per player-season, with caching (`cache/`) and the chart helpers.
-- **`bbref_stats.py`**: Basketball-Reference: advanced stats, contracts, the injury report, the MVP tracker.
+- **`bbref_stats.py`**: Basketball-Reference: advanced stats, position shares (PG..C), contracts, the injury report, the MVP tracker.
 - **`update_master.py`**: refreshes the season in progress, checks it and saves a backup. Scheduled nightly by
   `launchd/com.nbadatavis.update-master.plist`.
 

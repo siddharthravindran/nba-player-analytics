@@ -19,9 +19,10 @@ How it works
     full for a team sure of the playoffs and down to MIN_WIN_WEIGHT for one out of it, and title odds are added to that team's
     own strength instead of a generic good team's. Later seasons and re-signing rights are the same for everyone.
   - Positional need (POSITIONAL): a player coming in is worth, this season, only the share of his usual minutes he'd get
-    there (ctx.roles): the minutes of its players rated below him, all of them in his position group and ROLE_FLEX in a
-    neighbouring one (G-F, F-C; none across G-C), plus those of the players it sends out, shared by everyone coming in (the best choosing first). A forward going to a team deep at forward is worth less to it this
-    season; later seasons aren't touched (rosters change over a summer). Both sides: the seller's incoming players too.
+    there (ctx.roles), position by position (PG..C, Basketball-Reference's estimate of where each player plays): the
+    minutes of players there rated below him or sent out, plus those freed when a better teammate slides over to a
+    neighbouring position he also plays. A 4/5 going to a team deep at the 4 and 5 is worth less to it this season;
+    later seasons aren't touched (rosters change over a summer). Both sides: the seller's incoming players too.
   - For each buyer, every package of up to MAX_OUT players that matches salary for both teams. Anyone the buyer wouldn't send
     is left out: `keep`, its KEEP_TOP most productive players, anyone more productive than the player it is getting, and anyone
     whose contract is worth more than PROTECT_M to it. (Value alone isn't enough: a star on the max can have a negative one.)
@@ -72,8 +73,9 @@ BAND_M = 7.5 * SALARY_CAP[SEASON] / 136_021_000                           # the 
 MIN_WIN_WEIGHT = 0.25        # what a win this season is worth to a team with no playoff chance, against a sure one. A judgment
 MAX_OUT = 3                  # players in a package
 POSITIONAL = True            # a player coming in is worth this season only the minutes he'd get there (ctx.role)
-ROLE_FLEX = 0.25             # share of a neighbouring position group's minutes he can take (G-F, F-C; none G-C)
-_ORDER = {"G": 0, "F": 1, "C": 2}
+SLIDE_MIN = 0.10             # positions a player plays at least this share of his minutes at (BBR's estimate)
+POS_FULL_MP = 300            # minutes this season before his position shares are his own; until then blended with last season's
+POS_FALLBACK = {"G": [.5, .5, 0, 0, 0], "F": [0, 0, .5, .5, 0], "C": [0, 0, 0, 0, 1]}   # no BBR minutes at all
 KEEP_TOP = 3                 # a buyer's three most productive players aren't offered. A judgment; `offer` overrides
 PROTECT_M = 40.0             # nor is anyone whose contract is worth more than this to it
 MAX_PICKS_M = 45.0           # about two firsts: a package needing more than this to work is really a different trade
@@ -295,42 +297,82 @@ class TradeContext:
         return self._cache[key]
 
     def _rotations(self):
+        """Every team's healthy rotation (team_projection.rotations) with each player's share of minutes at PG..C
+        (Basketball-Reference's play-by-play estimate: this season's, blended with last season's while he has under
+        POS_FULL_MP minutes; with neither, his position group's (POS_FALLBACK))."""
         if "rotations" not in self._cache:
             from team_projection import rotations
+            import bbref_stats as B
             with contextlib.redirect_stdout(io.StringIO()):
                 r = rotations(self.proj, self.df_master, self.absences)
-            self._cache["rotations"] = r.assign(name=r["NAME"].map(norm_name))
+                y = B.current_end_year()
+                now, last = (B.fetch_positions(y), B.fetch_positions(y - 1))
+            r = r.assign(name=r["NAME"].map(norm_name))
+            cols = B.POSITION_COLS
+            shares = np.array([POS_FALLBACK.get(p_, POS_FALLBACK["F"]) for p_ in r["POS"]], float)
+            for is_now, pos in ((False, last), (True, now)):         # this season's goes on top of last season's
+                pos = pos.assign(name=pos["PLAYER"].map(norm_name)).drop_duplicates("name").set_index("name")
+                m = r["name"].map(pos["BBR_MP"]).fillna(0).to_numpy(float)
+                w = (np.clip(m / POS_FULL_MP, 0, 1) if is_now else (m > 0).astype(float))[:, None]
+                s_ = pos.reindex(r["name"])[cols].fillna(0).to_numpy(float)
+                shares = np.where(w > 0, w * s_ + (1 - w) * shares, shares)
+            r[cols] = shares
+            self._cache["rotations"] = r
         return self._cache["rotations"]
 
     def roles(self, names, team, out=()):
         """The share of his usual minutes each player in `names` would get on `team` this season after it sends `out`
         (positional need): {normalised name: share}, 1.0 a full role.
 
-        The players coming in share the minutes there are, the best (projection's R) choosing first. A player can take
-        minutes from players rated below him and from those sent out: all of theirs in his position group, ROLE_FLEX of
-        theirs in a neighbouring one (G-F, F-C), none across G-C, the worst-rated first. On his own team, or with no rotation entry: 1.0."""
+        Minutes are split across PG, SG, SF, PF and C by where each player actually plays (Basketball-Reference's
+        position estimate). The players coming in go in order, the best (projection's R) first, each only at positions
+        where he plays at least SLIDE_MIN of his minutes, his main one first. There he takes, worst-rated first:
+          1. the minutes of players rated below him, and of players sent out;
+          2. the slide-over: minutes of a player (any rating) who moves to a neighbouring position he also plays
+             (SLIDE_MIN), taking them from someone there rated below the newcomer or sent out.
+        So a 4/5 joining a team deep at the 4 and 5 gets little, however weak its guards. On his own team, or with no
+        rotation entry: 1.0."""
         key = ("roles", frozenset(norm_name(n) for n in names), team, frozenset(norm_name(o) for o in out))
         if key in self._cache:
             return self._cache[key]
-        rot = self._rotations()
+        import bbref_stats as B
+        rot, cols = self._rotations(), B.POSITION_COLS
         ks = {norm_name(n) for n in names}
         res = {k: 1.0 for k in ks}
         inc = rot[rot["name"].isin(ks) & (rot["TEAM"] != team)].drop_duplicates("name")
         inc = inc[np.array([self.row(k)["TEAM"] != team for k in inc["name"]], dtype=bool)]
         t = rot[(rot["TEAM"] == team) & ~rot["name"].isin(ks)]
-        pos, r, avail = t["POS"].to_numpy(), t["R"].to_numpy(float), t["PROJ_MPG"].to_numpy(float).copy()
+        r, sh = t["R"].to_numpy(float), t[cols].to_numpy(float)
+        mins = t["PROJ_MPG"].to_numpy(float)[:, None] * sh          # each player's minutes at each position
         gone = t["name"].isin({norm_name(o) for o in out}).to_numpy()
+        order = np.argsort(r)                                        # the worst-rated give up minutes first
         for _, me in inc.sort_values("R", ascending=False).iterrows():
             want, got = max(float(me["PROJ_MPG"]), 1.0), 0.0
-            gap = np.abs(np.array([_ORDER.get(p_, 1) for p_ in pos]) - _ORDER.get(me["POS"], 1))
-            w = np.select([gap == 0, gap == 1], [1.0, ROLE_FLEX], 0.0)
-            for j in np.argsort(r):                                    # the worst-rated give up minutes first
-                if got >= want:
-                    break
-                if w[j] > 0 and (gone[j] or r[j] < me["R"]):
-                    give = min(avail[j] * w[j], want - got)
-                    got += give
-                    avail[j] -= give / w[j]
+            mine = np.asarray(me[cols], float)
+            slots = [k for k in np.argsort(-mine) if mine[k] >= SLIDE_MIN]
+            below = gone | (r < me["R"])
+            for k in slots:                                          # 1. straight swaps
+                for j in order:
+                    if got >= want:
+                        break
+                    if below[j]:
+                        x = min(mins[j, k], want - got)
+                        mins[j, k] -= x
+                        got += x
+            for k in slots:                                          # 2. someone slides over to make room
+                for j in order[::-1]:                                # the best are the likeliest to move
+                    for k2 in (k - 1, k + 1):
+                        if not 0 <= k2 < len(cols) or below[j] or sh[j, k2] < SLIDE_MIN:
+                            continue
+                        for m in order:
+                            if got >= want or mins[j, k] <= 0:
+                                break
+                            if below[m] and m != j:
+                                x = min(mins[m, k2], mins[j, k], want - got)
+                                mins[m, k2] -= x
+                                mins[j, k] -= x
+                                mins[j, k2] += x
+                                got += x
             res[me["name"]] = got / want
         self._cache[key] = res
         return res

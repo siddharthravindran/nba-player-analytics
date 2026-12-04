@@ -11,6 +11,7 @@ VORP — and are not in the master. This pulls them, one page per season.
     df_master = add_bbref_advanced(df_master, adv)          # optional: BBR_ columns in the master
 
     contracts = fetch_contracts()                           # this season's salaries, one page
+    pos = fetch_positions(2027)                             # share of minutes at PG/SG/SF/PF/C (play-by-play page)
 
 Regular season only — that is what the league-wide advanced page covers. A
 traded player gets his combined line (the "2TM" row), matching how the master
@@ -188,6 +189,38 @@ def add_bbref_advanced(df_master, advanced=None):
     print(f"🔗 bbref advanced matched {m.loc[regular, 'BBR_ID'].notna().sum()}/{int(regular.sum())} "
           f"regular-season rows (worst season {by_season.idxmin()}: {by_season.min():.0%})")
     return m.set_index(index_cols).sort_index() if indexed else m
+
+
+# =============================================================================
+# POSITIONS
+# =============================================================================
+
+POSITION_COLS = ["PG_PCT", "SG_PCT", "SF_PCT", "PF_PCT", "C_PCT"]
+
+
+def fetch_positions(end_year, force=False, max_age_hours=24):
+    """Basketball-Reference's play-by-play estimate of where each player's minutes were played: the share at
+    PG, SG, SF, PF and C (fractions summing to 1), with his minutes (BBR_MP). A traded player gets his combined row.
+    A finished season is read from cache; the current one is fetched again once it's max_age_hours old."""
+    cache = CACHE_DIR / f"bbref_positions_{end_year}.parquet"
+    fresh = cache.exists() and (end_year < current_end_year() or time.time() - cache.stat().st_mtime < max_age_hours * 3600)
+    if fresh and not force:
+        return pd.read_parquet(cache)
+    rows = []
+    for slug, c in _table_rows(_get(f"{BASE}/leagues/NBA_{end_year}_play-by-play.html"), "pbp_stats"):
+        rows.append({"BBR_ID": slug, "PLAYER": c.get("name_display", ""), "BBR_MP": c.get("mp", ""),
+                     **{col: c.get(f"pct_{i}", "") for i, col in enumerate(POSITION_COLS, 1)}})
+    df = pd.DataFrame(rows).drop_duplicates("BBR_ID", keep="first")          # the combined row comes first
+    df[["BBR_MP"] + POSITION_COLS] = df[["BBR_MP"] + POSITION_COLS].apply(pd.to_numeric, errors="coerce")
+    tot = df[POSITION_COLS].sum(axis=1)
+    df[POSITION_COLS] = df[POSITION_COLS].div(tot.where(tot > 0), axis=0)
+    df = df.dropna(subset=POSITION_COLS).reset_index(drop=True)
+    df.insert(0, "SEASON", season_label(end_year))
+    df.insert(2, "name_key", df["PLAYER"].map(name_key))
+    CACHE_DIR.mkdir(exist_ok=True)
+    df.to_parquet(cache, index=False)
+    print(f"   🌐 {season_label(end_year)} positions: {len(df)} players")
+    return df
 
 
 # =============================================================================
