@@ -15,6 +15,11 @@ Data extraction and the charting utilities everything else is built on.
 - **`inside_the_game.py`**: NBA.com's Inside the Game stats (shot difficulty, gravity, leverage, handle score, zone
   defense) into `data/inside_the_game/`, one file per stat and season. They start in 2025-26, so for now they're
   context, not model inputs; the nightly `--extras` run saves the season in progress so the history builds up.
+- **`matchups.py`**: who guarded whom, from NBA.com's season matchups (2017-18 on, about 140,000 defender-offensive
+  player pairs a season) into `data/matchups/`. `matchup_defense()` turns them into each defender's assignment
+  difficulty (how dangerous the players he guarded were), the share of his time on opponents' top scorers, and points
+  allowed against what those players scored on everyone else, adjusted for role (bigs get charged with rim finishes).
+  Being tested as a defensive input; refreshed nightly with `--extras`.
 - **`monthly_splits.py`**, **`player_profiles.py`**, **`archetypes.py`**: month-by-month splits, style profiles, and
   offensive roles clustered from play-type shares.
 - **`ask_plot.py`**: ask for a chart in plain English.
