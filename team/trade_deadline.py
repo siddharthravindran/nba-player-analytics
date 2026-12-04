@@ -7,6 +7,7 @@
     avail = available(ctx, dirs)               # who sellers would move, and why
     deals = deadline_trades(ctx, dirs, avail)  # the best fair package for each available player, best first (a few minutes)
     deals = deadline_trades(ctx, dirs, avail, simulate=10)   # also play the season out with the top 10 (about 3s each)
+    buyer_options(ctx, "GSW", dirs, avail)     # one team's best moves, the most wins added first
 
 Who is buying (team_direction)
   BUYER   PLAYOFFS >= BUY_PLAYOFFS: a team that expects to be playing in April adds for now
@@ -25,7 +26,8 @@ Who is available (available): players on SELLER teams, and on MIDDLE teams over 
   season, paid by another team, and anyone a
   buyer wouldn't want (LEVEL below MIN_LEVEL: below a replacement-level rotation player).
   Also left out (paid_for=True): anyone his team traded a 1st for in the last PAID_FOR_DAYS (recent_acquisitions): a team
-  that just paid for a player isn't flipping him, whatever the model says his contract is worth (Zubac and Bridges, 2026).
+  that just paid for a player isn't flipping him, whatever the model says his contract is worth (Zubac and Bridges, 2026),
+  unless he can leave next summer (expiring, or a player option next season: Anthony Davis 2026-27).
   Signing dates aren't known, so a player signed this season who can't be traded yet still appears: check.
 
 Which trades work (deadline_trades): for each available player, trade_fit's best package from each buyer (BUYER and MIDDLE
@@ -59,6 +61,7 @@ MIN_LEVEL = -1.5                 # rating; about a replacement-level rotation pl
 PICK_PREMIUM_M = 9.5             # trade_calibration: median edge of the side that got picks, on the model's pick values
 MIDDLE_KEEP = 3                  # a MIDDLE team's best players (by talent) aren't available
 STAR_LEVEL = 1.5                 # rating; a star, or his team's best player, isn't given away (see deadline_trades)
+BUYER_KEEP_AGE = 22             # buyers don't send their prospects this young for a deadline deal (keep_young)
 PAID_FOR_DAYS = 365              # a player his team paid a 1st for this recently isn't available
 OUT_FOR_SEASON = 0.9             # OUT_SHARE at which he's treated as out for the season
 
@@ -77,6 +80,11 @@ def team_direction(ctx):
     d["DIRECTION"] = np.select([d["PLAYOFFS"] >= BUY_PLAYOFFS, d["PLAYOFFS"] <= SELL_PLAYOFFS], ["BUYER", "SELLER"], "MIDDLE")
     d["TAX_MOTIVE"] = (d["OVER_TAX_M"] > 0) & (d["DIRECTION"] != "BUYER")
     return d.sort_values("PLAYOFFS", ascending=False).round(2)
+
+
+def _next_season(season):
+    y = int(season[:4]) + 1
+    return f"{y}-{str(y + 1)[2:]}"
 
 
 def _years_left(through, season):
@@ -128,7 +136,11 @@ def available(ctx, dirs=None, paid_for=True):
     if paid_for:
         got = recent_acquisitions().set_index("name")
         k = p.index.to_series()
-        paid = k.map(got["FIRSTS_SENT"]).fillna(0).gt(0) & k.map(got["TO"]).eq(p["TEAM"])
+        from bbref_stats import fetch_contract_years
+        c = fetch_contract_years()
+        nxt = c[c["SEASON"] == _next_season(SEASON)].assign(name=lambda t: t["Player"].map(norm_name)).set_index("name")
+        can_leave = (p["YEARS_LEFT"] <= 1) | k.map(nxt["OPTION"]).eq("player")      # a team that may lose him sells
+        paid = k.map(got["FIRSTS_SENT"]).fillna(0).gt(0) & k.map(got["TO"]).eq(p["TEAM"]) & ~can_leave
         if paid.any():
             print("Left out, traded for with a 1st in the last year: " + ", ".join(
                 f"{n} ({t}, {got.at[i, 'DATE']:%b %Y})" for i, n, t in zip(p.index[paid], p.loc[paid, "Player"], p.loc[paid, "TEAM"])))
@@ -165,12 +177,18 @@ def _best(ctx, a, buyers, keep, untradable, premium):
             "OTHER_BUYERS": int((f["MARKET_ROOM_M"] >= 0).sum()) - 1, "WHY": a["WHY"]}
 
 
+def _prospects(ctx, teams):
+    """Players BUYER_KEEP_AGE or younger on these teams."""
+    p = ctx.players
+    return tuple(p.loc[p["TEAM"].isin(teams) & (p["AGE"] <= BUYER_KEEP_AGE), "Player"])
+
+
 def _names(sends):
     return {norm_name(n.strip()) for n in str(sends).split(",") if n.strip() and "(" not in n}
 
 
 def deadline_trades(ctx, dirs=None, avail=None, premium=PICK_PREMIUM_M, simulate=0, sims=4000, keep=(), untradable=(),
-                    fair_only=True, by="MARKET_ROOM_M"):
+                    fair_only=True, by="MARKET_ROOM_M", keep_young=True):
     """For each available player, the best package any buyer could send, with the market's pick discount applied. See the module notes.
 
     Each player appears in one trade at most: in rank order, a trade that needs a player already used (sent or received in
@@ -178,10 +196,12 @@ def deadline_trades(ctx, dirs=None, avail=None, premium=PICK_PREMIUM_M, simulate
     by: the ranking. "MARKET_ROOM_M" (default) counts tax savings; "BASKETBALL_M" leaves them out (TAX_SAVED_M is the
     part of the room that is the two teams' tax and apron savings: a trade high only on that is a salary dump).
     simulate: play the season out with the top N trades (WINS_BEFORE / WINS_AFTER, PLAYOFFS_BEFORE / _AFTER for the buyer).
-    keep / untradable: as in trade_fit (names no buyer sends / that can't be moved yet). fair_only: drop trades with MARKET_ROOM_M < 0."""
+    keep / untradable: as in trade_fit (names no buyer sends / that can't be moved yet). fair_only: drop trades with MARKET_ROOM_M < 0.
+    keep_young: buyers don't send players BUYER_KEEP_AGE or younger (prospects: Carter Bryant, Kingston Flemings)."""
     dirs = team_direction(ctx) if dirs is None else dirs
     avail = available(ctx, dirs) if avail is None else avail
     buyers = list(dirs.index[dirs["DIRECTION"] != "SELLER"])
+    keep = tuple(keep) + (_prospects(ctx, buyers) if keep_young else ())
     skip = {norm_name(u) for u in untradable}
     rows = {a["Player"]: _best(ctx, a, buyers, keep, untradable, premium) for _, a in avail.iterrows() if norm_name(a["Player"]) not in skip}
     pending = sorted((r for r in rows.values() if r is not None), key=lambda r: -r[by])
@@ -227,3 +247,31 @@ def _market_price(low, high, premium):
     if high <= 0:
         return f"seller adds ${-high:.0f}-{-ask:.0f}M in picks"
     return f"even, or buyer adds up to ${high:.0f}M in picks"
+
+
+def buyer_options(ctx, team, dirs=None, avail=None, premium=PICK_PREMIUM_M, top=10, simulate=15, sims=4000, keep=(),
+                  untradable=(), keep_young=True):
+    """One team's best deadline moves: every available player it could fairly get, the trades that help it most first.
+
+    Each available player's best package from `team` (trade_fit), with the market pick premium and the no-star-dump rule
+    as in deadline_trades. The `simulate` fair trades with the most BASKETBALL_M are played out over the season and the
+    list is sorted by WINS_GAIN (then PLAYOFFS_GAIN). keep: players `team` won't send (its prospects too, keep_young)."""
+    dirs = team_direction(ctx) if dirs is None else dirs
+    avail = available(ctx, dirs) if avail is None else avail
+    keep = tuple(keep) + (_prospects(ctx, [team]) if keep_young else ())
+    rows = [_best(ctx, a, [team], keep, untradable, premium) for _, a in avail[avail["TEAM"] != team].iterrows()]
+    out = pd.DataFrame([r for r in rows if r is not None and r["MARKET_ROOM_M"] >= 0])
+    if out.empty:
+        return out
+    out = out.sort_values("BASKETBALL_M", ascending=False).head(simulate).reset_index(drop=True)
+    w0, p0 = dirs.at[team, "PROJ_W"], dirs.at[team, "PLAYOFFS"]
+    for i in out.index:
+        moves = {ctx.players.at[k, "Player"]: out.at[i, "FROM"] for k in _names(out.at[i, "SENDS"]) if k in ctx.players.index}
+        moves[out.at[i, "Player"]] = team
+        with contextlib.redirect_stdout(io.StringIO()):
+            s = project_season(ctx.proj, ctx.df_master, absences=ctx.absences, moves=moves, sims=sims).set_index("TEAM")
+        out.at[i, "WINS_GAIN"], out.at[i, "PLAYOFFS_GAIN"] = s.at[team, "PROJ_W"] - w0, s.at[team, "PLAYOFFS"] - p0
+        if "WIN_R1" in s.columns:
+            out.at[i, "WIN_R1"] = s.at[team, "WIN_R1"]
+    out.attrs.update(team=team, wins=w0, playoffs=p0)
+    return out.sort_values(["WINS_GAIN", "PLAYOFFS_GAIN"], ascending=False).head(top).round(2).reset_index(drop=True)
