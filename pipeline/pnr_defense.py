@@ -1,0 +1,154 @@
+"""How teams and players defend the pick-and-roll: Synergy's defensive play types plus the matchup data.
+
+    from pnr_defense import *
+    raw = fetch_pnr_defense()                         # Synergy, defensive PRBallHandler and PRRollman, players and teams
+    pl = player_pnr_defense()                         # one row per player-season: D_PNRBH_*, D_PNRRM_*
+    prof = team_pnr_profile(df_master)                # one row per team-season: how it guards the pick-and-roll
+    prof[prof.SEASON == "2026-27"].sort_values("PNR_PPP")
+
+Where the data comes from: stats.nba.com publishes Synergy's play-type numbers (the synergyplaytypes endpoint, read
+with nba_api, as the offensive play types in the master already are). type_grouping "Defensive" gives the same
+play types from the defense's side. Seasons from 2015-16.
+
+Read with care: Synergy changed how it charges a defensive play in 2023-24 (ONBALL_LAST).
+  - Through 2022-23 a ball-handler play went to the handler's defender: the leaders were guards (Teague, Kemba Walker
+    and Lillard's defenders in 2016-17; Jrue Holiday, Derrick White in 2019-20). Then D_PNRBH is a point-of-attack
+    measure: who guarded pick-and-roll handlers, how often, and what they gave up.
+  - From 2023-24 it goes to the defender on the finish: the big meeting the handler in a drop (Gobert, Clingan and
+    Jokic led 2025-26). Then D_PNRBH says who ends handler plays, not who guards the point of attack.
+  Team totals are the same either way.
+
+The team profile (team_pnr_profile)
+  PNR_FREQ    share of opponents' possessions ending in a pick-and-roll (handler or roll man)
+  PNR_PPP     points allowed per pick-and-roll possession; BH_PPP / RM_PPP for each end
+  BH_TOV      share of handler possessions ending in a turnover: blitzes and hedges force more
+  RM_SHARE    roll-man possessions as a share of all pick-and-roll possessions: the big's man finishing, which
+              aggressive coverage on the ball gives up more of
+  BIG_FINISH  share of the team's handler possessions charged to its centers (BBR C share 50%+): high in drop
+              coverage, where the big meets the handler at the level of the rim. From 2023-24 only (NaN before: the
+              plays went to the handler's defender then)
+  SWITCH      share of opposing guards' matchup possessions guarded by the team's centers: a switching team puts its
+              big on guards (matchups, from 2017-18; players traded mid-season left out)
+  These describe a scheme; they don't name it. Synergy's coverage tags (drop, switch, hedge, blitz) aren't public.
+"""
+import contextlib
+import io
+
+import numpy as np
+import pandas as pd
+
+from nba_viz_utils import _fetch_synergy, cached_fetch, norm_name
+
+__all__ = ["fetch_pnr_defense", "player_pnr_defense", "team_pnr_profile", "SEASONS", "ONBALL_LAST"]
+
+SEASONS = [f"{y}-{str(y + 1)[2:]}" for y in range(2015, 2027)]
+PLAY_TYPES = {"PRBallHandler": "PNRBH", "PRRollman": "PNRRM"}
+CURRENT = SEASONS[-1]
+ONBALL_LAST = "2022-23"          # the last season Synergy charged a defensive handler play to the handler's defender
+
+
+def fetch_pnr_defense(seasons=SEASONS, season_type="Regular Season", force_current=True):
+    """Synergy's defensive PRBallHandler and PRRollman rows, players and teams, stacked: WHO ('Player'/'Team'), PLAY,
+    SEASON and Synergy's columns (POSS, PTS, PPP, TOV_POSS_PCT, ...). Finished seasons come from the cache."""
+    out = []
+    for s in seasons:
+        for who in ("Player", "Team"):
+            for pt, short in PLAY_TYPES.items():
+                name = f"synergy_def_{pt}_{who}_{s}_{season_type.replace(' ', '_')}"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    d = cached_fetch(name, lambda: _fetch_synergy(pt, s, who, "Totals", season_type, "defensive"),
+                                     force_refresh=force_current and s == CURRENT)
+                if d is None or d.empty:
+                    continue
+                out.append(d.assign(WHO=who, PLAY=short, SEASON=s))
+    return pd.concat(out, ignore_index=True)
+
+
+def player_pnr_defense(raw=None):
+    """One row per player-season (team totals for traded players combined): D_PNRBH_POSS / _PTS / _PPP / _TOV and the
+    same for D_PNRRM. Remember: charged to the defender on the finish (module notes)."""
+    raw = fetch_pnr_defense() if raw is None else raw
+    p = raw[raw["WHO"] == "Player"].copy()
+    p["TOV"] = p["TOV_POSS_PCT"] * p["POSS"]
+    g = p.groupby(["SEASON", "PLAYER_ID", "PLAY"])[["POSS", "PTS", "TOV"]].sum().unstack("PLAY").fillna(0)
+    out = pd.DataFrame(index=g.index)
+    for short in PLAY_TYPES.values():
+        poss = g[("POSS", short)] if ("POSS", short) in g else 0.0
+        out[f"D_{short}_POSS"] = poss
+        out[f"D_{short}_PTS"] = g[("PTS", short)]
+        out[f"D_{short}_PPP"] = g[("PTS", short)] / poss.where(poss > 0)
+        out[f"D_{short}_TOV"] = g[("TOV", short)] / poss.where(poss > 0)
+    names = p.drop_duplicates(["SEASON", "PLAYER_ID"]).set_index(["SEASON", "PLAYER_ID"])["PLAYER_NAME"]
+    out.insert(0, "PLAYER_NAME", names.reindex(out.index).to_numpy())
+    return out.reset_index()
+
+
+def _centers(season):
+    """Normalised names of players who play mainly center that season (BBR C share 50%+)."""
+    import bbref_stats as B
+    with contextlib.redirect_stdout(io.StringIO()):
+        pos = B.fetch_positions(int(season[:4]) + 1)
+    return set(pos.loc[pos["C_PCT"] >= 0.5, "PLAYER"].map(norm_name)), \
+        set(pos.loc[(pos["PG_PCT"] + pos["SG_PCT"]) >= 0.5, "PLAYER"].map(norm_name))
+
+
+def _switch_rates(df_master, seasons):
+    """SWITCH per team-season from the matchup data (module notes)."""
+    from matchups import load_matchups
+    f = df_master.reset_index()
+    f = f[f["SEASON_TYPE"] == "Regular Season"]
+    if "TEAM_COUNT" in f:
+        f = f[f["TEAM_COUNT"].fillna(1) == 1]
+    rows = []
+    for s in seasons:
+        try:
+            m = load_matchups(s)
+        except FileNotFoundError:
+            continue
+        centers, guards = _centers(s)
+        x = f[f["SEASON"] == s].drop_duplicates("PLAYER_ID")
+        team = pd.Series(x["TEAM_ABBREVIATION"].to_numpy(), index=x["PLAYER_ID"].astype("int64"))
+        m = m.assign(DEF_TEAM=m["DEF_PLAYER_ID"].astype("int64").map(team),
+                     BIG=m["DEF_PLAYER_NAME"].map(norm_name).isin(centers),
+                     GUARD=m["OFF_PLAYER_NAME"].map(norm_name).isin(guards))
+        m = m[m["GUARD"] & m["DEF_TEAM"].notna()]
+        r = (m["PARTIAL_POSS"] * m["BIG"]).groupby(m["DEF_TEAM"]).sum() / m.groupby("DEF_TEAM")["PARTIAL_POSS"].sum()
+        rows.append(pd.DataFrame({"SEASON": s, "TEAM": r.index, "SWITCH": r.to_numpy()}))
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(columns=["SEASON", "TEAM", "SWITCH"])
+
+
+def team_pnr_profile(df_master=None, raw=None):
+    """One row per team-season: PNR_FREQ, PNR_PPP, BH_PPP, RM_PPP, BH_TOV, RM_SHARE, BIG_FINISH, SWITCH (module notes),
+    each also as a within-season rank (1 = most)."""
+    raw = fetch_pnr_defense() if raw is None else raw
+    t = raw[raw["WHO"] == "Team"].copy()
+    t["TOV"] = t["TOV_POSS_PCT"] * t["POSS"]
+    t["ALL"] = t["POSS"] / t["POSS_PCT"]                              # the opponents' possessions it's a share of
+    g = t.pivot_table(index=["SEASON", "TEAM_ABBREVIATION"], columns="PLAY", values=["POSS", "PTS", "TOV", "ALL"],
+                      aggfunc="sum")
+    out = pd.DataFrame(index=g.index)
+    bh, rm = g[("POSS", "PNRBH")], g[("POSS", "PNRRM")]
+    out["PNR_FREQ"] = (bh + rm) / g[("ALL", "PNRBH")]
+    out["PNR_PPP"] = (g[("PTS", "PNRBH")] + g[("PTS", "PNRRM")]) / (bh + rm)
+    out["BH_PPP"], out["RM_PPP"] = g[("PTS", "PNRBH")] / bh, g[("PTS", "PNRRM")] / rm
+    out["BH_TOV"] = g[("TOV", "PNRBH")] / bh
+    out["RM_SHARE"] = rm / (bh + rm)
+    out = out.reset_index().rename(columns={"TEAM_ABBREVIATION": "TEAM"})
+
+    p = raw[(raw["WHO"] == "Player") & (raw["PLAY"] == "PNRBH")].copy()
+    fin = []
+    for s, x in p.groupby("SEASON"):
+        try:
+            centers, _ = _centers(s)
+        except Exception:
+            continue
+        big = x["PLAYER_NAME"].map(norm_name).isin(centers)
+        r = (x["POSS"] * big).groupby(x["TEAM_ABBREVIATION"]).sum() / x.groupby("TEAM_ABBREVIATION")["POSS"].sum()
+        fin.append(pd.DataFrame({"SEASON": s, "TEAM": r.index, "BIG_FINISH": r.to_numpy()}))
+    out = out.merge(pd.concat(fin), on=["SEASON", "TEAM"], how="left")
+    out.loc[out["SEASON"] <= ONBALL_LAST, "BIG_FINISH"] = np.nan
+    if df_master is not None:
+        out = out.merge(_switch_rates(df_master, out["SEASON"].unique()), on=["SEASON", "TEAM"], how="left")
+    for c in [c for c in ["PNR_FREQ", "PNR_PPP", "BH_TOV", "RM_SHARE", "BIG_FINISH", "SWITCH"] if c in out]:
+        out[c + "_RANK"] = out.groupby("SEASON")[c].rank(ascending=False, method="min")
+    return out.sort_values(["SEASON", "TEAM"]).reset_index(drop=True)

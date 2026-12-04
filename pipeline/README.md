@@ -4,6 +4,7 @@ Data extraction and the charting utilities everything else is built on.
 
 - **`nba_viz_utils.py`**: pulls the NBA stats API (box, advanced, tracking, play types, shot locations, hustle, clutch,
   on/off) into `df_master`, one row per player-season, with caching (`cache/`) and the chart helpers.
+- **`pnr_defense.py`**: how teams and players defend the pick-and-roll (Synergy's defensive play types, plus a switch rate from the matchups). Synergy charged handler plays to the handler's defender through 2022-23, to the defender on the finish since.
 - **`bbref_stats.py`**: Basketball-Reference: advanced stats, position shares (PG..C), contracts, the injury report, the MVP tracker.
 - **`update_master.py`**: refreshes the season in progress, checks it and saves a backup. Scheduled nightly by
   `launchd/com.nbadatavis.update-master.plist`.
