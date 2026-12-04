@@ -37,6 +37,11 @@ or "least favorable of" terms.
 
 A value is what the contract is worth to an average team; it doesn't know fit,
 need or timeline (a rebuilding team values picks and young players more).
+With ctx= (trade_fit.trade_context) each team's own view is added: TEAM_VALUE_OUT_M /
+TEAM_VALUE_IN_M at its own odds and timeline, incoming players only for the minutes
+they'd get there this season (positional need), TEAM_TAX_M its change in tax and apron
+costs, and TEAM_NET_M = in - out + picks - tax. The two can disagree: NET_M says
+whether the contracts are fair, TEAM_NET_M whether the deal suits this team.
 
 Two ways to value a player (basis=):
   "wins"    trade_value's TRADE_VALUE_M: wins x one price per win, plus title
@@ -48,7 +53,9 @@ Two ways to value a player (basis=):
             It pays what teams pay, scorers included, but can't see past the max
             (stars look fairly paid) and has no re-signing or title value.
 """
+import contextlib
 import difflib
+import io
 from dataclasses import dataclass
 from typing import Optional
 
@@ -170,7 +177,7 @@ def _moves(sends):
 
 
 def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=None, sims=10_000, verbose=True,
-          basis="wins", holdings=None):
+          basis="wins", holdings=None, ctx=None):
     """One row per team: value and salary out and in, a rough salary check, and the projection before and after.
 
     sends: {team: [what it sends]}; players by name, picks as Pick(team, year, rnd, protect).
@@ -179,6 +186,7 @@ def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=
     basis: "wins" (TRADE_VALUE_M) or "market" (MARKET_VALUE_M, needs add_market_value); picks are
     valued the same way either way. holdings: pick_ownership.pick_holdings (built from curve and odds when
     left out). The per-asset table is in .attrs["assets"]; ownership warnings in .attrs["pick_warnings"].
+    ctx: trade_fit.trade_context, to add each team's own view (TEAM_NET_M; see the module notes).
     """
     rows, sent_picks = [], []
     moves = _moves(sends)
@@ -217,6 +225,8 @@ def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=
                     "SALARY_OUT_M": s_out, "SALARY_IN_M": s_in, "SALARY_CHECK": check})
     out = pd.DataFrame(out)
     out.insert(out.columns.get_loc("VALUE_IN_M") + 1, "NET_M", out["VALUE_IN_M"] - out["VALUE_OUT_M"])
+    if ctx is not None:
+        out = _team_view(out, assets, ctx)
 
     if proj is not None and df_master is not None:
         from team_projection import project_season
@@ -251,11 +261,32 @@ def trade(sends, tv, curve=None, odds=None, proj=None, df_master=None, absences=
         for r in out.itertuples():
             net = ("+" if r.NET_M >= 0 else "") + _money(r.NET_M)
             line = f"{r.TEAM}: gets {_money(r.VALUE_IN_M)}, gives {_money(r.VALUE_OUT_M)}, net {net}"
+            if "TEAM_NET_M" in out.columns:
+                line += f" (to {r.TEAM} itself: {'+' if r.TEAM_NET_M >= 0 else ''}{_money(r.TEAM_NET_M)})"
             if "WINS_AFTER" in out.columns:
                 line += f" | projected wins {r.WINS_BEFORE:.1f} → {r.WINS_AFTER:.1f}"
             print(line + ("" if r.SALARY_CHECK == "ok" else f" | salary: {r.SALARY_CHECK}")
                   + (f" | {r.FLAG}" if getattr(r, "FLAG", "") else ""))
     return out
+
+
+def _team_view(out, assets, ctx):
+    """TEAM_VALUE_OUT_M / TEAM_VALUE_IN_M / TEAM_TAX_M / TEAM_NET_M: the trade as each team itself sees it (trade_fit's
+    ctx): its players at their value to it (its own odds and timeline), incoming ones only for the minutes they'd get
+    there this season (positional need), its change in tax and apron costs, and picks at the same value as NET_M."""
+    rows = []
+    for t in out["TEAM"]:
+        pl = assets[assets["KIND"] == "player"]
+        gives, gets = list(pl.loc[pl["FROM"] == t, "ASSET"]), list(pl.loc[pl["TO"] == t, "ASSET"])
+        pk = assets[assets["KIND"] == "pick"]
+        picks = pk.loc[pk["TO"] == t, "VALUE_M"].sum() - pk.loc[pk["FROM"] == t, "VALUE_M"].sum()
+        with contextlib.redirect_stdout(io.StringIO()):
+            v_out = sum(ctx.value(k, t, tax=False) for k in gives)
+            v_in = ctx.values_in(gets, t, out=gives) if gets else 0.0
+            tax = ctx.cost(t, out=gives, into=gets)
+        rows.append({"TEAM_VALUE_OUT_M": v_out, "TEAM_VALUE_IN_M": v_in, "TEAM_TAX_M": tax,
+                     "TEAM_NET_M": v_in - v_out + picks - tax})
+    return pd.concat([out, pd.DataFrame(rows, index=out.index)], axis=1)
 
 
 def _money(v):
