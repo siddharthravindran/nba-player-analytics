@@ -17,6 +17,8 @@
   running).
 - **`trade_history.py`** / **`trade_calibration.py`**: every completed trade from Basketball-Reference (July 2020 to
   June 2026), priced with what the model knew at the time. See [Trade calibration](#trade-calibration).
+- **`deadline_backtest.py`**: trade_deadline's rules against the 2021-2026 deadlines (who sold, who bought, who was
+  moved, what picks cost then). Direction is a weak forecast; the pick premium is if anything larger at the deadline.
 - **`frozen.py`**: dated copies of the forecasts, never edited, to grade after the season.
 - **`standings_convergence.py`**: when do the standings settle?
 
