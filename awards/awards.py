@@ -2137,6 +2137,10 @@ DEFENSE_CATEGORIES = {"ADVANCED": ["D_LEBRON", "BBR_DBPM", "DWS48"], "DEFENDED":
 #               earlier seasons average the other three). League-wide it would mostly say who guards centers (bigs guard
 #               lower-scoring players), so DPOY, which stays league-wide, leaves it out.
 ASSIGNMENT_CATEGORY = {"ASSIGNMENT": ["MU_DIFFICULTY_PER_100", "MU_TOP_SHARE_PCT"]}
+# Guards and forwards only. A center's assignment is mostly his scheme: teams put their rim protector on the weakest
+# scorer so he can roam, and the matchup data credits only the man he's nominally on (Clingan, Wembanyama: near the
+# bottom). Centers average the other three. All-Defensive picks 2016-17 to 2025-26: 68 of 100 (every position: 65).
+ASSIGNMENT_POSITIONS = ("G", "F")
 DEFENDED_SHRINK, RIM_SHRINK = 300, 200          # attempts at which his own number counts half (the rest: average)
 FULL_SEASON_MINUTES = 2000                       # DVALUE = DSCORE x minutes / this
 ALLDEFENSE_BY_POSITION = ("DEFENDED", "ACTIVITY", "ASSIGNMENT")  # deserving_alldefense compares these within G / F / C
@@ -2194,6 +2198,8 @@ def defense_categories(df_master, rating_model, season, by_position=(), prior_ga
     for cat in by_position:
         g = r.loc[inref].groupby("POS")[cat]
         r[cat] = ((r[cat] - r["POS"].map(g.mean())) / r["POS"].map(g.std())).clip(-3, 3)
+    if "ASSIGNMENT" in cats:
+        r.loc[~r["POS"].isin(ASSIGNMENT_POSITIONS), "ASSIGNMENT"] = np.nan   # skipped in DSCORE: the other three
     r["CURRENT_WEIGHT"] = 1.0
     every = sorted(_regular_season(df_master)["SEASON"].unique())
     k = EARLY_PRIOR_GAMES if prior_games is None else prior_games
@@ -2548,10 +2554,11 @@ def deserving_alldefense(df_master, rating_model, bpm_model=None, season="2026-2
     (the league dropped them in 2023-24). AGREE here: how many of the four categories (measure="rating": yardsticks)
     have him in the top ten. Defended FG% and activity are measured against his position group (ALLDEFENSE_BY_POSITION):
     league-wide, both are big men's numbers and the teams come out all centers (2023-24: ten of ten). The fourth,
-    ASSIGNMENT (who he guarded, 2017-18 on), is also by position. 65 of the 100 picks 2016-17 to 2025-26 match the real
-    teams (without ASSIGNMENT: 61; rating only: 55; league-wide: 49); it trades bigs and stars (Gilgeous-Alexander,
-    Antetokounmpo) for wing stoppers (Holiday, McDaniels, Herbert Jones). DPOY stays league-wide: it asks for the best
-    defender, and by position it matched 2 of 11 winners against 6.
+    ASSIGNMENT (who he guarded, 2017-18 on), is also by position, and for guards and forwards only (ASSIGNMENT_POSITIONS;
+    centers: the other three, so their AGREE tops out at 3). 68 of the 100 picks 2016-17 to 2025-26 match the real teams
+    (ASSIGNMENT for centers too: 65; without it: 61; rating only: 55; league-wide: 49); it brings in wing stoppers
+    (Holiday, McDaniels, Herbert Jones) for stars (Gilgeous-Alexander, Antetokounmpo). DPOY stays league-wide: it asks
+    for the best defender, and by position it matched 2 of 11 winners against 6.
     MADE is the team he was really named to, for a finished season."""
     d = deserving_dpoy(df_master, rating_model, bpm_model, season, top=10 + next_up, by=by, measure=measure, by_position=by_position)
     cols = [c for c in d.columns if c.endswith("_RANK")]
