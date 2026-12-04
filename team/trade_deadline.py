@@ -33,8 +33,8 @@ of the deadline), who are
   buyer wouldn't want (LEVEL below MIN_LEVEL: below a replacement-level rotation player).
   Also left out (paid_for=True): anyone his team traded a 1st for in the last PAID_FOR_DAYS (recent_acquisitions): a team
   that just paid for a player isn't flipping him, whatever the model says his contract is worth (Zubac and Bridges, 2026),
-  unless he holds a player option next season (he can walk: Anthony Davis 2026-27). An expiring contract alone doesn't
-  free him: a team that paid a 1st for an expiring player bought his Bird rights too (Santi Aldama, Dallas, July 2026).
+  unless he may be gone next summer: expiring, or an option next season either way (Anthony Davis 2026-27 can decline
+  his player option; Dallas can decline Santi Aldama's team option if he keeps under-performing).
   Signing dates aren't known, so a player signed this season who can't be traded yet still appears: check.
 
 Which trades work (deadline_trades): for each available player, trade_fit's best package from each buyer (BUYER and MIDDLE
@@ -159,7 +159,7 @@ def available(ctx, dirs=None, paid_for=True, today=None):
         from bbref_stats import fetch_contract_years
         c = fetch_contract_years()
         nxt = c[c["SEASON"] == _next_season(SEASON)].assign(name=lambda t: t["Player"].map(norm_name)).set_index("name")
-        can_leave = k.map(nxt["OPTION"]).eq("player")      # he can walk next summer by his own choice: his team sells
+        can_leave = (p["YEARS_LEFT"] <= 1) | k.map(nxt["OPTION"]).isin(["player", "team"])   # may be gone next summer: his team sells
         paid = k.map(got["FIRSTS_SENT"]).fillna(0).gt(0) & k.map(got["TO"]).eq(p["TEAM"]) & ~can_leave
         if paid.any():
             print("Left out, traded for with a 1st in the last year: " + ", ".join(

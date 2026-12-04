@@ -23,6 +23,8 @@ How it works
     minutes of players there rated below him or sent out, plus those freed when a better teammate slides over to a
     neighbouring position he also plays. A 4/5 going to a team deep at the 4 and 5 is worth less to it this season;
     later seasons aren't touched (rosters change over a summer). Both sides: the seller's incoming players too.
+  - No package leaves a team without bigs: under MIN_C_MINUTES usual center minutes (ctx.center_minutes) after the
+    trade, unless it was already that thin.
   - For each buyer, every package of up to MAX_OUT players that matches salary for both teams. Anyone the buyer wouldn't send
     is left out: `keep`, its KEEP_TOP most productive players, anyone more productive than the player it is getting, and anyone
     whose contract is worth more than PROTECT_M to it. (Value alone isn't enough: a star on the max can have a negative one.)
@@ -76,6 +78,9 @@ POSITIONAL = True            # a player coming in is worth this season only the 
 SLIDE_MIN = 0.10             # positions a player plays at least this share of his minutes at (BBR's estimate)
 POS_FULL_MP = 300            # minutes this season before his position shares are his own; until then blended with last season's
 POS_FALLBACK = {"G": [.5, .5, 0, 0, 0], "F": [0, 0, .5, .5, 0], "C": [0, 0, 0, 0, 1]}   # no BBR minutes at all
+MIN_C_MINUTES = 36           # a trade can't leave a team fewer usual center minutes than this (ctx.center_minutes);
+                             # the thinnest teams in Dec 2026 had 39 (LAL, ATL), Golden State sending Horford and
+                             # Draymond for MPJ would have had 26
 KEEP_TOP = 3                 # a buyer's three most productive players aren't offered. A judgment; `offer` overrides
 PROTECT_M = 40.0             # nor is anyone whose contract is worth more than this to it
 MAX_PICKS_M = 45.0           # about two firsts: a package needing more than this to work is really a different trade
@@ -377,6 +382,18 @@ class TradeContext:
         self._cache[key] = res
         return res
 
+    def center_minutes(self, team, out=(), into=()):
+        """A team's usual center minutes after sending `out` and taking `into`: each healthy rotation player's minutes
+        (WANTED) times his share at C, counting players who play at least SLIDE_MIN of their minutes there."""
+        rot = self._rotations()
+        if ("c_minutes",) not in self._cache:
+            c = rot["WANTED"] * rot["C_PCT"] * (rot["C_PCT"] >= SLIDE_MIN)
+            self._cache[("c_minutes",)] = pd.Series(c.to_numpy(), index=rot["name"]).groupby(level=0).sum(), \
+                c.groupby(rot["TEAM"]).sum()
+        by_player, by_team = self._cache[("c_minutes",)]
+        g = lambda ks: sum(float(by_player.get(norm_name(k), 0.0)) for k in ks)
+        return float(by_team.get(team, 0.0)) - g(out) + g(into)
+
     def role(self, name, team, out=()):
         """ctx.roles for one player."""
         return self.roles([name], team, out)[norm_name(name)]
@@ -505,11 +522,21 @@ def _packages(ctx, player, buyer, keep, offer, untradable, tax=True):
             to_seller = ctx.values_in(combo, seller, out=[player]) - ctx.value(player, seller, tax=False) - tax_s
             if -to_seller > MAX_PICKS_M:
                 continue
+            if _too_thin(ctx, buyer, combo, [player]) or _too_thin(ctx, seller, [player], combo):
+                continue
             rows.append({"TEAM": buyer, "SENDS": ", ".join(mine.loc[list(combo), "Player"]) or "(cap room)", "SALARY_OUT_M": pay,
                          "SELLER_MIN_M": -to_seller, "BUYER_MAX_M": to_buyer, "ROOM_M": to_buyer + to_seller,
                          "BUYER_TAX_M": tax_b, "SELLER_TAX_M": tax_s, "_keys": combo})
     cols = ["TEAM", "SENDS", "SALARY_OUT_M", "SELLER_MIN_M", "BUYER_MAX_M", "ROOM_M", "BUYER_TAX_M", "SELLER_TAX_M", "_keys"]
     return pd.DataFrame(rows, columns=cols).sort_values("ROOM_M", ascending=False)
+
+
+def _too_thin(ctx, team, out, into):
+    """The trade leaves `team` under MIN_C_MINUTES of center minutes (and it wasn't already)."""
+    if not any(ctx.center_minutes(team, out=[k]) < ctx.center_minutes(team) for k in out):
+        return False                                                     # sends no one who plays center
+    after = ctx.center_minutes(team, out=out, into=into)
+    return after < MIN_C_MINUTES and after < ctx.center_minutes(team)
 
 
 def _price(low, high):
