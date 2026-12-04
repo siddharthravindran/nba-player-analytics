@@ -776,11 +776,29 @@ def _outlook(proj, df_master, season, absences, moves=None):
     return played, rest, teams, r, h, n, adj, lineup
 
 
+def _series(hi, lo, strength, home, sigma, rng, games=7):
+    """Best-of-`games` series, `hi` (the better seed) at home in games 1, 2, 5, 7: True where hi wins. Arrays of team indexes."""
+    pattern = [1, 1, 0, 0, 1, 0, 1][:games]
+    need = games // 2 + 1
+    gap = strength[hi] - strength[lo]
+    p_home, p_away = norm.cdf((home + gap) / sigma), norm.cdf((gap - home) / sigma)
+    w = np.zeros(len(hi)); l = np.zeros(len(hi))
+    for at_home in pattern:
+        live = (w < need) & (l < need)
+        win = rng.random(len(hi)) < (p_home if at_home else p_away)
+        w += live & win
+        l += live & ~win
+    return w >= need
+
+
 def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=None, return_sims=False, moves=None):
     """This season: wins so far, expected final wins, an 80% range, and the chance of the top 6 / top 10 in the conference.
 
     PLAYOFFS adds the play-in: seeds 7-10 play it out (7 hosts 8, 9 hosts 10, the
     7/8 loser hosts the 9/10 winner), each game won by rating and home court.
+    WIN_R1: the chance of winning a first-round series, best of seven with the better seed at home in games 1, 2, 5
+    and 7, every game won by the end-of-season ratings (injured players back) and home court. Untested against past
+    playoffs, and regular-season ratings: stars' heavier playoff minutes aren't in it, which undersells top-heavy teams.
 
     With df_master (and a proj fitted with players), the prior uses the roster
     and `absences` ({player name: games still to miss}, e.g. KNOWN_ABSENCES)
@@ -799,7 +817,9 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
     conf = np.array(["East" if t in EAST else "West" for t in teams])
     seed = np.zeros_like(sim)
     playoffs = np.zeros_like(sim, dtype=bool)
+    round1 = np.zeros_like(sim, dtype=bool)
     rng = np.random.default_rng(3)
+    series_rng = np.random.default_rng(5)          # its own stream: adding the series leaves PLAYOFFS as it was
     noise = rng.random(sim.shape) * 1e-3                                       # random tie-breaks
     strength = r.to_numpy() + (adj[2] if adj is not None else 0.0)             # end-of-season lineup
     rows = np.arange(len(sim))
@@ -819,12 +839,19 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
         playoffs[:, cols] = seed[:, cols] <= 6
         playoffs[rows, win1] = True
         playoffs[rows, win3] = True
+        # first round: 1 v 8, 2 v 7, 3 v 6, 4 v 5, the play-in winners as 7 and 8
+        bracket = cols[order[:, :8]].copy()
+        bracket[:, 6], bracket[:, 7] = win1, win3
+        for k in range(4):
+            hi, lo = bracket[:, k], bracket[:, 7 - k]
+            won = _series(hi, lo, strength, h, proj.sigma, series_rng)
+            round1[rows, np.where(won, hi, lo)] = True
     out = pd.DataFrame({
         "TEAM": teams, "CONF": conf, "W": wins_now.astype(int).to_numpy(), "L": (gp - wins_now).astype(int).to_numpy(),
         "RATING": r.round(1).to_numpy(), "LINEUP_ADJ": lineup.round(1).to_numpy(), "PROJ_W": sim.mean(axis=0).round(1),
         "LOW_80": np.percentile(sim, 10, axis=0).round(0).astype(int), "HIGH_80": np.percentile(sim, 90, axis=0).round(0).astype(int),
         "UNSCHEDULED": unscheduled.astype(int).to_numpy(), "TOP_6": (seed <= 6).mean(axis=0).round(2), "TOP_10": (seed <= 10).mean(axis=0).round(2),
-        "PLAYOFFS": playoffs.mean(axis=0).round(2),
+        "PLAYOFFS": playoffs.mean(axis=0).round(2), "WIN_R1": round1.mean(axis=0).round(2),
     })
     out = out.sort_values(["CONF", "PROJ_W"], ascending=[True, False]).reset_index(drop=True)
     out.attrs.update(season=season, home_court=round(h, 2), remaining=len(rest))

@@ -4,6 +4,8 @@
   the roster (players' ratings x minutes), with injuries, returns and trades played out over the remaining schedule
   10,000 times. How hard to pull toward the roster is fitted on past seasons frozen at the same point; at about 20
   games in, it misses final wins by 5.0 per 82 against 6.3 for the current pace and 5.9 for point differential.
+  `project_season` also gives each team's chance of winning a first-round series (`WIN_R1`): the bracket after the
+  play-in, best of seven with home court, at end-of-season ratings. Untested against past playoffs.
 - **`trade_value.py`**: what a player should be worth over the rest of his contract, minus what he is owed: projected
   wins priced at what the league pays for a win, plus title odds and re-signing rights.
 - **`trade_fit.py`**: which teams make sense for a player and what each could send, under salary matching, cap room and
