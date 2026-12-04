@@ -334,15 +334,28 @@ def parse_contract_years(html):
     return df.sort_values(["SEASON", "Salary"], ascending=[True, False]).reset_index(drop=True)
 
 
+# Contract terms the page gets wrong, set by hand: {(BBR_ID, season): OPTION}. Applied on every load.
+# A partly guaranteed year is entered as "non-guaranteed" (the guaranteed part, dead money if he's waived, is left out).
+CONTRACT_FIXES = {
+    ("porzikr01", "2027-28"): "non-guaranteed",      # $20.5M, only $3M guaranteed (not a player option as the page reads)
+}
+
+
+def _fix_contracts(df):
+    for (bbr_id, season), option in CONTRACT_FIXES.items():
+        df.loc[(df["BBR_ID"] == bbr_id) & (df["SEASON"] == season), "OPTION"] = option
+    return df
+
+
 def fetch_contract_years(force=False, max_age_days=7):
-    """Every remaining season of every contract, with option years marked. Cached for a week."""
+    """Every remaining season of every contract, with option years marked (CONTRACT_FIXES applied). Cached for a week."""
     cache = DATA_DIR / "bbref_contract_years.parquet"
     if cache.exists() and not force and (time.time() - cache.stat().st_mtime) < max_age_days * 86400:
-        return pd.read_parquet(cache)
+        return _fix_contracts(pd.read_parquet(cache))
     df = parse_contract_years(_get(f"{BASE}/contracts/players.html"))
     df.to_parquet(cache, index=False)
     print(f"   🌐 contract years: {df['BBR_ID'].nunique()} players, {df['SEASON'].min()} to {df['SEASON'].max()}")
-    return df
+    return _fix_contracts(df)
 
 
 def fetch_injuries(force=False, max_age_hours=6):
