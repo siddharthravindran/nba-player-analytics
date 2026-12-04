@@ -72,7 +72,10 @@ LABELS.update({"UP_PTS": "scoring jump", "UP_MIN": "more minutes", "UP_AST": "mo
                "UP_TS_PCT": "better efficiency", "UP_USG_PCT": "bigger role", "UP_PIE": "more all-round production",
                "UP_RATING": "better impact rating", "UP_WINS_PACE": "more wins added", "UP_W_PCT": "team improved",
                "OVER_BEST_PTS": "scoring above his previous best", "BBR_AGE": "age", "SOPHOMORE": "second-year player", "PRIOR_NBA": "already an All-NBA player"})
-MIP_POOL_MIN, MIP_PREV_GP = 20.0, 15         # a "real" previous season: 15+ games. Held-out is the same at 10, 15
+# a "real" previous season: 20+ games. Held-out top-five picks are the same at 10, 15 and 20 (31 of 50), the winner
+# ranks a little better at 20; and at 15 a short injured stint becomes the baseline (Ty Jerome 2026-27: 15 games at
+# 19.7 points in 2025-26 hid his jump from 12.5, putting him at 0.5% to win against 4.3% at 20)
+MIP_POOL_MIN, MIP_PREV_GP = 20.0, 20
                                              # or 20; 15 is a judgment (Ty Jerome's 15 games in 2025-26 count as his leap)
 POOL_MIN, POOL_GP_SHARE = 24.0, 0.45         # every All-NBA player since 2015-16 clears both
 DEFENSE_POOL_MIN = 20.0                      # All-Defensive specialists play less
