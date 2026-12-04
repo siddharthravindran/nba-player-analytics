@@ -11,7 +11,9 @@
 
 Who is buying (team_direction)
   BUYER   PLAYOFFS >= BUY_PLAYOFFS: a team that expects to be playing in April adds for now
-  SELLER  PLAYOFFS <= SELL_PLAYOFFS: one that doesn't trades veterans for picks and young players
+  SELLER  TOP_10 <= SELL_TOP_10 (little chance of even the play-in) and outside the conference's top 10 today
+          (CONF_RANK, by record): a team in the play-in race doesn't sell, whatever its projection (Dallas, 12-9 in Dec
+          2026, projected 39 wins: MIDDLE, not a seller)
   MIDDLE  in between: could go either way, so it appears as a buyer for anyone and a seller of TAX_MOTIVE players
   TAX_MOTIVE  over the tax line this season and not a BUYER: paying tax for a team that won't contend is the classic
           reason to dump salary at the deadline, whatever else it does
@@ -55,7 +57,7 @@ from nba_viz_utils import norm_name
 from team_projection import project_season
 from trade_fit import trade_fit
 
-BUY_PLAYOFFS, SELL_PLAYOFFS = 0.60, 0.30
+BUY_PLAYOFFS, SELL_TOP_10 = 0.60, 0.35   # buyer: playoff chance; seller: chance of the top 10 (play-in), and out of it now
 VETERAN_AGE, YOUNG_CORE, SHORT_YEARS = 27, 24, 2
 MIN_LEVEL = -1.5                 # rating; about a replacement-level rotation player
 PICK_PREMIUM_M = 9.5             # trade_calibration: median edge of the side that got picks, on the model's pick values
@@ -72,12 +74,14 @@ def team_direction(ctx):
     for team, t in ctx.teams.iterrows():
         pay = ctx.payroll(team)
         now, nxt = pay.iloc[0], pay.iloc[1] if len(pay) > 1 else pay.iloc[0]
-        rows.append({"TEAM": team, "PROJ_W": t["PROJ_W"], "PLAYOFFS": t["PLAYOFFS"], "RATING": t["RATING"],
+        rows.append({"TEAM": team, "W": t["W"], "L": t["L"], "CONF_RANK": t["CONF_RANK"], "PROJ_W": t["PROJ_W"],
+                     "PLAYOFFS": t["PLAYOFFS"], "TOP_10": t["TOP_10"], "RATING": t["RATING"],
                      "PAYROLL_M": now["PAYROLL_M"], "OVER_TAX_M": now["PAYROLL_M"] - now["TAX_LINE_M"],
                      "OVER_APRON1_M": now["PAYROLL_M"] - now["FIRST_APRON_M"],
                      "NEXT_OVER_TAX_M": nxt["PAYROLL_M"] - nxt["TAX_LINE_M"]})
     d = pd.DataFrame(rows).set_index("TEAM")
-    d["DIRECTION"] = np.select([d["PLAYOFFS"] >= BUY_PLAYOFFS, d["PLAYOFFS"] <= SELL_PLAYOFFS], ["BUYER", "SELLER"], "MIDDLE")
+    seller = (d["TOP_10"] <= SELL_TOP_10) & (d["CONF_RANK"] > 10)
+    d["DIRECTION"] = np.select([d["PLAYOFFS"] >= BUY_PLAYOFFS, seller], ["BUYER", "SELLER"], "MIDDLE")
     d["TAX_MOTIVE"] = (d["OVER_TAX_M"] > 0) & (d["DIRECTION"] != "BUYER")
     return d.sort_values("PLAYOFFS", ascending=False).round(2)
 

@@ -751,6 +751,22 @@ def rotation(proj, df_master, team, absences=None, moves=None, healthy=True, sea
     return t[["NAME", "POS", "R", "MPG", "BUMP", "PROJ_MPG"]].rename(columns={"MPG": "WANTED"}).sort_values("PROJ_MPG", ascending=False).round(1)
 
 
+def rotations(proj, df_master, absences=None, season=CURRENT):
+    """Every team's healthy rotation at once (as rotation(), healthy=True): TEAM, NAME, POS, R, WANTED, BUMP, PROJ_MPG."""
+    _outlook(proj, df_master, season, absences, None)
+    roster, target = _LAST["roster"], _LAST["target"]
+    out = []
+    for team in roster["TEAM"].unique():
+        t = roster[roster["TEAM"] == team].copy()
+        rk = (t["MPG"] / t["AVAIL"].clip(lower=0.05)).to_numpy(float)
+        m = _allocate(t["MPG"].to_numpy(float), t["BUMP"].to_numpy(float), rk)
+        if POSITIONS and team in target:
+            m = _by_position(m, t["MPG"].to_numpy(float), t["POS"].to_numpy(), target[team], rk)
+        t["PROJ_MPG"] = m
+        out.append(t[["TEAM", "NAME", "POS", "R", "MPG", "BUMP", "PROJ_MPG"]].rename(columns={"MPG": "WANTED"}))
+    return pd.concat(out, ignore_index=True)
+
+
 def _outlook(proj, df_master, season, absences, moves=None):
     """Games played, games left, teams, ratings, home court, games behind each rating, and lineup adjustments per game left."""
     played = load_games(season)

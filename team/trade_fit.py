@@ -18,6 +18,10 @@ How it works
   - A contract is worth different amounts to different teams (value): trade_value's numbers, but this season's wins count in
     full for a team sure of the playoffs and down to MIN_WIN_WEIGHT for one out of it, and title odds are added to that team's
     own strength instead of a generic good team's. Later seasons and re-signing rights are the same for everyone.
+  - Positional need (POSITIONAL): a player coming in is worth, this season, only the share of his usual minutes he'd get
+    there (ctx.roles): the minutes of its players rated below him, all of them in his position group and ROLE_FLEX in a
+    neighbouring one (G-F, F-C; none across G-C), plus those of the players it sends out, shared by everyone coming in (the best choosing first). A forward going to a team deep at forward is worth less to it this
+    season; later seasons aren't touched (rosters change over a summer). Both sides: the seller's incoming players too.
   - For each buyer, every package of up to MAX_OUT players that matches salary for both teams. Anyone the buyer wouldn't send
     is left out: `keep`, its KEEP_TOP most productive players, anyone more productive than the player it is getting, and anyone
     whose contract is worth more than PROTECT_M to it. (Value alone isn't enough: a star on the max can have a negative one.)
@@ -67,6 +71,9 @@ CAP_M = SALARY_CAP[SEASON] / 1e6
 BAND_M = 7.5 * SALARY_CAP[SEASON] / 136_021_000                           # the matching cushion, $7.5M in 2023-24, grows with the cap
 MIN_WIN_WEIGHT = 0.25        # what a win this season is worth to a team with no playoff chance, against a sure one. A judgment
 MAX_OUT = 3                  # players in a package
+POSITIONAL = True            # a player coming in is worth this season only the minutes he'd get there (ctx.role)
+ROLE_FLEX = 0.25             # share of a neighbouring position group's minutes he can take (G-F, F-C; none G-C)
+_ORDER = {"G": 0, "F": 1, "C": 2}
 KEEP_TOP = 3                 # a buyer's three most productive players aren't offered. A judgment; `offer` overrides
 PROTECT_M = 40.0             # nor is anyone whose contract is worth more than this to it
 MAX_PICKS_M = 45.0           # about two firsts: a package needing more than this to work is really a different trade
@@ -284,7 +291,71 @@ class TradeContext:
             base = t["RATING"] - (p["POINTS"] * p["AVAILABILITY"] if p["TEAM"] == team else 0.0)
             title = float(T._title_gain(p["PLAYOFF_POINTS"], beta, field_, base)) * p["AVAILABILITY"] * caps * SALARY_CAP[SEASON] * p["LEFT"] / 1e6
             self._cache[key] = p["FUTURE_M"] + t["WIN_WEIGHT"] * p["WINS_NOW_M"] + title - p["SALARY_LEFT_M"]
+            self._cache[("now",) + key] = t["WIN_WEIGHT"] * p["WINS_NOW_M"] + title          # this season's part
         return self._cache[key]
+
+    def _rotations(self):
+        if "rotations" not in self._cache:
+            from team_projection import rotations
+            with contextlib.redirect_stdout(io.StringIO()):
+                r = rotations(self.proj, self.df_master, self.absences)
+            self._cache["rotations"] = r.assign(name=r["NAME"].map(norm_name))
+        return self._cache["rotations"]
+
+    def roles(self, names, team, out=()):
+        """The share of his usual minutes each player in `names` would get on `team` this season after it sends `out`
+        (positional need): {normalised name: share}, 1.0 a full role.
+
+        The players coming in share the minutes there are, the best (projection's R) choosing first. A player can take
+        minutes from players rated below him and from those sent out: all of theirs in his position group, ROLE_FLEX of
+        theirs in a neighbouring one (G-F, F-C), none across G-C, the worst-rated first. On his own team, or with no rotation entry: 1.0."""
+        key = ("roles", frozenset(norm_name(n) for n in names), team, frozenset(norm_name(o) for o in out))
+        if key in self._cache:
+            return self._cache[key]
+        rot = self._rotations()
+        ks = {norm_name(n) for n in names}
+        res = {k: 1.0 for k in ks}
+        inc = rot[rot["name"].isin(ks) & (rot["TEAM"] != team)].drop_duplicates("name")
+        inc = inc[np.array([self.row(k)["TEAM"] != team for k in inc["name"]], dtype=bool)]
+        t = rot[(rot["TEAM"] == team) & ~rot["name"].isin(ks)]
+        pos, r, avail = t["POS"].to_numpy(), t["R"].to_numpy(float), t["PROJ_MPG"].to_numpy(float).copy()
+        gone = t["name"].isin({norm_name(o) for o in out}).to_numpy()
+        for _, me in inc.sort_values("R", ascending=False).iterrows():
+            want, got = max(float(me["PROJ_MPG"]), 1.0), 0.0
+            gap = np.abs(np.array([_ORDER.get(p_, 1) for p_ in pos]) - _ORDER.get(me["POS"], 1))
+            w = np.select([gap == 0, gap == 1], [1.0, ROLE_FLEX], 0.0)
+            for j in np.argsort(r):                                    # the worst-rated give up minutes first
+                if got >= want:
+                    break
+                if w[j] > 0 and (gone[j] or r[j] < me["R"]):
+                    give = min(avail[j] * w[j], want - got)
+                    got += give
+                    avail[j] -= give / w[j]
+            res[me["name"]] = got / want
+        self._cache[key] = res
+        return res
+
+    def role(self, name, team, out=()):
+        """ctx.roles for one player."""
+        return self.roles([name], team, out)[norm_name(name)]
+
+    def values_in(self, names, team, out=()):
+        """ctx.value (no tax) for players coming in together, this season's part scaled by the roles they'd share."""
+        rl = self.roles(names, team, out) if POSITIONAL else {}
+        total = 0.0
+        for n in names:
+            v = self.value(n, team, tax=False)
+            if POSITIONAL:
+                v -= (1 - rl[norm_name(n)]) * self._cache[("now", norm_name(n), team)]
+            total += v
+        return total
+
+    def value_in(self, name, team, out=(), tax=False):
+        """ctx.value for a player coming in, with this season's part scaled by the role he'd get (ctx.role, POSITIONAL)."""
+        v = self.value(name, team, tax=tax)
+        if not POSITIONAL:
+            return v
+        return v - (1 - self.role(name, team, out)) * self._cache[("now", norm_name(name), team)]
 
 
 def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, contracts=None, commitments=None):
@@ -320,7 +391,8 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
 
     with contextlib.redirect_stdout(io.StringIO()):
         season = project_season(proj, df_master, absences=absences).set_index("TEAM")
-    teams = season[["PROJ_W", "PLAYOFFS", "RATING"]].copy()
+    teams = season[["PROJ_W", "PLAYOFFS", "RATING", "TOP_10", "W", "L", "CONF"]].copy()
+    teams["CONF_RANK"] = (teams["W"] / (teams["W"] + teams["L"]).clip(lower=1)).groupby(teams["CONF"]).rank(ascending=False, method="min")
     teams["WIN_WEIGHT"] = MIN_WIN_WEIGHT + (1 - MIN_WIN_WEIGHT) * teams["PLAYOFFS"]
     # everyone a team pays, whether or not he has a rating, dead money included
     pay = contracts[contracts["SEASON"] == SEASON].copy()
@@ -387,8 +459,8 @@ def _packages(ctx, player, buyer, keep, offer, untradable, tax=True):
                 continue
             tax_b = ctx.cost(buyer, out=combo, into=[player]) if tax else 0.0
             tax_s = ctx.cost(seller, out=[player], into=combo) if tax else 0.0
-            to_buyer = ctx.value(player, buyer, tax=False) - sum(worth[k] for k in combo) - tax_b
-            to_seller = sum(ctx.value(k, seller, tax=False) for k in combo) - ctx.value(player, seller, tax=False) - tax_s
+            to_buyer = ctx.value_in(player, buyer, out=combo) - sum(worth[k] for k in combo) - tax_b
+            to_seller = ctx.values_in(combo, seller, out=[player]) - ctx.value(player, seller, tax=False) - tax_s
             if -to_seller > MAX_PICKS_M:
                 continue
             rows.append({"TEAM": buyer, "SENDS": ", ".join(mine.loc[list(combo), "Player"]) or "(cap room)", "SALARY_OUT_M": pay,
@@ -512,7 +584,7 @@ def trade(ctx, moves, picks=(), simulate=True, sims=4000, tax=True):
             sides.setdefault(t, {"out": [], "in": [], "out_m": 0.0, "in_m": 0.0})
     rows = []
     for team, s in sides.items():
-        players = sum(ctx.value(n, team, tax=False) for n in s["in"]) - sum(ctx.value(n, team, tax=False) for n in s["out"])
+        players = ctx.values_in(s["in"], team, out=s["out"]) - sum(ctx.value(n, team, tax=False) for n in s["out"])
         saves = -ctx.cost(team, out=s["out"], into=s["in"]) if tax else 0.0
         pk = sum(m for f, t, m in picks if t == team) - sum(m for f, t, m in picks if f == team)
         rows.append({"TEAM": team, "SENDS": ", ".join(ctx.row(n)["Player"] for n in s["out"]),
