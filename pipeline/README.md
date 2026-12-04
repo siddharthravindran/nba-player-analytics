@@ -19,7 +19,9 @@ Data extraction and the charting utilities everything else is built on.
   player pairs a season) into `data/matchups/`. `matchup_defense()` turns them into each defender's assignment
   difficulty (how dangerous the players he guarded were), the share of his time on opponents' top scorers, and points
   allowed against what those players scored on everyone else, adjusted for role (bigs get charged with rim finishes).
-  Being tested as a defensive input; refreshed nightly with `--extras`.
+  `add_matchups(df_master)` writes them into the master (`MU_` columns, 2017-18 on), where the rating model uses them:
+  they cut its defensive error against LEBRON by 1.5%, in all nine held-out seasons. The nightly run keeps the season
+  in progress current. They didn't improve the All-Defensive vote model (75 of 110 spots either way), so it doesn't use them.
 - **`monthly_splits.py`**, **`player_profiles.py`**, **`archetypes.py`**: month-by-month splits, style profiles, and
   offensive roles clustered from play-type shares.
 - **`ask_plot.py`**: ask for a chart in plain English.

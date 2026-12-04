@@ -47,7 +47,7 @@ from nba_viz_utils import DATA_DIR, load_lebron_seasons
 
 # Left out of the inputs: playing time and totals (the rating is per possession),
 # other people's all-in-one metrics, clutch splits (tiny samples), ranks and ids.
-_DROP = re.compile(r"^(GP|W|L|MIN|TEAM_COUNT|DD2|TD3|POSS|DEF_WS|FGM_PG|FGA_PG|ONCOURT_MIN|OFFCOURT_MIN|FP_HIGH_SCORE)$"
+_DROP = re.compile(r"^(GP|W|L|MIN|TEAM_COUNT|DD2|TD3|POSS|DEF_WS|FGM_PG|FGA_PG|ONCOURT_MIN|OFFCOURT_MIN|FP_HIGH_SCORE|MU_DEF_POSS)$"
                    r"|^BBR_|^CLUTCH_|^LBR_|PERCENTILE|_RANK$|_ID$")
 # Already a rate; everything else is a per-game count and is put on a per-36 basis.
 _RATE = re.compile(r"PCT|FREQ|PPP|RATING|RATIO|AVG_|_PER_|PIE|PACE|USG|AST_TO|EFG|SPEED|PLUSMINUS|^AGE$|HEIGHT|WEIGHT|INCHES")

@@ -2,7 +2,7 @@
 
     python3 pipeline/update_master.py              # refresh, check, save + timestamped backup
     python3 pipeline/update_master.py --dry-run    # refresh and check, write nothing
-    python3 pipeline/update_master.py --extras     # also team tables, monthly splits, Inside the Game, matchups
+    python3 pipeline/update_master.py --extras     # also team tables, monthly splits and Inside the Game
     python3 pipeline/update_master.py --keep-backups 30
 
 Meant to run unattended every morning (see launchd/com.nbadatavis.update-master.plist),
@@ -44,7 +44,21 @@ def refresh(df_master):
     # on/off is not part of the standard refresh; keep it current once it has been added
     if all(c in df_master.columns for c in ON_OFF_COLS):
         df_master = add_on_off(df_master, [ACTIVE_SEASON], season_types=(ACTIVE_SEASON_TYPE,), force_refresh=True)
+    df_master = refresh_matchups(df_master)
     return refresh_bbref(df_master)
+
+
+def refresh_matchups(df_master):
+    """Re-fetch this season's matchups and rewrite its matchup columns, once they have been added. On failure the
+    columns are left as they were (a day old)."""
+    from matchups import MASTER_COLS, add_matchups
+    if not all(c in df_master.columns for c in MASTER_COLS.values()) or ACTIVE_SEASON_TYPE != "Regular Season":
+        return df_master
+    try:
+        return add_matchups(df_master, [ACTIVE_SEASON], fetch=True)[df_master.columns]
+    except Exception as e:
+        print(f"⚠️ matchup columns not refreshed ({type(e).__name__}: {e}) — keeping the old ones")
+        return df_master
 
 
 def refresh_bbref(df_master, advanced=None):
@@ -142,12 +156,10 @@ def save(df_master, keep_backups=None):
 def extras():
     """Tables that live beside the master. A failure here never affects the master."""
     from inside_the_game import fetch_inside_the_game
-    from matchups import fetch_matchups
     from monthly_splits import build_monthly
     from team_stats import build_team_data
     jobs = {
         "inside the game": lambda: fetch_inside_the_game(ACTIVE_SEASON, ACTIVE_SEASON_TYPE),
-        "matchups": lambda: fetch_matchups(ACTIVE_SEASON, ACTIVE_SEASON_TYPE),
         "team tables": lambda: build_team_data(ACTIVE_SEASON, ACTIVE_SEASON_TYPE, force_refresh=True),
         "monthly players": lambda: build_monthly([ACTIVE_SEASON], season_type=ACTIVE_SEASON_TYPE, force_refresh=True),
         "monthly teams": lambda: build_monthly([ACTIVE_SEASON], who="team", season_type=ACTIVE_SEASON_TYPE,
