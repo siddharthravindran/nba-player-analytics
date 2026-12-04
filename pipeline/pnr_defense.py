@@ -30,6 +30,14 @@ The team profile (team_pnr_profile)
   SWITCH      share of opposing guards' matchup possessions guarded by the team's centers: a switching team puts its
               big on guards (matchups, from 2017-18; players traded mid-season left out)
   These describe a scheme; they don't name it. Synergy's coverage tags (drop, switch, hedge, blitz) aren't public.
+
+Handler exposure (handler_exposure): a point-of-attack measure that hasn't changed definition, for every season with
+matchups (2017-18 on). From the matchup data (who guarded whom) and each offensive player's own Synergy PnR
+ball-handler frequency (PNRBH_POSS_PCT in the master; HANDLER_FREQ+ makes him a handler):
+  HX_POSS          partial possessions he spent guarding handlers; HX_PER36 the same per 36 of his minutes
+  HX_SHARE         share of his matchup possessions spent on handlers
+  HX_VS_EXP        points per 100 those handlers scored on him, less their rate against everyone else; HX_VS_EXP_SHRUNK
+                   pulled toward 0 by HX_PRIOR_POSS
 """
 import contextlib
 import io
@@ -39,11 +47,13 @@ import pandas as pd
 
 from nba_viz_utils import _fetch_synergy, cached_fetch, norm_name
 
-__all__ = ["fetch_pnr_defense", "player_pnr_defense", "team_pnr_profile", "SEASONS", "ONBALL_LAST"]
+__all__ = ["fetch_pnr_defense", "player_pnr_defense", "team_pnr_profile", "handler_exposure", "SEASONS", "ONBALL_LAST"]
 
 SEASONS = [f"{y}-{str(y + 1)[2:]}" for y in range(2015, 2027)]
 PLAY_TYPES = {"PRBallHandler": "PNRBH", "PRRollman": "PNRRM"}
 CURRENT = SEASONS[-1]
+HANDLER_FREQ = 0.25              # an offensive player who uses 25%+ of his possessions as the PnR ball handler
+HX_PRIOR_POSS = 300              # possessions of league-average defense mixed into HX_VS_EXP_SHRUNK
 ONBALL_LAST = "2022-23"          # the last season Synergy charged a defensive handler play to the handler's defender
 
 
@@ -152,3 +162,37 @@ def team_pnr_profile(df_master=None, raw=None):
     for c in [c for c in ["PNR_FREQ", "PNR_PPP", "BH_TOV", "RM_SHARE", "BIG_FINISH", "SWITCH"] if c in out]:
         out[c + "_RANK"] = out.groupby("SEASON")[c].rank(ascending=False, method="min")
     return out.sort_values(["SEASON", "TEAM"]).reset_index(drop=True)
+
+
+def handler_exposure(df_master, seasons=None, season_type="Regular Season"):
+    """One row per defender-season: HX_POSS, HX_PER36, HX_SHARE, HX_VS_EXP, HX_VS_EXP_SHRUNK (module notes)."""
+    from matchups import load_matchups
+    f = df_master.reset_index()
+    f = f[f["SEASON_TYPE"] == season_type].copy()
+    f["PLAYER_ID"] = f["PLAYER_ID"].astype("int64")
+    m = load_matchups(seasons, season_type=season_type)
+    m = m[m["PARTIAL_POSS"] > 0]
+    rows = []
+    for s, x in m.groupby("SEASON"):
+        g = f[f["SEASON"] == s].drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")
+        freq = x["OFF_PLAYER_ID"].astype("int64").map(g["PNRBH_POSS_PCT"]).fillna(0.0)
+        x = x.assign(HANDLER=freq >= HANDLER_FREQ)
+        off = x.groupby("OFF_PLAYER_ID")[["PLAYER_PTS", "PARTIAL_POSS"]].sum()
+        pts_o = x["OFF_PLAYER_ID"].map(off["PLAYER_PTS"]) - x["PLAYER_PTS"]
+        poss_o = x["OFF_PLAYER_ID"].map(off["PARTIAL_POSS"]) - x["PARTIAL_POSS"]
+        league = off["PLAYER_PTS"].sum() / off["PARTIAL_POSS"].sum()
+        x["EXP_PTS"] = (pts_o / poss_o).where(poss_o >= 200, league) * x["PARTIAL_POSS"]
+        h = x[x["HANDLER"]]
+        by = h.groupby("DEF_PLAYER_ID")
+        out = pd.DataFrame({"HX_POSS": by["PARTIAL_POSS"].sum(),
+                            "HX_VS_EXP": (by["PLAYER_PTS"].sum() - by["EXP_PTS"].sum()) / by["PARTIAL_POSS"].sum() * 100})
+        out["HX_SHARE"] = out["HX_POSS"] / x.groupby("DEF_PLAYER_ID")["PARTIAL_POSS"].sum().reindex(out.index)
+        mins = (g["MIN"] * g["GP"]).reindex(out.index.astype("int64"))
+        out["HX_PER36"] = out["HX_POSS"].to_numpy() / mins.where(mins > 0).to_numpy() * 36
+        out["HX_VS_EXP_SHRUNK"] = out["HX_VS_EXP"] * out["HX_POSS"] / (out["HX_POSS"] + HX_PRIOR_POSS)
+        out = out.reset_index().rename(columns={"DEF_PLAYER_ID": "PLAYER_ID"})
+        out["PLAYER_ID"] = out["PLAYER_ID"].astype("int64")
+        out["PLAYER_NAME"] = out["PLAYER_ID"].map(g["PLAYER_NAME"])
+        out.insert(0, "SEASON", s)
+        rows.append(out)
+    return pd.concat(rows, ignore_index=True)

@@ -4,6 +4,8 @@
     t = role_table(df_master, model)                 # one row per team-season: MOV, PRED, and role coverage
     tp = role_table(df_master, model, ends=PNR_ENDS, pnr=player_pnr_defense())   # with POA_PNR (2016-17 to 2023-24)
     fit_test(tp, features=["POA_PNR", "NO_POA_PNR"])
+    th = role_table(df_master, model, hx=handler_exposure(df_master))          # with POA_HX (2018-19 on)
+    fit_test(th, features=["POA_HX", "NO_POA_HX"]); scheme_test(th, team_pnr_profile(df_master), "NO_POA_HX_VOL")
     fit_test(t)                                      # each role's effect on margin beyond PRED, and out-of-sample error
     fit_test(t, min_known=0.8)                       # only teams whose minutes are mostly known players
 
@@ -13,6 +15,9 @@ Roles, per player-season (from the season before, forward=True)
   POA_GOOD  a POA defender who also held those assignments to no more than expected (MU_PTS_VS_EXP_PER_100 <= 0):
          MU_DIFFICULTY says who he guards, not how well, and on a team without a stopper someone still draws the
          top assignment
+  POA_HX   handler exposure (pnr_defense.handler_exposure): a non-center in the top quarter for possessions spent
+         guarding pick-and-roll ball handlers (per 36, 500+ minutes) who held them to that group's median points vs
+         expected or better; POA_HX_VOL the volume part alone. Measured the same way every season with matchups
   POA_PNR  a guard who defended pick-and-roll handlers a lot (top quarter of guards per 36, 500+ minutes) and held
          them to the guards' median points per possession or better: Synergy's defensive play types (pnr_defense),
          2015-16 to 2022-23 only, when a handler play was still charged to the handler's defender
@@ -28,21 +33,25 @@ can soak up fit; forward ones can't. Players traded mid-season are left out (no 
 share of a team's minutes that are counted.
 
 Findings (Dec 2026; 240 team-seasons forward, 270 same-season)
-  - Nothing beats the ratings out of sample. With last season's ratings, adding any role (POA, no POA at all, HIDE,
-    SMALL, or all three) makes the leave-one-season-out error slightly worse (3.66 to 3.67-3.69 points of margin).
-  - No point-of-attack defender on the floor costs nothing measurable: +0.0 points (se 0.5); with stoppers who held
-    their assignments (POA_GOOD), -0.15 (se 0.5). That rules out a cost of much more than a point of margin (about
+  - Nothing beats the ratings out of sample on the matchup-assignment roles: adding POA, no POA at all, HIDE, SMALL
+    or all three makes the leave-one-season-out error slightly worse.
+  - No point-of-attack defender by assignment (POA) costs nothing measurable: +0.5 points (se 0.4); with stoppers
+    who held their assignments (POA_GOOD), about the same. That rules out a cost of much more than a point of margin (about
     2.5 wins); a smaller one can't be seen in 240 seasons. Not seeing it isn't proof it's absent: the role is measured
     from regular-season matchup tracking, and a stopper may matter most in the playoffs, which this doesn't test.
-  - Pick-and-roll stoppers (POA_PNR, 240 team-seasons 2016-17 to 2023-24): the one representation with a signal.
-    The 70% of teams with no capable one on the floor a quarter of the time did -0.9 points worse than their ratings
-    (t -1.9), and it cuts the out-of-sample error a little (3.251 to 3.240). But among teams with mostly known minutes
-    it shrinks to -0.4 (t -0.8) and stops helping. Suggestive, about 2 wins if real; not enough yet to put in the
-    model. The matchup-based POA tags (assignment, not the pick-and-roll) found nothing, so how the role is measured
-    matters.
-  - Hidden defenders (centers left out): -0.6 points per extra one on the floor (t -1.6), the expected direction, but
-    it doesn't help out of sample and is gone among teams with mostly known minutes. Not enough to build on.
-  - Small ball: no effect (-0.1, se 1.0). Real teams cover the 5 with forwards often enough that it doesn't show.
+  - All numbers here control for roster churn (KNOWN; see fit_test). Without it every role looks bigger.
+  - Pick-and-roll stoppers by handler exposure (POA_HX, 240 team-seasons 2018-19 to 2025-26; pnr_defense's
+    handler_exposure, which picks out 93% of the Synergy-era POA_PNR stoppers): the one role with a signal. Teams
+    without one on the floor a quarter of the time did -0.87 points worse than their ratings (t -1.9, about 2 wins),
+    and it's the only role that doesn't make out-of-sample error worse (3.266 to 3.263: a hair better). Synergy's
+    own on-ball era (POA_PNR, 2016-17 to 2023-24) points the same way, weaker: -0.41 (t -1.0). Suggestive, not
+    established. Volume alone (POA_HX_VOL, on handlers a lot whatever they scored) shows nothing (-0.4, t -0.6).
+  - Scheme (scheme_test): an aggressive pick-and-roll defense (above-median handler turnovers the season before)
+    without a volume handler defender did 2.6 points worse than one with (t -2.2), the opposite of "a trap covers for
+    him". But that cell is 16 team-seasons, several of them collapses (Toronto 2023-24, Philadelphia 2024-25,
+    Sacramento 2025-26), and it's one of many cuts tried here. A lead, not a finding.
+  - Hidden defenders (centers left out): -0.4 points per extra one on the floor (t -1.0). Nothing to build on.
+  - Small ball: no effect (+0.9, se 1.0). Real teams cover the 5 with forwards often enough that it doesn't show.
     trade_fit's MIN_C_MINUTES is a guardrail, not a finding: it only blocks rosters thinner at center than any team
     has (26 minutes after the Horford version of MPJ to Golden State, against a league low of 39).
   - Same season: nothing either (POA -0.1, se 0.25), and among well-covered teams the hints have the wrong sign
@@ -61,7 +70,7 @@ import team_projection as TP
 from nba_viz_utils import norm_name
 from pnr_defense import ONBALL_LAST
 
-__all__ = ["role_table", "fit_test"]
+__all__ = ["role_table", "fit_test", "scheme_test"]
 
 FIRST_END = 2018                 # the first season with matchup data (2017-18)
 PNR_ENDS = range(2017, 2025)     # POA_PNR forward: roles from 2015-16 .. 2022-23 (pnr_defense.ONBALL_LAST)
@@ -74,7 +83,7 @@ def _label(end):
     return f"{end - 1}-{str(end)[2:]}"
 
 
-def _roles(df, model, end, pnr=None):
+def _roles(df, model, end, pnr=None, hx=None):
     """One season's players: RATING and the role tags, by PLAYER_ID. pnr: pnr_defense.player_pnr_defense() rows, for
     POA_PNR (seasons up to pnr_defense.ONBALL_LAST; NaN after)."""
     s = _label(end)
@@ -106,12 +115,26 @@ def _roles(df, model, end, pnr=None):
         hi_rate, med_ppp = d.loc[pool, "PNR_RATE"].quantile(0.75), d.loc[pool, "PNR_PPP"].median()
         # a guard who takes the handler a lot (top quarter, per 36) and holds him to the guards' median or better
         d["POA_PNR"] = (pool & (d["PNR_RATE"] >= hi_rate) & (d["PNR_PPP"] <= med_ppp)).astype(float)
-    return d.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[["RATING", "POA", "POA_GOOD", "POA_PNR", "HIDE", "C_PCT"]]
+    d["POA_HX"] = d["POA_HX_VOL"] = np.nan
+    if hx is not None:
+        x = hx[hx["SEASON"] == s].drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[["HX_PER36", "HX_VS_EXP_SHRUNK"]]
+        if len(x):
+            d = d.join(x, on="PLAYER_ID")
+            pool = ~center & (d["MIN"] * d["GP"] >= 500) & d["HX_PER36"].notna()
+            hi_rate = d.loc[pool, "HX_PER36"].quantile(0.75)
+            med = d.loc[pool & (d["HX_PER36"] >= hi_rate), "HX_VS_EXP_SHRUNK"].median()
+            vol = pool & (d["HX_PER36"] >= hi_rate)
+            # on handlers a lot (top quarter of non-centers, per 36); POA_HX also held them to the median or better
+            d["POA_HX_VOL"] = vol.astype(float)
+            d["POA_HX"] = (vol & (d["HX_VS_EXP_SHRUNK"] <= med)).astype(float)
+    return d.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[
+        ["RATING", "POA", "POA_GOOD", "POA_PNR", "POA_HX", "POA_HX_VOL", "HIDE", "C_PCT"]]
 
 
-def role_table(df_master, model, forward=True, ends=None, pnr=None):
+def role_table(df_master, model, forward=True, ends=None, pnr=None, hx=None):
     """One row per team-season: MOV (margin per game), PRED, KNOWN, POA, HIDE, SMALL (see the module notes).
-    pnr (pnr_defense.player_pnr_defense()) adds POA_PNR; for it pass ends=PNR_ENDS (its seasons, forward)."""
+    pnr (pnr_defense.player_pnr_defense()) adds POA_PNR; for it pass ends=PNR_ENDS (its seasons, forward).
+    hx (pnr_defense.handler_exposure(df_master)) adds POA_HX and POA_HX_VOL, every season with matchups."""
     last = int(df_master.index.get_level_values("SEASON").max()[:4]) + (0 if forward else 1)
     ends = ends or range(FIRST_END + (1 if forward else 0), last + 1)
     cache, rows = {}, []
@@ -120,7 +143,7 @@ def role_table(df_master, model, forward=True, ends=None, pnr=None):
     for end in ends:
         src = end - 1 if forward else end
         if src not in cache:
-            cache[src] = _roles(df_master, model, src, pnr)
+            cache[src] = _roles(df_master, model, src, pnr, hx)
         s = _label(end)
         with contextlib.redirect_stdout(io.StringIO()):
             g = TP.load_games(s)
@@ -140,15 +163,35 @@ def role_table(df_master, model, forward=True, ends=None, pnr=None):
                          "KNOWN": tot / x["MINS"].sum(), "POA": 5 * w[k["POA"].astype(bool)].sum() / tot,
                          "POA_GOOD": 5 * w[k["POA_GOOD"].astype(bool)].sum() / tot,
                          "POA_PNR": 5 * (w * k["POA_PNR"]).sum() / tot if k["POA_PNR"].notna().any() else np.nan,
+                         "POA_HX": 5 * (w * k["POA_HX"]).sum() / tot if k["POA_HX"].notna().any() else np.nan,
+                         "POA_HX_VOL": 5 * (w * k["POA_HX_VOL"]).sum() / tot if k["POA_HX_VOL"].notna().any() else np.nan,
                          "HIDE": 5 * w[k["HIDE"].astype(bool)].sum() / tot,
                          "SMALL": cm[c < 0.5].sum() / max(cm.sum(), 1e-9)})
     t = pd.DataFrame(rows)
     t["NO_POA"] = (t["POA"] < 0.25).astype(float)       # a stopper on the floor under a quarter of the time
     t["NO_POA_GOOD"] = (t["POA_GOOD"] < 0.25).astype(float)
     t["NO_POA_PNR"] = (t["POA_PNR"] < 0.25).astype(float).where(t["POA_PNR"].notna())
+    t["NO_POA_HX"] = (t["POA_HX"] < 0.25).astype(float).where(t["POA_HX"].notna())
+    t["NO_POA_HX_VOL"] = (t["POA_HX_VOL"] < 0.25).astype(float).where(t["POA_HX_VOL"].notna())
     t["HIDE_HI"] = (t["HIDE"] >= 1.0).astype(float)     # a hidden defender on the floor at all times, on average
     t["SMALL_HI"] = (t["SMALL"] >= 0.25).astype(float)  # a quarter of center minutes from non-centers
     return t
+
+
+def scheme_test(t, profile, feature="NO_POA_HX", min_known=0.0):
+    """Does the cost of `feature` depend on the scheme? AGGRESSIVE: the team forced handler turnovers (BH_TOV, from
+    pnr_defense.team_pnr_profile) above that season's median the season before. MOV on PRED, the feature, AGGRESSIVE
+    and feature x AGGRESSIVE: the interaction's coefficient is how much less (positive) or more the role's absence
+    costs an aggressive team."""
+    prev = profile[["SEASON", "TEAM", "BH_TOV"]].copy()
+    prev["SEASON"] = prev["SEASON"].map(lambda x: f"{int(x[:4]) + 1}-{str(int(x[:4]) + 2)[2:]}")
+    prev["AGGRESSIVE"] = (prev["BH_TOV"] > prev.groupby("SEASON")["BH_TOV"].transform("median")).astype(float)
+    d = t[t["KNOWN"] >= min_known].merge(prev[["SEASON", "TEAM", "AGGRESSIVE"]], on=["SEASON", "TEAM"]).dropna(
+        subset=[feature, "AGGRESSIVE"])
+    d["X"] = d[feature] * d["AGGRESSIVE"]
+    b, se = _ols(d["MOV"].to_numpy(), d[["PRED", "KNOWN", feature, "AGGRESSIVE", "X"]].to_numpy())
+    return pd.DataFrame({"COEF": b[1:], "SE": se[1:], "T": b[1:] / se[1:]},
+                        index=["PRED", "KNOWN", feature, "AGGRESSIVE", feature + " x AGGRESSIVE"]).round(3).assign(N=len(d))
 
 
 def _ols(y, X):
@@ -169,17 +212,24 @@ def _loso(t, cols):
     return float(np.sqrt(np.mean(np.concatenate(err) ** 2)))
 
 
-def fit_test(t, min_known=0.0, features=FEATURES):
-    """Each role's coefficient on MOV beyond PRED (points of margin), its t, and the out-of-sample error with it
-    against PRED alone (LOSO_RMSE vs BASE_RMSE: lower is better)."""
-    t = t[t["KNOWN"] >= min_known]
-    base = _loso(t, ["PRED"])
+def fit_test(t, min_known=0.0, features=FEATURES, control=("KNOWN",)):
+    """Each role's coefficient on MOV beyond PRED and `control` (points of margin), its t, and the out-of-sample error
+    with it against PRED and control alone (LOSO_RMSE vs BASE_RMSE: lower is better).
+
+    control: KNOWN by default. Teams whose minutes went to players without last season's rating (rookies, mid-season
+    arrivals) fall well short of PRED (about 13 points of margin per 100% of minutes), and roster churn goes with
+    the roles, so leaving it out overstates them (no handler stopper: -1.65 without it, -0.87 with it)."""
+    t = t[t["KNOWN"] >= min_known].dropna(subset=[f for f in features if f in t])
+    ctl = list(control)
+    base = _loso(t, ["PRED"] + ctl)
     rows = []
     for f in list(features) + ["POA+HIDE+SMALL"]:
-        cols = ["PRED"] + (["POA", "HIDE", "SMALL"] if f == "POA+HIDE+SMALL" else [f])
+        one = f != "POA+HIDE+SMALL"
+        cols = ["PRED"] + ctl + ([f] if one else ["POA", "HIDE", "SMALL"])
         b, se = _ols(t["MOV"].to_numpy(), t[cols].to_numpy())
-        rows.append({"ROLE": f, "COEF": b[2] if len(cols) == 2 else np.nan, "SE": se[2] if len(cols) == 2 else np.nan,
-                     "T": b[2] / se[2] if len(cols) == 2 else np.nan, "LOSO_RMSE": _loso(t, cols), "BASE_RMSE": base})
+        k = len(cols)                                                    # the role's coefficient is the last one
+        rows.append({"ROLE": f, "COEF": b[k] if one else np.nan, "SE": se[k] if one else np.nan,
+                     "T": b[k] / se[k] if one else np.nan, "LOSO_RMSE": _loso(t, cols), "BASE_RMSE": base})
     out = pd.DataFrame(rows).set_index("ROLE").round(3)
     out.attrs["n"] = len(t)
     return out
