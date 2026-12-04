@@ -52,14 +52,17 @@ LABELS = {"PTS": "scoring", "REB": "rebounds", "AST": "assists", "STL": "steals"
           "TS_PCT": "efficiency", "USG_PCT": "usage", "MIN": "minutes", "W_PCT": "team record", "PIE": "all-round production",
           "BBR_BPM": "BPM", "GP_SHARE": "games played", "RATING": "impact rating", "WINS_PACE": "wins added",
           "PRIOR": "past selections"}
+# Defensive win shares are Basketball-Reference's season total (BBR_DWS), not the master's DEF_WS: that is the NBA's
+# per-game figure (short samples top it) and is empty for 2023-24. All-Defensive picks 2015-16 to 2025-26: 74 of 110
+# (DEF_WS: 75; one spot, 2020-21, is noise), and voters' weight on it doubles.
 DEFENSE_STATS = ["STL", "BLK", "DEFLECTIONS", "CONTESTED_SHOTS", "CHARGES_DRAWN", "DREB_PCT", "PCT_PLUSMINUS", "D_FG_PCT",
-                 "DEF_RIM_FGA", "DEF_RIM_FG_PCT", "DEF_RATING", "ONOFF_DEF_RATING", "DEF_WS", "MIN", "GP_SHARE", "W_PCT",
+                 "DEF_RIM_FGA", "DEF_RIM_FG_PCT", "DEF_RATING", "ONOFF_DEF_RATING", "BBR_DWS", "MIN", "GP_SHARE", "W_PCT",
                  "BBR_DBPM", "D_RATING", "PRIOR"]
 LABELS.update({"DEFLECTIONS": "deflections", "CONTESTED_SHOTS": "shots contested", "CHARGES_DRAWN": "charges drawn",
                "DREB_PCT": "defensive rebounding", "PCT_PLUSMINUS": "opponents shooting below their norm",
                "D_FG_PCT": "opponent FG%", "DEF_RIM_FGA": "rim shots defended", "DEF_RIM_FG_PCT": "opponent FG% at the rim",
                "DEF_RATING": "team defense with him on", "ONOFF_DEF_RATING": "defense on vs off court",
-               "DEF_WS": "defensive win shares", "BBR_DBPM": "defensive BPM", "D_RATING": "defensive impact rating"})
+               "BBR_DWS": "defensive win shares", "BBR_DBPM": "defensive BPM", "D_RATING": "defensive impact rating"})
 # Most Improved is about change, so its inputs are this season minus last (UP_...), plus who voters pass over:
 # established stars (PRIOR_NBA), older players, and second-year players, whose jump is expected.
 MIP_STATS = ["UP_PTS", "UP_MIN", "UP_AST", "UP_REB", "UP_TS_PCT", "UP_USG_PCT", "UP_PIE", "UP_RATING", "UP_WINS_PACE", "UP_W_PCT",
@@ -315,9 +318,7 @@ _AWARDS = {   # award -> (selections, stats, minimum minutes, team labels)
     "defense_norep": (_alldefense_selections, [s for s in DEFENSE_STATS if s != "PRIOR"], DEFENSE_POOL_MIN, DEFENSE_TEAM_NAMES),
     "mip": (_mip_selections, MIP_STATS, MIP_POOL_MIN, {1: "top 5"}),
     "mvp": (_mvp_votes, VOTER_STATS, POOL_MIN, {1: "MVP"}),
-    # DEF_WS in the master is the NBA's per-game figure (short samples top it) and is empty for 2023-24;
-    # Basketball-Reference's season total stands in for it here
-    "dpoy": (_dpoy_votes, [s if s != "DEF_WS" else "BBR_DWS" for s in DEFENSE_STATS], DEFENSE_POOL_MIN, {1: "DPOY"}),
+    "dpoy": (_dpoy_votes, DEFENSE_STATS, DEFENSE_POOL_MIN, {1: "DPOY"}),
     # no impact rating: it overlaps wins added (0.95 correlation), so it took a negative weight and cancelled it out
     "star": (_allstar_selections, [s for s in VOTER_STATS if s != "RATING"], POOL_MIN, {1: "All-Star"}),
 }
@@ -906,7 +907,40 @@ MVP_MIN_SHARE = 0.4                            # by="per_possession": share of h
                                                # about 65 games at 24; 0.5 left out 2025-26 Wembanyama at 1,869)
 
 
-def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None, by="value"):
+MARKET_NOTE_TOP = 5            # _market: name the market's top this-many that the table doesn't show
+
+
+def _market(full, shown, award, use):
+    """Add the betting market's view (award_markets: Polymarket) to a deserving_* table for the season in progress.
+
+    MARKET       the market's chance he wins (a prediction of the vote, where RANK is our view of who deserves it)
+    MARKET_RANK  his place in the market (blank: not listed)
+    A wide gap between RANK and MARKET_RANK is a disagreement. The market's top MARKET_NOTE_TOP who aren't in the
+    table are printed with our rank, if we rank them at all. full: every ranked player; shown: the rows returned.
+    Thin markets (DPOY, sixth man, MIP) are flagged: read their small numbers loosely."""
+    if not use:
+        return shown
+    try:
+        from award_markets import award_market
+        m = award_market(award)
+    except Exception as e:
+        print(f"⚠️ {award} market not available ({type(e).__name__}: {e})")
+        return shown
+    m = m.assign(name_key=m["Player"].map(norm_name)).drop_duplicates("name_key").set_index("name_key")
+    k = shown["Player"].map(norm_name)
+    shown = shown.assign(MARKET=k.map(m["MARKET"]).fillna(0.0).round(3), MARKET_RANK=k.map(m["MARKET_RANK"]).astype("Int64"))
+    ours = full.assign(name_key=full["Player"].map(norm_name)).drop_duplicates("name_key").set_index("name_key")["RANK"]
+    missing = [f"{m.at[n, 'Player']} ({m.at[n, 'MARKET']:.0%}, our #{int(ours[n])})" if n in ours.index
+               else f"{m.at[n, 'Player']} ({m.at[n, 'MARKET']:.0%}, not in our pool)"
+               for n in m.index[:MARKET_NOTE_TOP] if n not in set(k)]
+    thin = " (thin market)" if m.attrs.get("THIN") else ""
+    if missing:
+        print(f"Market's top {MARKET_NOTE_TOP}{thin} missing here: " + "; ".join(missing))
+    shown.attrs.update(market_missing=missing, market_thin=bool(thin))
+    return shown
+
+
+def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None, by="value", market=True):
     """Who has earned the MVP: the most wins added so far, among players who can still reach 65 games.
 
     Built like deserving_allnba (same VALUE and caveats): no team record, scoring, narrative or past votes
@@ -961,7 +995,8 @@ def deserving_mvp(df_master, rating_model, bpm_model=None, season="2026-27", top
     elif voters is not None:
         p = predict_mvp(voters, df_master, rating_model, season, top=None, tracker=False).set_index("Player")
         out["WIN_CHANCE"] = out["Player"].map(p["WIN_CHANCE"]).fillna(0.0).round(3)
-    out = out[out["RANK"] <= top].sort_values("RANK").reset_index(drop=True)
+    full, out = out, out[out["RANK"] <= top].sort_values("RANK").reset_index(drop=True)
+    out = _market(full, out, "mvp", current and market)
     out.attrs.update(season=season)
     return out
 
@@ -2216,7 +2251,7 @@ def defense_categories(df_master, rating_model, season, by_position=(), prior_ga
 
 
 def deserving_dpoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, voters=None, by="value", measure="categories",
-                   by_position=()):
+                   by_position=(), market=True):
     """Who has earned Defensive Player of the Year: the most defensive value so far, among players who can reach 65 games.
 
     by="value": DVALUE, defensive wins added (defensive rating x minutes, the two models averaged).
@@ -2280,7 +2315,8 @@ def deserving_dpoy(df_master, rating_model, bpm_model=None, season="2026-27", to
     elif voters is not None:
         p = predict_dpoy(voters, df_master, rating_model, season, top=None).set_index("Player")
         out["WIN_CHANCE"] = out["Player"].map(p["WIN_CHANCE"]).fillna(0.0).round(3)
-    out = out[out["RANK"] <= top].sort_values("RANK").reset_index(drop=True)
+    full, out = out, out[out["RANK"] <= top].sort_values("RANK").reset_index(drop=True)
+    out = _market(full, out, "dpoy", current and market)
     out.attrs.update(season=season, by=by, measure=measure, key={"DVALUE_C": "DVALUE"}.get(key, key))
     return out
 
@@ -2332,7 +2368,7 @@ def _rank_by(d, key, ranks, first=1):
     return d.sort_values("RANK")
 
 
-def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", pool=None):
+def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", pool=None, market=True):
     """Who has earned Rookie of the Year: the most wins added so far among rookies (the Rookie of the Year pool:
     first NBA season, 12+ minutes a game), or by="per_possession" (40%+ of his team's minutes). AGREE counts our two
     ratings and Basketball-Reference's win shares (per possession: BPM) having him first. VOTE_SHARE for a finished season."""
@@ -2353,10 +2389,10 @@ def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top
     if not current:
         share = pool.set_index("PID")["SHARE"]
         out["VOTE_SHARE"] = d.index.astype(str).map(share).fillna(0.0).to_numpy().round(3)
-    return out.head(top).reset_index(drop=True)
+    return _market(out, out.head(top).reset_index(drop=True), "roy", current and market)
 
 
-def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", pool=None):
+def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="value", pool=None, market=True):
     """Who has earned Sixth Man of the Year: wins added in his games off the bench only (the Sixth Man pool: came off
     the bench in more games than he started, 15+ minutes a game), so his starts don't count toward a bench award.
 
@@ -2385,7 +2421,7 @@ def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", to
     if not current:
         share = pool.set_index("PID")["SHARE"]
         out["VOTE_SHARE"] = d.index.astype(str).map(share).fillna(0.0).to_numpy().round(3)
-    return out.head(top).reset_index(drop=True)
+    return _market(out, out.head(top).reset_index(drop=True), "smoy", current and market)
 
 
 STATURE_MINUTES = 500                     # deserving_mip(by="stature"): total minutes to be ranked, over a full season
@@ -2475,7 +2511,7 @@ def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=100
     return d
 
 
-def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="stature", min_minutes_before=1000):
+def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top=10, by="stature", min_minutes_before=1000, market=True):
     """Who has improved the most since last season.
 
     by="stature" (default): the climb in where he stands in the league. Stature is wins added per game played (role and
@@ -2545,7 +2581,7 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
         sel = _mip_selections()
         sel = sel[sel["yr"] == int(season[:4])].set_index("name_key")["finish"]
         out["VOTE_FINISH"] = out["Player"].map(norm_name).map(sel).astype("Int64")
-    return out.head(top).reset_index(drop=True)
+    return _market(out, out.head(top).reset_index(drop=True), "mip", current and market)
 
 
 def deserving_alldefense(df_master, rating_model, bpm_model=None, season="2026-27", by="value", next_up=5, measure="categories",
@@ -2560,7 +2596,8 @@ def deserving_alldefense(df_master, rating_model, bpm_model=None, season="2026-2
     (Holiday, McDaniels, Herbert Jones) for stars (Gilgeous-Alexander, Antetokounmpo). DPOY stays league-wide: it asks
     for the best defender, and by position it matched 2 of 11 winners against 6.
     MADE is the team he was really named to, for a finished season."""
-    d = deserving_dpoy(df_master, rating_model, bpm_model, season, top=10 + next_up, by=by, measure=measure, by_position=by_position)
+    d = deserving_dpoy(df_master, rating_model, bpm_model, season, top=10 + next_up, by=by, measure=measure, by_position=by_position,
+                       market=False)
     cols = [c for c in d.columns if c.endswith("_RANK")]
     d["AGREE"] = (d[cols] <= 10).fillna(False).sum(axis=1)
     d.insert(1, "DESERVES", np.select([d["RANK"] <= 5, d["RANK"] <= 10], ["1st", "2nd"], ""))

@@ -22,6 +22,11 @@ Data extraction and the charting utilities everything else is built on.
   `add_matchups(df_master)` writes them into the master (`MU_` columns, 2017-18 on), where the rating model uses them:
   they cut its defensive error against LEBRON by 1.5%, in all nine held-out seasons. The nightly run keeps the season
   in progress current. They didn't improve the All-Defensive vote model (75 of 110 spots either way), so it doesn't use them.
+  The deserving All-Defensive teams do use them (`awards.py`, ASSIGNMENT: guards and forwards only).
+- **`award_markets.py`**: the betting market's view of this season's awards (MVP, DPOY, ROY, sixth man, MIP) from
+  Polymarket's public API, as each player's chance to win. The `deserving_*` award tables add it as `MARKET` and
+  `MARKET_RANK` for the season in progress, and name the market's favorites they leave out. Each fetch is saved to
+  `data/award_markets/` with its date, so the market's view through the season is kept.
 - **`monthly_splits.py`**, **`player_profiles.py`**, **`archetypes.py`**: month-by-month splits, style profiles, and
   offensive roles clustered from play-type shares.
 - **`ask_plot.py`**: ask for a chart in plain English.
