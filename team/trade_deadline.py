@@ -14,14 +14,16 @@ Who is buying (team_direction)
   SELLER  TOP_10 <= SELL_TOP_10 (little chance of even the play-in) and outside the conference's top 10 today
           (CONF_RANK, by record): a team in the play-in race doesn't sell, whatever its projection (Dallas, 12-9 in Dec
           2026, projected 39 wins: MIDDLE, not a seller)
-  MIDDLE  in between: could go either way, so it appears as a buyer for anyone and as a seller of everyone but its
-          MIDDLE_KEEP best players. At past deadlines (deadline_backtest) MIDDLE teams moved picks like SELLERs (got
+  MIDDLE  in between: could go either way, so it appears as a buyer for anyone, a seller of TAX_MOTIVE players, and
+          within MIDDLE_SELL_DAYS of the deadline (DEADLINES) a seller of everyone but its MIDDLE_KEEP best players.
+          Earlier in the season a team in the race doesn't sell (Dallas, December 2026). At past deadlines (deadline_backtest) MIDDLE teams moved picks like SELLERs (got
           net picks 44% of the time, paid 30%), not like buyers
   TAX_MOTIVE  over the tax line this season and not a BUYER: paying tax for a team that won't contend is the classic
           reason to dump salary at the deadline, whatever else it does
   OVER_TAX_M / NEXT_OVER_TAX_M  payroll minus the tax line, this season and next (negative: under it)
 
-Who is available (available): players on SELLER and MIDDLE teams who are
+Who is available (available): players on SELLER teams, and on MIDDLE teams (over the tax, or within MIDDLE_SELL_DAYS
+of the deadline), who are
   - 27 or older (VETERAN_AGE), or
   - on a contract ending this season or next (SHORT_YEARS): an expiring player is worth more to a contender now than to a
     rebuilder later, and a team that won't re-sign him gets nothing for him in July, or
@@ -31,7 +33,8 @@ Who is available (available): players on SELLER and MIDDLE teams who are
   buyer wouldn't want (LEVEL below MIN_LEVEL: below a replacement-level rotation player).
   Also left out (paid_for=True): anyone his team traded a 1st for in the last PAID_FOR_DAYS (recent_acquisitions): a team
   that just paid for a player isn't flipping him, whatever the model says his contract is worth (Zubac and Bridges, 2026),
-  unless he can leave next summer (expiring, or a player option next season: Anthony Davis 2026-27).
+  unless he holds a player option next season (he can walk: Anthony Davis 2026-27). An expiring contract alone doesn't
+  free him: a team that paid a 1st for an expiring player bought his Bird rights too (Santi Aldama, Dallas, July 2026).
   Signing dates aren't known, so a player signed this season who can't be traded yet still appears: check.
 
 Which trades work (deadline_trades): for each available player, trade_fit's best package from each buyer (BUYER and MIDDLE
@@ -64,6 +67,8 @@ BUY_PLAYOFFS, SELL_TOP_10 = 0.60, 0.35   # buyer: playoff chance; seller: chance
 VETERAN_AGE, YOUNG_CORE, SHORT_YEARS = 27, 24, 2
 MIN_LEVEL = -1.5                 # rating; about a replacement-level rotation player
 PICK_PREMIUM_M = 15.5            # deadline_backtest: median edge of the side that got picks at past deadlines (9.5 all year)
+DEADLINES = {"2026-27": "2027-02-11"}   # NBA key dates (Thursday, 3 p.m. ET)
+MIDDLE_SELL_DAYS = 45            # MIDDLE teams sell only this close to the deadline (deadline_backtest's window)
 MIDDLE_KEEP = 3                  # a MIDDLE team's best players (by talent) aren't available: it may sell, not tear down
 STAR_LEVEL = 1.5                 # rating; a star, or his team's best player, isn't given away (see deadline_trades)
 BUYER_KEEP_AGE = 22             # buyers don't send their prospects this young for a deadline deal (keep_young)
@@ -121,14 +126,22 @@ def recent_acquisitions(days=PAID_FOR_DAYS):
     return got.sort_values("DATE").drop_duplicates("name", keep="last")[["name", "NAME", "TO", "DATE", "FIRSTS_SENT"]]
 
 
-def available(ctx, dirs=None, paid_for=True):
-    """Players sellers would move at the deadline, and why (see the module notes). Most valuable to the league first."""
+def _days_to_deadline(today=None):
+    from trade_fit import SEASON
+    today = pd.Timestamp.today().normalize() if today is None else pd.Timestamp(today)
+    return (pd.Timestamp(DEADLINES[SEASON]) - today).days
+
+
+def available(ctx, dirs=None, paid_for=True, today=None):
+    """Players sellers would move at the deadline, and why (see the module notes). Most valuable to the league first.
+    today: the date to judge from (default: today); MIDDLE teams sell only within MIDDLE_SELL_DAYS of the deadline."""
     dirs = team_direction(ctx) if dirs is None else dirs
     from trade_fit import SEASON
     p = ctx.players.copy()
     p["DIRECTION"] = p["TEAM"].map(dirs["DIRECTION"])
     p["TAX_MOTIVE"] = p["TEAM"].map(dirs["TAX_MOTIVE"]).fillna(False).astype(bool)
-    selling = p["DIRECTION"].isin(["SELLER", "MIDDLE"])
+    middle_sells = _days_to_deadline(today) <= MIDDLE_SELL_DAYS
+    selling = (p["DIRECTION"] == "SELLER") | ((p["DIRECTION"] == "MIDDLE") & (middle_sells | p["TAX_MOTIVE"]))
     p["YEARS_LEFT"] = [_years_left(t, SEASON) for t in p["THROUGH"]]
     p = p[selling & ~p["ELSEWHERE"] & (p["OUT_SHARE"] < OUT_FOR_SEASON) & (p["AGE"] > YOUNG_CORE) & (p["LEVEL"] >= MIN_LEVEL)].copy()
     with contextlib.redirect_stdout(io.StringIO()):
@@ -146,7 +159,7 @@ def available(ctx, dirs=None, paid_for=True):
         from bbref_stats import fetch_contract_years
         c = fetch_contract_years()
         nxt = c[c["SEASON"] == _next_season(SEASON)].assign(name=lambda t: t["Player"].map(norm_name)).set_index("name")
-        can_leave = (p["YEARS_LEFT"] <= 1) | k.map(nxt["OPTION"]).eq("player")      # a team that may lose him sells
+        can_leave = k.map(nxt["OPTION"]).eq("player")      # he can walk next summer by his own choice: his team sells
         paid = k.map(got["FIRSTS_SENT"]).fillna(0).gt(0) & k.map(got["TO"]).eq(p["TEAM"]) & ~can_leave
         if paid.any():
             print("Left out, traded for with a 1st in the last year: " + ", ".join(

@@ -29,8 +29,8 @@ Findings (Dec 2026; 6 deadlines, 180 team-deadlines, 45-day windows)
     established players about as often as they sell them (Washington 2026, Utah 2026, San Antonio 2025, Charlotte
     2025). What does separate: SELLERs are almost never QUIET (4%, BUYERs 18%), and near-locks (95%+ playoffs) sell
     least (18%).
-  - MIDDLE teams moved picks like SELLERs (got 44%, paid 30%), not like buyers (so available() now takes players from
-    them too, all but their MIDDLE_KEEP best). They were 8th-13th at the deadline
+  - MIDDLE teams moved picks like SELLERs (got 44%, paid 30%), not like buyers (so available() takes players from
+    them too, all but their MIDDLE_KEEP best, within MIDDLE_SELL_DAYS of the deadline: the window tested here). They were 8th-13th at the deadline
     with 12-59% playoff odds (median 34%).
   - The play-in rule (no SELLER inside the top 10 today) changed no past deadline: by February no team in the top 10
     had a TOP_10 chance of 35% or less. It matters early in the season (Dallas, December 2026), which this can't test.
