@@ -8,9 +8,13 @@
 Roles, per player-season (from the season before, forward=True)
   POA    point-of-attack defender: a guard (Basketball-Reference's PG+SG share 50%+) in the league's top quarter of
          MU_DIFFICULTY_PER_100 (the quality of the players he's assigned to), with 300+ defensive possessions
-  HIDE   hidden defender: bottom quarter of MU_DIFFICULTY_PER_100
+  POA_GOOD  a POA defender who also held those assignments to no more than expected (MU_PTS_VS_EXP_PER_100 <= 0):
+         MU_DIFFICULTY says who he guards, not how well, and on a team without a stopper someone still draws the
+         top assignment
+  HIDE   hidden defender: bottom quarter of MU_DIFFICULTY_PER_100, centers (BBR C share 50%+) left out: a center on
+         the weakest scorer is usually the roaming rim protector, by design
   C_PCT  his share of minutes at center (BBR)
-Team coverage: POA and HIDE as the average number of them on the floor (minutes-weighted, x5); SMALL, the share of
+Team coverage: POA, POA_GOOD and HIDE as the average number of them on the floor (minutes-weighted, x5); SMALL, the share of
 the team's center minutes played by players who are not mainly centers. PRED is the minutes-weighted rating x5.
 
 forward=True (the default) is the test that matters for trades: last season's ratings and roles, this season's
@@ -21,10 +25,12 @@ share of a team's minutes that are counted.
 Findings (Dec 2026; 240 team-seasons forward, 270 same-season)
   - Nothing beats the ratings out of sample. With last season's ratings, adding any role (POA, no POA at all, HIDE,
     SMALL, or all three) makes the leave-one-season-out error slightly worse (3.66 to 3.67-3.69 points of margin).
-  - No point-of-attack defender on the floor costs nothing measurable: +0.0 points (se 0.5). That rules out a cost of
-    much more than a point of margin (about 2.5 wins); a smaller one can't be seen in 240 seasons.
-  - Hidden defenders: -0.7 points per extra one on the floor (t -1.8), the expected direction, but it doesn't help
-    out of sample and is gone among teams with mostly known minutes. Not enough to build on.
+  - No point-of-attack defender on the floor costs nothing measurable: +0.0 points (se 0.5); with stoppers who held
+    their assignments (POA_GOOD), -0.15 (se 0.5). That rules out a cost of much more than a point of margin (about
+    2.5 wins); a smaller one can't be seen in 240 seasons. Not seeing it isn't proof it's absent: the role is measured
+    from regular-season matchup tracking, and a stopper may matter most in the playoffs, which this doesn't test.
+  - Hidden defenders (centers left out): -0.6 points per extra one on the floor (t -1.6), the expected direction, but
+    it doesn't help out of sample and is gone among teams with mostly known minutes. Not enough to build on.
   - Small ball: no effect (-0.1, se 1.0). Real teams cover the 5 with forwards often enough that it doesn't show.
     trade_fit's MIN_C_MINUTES is a guardrail, not a finding: it only blocks rosters thinner at center than any team
     has (26 minutes after the Horford version of MPJ to Golden State, against a league low of 39).
@@ -47,7 +53,7 @@ __all__ = ["role_table", "fit_test"]
 
 FIRST_END = 2018                 # the first season with matchup data (2017-18)
 MIN_DEF_POSS = 300
-FEATURES = ["POA", "NO_POA", "HIDE", "HIDE_HI", "SMALL", "SMALL_HI"]
+FEATURES = ["POA", "NO_POA", "POA_GOOD", "NO_POA_GOOD", "HIDE", "HIDE_HI", "SMALL", "SMALL_HI"]
 
 
 def _label(end):
@@ -70,8 +76,11 @@ def _roles(df, model, end):
     hi, lo = d.loc[ok, "MU_DIFFICULTY_PER_100"].quantile([0.75, 0.25])
     guard = (d["PG_PCT"].fillna(0) + d["SG_PCT"].fillna(0)) >= 0.5
     d["POA"] = guard & ok & (d["MU_DIFFICULTY_PER_100"] >= hi)
-    d["HIDE"] = ok & (d["MU_DIFFICULTY_PER_100"] <= lo)
-    return d.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[["RATING", "POA", "HIDE", "C_PCT"]]
+    center = d["C_PCT"].fillna(0) >= 0.5
+    d["HIDE"] = ok & ~center & (d["MU_DIFFICULTY_PER_100"] <= lo)          # a roaming rim protector isn't hidden
+    # a stopper who stops: POA and allowing no more than expected on those assignments (MU_PTS_VS_EXP_PER_100 <= 0)
+    d["POA_GOOD"] = d["POA"] & (d["MU_PTS_VS_EXP_PER_100"] <= 0)
+    return d.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[["RATING", "POA", "POA_GOOD", "HIDE", "C_PCT"]]
 
 
 def role_table(df_master, model, forward=True, ends=None):
@@ -102,10 +111,12 @@ def role_table(df_master, model, forward=True, ends=None):
             tot, cm = w.sum(), w * c
             rows.append({"SEASON": s, "TEAM": team, "MOV": mov[team], "PRED": 5 * (k["RATING"] * w).sum() / tot,
                          "KNOWN": tot / x["MINS"].sum(), "POA": 5 * w[k["POA"].astype(bool)].sum() / tot,
+                         "POA_GOOD": 5 * w[k["POA_GOOD"].astype(bool)].sum() / tot,
                          "HIDE": 5 * w[k["HIDE"].astype(bool)].sum() / tot,
                          "SMALL": cm[c < 0.5].sum() / max(cm.sum(), 1e-9)})
     t = pd.DataFrame(rows)
     t["NO_POA"] = (t["POA"] < 0.25).astype(float)       # a stopper on the floor under a quarter of the time
+    t["NO_POA_GOOD"] = (t["POA_GOOD"] < 0.25).astype(float)
     t["HIDE_HI"] = (t["HIDE"] >= 1.0).astype(float)     # a hidden defender on the floor at all times, on average
     t["SMALL_HI"] = (t["SMALL"] >= 0.25).astype(float)  # a quarter of center minutes from non-centers
     return t
