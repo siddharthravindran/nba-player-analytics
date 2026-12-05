@@ -1,0 +1,140 @@
+"""Team identity: what a team does, what it does well and badly, and how it guards the pick-and-roll, one view per team.
+
+    from team_identity import *
+    ids = identity_inputs(df_master)                  # style, skills, PnR scheme and coaches for the season (~1 minute)
+    team_identity("GSW", ids)                         # one team: printed summary, the full table returned
+    identity_table(ids, "style")                      # every team, one kind: ranks 1 (most / best) to 30
+
+Nothing new is fetched; it puts together what the project already has:
+  style   what a team chooses to do, ranked 1 = does it most (awards/coaches.team_coaching_stats): pace, shot diet
+          (threes, rim, mid-range, corners), play-type mix (transition, isolation, pick-and-roll, cuts, spot-ups, off
+          screens), ball movement, crashing the offensive glass, getting to the line, and the shots it gives up.
+          COACH marks the stats follow_the_coach found travel with a coach who changes teams ("follows the coach"):
+          those are likelier to be the coach's system than the roster's.
+  skill   how well it does things, ranked 1 = best (team_stats.report_card's numbers, plus offensive and defensive
+          rating and shot making): points per play by play type on both ends, rim and three-point finishing and
+          defense, contests, ball security, rebounding.
+  pnr     how it guards the pick-and-roll (pnr_defense.team_pnr_profile), ranked 1 = most: how often opponents run
+          it, points allowed on it (ranked 1 = fewest), handler turnovers forced (aggressive coverage: blitzes,
+          hedges), the roll man's share (what aggressive coverage gives up), centers ending handler plays (drop
+          coverage) and centers guarding guards (switching). These describe a scheme; they don't name it.
+
+Style is a choice and skill is a result: a team can run lots of isolation (style) and be bad at it (skill). Early in a
+season both are noisy; the ranks are against this season's other 29 teams.
+"""
+import contextlib
+import io
+
+import numpy as np
+import pandas as pd
+
+__all__ = ["identity_inputs", "team_identity", "identity_table", "STYLE", "SKILL", "PNR"]
+
+# stat: (label, higher is "more" / better)
+STYLE = {
+    "PACE": "pace", "FG3A_RATE": "shots from three", "RIM_FREQ": "shots at the rim", "MID_FREQ": "mid-range shots",
+    "CORNER3_FREQ": "corner threes", "TRANSITION_FREQ": "transition plays", "ISO_FREQ": "isolation",
+    "PNR_FREQ": "pick-and-roll (handler)", "CUT_FREQ": "cuts", "SPOTUP_FREQ": "spot-ups", "OFFSCREEN_FREQ": "plays off screens",
+    "AST_PCT": "baskets assisted", "OREB_PCT": "crashing the offensive glass", "FTA_RATE": "getting to the line",
+    "OPP_FG3A_RATE": "threes given up", "OPP_RIM_FREQ": "rim shots given up", "OPP_MID_FREQ": "mid-range shots given up",
+    "OPP_TRANSITION_FREQ": "transition given up",
+}
+SKILL = {  # label, lower is better
+    "ORTG": ("offense overall", False), "DRTG": ("defense overall", True),
+    "HALF_COURT_OFF": ("half-court offense", False), "HALF_COURT_DEF": ("half-court defense", True),
+    "TRANSITION_OFF": ("transition offense", False), "TRANSITION_DEF": ("transition defense", True),
+    "PNR_OFF": ("pick-and-roll offense", False), "PNR_DEF": ("pick-and-roll defense", True),
+    "ISO_OFF": ("isolation offense", False), "ISO_DEF": ("isolation defense", True),
+    "SPOTUP_OFF": ("spot-up offense", False), "SPOTUP_DEF": ("spot-up defense", True),
+    "RIM_OFF": ("finishing at the rim", False), "RIM_DEF": ("rim defense", True),
+    "THREE_OFF": ("three-point shooting", False), "THREE_DEF": ("three-point defense", True),
+    "MAKING": ("shot making beyond shot quality", False), "XEFG": ("shot quality", False),
+    "CONTEST_RATE_DEF": ("contesting shots", False), "CONTEST_EFG_DEF": ("defending contested shots", True),
+    "TM_TOV": ("ball security", True), "OPP_TOV_PCT": ("forcing turnovers", False),
+    "OREB": ("offensive rebounding", False), "DREB": ("defensive rebounding", False),
+}
+PNR = {  # label, rank ascending (1 = smallest)
+    "PNR_FREQ": ("opponents run pick-and-roll at them", False), "PNR_PPP": ("points allowed per pick-and-roll", True),
+    "BH_TOV": ("handler turnovers forced (aggressive on the ball)", False),
+    "RM_SHARE": ("roll man's share of the action (what aggressive coverage gives up)", False),
+    "BIG_FINISH": ("center ends handler plays (drop coverage)", False),
+    "SWITCH": ("centers guarding guards (switching)", False),
+}
+EDGE = 5           # top or bottom five of 30 goes in the summary
+
+
+def identity_inputs(df_master, season=None, data=None, style=None, pnr=None, coaches=None, ftc=None):
+    """Everything team_identity needs for `season` (default: the current one). Pass any piece you already have:
+    data (team_stats.load_team_data), style (coaches.team_coaching_stats(current=True)), pnr
+    (pnr_defense.team_pnr_profile(df_master)), coaches (coaches.fetch_coaches()), ftc (coaches.follow_the_coach)."""
+    from team_projection import CURRENT
+    import coaches as C
+    import team_stats as TS
+    from pnr_defense import team_pnr_profile
+
+    season = season or CURRENT
+    with contextlib.redirect_stdout(io.StringIO()):
+        data = data or TS.load_team_data(season)
+        style = C.team_coaching_stats(current=True) if style is None else style
+        pnr = team_pnr_profile(df_master) if pnr is None else pnr
+        coaches = C.fetch_coaches() if coaches is None else coaches
+        ftc = C.follow_the_coach(style, coaches) if ftc is None else ftc
+    st = style[style["SEASON"] == season].set_index("TEAM")
+    raw, _ = TS._skill_values(data)
+    skills = raw.join(st[[c for c in ("ORTG", "DRTG", "MAKING", "XEFG", "OPP_TOV_PCT") if c in st]], how="left")
+    sch = pnr[pnr["SEASON"] == season].set_index("TEAM")
+    v = ftc.reset_index() if "STAT" not in ftc.columns else ftc
+    v = v.set_index(v.columns[0])["VERDICT"]
+    coach = coaches[coaches["SEASON"] == season].sort_values("ORDER").groupby("TEAM")["COACH"].last()
+    return {"season": season, "style": st, "skill": skills, "pnr": sch, "coach_stats": set(v[v == "follows the coach"].index),
+            "coach": coach}
+
+
+def _ranked(frame, spec, kind, coach_stats=()):
+    rows = []
+    for c, lab in spec.items():
+        if c not in frame or frame[c].notna().sum() < 10:
+            continue
+        low = lab[1] if isinstance(lab, tuple) else False
+        x = frame[c]
+        rows.append(pd.DataFrame({"KIND": kind, "STAT": c, "LABEL": lab[0] if isinstance(lab, tuple) else lab,
+                                  "VALUE": x, "LEAGUE": x.median(),
+                                  "RANK": x.rank(ascending=low, method="min"),
+                                  "COACH": c in coach_stats}))
+    return pd.concat(rows).rename_axis("TEAM").reset_index()
+
+
+def identity_table(ids, kind="style"):
+    """Every team, one kind ('style', 'skill' or 'pnr'): RANK per stat, teams as rows."""
+    spec = {"style": STYLE, "skill": SKILL, "pnr": PNR}[kind]
+    t = _ranked(ids[kind], spec, kind, ids["coach_stats"])
+    return t.pivot(index="TEAM", columns="STAT", values="RANK")[[c for c in spec if c in set(t["STAT"])]].astype("Int64")
+
+
+def _fmt(r):
+    v = r["VALUE"]
+    s = f"{v:.1f}" if abs(v) >= 2 else f"{v:.3f}"
+    return f"{r['LABEL']} ({int(r['RANK'])}{'*' if r['COACH'] else ''}, {s})"
+
+
+def team_identity(team, ids, show=True):
+    """One team's identity: prints what it does most and least, what it's best and worst at, and its pick-and-roll
+    scheme (ranks of 30; * = a stat that follows the coach); returns the full table (KIND, LABEL, VALUE, LEAGUE, RANK)."""
+    parts = [_ranked(ids["style"], STYLE, "style", ids["coach_stats"]), _ranked(ids["skill"], SKILL, "skill"),
+             _ranked(ids["pnr"], PNR, "pnr")]
+    t = pd.concat(parts)
+    t = t[t["TEAM"] == team].drop(columns="TEAM").reset_index(drop=True)
+    if show:
+        st, sk, pn = (t[t["KIND"] == k] for k in ("style", "skill", "pnr"))
+        coach = ids["coach"].get(team, "?")
+        print(f"{team} {ids['season']} (coach: {coach}). Ranks of 30; * = follows the coach.")
+        print("  Does a lot:  " + "; ".join(_fmt(r) for _, r in st[st["RANK"] <= EDGE].sort_values("RANK").iterrows()))
+        print("  Rarely:      " + "; ".join(_fmt(r) for _, r in st[st["RANK"] > 30 - EDGE].sort_values("RANK", ascending=False).iterrows()))
+        print("  Good at:     " + "; ".join(_fmt(r) for _, r in sk[sk["RANK"] <= EDGE].sort_values("RANK").iterrows()))
+        bad = sk[sk["RANK"] > 30 - EDGE]
+        lab = "  Bad at:      "
+        if bad.empty:                                                # nothing bottom-five: its weakest three
+            bad, lab = sk.nlargest(3, "RANK"), "  Weakest:     "
+        print(lab + "; ".join(_fmt(r) for _, r in bad.sort_values("RANK", ascending=False).iterrows()))
+        print("  PnR defense: " + "; ".join(_fmt(r) for _, r in pn.iterrows()))
+    return t.round(3)
