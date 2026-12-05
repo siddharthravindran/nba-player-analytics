@@ -41,13 +41,16 @@ Findings (Dec 2026; 240 team-seasons forward, 270 same-season)
     from regular-season matchup tracking, and a stopper may matter most in the playoffs, which this doesn't test.
   - All numbers here control for roster churn (KNOWN; see fit_test). Without it every role looks bigger.
   - Pick-and-roll stoppers by handler exposure (POA_HX, 240 team-seasons 2018-19 to 2025-26; pnr_defense's
-    handler_exposure, which picks out 93% of the Synergy-era POA_PNR stoppers): the one role with a signal. Teams
-    without one on the floor a quarter of the time did -0.87 points worse than their ratings (t -1.9, about 2 wins),
-    and it's the only role that doesn't make out-of-sample error worse (3.266 to 3.263: a hair better). Synergy's
-    own on-ball era (POA_PNR, 2016-17 to 2023-24) points the same way, weaker: -0.41 (t -1.0). Suggestive, not
-    established. Volume alone (POA_HX_VOL, on handlers a lot whatever they scored) shows nothing (-0.4, t -0.6).
-  - Scheme (scheme_test): an aggressive pick-and-roll defense (above-median handler turnovers the season before)
-    without a volume handler defender did 2.6 points worse than one with (t -2.2), the opposite of "a trap covers for
+    handler_exposure). The tag is pooled over three seasons (pnr_defense.poa_tags). With it, going without a stopper
+    shows nothing: +0.39 (t 0.9), and out-of-sample error gets worse (3.266 to 3.275). The share of the floor with
+    one points the expected way but weakly (-0.53 per stopper on the floor, t -1.3).
+    The earlier one-season tag (POA_HX1) gave -0.87 (t -1.9, about 2 wins) and was the one role with a hint. But that
+    tag was noisy: it made Collin Sexton a 2025-26 stopper on one season and dropped Quentin Grimes in 2024-25. When
+    a cleaner list of the same role loses the effect, the -0.87 was most likely noise. Not established.
+    Synergy's own on-ball era (POA_PNR, 2016-17 to 2023-24): -0.41 (t -1.0). Volume alone: nothing.
+  - Scheme (scheme_test): with the one-season tag, an aggressive pick-and-roll defense (above-median handler
+    turnovers the season before) without a volume handler defender did 2.6 points worse than one with (t -2.2);
+    with the pooled tag it's -1.0 (t -0.9), the opposite of "a trap covers for
     him". But that cell is 16 team-seasons, several of them collapses (Toronto 2023-24, Philadelphia 2024-25,
     Sacramento 2025-26), and it's one of many cuts tried here. A lead, not a finding.
   - Hidden defenders (centers left out): -0.4 points per extra one on the floor (t -1.0). Nothing to build on.
@@ -115,13 +118,14 @@ def _roles(df, model, end, pnr=None, hx=None):
         hi_rate, med_ppp = d.loc[pool, "PNR_RATE"].quantile(0.75), d.loc[pool, "PNR_PPP"].median()
         # a guard who takes the handler a lot (top quarter, per 36) and holds him to the guards' median or better
         d["POA_PNR"] = (pool & (d["PNR_RATE"] >= hi_rate) & (d["PNR_PPP"] <= med_ppp)).astype(float)
-    d["POA_HX"] = d["POA_HX_VOL"] = np.nan
+    d["POA_HX"] = d["POA_HX_VOL"] = d["POA_HX1"] = np.nan
     if hx is not None and (hx["SEASON"] == s).any():
-        tags = poa_tags(df, hx[hx["SEASON"] == s]).set_index("PLAYER_ID")
-        d["POA_HX"] = d["PLAYER_ID"].map(tags["POA_HX"]).fillna(False).astype(float)
-        d["POA_HX_VOL"] = d["PLAYER_ID"].map(tags["POA_HX_VOL"]).fillna(False).astype(float)
+        win = hx["SEASON"].str[:4].astype(int).between(end - 1 - 2, end - 1)       # pooled: this season, two before
+        tags = poa_tags(df, hx[win], seasons=[s]).set_index("PLAYER_ID")
+        for c in ("POA_HX", "POA_HX_VOL", "POA_HX1"):
+            d[c] = d["PLAYER_ID"].map(tags[c]).fillna(False).astype(float)
     return d.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")[
-        ["RATING", "POA", "POA_GOOD", "POA_PNR", "POA_HX", "POA_HX_VOL", "HIDE", "C_PCT"]]
+        ["RATING", "POA", "POA_GOOD", "POA_PNR", "POA_HX", "POA_HX_VOL", "POA_HX1", "HIDE", "C_PCT"]]
 
 
 def role_table(df_master, model, forward=True, ends=None, pnr=None, hx=None):
@@ -158,6 +162,7 @@ def role_table(df_master, model, forward=True, ends=None, pnr=None, hx=None):
                          "POA_PNR": 5 * (w * k["POA_PNR"]).sum() / tot if k["POA_PNR"].notna().any() else np.nan,
                          "POA_HX": 5 * (w * k["POA_HX"]).sum() / tot if k["POA_HX"].notna().any() else np.nan,
                          "POA_HX_VOL": 5 * (w * k["POA_HX_VOL"]).sum() / tot if k["POA_HX_VOL"].notna().any() else np.nan,
+                         "POA_HX1": 5 * (w * k["POA_HX1"]).sum() / tot if k["POA_HX1"].notna().any() else np.nan,
                          "HIDE": 5 * w[k["HIDE"].astype(bool)].sum() / tot,
                          "SMALL": cm[c < 0.5].sum() / max(cm.sum(), 1e-9)})
     t = pd.DataFrame(rows)
@@ -166,6 +171,7 @@ def role_table(df_master, model, forward=True, ends=None, pnr=None, hx=None):
     t["NO_POA_PNR"] = (t["POA_PNR"] < 0.25).astype(float).where(t["POA_PNR"].notna())
     t["NO_POA_HX"] = (t["POA_HX"] < 0.25).astype(float).where(t["POA_HX"].notna())
     t["NO_POA_HX_VOL"] = (t["POA_HX_VOL"] < 0.25).astype(float).where(t["POA_HX_VOL"].notna())
+    t["NO_POA_HX1"] = (t["POA_HX1"] < 0.25).astype(float).where(t["POA_HX1"].notna())
     t["HIDE_HI"] = (t["HIDE"] >= 1.0).astype(float)     # a hidden defender on the floor at all times, on average
     t["SMALL_HI"] = (t["SMALL"] >= 0.25).astype(float)  # a quarter of center minutes from non-centers
     return t

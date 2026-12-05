@@ -39,11 +39,13 @@ ball-handler frequency (PNRBH_POSS_PCT in the master; HANDLER_FREQ+ makes him a 
   HX_VS_EXP        points per 100 those handlers scored on him, less their rate against everyone else; HX_VS_EXP_SHRUNK
                    pulled toward 0 by HX_PRIOR_POSS
 
-Stoppers (poa_tags, role_fit's POA_HX): a non-center with STOPPER_MIN_MINUTES+ in the top quarter of HX_PER36 who
-held handlers to that group's median HX_VS_EXP_SHRUNK or better (POA_HX_VOL: the volume part alone). The flag
+Stoppers (poa_tags, role_fit's POA_HX): pooled over STOPPER_SEASONS (this season and the two before), a non-center
+with STOPPER_POOLED_MINUTES+ in the top quarter of handler possessions per 36 who held handlers to that group's median
+points-vs-expected (shrunk) or better (POA_HX_VOL: the volume part alone). One season was too noisy: it tagged Collin
+Sexton for 2025-26 alone and missed Quentin Grimes in 2024-25. The flag
 (stopper_flag, used by trade_fit and trade_machine): a trade that takes a team's stoppers on the floor below
-STOPPER_COVER, or above it. Without one a team did about 0.9 points worse than its ratings (role_fit, t -1.9):
-suggestive, so it's a note on the trade, not part of its value.
+STOPPER_COVER, or above it. It's a description, not a cost: with the pooled tag role_fit finds no effect of going
+without one (+0.4, t 0.9; the one-season tag's -0.87, t -1.9, didn't survive the tightening).
 """
 import contextlib
 import io
@@ -61,9 +63,11 @@ PLAY_TYPES = {"PRBallHandler": "PNRBH", "PRRollman": "PNRRM"}
 CURRENT = SEASONS[-1]
 HANDLER_FREQ = 0.25              # an offensive player who uses 25%+ of his possessions as the PnR ball handler
 HX_PRIOR_POSS = 300              # possessions of league-average defense mixed into HX_VS_EXP_SHRUNK
-ONBALL_LAST = "2022-23"
+ONBALL_LAST = "2022-23"          # the last season Synergy charged a defensive handler play to the handler's defender
 STOPPER_MIN_MINUTES = 500        # minutes in a season before handler exposure can make him a stopper
-STOPPER_COVER = 0.25             # a team "has" a stopper when one is on the floor at least this share of the time          # the last season Synergy charged a defensive handler play to the handler's defender
+STOPPER_COVER = 0.25             # a team "has" a stopper when one is on the floor at least this share of the time
+STOPPER_SEASONS = 3              # seasons pooled for the stopper tag: this one and the two before
+STOPPER_POOLED_MINUTES = 1000    # minutes over those seasons before he can be tagged
 
 
 def fetch_pnr_defense(seasons=SEASONS, season_type="Regular Season", force_current=True):
@@ -207,38 +211,56 @@ def handler_exposure(df_master, seasons=None, season_type="Regular Season"):
     return pd.concat(rows, ignore_index=True)
 
 
-def poa_tags(df_master, hx=None):
-    """Per player-season: POA_HX and POA_HX_VOL (module notes), every season handler exposure covers."""
+def poa_tags(df_master, hx=None, seasons=None):
+    """Per player-season: POA_HX and POA_HX_VOL (module notes) from STOPPER_SEASONS pooled (this season and the two
+    before, the ones hx covers), for each of `seasons` (default: every season in hx). A player needs this season's
+    games to be tagged. POA_HX1 is the old one-season tag (Sexton's 2025-26 was one of those)."""
     hx = handler_exposure(df_master) if hx is None else hx
     f = df_master.reset_index()
-    f = f[f["SEASON_TYPE"] == "Regular Season"].copy()
+    f = f[f["SEASON_TYPE"] == "Regular Season"].drop_duplicates(["SEASON", "PLAYER_ID"]).copy()
     f["PLAYER_ID"] = f["PLAYER_ID"].astype("int64")
+    mins = (f["MIN"] * f["GP"]).set_axis(pd.MultiIndex.from_frame(f[["SEASON", "PLAYER_ID"]]))
+    names = f.set_index(["SEASON", "PLAYER_ID"])["PLAYER_NAME"]
+    hx = hx.copy()
+    key = pd.MultiIndex.from_frame(hx[["SEASON", "PLAYER_ID"]].astype({"PLAYER_ID": "int64"}))
+    hx["MINS"] = mins.reindex(key).to_numpy()
+    hx["PV"] = hx["HX_VS_EXP"] * hx["HX_POSS"]
+    have = sorted(hx["SEASON"].unique())
     out = []
-    for s, x in hx.groupby("SEASON"):
+    for s in seasons or have:
         centers, _ = _centers(s)
-        g = f[f["SEASON"] == s].drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")
-        x = x.copy()
-        x["MINS"] = x["PLAYER_ID"].map(g["MIN"] * g["GP"])
-        x["name"] = x["PLAYER_ID"].map(g["PLAYER_NAME"]).fillna(x["PLAYER_NAME"]).map(norm_name)
+        x = hx[hx["SEASON"] == s].copy()
+        x["name"] = x["PLAYER_ID"].map(names.xs(s)).fillna(x["PLAYER_NAME"]).map(norm_name)
+        # the old one-season tag, kept for comparison
         pool = ~x["name"].isin(centers) & (x["MINS"] >= STOPPER_MIN_MINUTES) & x["HX_PER36"].notna()
-        vol = pool & (x["HX_PER36"] >= x.loc[pool, "HX_PER36"].quantile(0.75))
-        x["POA_HX_VOL"] = vol
-        x["POA_HX"] = vol & (x["HX_VS_EXP_SHRUNK"] <= x.loc[vol, "HX_VS_EXP_SHRUNK"].median())
-        out.append(x[["SEASON", "PLAYER_ID", "name", "POA_HX", "POA_HX_VOL"]])
+        vol1 = pool & (x["HX_PER36"] >= x.loc[pool, "HX_PER36"].quantile(0.75))
+        x["POA_HX1"] = vol1 & (x["HX_VS_EXP_SHRUNK"] <= x.loc[vol1, "HX_VS_EXP_SHRUNK"].median())
+        # pooled: possessions, minutes and points-vs-expected over this season and the two before
+        win = [w for w in have if int(s[:4]) - STOPPER_SEASONS < int(w[:4]) <= int(s[:4])]
+        q = hx[hx["SEASON"].isin(win) & (hx["MINS"] > 0)].groupby("PLAYER_ID")[["HX_POSS", "MINS", "PV"]].sum()
+        q["PER36"] = q["HX_POSS"] / q["MINS"] * 36
+        q["VS"] = q["PV"] / (q["HX_POSS"] + HX_PRIOR_POSS)
+        q = q.reindex(x["PLAYER_ID"])
+        q["center"] = x["name"].isin(centers).to_numpy()
+        pool = ~q["center"] & (q["MINS"] >= STOPPER_POOLED_MINUTES) & q["PER36"].notna()
+        vol = pool & (q["PER36"] >= q.loc[pool, "PER36"].quantile(0.75))
+        x["POA_HX_VOL"] = vol.to_numpy()
+        x["POA_HX"] = (vol & (q["VS"] <= q.loc[vol, "VS"].median())).to_numpy()
+        x["HX_PER36_POOLED"], x["HX_VS_EXP_POOLED"] = q["PER36"].to_numpy(), q["VS"].to_numpy()
+        out.append(x[["SEASON", "PLAYER_ID", "name", "POA_HX", "POA_HX_VOL", "POA_HX1",
+                      "HX_PER36_POOLED", "HX_VS_EXP_POOLED"]])
     return pd.concat(out, ignore_index=True)
 
 
 def current_stoppers(df_master, season=CURRENT):
-    """{normalised name: why} for this season's stoppers: tagged this season, or last season if he hasn't played
-    STOPPER_MIN_MINUTES yet this season (early in a season most haven't)."""
-    prev = f"{int(season[:4]) - 1}-{season[2:4]}"
-    tags = poa_tags(df_master, handler_exposure(df_master, seasons=[prev, season]))
-    now, last = tags[tags["SEASON"] == season], tags[tags["SEASON"] == prev]
-    f = df_master.reset_index()
-    f = f[(f["SEASON"] == season) & (f["SEASON_TYPE"] == "Regular Season")]
-    qualified = set(f.loc[f["MIN"] * f["GP"] >= STOPPER_MIN_MINUTES, "PLAYER_NAME"].map(norm_name))
+    """{normalised name: why} for this season's stoppers: the pooled tag (this season and the two before), or last
+    season's for a player who hasn't played this season yet."""
+    y = int(season[:4])
+    lab = [f"{z}-{str(z + 1)[2:]}" for z in range(y - STOPPER_SEASONS, y + 1)]
+    tags = poa_tags(df_master, handler_exposure(df_master, seasons=lab), seasons=lab[-2:])
+    now, last = tags[tags["SEASON"] == season], tags[tags["SEASON"] == lab[-2]]
     out = {n: season for n in now.loc[now["POA_HX"], "name"]}
-    out.update({n: prev for n in last.loc[last["POA_HX"], "name"] if n not in qualified and n not in out})
+    out.update({n: lab[-2] for n in last.loc[last["POA_HX"], "name"] if n not in set(now["name"])})
     return out
 
 
@@ -255,7 +277,7 @@ def stopper_flag(rot, stoppers, team, out=(), into=()):
     """A note when the trade takes `team` below STOPPER_COVER stoppers on the floor, or lifts it above; else ''."""
     before, after = stopper_cover(rot, stoppers, team), stopper_cover(rot, stoppers, team, out, into)
     if before >= STOPPER_COVER > after:
-        return f"{team} loses its PnR stopper (~-2 wins if role_fit's effect holds)"
+        return f"{team} loses its PnR stopper"
     if before < STOPPER_COVER <= after:
-        return f"{team} gains a PnR stopper (~+2 wins if role_fit's effect holds)"
+        return f"{team} gains a PnR stopper"
     return ""

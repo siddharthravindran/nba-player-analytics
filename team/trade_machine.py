@@ -27,7 +27,7 @@ What each column means
   WINS_BEFORE / WINS_AFTER, PLAYOFFS_BEFORE / _AFTER   this season's projection
       with the players moved (team_projection's moves=), when proj is given.
   FLAG   with proj: a team losing or gaining its pick-and-roll stopper (pnr_defense.stopper_flag). A note, not in
-      the values: role_fit found about -2 wins without one, suggestive only (t -1.9).
+      the values: role_fit finds no measurable cost of going without one.
 
 Picks are checked against pick_ownership (RealGM's table): a warning when a team sends a
 pick it doesn't hold, a frozen pick, or leaves itself without a 1st two drafts running

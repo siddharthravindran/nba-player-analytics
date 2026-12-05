@@ -24,7 +24,7 @@ How it works
     neighbouring position he also plays. A 4/5 going to a team deep at the 4 and 5 is worth less to it this season;
     later seasons aren't touched (rosters change over a summer). Both sides: the seller's incoming players too.
   - FLAG: a note, not part of the value, when a trade takes either team below a pick-and-roll stopper on the floor a
-    quarter of the time, or gives it one (pnr_defense.stopper_flag; role_fit found about -2 wins without one, t -1.9).
+    quarter of the time, or gives it one (pnr_defense.stopper_flag; role_fit finds no measurable cost, so it is description only).
   - No package leaves a team without bigs: under MIN_C_MINUTES usual center minutes (ctx.center_minutes) after the
     trade, unless it was already that thin.
   - For each buyer, every package of up to MAX_OUT players that matches salary for both teams. Anyone the buyer wouldn't send
@@ -58,6 +58,7 @@ interested teams the price is set by the second-best offer, not by SELLER_MIN_M.
 """
 import contextlib
 import io
+import zlib
 from dataclasses import dataclass, field
 from itertools import combinations
 
@@ -79,6 +80,8 @@ MAX_OUT = 3                  # players in a package
 POSITIONAL = True            # a player coming in is worth this season only the minutes he'd get there (ctx.role)
 SLIDE_MIN = 0.10             # positions a player plays at least this share of his minutes at (BBR's estimate)
 POS_FULL_MP = 300            # minutes this season before his position shares are his own; until then blended with last season's
+ROLE_NIGHTS = 32             # game nights roles() simulates: who's in is drawn from each player's availability
+NIGHT_MAX_MIN = 40           # the most minutes anyone plays on a night he's in (minutes when playing = WANTED / AVAIL)
 POS_FALLBACK = {"G": [.5, .5, 0, 0, 0], "F": [0, 0, .5, .5, 0], "C": [0, 0, 0, 0, 1]}   # no BBR minutes at all
 MIN_C_MINUTES = 36           # a trade can't leave a team fewer usual center minutes than this (ctx.center_minutes);
                              # the thinnest teams in Dec 2026 had 39 (LAL, ATL), Golden State sending Horford and
@@ -335,11 +338,17 @@ class TradeContext:
         Minutes are split across PG, SG, SF, PF and C by where each player actually plays (Basketball-Reference's
         position estimate). The players coming in go in order, the best (projection's R) first, each only at positions
         where he plays at least SLIDE_MIN of his minutes, his main one first. There he takes, worst-rated first:
-          1. the minutes of players rated below him, and of players sent out;
+          1. minutes left open by players who are out that night, the minutes of players rated below him, and of
+             players sent out;
           2. the slide-over: minutes of a player (any rating) who moves to a neighbouring position he also plays
              (SLIDE_MIN), taking them from someone there rated below the newcomer or sent out.
-        So a 4/5 joining a team deep at the 4 and 5 gets little, however weak its guards. On his own team, or with no
-        rotation entry: 1.0."""
+        So a 4/5 joining a team deep at the 4 and 5 gets little, however weak its guards.
+
+        It's averaged over ROLE_NIGHTS simulated games. Each night every player is in with his availability (AVAIL)
+        and then plays his minutes-when-playing (WANTED / AVAIL, at most NIGHT_MAX_MIN), the shortest-minute players
+        trimmed until the team is at 240 (the coach's depth chart, not the rating). So a player who misses half the season crowds the newcomer fully on the nights he
+        plays and leaves room on the nights he doesn't, rather than sitting at half his minutes every night.
+        On his own team, or with no rotation entry: 1.0."""
         key = ("roles", frozenset(norm_name(n) for n in names), team, frozenset(norm_name(o) for o in out))
         if key in self._cache:
             return self._cache[key]
@@ -349,17 +358,61 @@ class TradeContext:
         res = {k: 1.0 for k in ks}
         inc = rot[rot["name"].isin(ks) & (rot["TEAM"] != team)].drop_duplicates("name")
         inc = inc[np.array([self.row(k)["TEAM"] != team for k in inc["name"]], dtype=bool)]
+        if inc.empty:
+            self._cache[key] = res
+            return res
+        inc = inc.sort_values("R", ascending=False)
         t = rot[(rot["TEAM"] == team) & ~rot["name"].isin(ks)]
         r, sh = t["R"].to_numpy(float), t[cols].to_numpy(float)
-        mins = t["PROJ_MPG"].to_numpy(float)[:, None] * sh          # each player's minutes at each position
+        avail = t["AVAIL"].to_numpy(float).clip(0.05, 1) if "AVAIL" in t else np.ones(len(t))
+        avg = t["PROJ_MPG"].to_numpy(float)
+        on = np.minimum(avg / avail, NIGHT_MAX_MIN)                  # minutes on a night he plays
+        need = (avg[:, None] * sh).sum(0)                            # the team's usual minutes at each position
         gone = t["name"].isin({norm_name(o) for o in out}).to_numpy()
         order = np.argsort(r)                                        # the worst-rated give up minutes first
-        for _, me in inc.sort_values("R", ascending=False).iterrows():
-            want, got = max(float(me["PROJ_MPG"]), 1.0), 0.0
+        rng = np.random.default_rng(zlib.crc32(team.encode()))       # the same nights every run
+        got_sum = {k: 0.0 for k in inc["name"]}
+        for night in range(ROLE_NIGHTS + 1):
+            # night 0: everyone in. If that already gives every newcomer a full role, a night with fewer players
+            # can only leave more room, so there's nothing to simulate.
+            m = on.copy() if night == 0 else np.where(rng.random(len(t)) < avail, on, 0.0)
+            over = m.sum() - 240.0
+            for j in np.argsort(on):                                 # a full roster: the end of the bench sits
+                if over <= 0:
+                    break
+                x = min(m[j], over)
+                m[j] -= x
+                over -= x
+            mins = m[:, None] * sh
+            # minutes nobody's there for tonight, as a sent-out player rated below everyone
+            open_ = np.clip(need - mins.sum(0), 0, None)
+            got = self._fill(np.vstack([open_[None, :], mins]), np.vstack([np.zeros((1, len(cols))), sh]),
+                             np.concatenate([[-np.inf], r]), np.concatenate([[True], gone]), inc, cols)
+            if night == 0:
+                if min(got.values()) >= 1 - 1e-9:
+                    res.update(got)
+                    break
+                continue
+            for k, v in got.items():
+                got_sum[k] += v
+        else:
+            res.update({k: v / ROLE_NIGHTS for k, v in got_sum.items()})
+        self._cache[key] = res
+        return res
+
+    @staticmethod
+    def _fill(mins, sh, r, gone, inc, cols):
+        """One night of roles(): the incoming players (best first) take minutes from `mins` (player x position, changed
+        in place). {name: share of his minutes-when-playing he gets}."""
+        order = np.argsort(r)
+        out = {}
+        for _, me in inc.iterrows():
+            a = float(me["AVAIL"]) if "AVAIL" in me and pd.notna(me["AVAIL"]) else 1.0
+            want, got = max(min(float(me["PROJ_MPG"]) / max(a, 0.05), NIGHT_MAX_MIN), 1.0), 0.0
             mine = np.asarray(me[cols], float)
             slots = [k for k in np.argsort(-mine) if mine[k] >= SLIDE_MIN]
             below = gone | (r < me["R"])
-            for k in slots:                                          # 1. straight swaps
+            for k in slots:                                          # 1. open minutes and straight swaps
                 for j in order:
                     if got >= want:
                         break
@@ -381,9 +434,8 @@ class TradeContext:
                                 mins[j, k] -= x
                                 mins[j, k2] += x
                                 got += x
-            res[me["name"]] = got / want
-        self._cache[key] = res
-        return res
+            out[me["name"]] = got / want
+        return out
 
     def stopper_flags(self, buyer, seller, player, sent):
         """pnr_defense.stopper_flag for both sides of `player` going to `buyer` for `sent`, joined: '' if neither."""

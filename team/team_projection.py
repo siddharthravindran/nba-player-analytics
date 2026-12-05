@@ -739,7 +739,8 @@ _LAST = {}
 
 def rotation(proj, df_master, team, absences=None, moves=None, healthy=True, season=CURRENT):
     """The minutes per game the projection gives a team's players: everyone healthy (healthy=True) or as of its next game.
-    WANTED is his usual share going in (minutes x availability), BUMP the part of it above last season's role."""
+    WANTED is his usual share going in (minutes x availability), BUMP the part of it above last season's role, AVAIL
+    the share of games he's expected to play (WANTED / AVAIL: his minutes on nights he plays)."""
     _outlook(proj, df_master, season, absences, moves)
     roster, target = _LAST["roster"], _LAST["target"]
     t = roster[(roster["TEAM"] == team) & ((roster["OUT"] <= 0) | healthy)].copy()
@@ -748,11 +749,13 @@ def rotation(proj, df_master, team, absences=None, moves=None, healthy=True, sea
     if POSITIONS and team in target:
         m = _by_position(m, t["MPG"].to_numpy(float), t["POS"].to_numpy(), target[team], rk)
     t["PROJ_MPG"] = m
-    return t[["NAME", "POS", "R", "MPG", "BUMP", "PROJ_MPG"]].rename(columns={"MPG": "WANTED"}).sort_values("PROJ_MPG", ascending=False).round(1)
+    return t[["NAME", "POS", "R", "MPG", "BUMP", "PROJ_MPG", "AVAIL"]].rename(columns={"MPG": "WANTED"}).sort_values("PROJ_MPG", ascending=False).round(
+        {"R": 1, "WANTED": 1, "BUMP": 1, "PROJ_MPG": 1, "AVAIL": 3})
 
 
 def rotations(proj, df_master, absences=None, season=CURRENT):
-    """Every team's healthy rotation at once (as rotation(), healthy=True): TEAM, NAME, POS, R, WANTED, BUMP, PROJ_MPG."""
+    """Every team's healthy rotation at once (as rotation(), healthy=True): TEAM, NAME, POS, R, WANTED, BUMP, PROJ_MPG,
+    AVAIL."""
     _outlook(proj, df_master, season, absences, None)
     roster, target = _LAST["roster"], _LAST["target"]
     out = []
@@ -763,7 +766,7 @@ def rotations(proj, df_master, absences=None, season=CURRENT):
         if POSITIONS and team in target:
             m = _by_position(m, t["MPG"].to_numpy(float), t["POS"].to_numpy(), target[team], rk)
         t["PROJ_MPG"] = m
-        out.append(t[["TEAM", "NAME", "POS", "R", "MPG", "BUMP", "PROJ_MPG"]].rename(columns={"MPG": "WANTED"}))
+        out.append(t[["TEAM", "NAME", "POS", "R", "MPG", "BUMP", "PROJ_MPG", "AVAIL"]].rename(columns={"MPG": "WANTED"}))
     return pd.concat(out, ignore_index=True)
 
 
