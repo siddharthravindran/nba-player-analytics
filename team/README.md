@@ -22,7 +22,8 @@
 - **`role_fit.py`**: does lineup fit (a point-of-attack defender, hidden defenders, small ball) move team margins beyond
   the players' ratings? Not measurably, 2017-18 to 2025-26: the matchup cost of a lineup stays a note, not a number.
 - **`team_identity.py`**: one team at a glance: what it does a lot and rarely (style, marking what follows the coach),
-  what it's best and worst at, and how it guards the pick-and-roll. Puts together team_stats, coaches and pnr_defense.
+  what it's best and worst at, and how it guards the pick-and-roll, team-wide and per big (who switches, who drops).
+  Puts together team_stats, coaches and pnr_defense.
 - **`frozen.py`**: dated copies of the forecasts, never edited, to grade after the season.
 - **`standings_convergence.py`**: when do the standings settle?
 

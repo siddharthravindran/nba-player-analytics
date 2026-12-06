@@ -31,6 +31,12 @@ The team profile (team_pnr_profile)
               big on guards (matchups, from 2017-18; players traded mid-season left out)
   These describe a scheme; they don't name it. Synergy's coverage tags (drop, switch, hedge, blitz) aren't public.
 
+Each big's own coverage (big_coverage): the same two signals per center, so a team that mixes coverages shows which
+big plays which (Cleveland 2025-26: Allen dropped, Mobley switched). From 2023-24 (BH_FIN needs the finish charging):
+  VS_GUARD    share of his matchup possessions spent on guards (switching)
+  BH_FIN      handler plays charged to him per 100 matchup possessions (drop)
+  each with a percentile among the season's centers with BIG_MIN_POSS+ matchup possessions (VS_GUARD_PCT, BH_FIN_PCT)
+
 Handler exposure (handler_exposure): a point-of-attack measure that hasn't changed definition, for every season with
 matchups (2017-18 on). From the matchup data (who guarded whom) and each offensive player's own Synergy PnR
 ball-handler frequency (PNRBH_POSS_PCT in the master; HANDLER_FREQ+ makes him a handler):
@@ -55,7 +61,7 @@ import pandas as pd
 
 from nba_viz_utils import _fetch_synergy, cached_fetch, norm_name
 
-__all__ = ["fetch_pnr_defense", "player_pnr_defense", "team_pnr_profile", "handler_exposure", "poa_tags",
+__all__ = ["fetch_pnr_defense", "player_pnr_defense", "team_pnr_profile", "big_coverage", "handler_exposure", "poa_tags",
            "current_stoppers", "stopper_cover", "stopper_flag", "SEASONS", "ONBALL_LAST"]
 
 SEASONS = [f"{y}-{str(y + 1)[2:]}" for y in range(2015, 2027)]
@@ -68,6 +74,7 @@ STOPPER_MIN_MINUTES = 500        # minutes in a season before handler exposure c
 STOPPER_COVER = 0.25             # a team "has" a stopper when one is on the floor at least this share of the time
 STOPPER_SEASONS = 3              # seasons pooled for the stopper tag: this one and the two before
 STOPPER_POOLED_MINUTES = 1000    # minutes over those seasons before he can be tagged
+BIG_MIN_POSS = 250               # matchup possessions before a center gets his own coverage split
 
 
 def fetch_pnr_defense(seasons=SEASONS, season_type="Regular Season", force_current=True):
@@ -175,6 +182,32 @@ def team_pnr_profile(df_master=None, raw=None):
     for c in [c for c in ["PNR_FREQ", "PNR_PPP", "BH_TOV", "RM_SHARE", "BIG_FINISH", "SWITCH"] if c in out]:
         out[c + "_RANK"] = out.groupby("SEASON")[c].rank(ascending=False, method="min")
     return out.sort_values(["SEASON", "TEAM"]).reset_index(drop=True)
+
+
+def big_coverage(df_master, season=CURRENT, raw=None):
+    """One row per center with BIG_MIN_POSS+ matchup possessions in `season`: TEAM (his master team), POSS, VS_GUARD,
+    BH_FIN and their percentiles among those centers (module notes)."""
+    from matchups import load_matchups
+    if season <= ONBALL_LAST:
+        raise ValueError(f"BH_FIN needs Synergy's finish charging, from {SEASONS[SEASONS.index(ONBALL_LAST) + 1]}")
+    raw = fetch_pnr_defense() if raw is None else raw
+    centers, guards = _centers(season)
+    m = load_matchups(season)
+    m = m[m["PARTIAL_POSS"] > 0].assign(G=lambda x: x["OFF_PLAYER_NAME"].map(norm_name).isin(guards))
+    m["PID"] = m["DEF_PLAYER_ID"].astype("int64")
+    g = m.groupby("PID")
+    out = pd.DataFrame({"PLAYER_NAME": g["DEF_PLAYER_NAME"].last(), "POSS": g["PARTIAL_POSS"].sum(),
+                        "VS_GUARD": (m["PARTIAL_POSS"] * m["G"]).groupby(m["PID"]).sum() / g["PARTIAL_POSS"].sum()})
+    out = out[out["PLAYER_NAME"].map(norm_name).isin(centers) & (out["POSS"] >= BIG_MIN_POSS)]
+    bh = raw[(raw["WHO"] == "Player") & (raw["PLAY"] == "PNRBH") & (raw["SEASON"] == season)]
+    bh = bh.groupby(bh["PLAYER_ID"].astype("int64"))["POSS"].sum()
+    out["BH_FIN"] = 100 * bh.reindex(out.index).fillna(0) / out["POSS"]
+    for c in ("VS_GUARD", "BH_FIN"):
+        out[c + "_PCT"] = out[c].rank(pct=True)
+    f = df_master.reset_index()
+    f = f[(f["SEASON"] == season) & (f["SEASON_TYPE"] == "Regular Season")].drop_duplicates("PLAYER_ID", keep="last")
+    out.insert(0, "TEAM", pd.Series(f["TEAM_ABBREVIATION"].to_numpy(), index=f["PLAYER_ID"].astype("int64")).reindex(out.index))
+    return out.rename_axis("PLAYER_ID").reset_index().sort_values(["TEAM", "POSS"], ascending=[True, False])
 
 
 def handler_exposure(df_master, seasons=None, season_type="Regular Season"):

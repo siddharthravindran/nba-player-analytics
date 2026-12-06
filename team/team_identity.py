@@ -18,6 +18,9 @@ Nothing new is fetched; it puts together what the project already has:
           it, points allowed on it (ranked 1 = fewest), handler turnovers forced (aggressive coverage: blitzes,
           hedges), the roll man's share (what aggressive coverage gives up), centers ending handler plays (drop
           coverage) and centers guarding guards (switching). These describe a scheme; they don't name it.
+  bigs    each of its centers' own split (pnr_defense.big_coverage), as percentiles among the league's centers: how much
+          he guards guards (switch) and ends handler plays (drop). A team that mixes coverages shows it here: one big
+          dropping, another switching (Cleveland 2025-26: Allen drop, Mobley switch).
 
 Style is a choice and skill is a result: a team can run lots of isolation (style) and be bad at it (skill). Early in a
 season both are noisy; the ranks are against this season's other 29 teams.
@@ -61,22 +64,27 @@ PNR = {  # label, rank ascending (1 = smallest)
     "SWITCH": ("centers guarding guards (switching)", False),
 }
 EDGE = 5           # top or bottom five of 30 goes in the summary
+BIGS_SHOWN = 3     # a team's centers in the summary, most matchup possessions first
+LEAN = 2 / 3       # a big "leans" switch or drop at this percentile among centers on one signal and below half on the other
 
 
-def identity_inputs(df_master, season=None, data=None, style=None, pnr=None, coaches=None, ftc=None):
+def identity_inputs(df_master, season=None, data=None, style=None, pnr=None, coaches=None, ftc=None, bigs=None):
     """Everything team_identity needs for `season` (default: the current one). Pass any piece you already have:
     data (team_stats.load_team_data), style (coaches.team_coaching_stats(current=True)), pnr
-    (pnr_defense.team_pnr_profile(df_master)), coaches (coaches.fetch_coaches()), ftc (coaches.follow_the_coach)."""
+    (pnr_defense.team_pnr_profile(df_master)), coaches (coaches.fetch_coaches()), ftc (coaches.follow_the_coach),
+    bigs (pnr_defense.big_coverage(df_master, season))."""
     from team_projection import CURRENT
     import coaches as C
     import team_stats as TS
-    from pnr_defense import team_pnr_profile
+    from pnr_defense import team_pnr_profile, big_coverage, fetch_pnr_defense
 
     season = season or CURRENT
     with contextlib.redirect_stdout(io.StringIO()):
         data = data or TS.load_team_data(season)
         style = C.team_coaching_stats(current=True) if style is None else style
-        pnr = team_pnr_profile(df_master) if pnr is None else pnr
+        raw = fetch_pnr_defense() if pnr is None or bigs is None else None
+        pnr = team_pnr_profile(df_master, raw) if pnr is None else pnr
+        bigs = big_coverage(df_master, season, raw) if bigs is None else bigs
         coaches = C.fetch_coaches() if coaches is None else coaches
         ftc = C.follow_the_coach(style, coaches) if ftc is None else ftc
     st = style[style["SEASON"] == season].set_index("TEAM")
@@ -87,7 +95,24 @@ def identity_inputs(df_master, season=None, data=None, style=None, pnr=None, coa
     v = v.set_index(v.columns[0])["VERDICT"]
     coach = coaches[coaches["SEASON"] == season].sort_values("ORDER").groupby("TEAM")["COACH"].last()
     return {"season": season, "style": st, "skill": skills, "pnr": sch, "coach_stats": set(v[v == "follows the coach"].index),
-            "coach": coach}
+            "coach": coach, "bigs": bigs}
+
+
+def _lean(r):
+    sw, dr = r["VS_GUARD_PCT"], r["BH_FIN_PCT"]
+    if sw >= LEAN and dr < 0.5:
+        return "leans switch"
+    if dr >= LEAN and sw < 0.5:
+        return "leans drop"
+    return "both" if sw >= LEAN and dr >= LEAN else "neither strongly"
+
+
+def _big(r):
+    def pct(x):
+        n = int(round(100 * x))
+        return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+    return (f"{r['PLAYER_NAME']} ({_lean(r)}: on guards {pct(r['VS_GUARD_PCT'])}, ends handler plays "
+            f"{pct(r['BH_FIN_PCT'])}, {r['POSS']:.0f} poss)")
 
 
 def _ranked(frame, spec, kind, coach_stats=()):
@@ -137,4 +162,8 @@ def team_identity(team, ids, show=True):
             bad, lab = sk.nlargest(3, "RANK"), "  Weakest:     "
         print(lab + "; ".join(_fmt(r) for _, r in bad.sort_values("RANK", ascending=False).iterrows()))
         print("  PnR defense: " + "; ".join(_fmt(r) for _, r in pn.iterrows()))
+        b = ids.get("bigs")
+        b = b[b["TEAM"] == team].head(BIGS_SHOWN) if b is not None else b
+        if b is not None and len(b):
+            print("  Bigs (percentile among centers): " + "; ".join(_big(r) for _, r in b.iterrows()))
     return t.round(3)
