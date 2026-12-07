@@ -2215,6 +2215,11 @@ DEFENSE_CATEGORIES = {"ADVANCED": ["D_LEBRON", "BBR_DBPM", "DWS48"], "DEFENDED":
 # already uses the matchup columns). It costs the centers: their assignments are easy by scheme.
 ASSIGNMENT_CATEGORY = {"ASSIGNMENT": ["MU_DIFFICULTY_PER_100", "MU_TOP_SHARE_PCT"]}
 DPOY_ASSIGNMENT = True                           # False: DPOY on the three, as before
+# False: centers average the other three for DPOY too, as All-Defensive does. Tested and kept on: league-wide it's
+# mostly one discount on all centers (their ranks among centers barely move), and it matches better both ways:
+# team defense r 0.588 counted vs 0.579 without; past vote top-5 finishers in our top ten 38 of 45 vs 34. Without,
+# past winners rank higher (Jackson Jr. 4th not 10th, Wembanyama 1st not 3rd), which is the voters' lean, not the test.
+DPOY_ASSIGNMENT_CENTERS = True
 # Guards and forwards only. A center's assignment is mostly his scheme: teams put their rim protector on the weakest
 # scorer so he can roam, and the matchup data credits only the man he's nominally on (Clingan, Wembanyama: near the
 # bottom). Centers average the other three. All-Defensive picks 2016-17 to 2025-26: 68 of 100 (every position: 65).
@@ -2278,7 +2283,7 @@ def defense_categories(df_master, rating_model, season, by_position=(), prior_ga
     for cat in by_position:
         g = r.loc[inref].groupby("POS")[cat]
         r[cat] = ((r[cat] - r["POS"].map(g.mean())) / r["POS"].map(g.std())).clip(-3, 3)
-    if "ASSIGNMENT" in by_position:                       # league-wide (DPOY) every position counts
+    if "ASSIGNMENT" in by_position or not DPOY_ASSIGNMENT_CENTERS:
         r.loc[~r["POS"].isin(ASSIGNMENT_POSITIONS), "ASSIGNMENT"] = np.nan   # skipped in DSCORE: the other three
     r["CURRENT_WEIGHT"] = 1.0
     every = sorted(_regular_season(df_master)["SEASON"].unique())
