@@ -862,8 +862,9 @@ def _wins_added(df_master, rating_model, bpm_model, season, min_min=None):
     return d
 
 
-def deserving_allstars(df_master, rating_model, bpm_model=None, season="2026-27", spots=12, next_up=8, voters=None):
-    """Who has earned an All-Star spot: the 12 in each conference who have added the most wins so far.
+def deserving_allstars(df_master, rating_model, bpm_model=None, season="2026-27", spots=12, next_up=12, voters=None):
+    """Who has earned an All-Star spot: the 12 in each conference who have added the most wins so far, then the next
+    `next_up` in line (24 per conference shown, as predict_allstars does).
 
     Nothing here is learned from voters: no reputation, usage, team record or scoring for its own sake. A player's wins
     are his rating over a replacement player x the minutes he has played, so missed games cost him (no absences to come).

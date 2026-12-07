@@ -165,11 +165,26 @@ def extras():
         "monthly teams": lambda: build_monthly([ACTIVE_SEASON], who="team", season_type=ACTIVE_SEASON_TYPE,
                                                force_refresh=True),
     }
+    jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     for name, job in jobs.items():
         try:
             job()
         except Exception as e:
             print(f"⚠️ {name} failed: {type(e).__name__}: {e}")
+
+
+def award_snapshot():
+    """Today's chances in every award race, added to data/award_history.parquet (awards.save_award_snapshot).
+    No injury absences (the history never has them), so it needs nothing from the notebook. Dated the day it runs:
+    the morning run holds the night before's games, as a snapshot saved that day in the notebook would."""
+    sys.path.insert(0, str(MASTER.parent.parent))
+    import nba_paths  # noqa: F401  (the awards and ratings folders)
+    from awards import save_award_snapshot
+    from player_ranking import fit_rating_model
+    started = time.time()
+    df = pd.read_parquet(MASTER).set_index(INDEX_COLS).sort_index()
+    snap = save_award_snapshot(df, fit_rating_model(df, verbose=False))
+    print(f"🏆 award snapshot saved: {len(snap):,} rows, {snap['AWARD'].nunique()} races ({time.time() - started:.0f}s)")
 
 
 def main():
