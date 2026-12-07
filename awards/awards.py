@@ -63,16 +63,26 @@ LABELS.update({"DEFLECTIONS": "deflections", "CONTESTED_SHOTS": "shots contested
                "D_FG_PCT": "opponent FG%", "DEF_RIM_FGA": "rim shots defended", "DEF_RIM_FG_PCT": "opponent FG% at the rim",
                "DEF_RATING": "team defense with him on", "ONOFF_DEF_RATING": "defense on vs off court",
                "BBR_DWS": "defensive win shares", "BBR_DBPM": "defensive BPM", "D_RATING": "defensive impact rating"})
-# Most Improved is about change, so its inputs are this season minus last (UP_...), plus who voters pass over:
-# established stars (PRIOR_NBA), older players, and second-year players, whose jump is expected.
-MIP_STATS = ["UP_PTS", "UP_MIN", "UP_AST", "UP_REB", "UP_TS_PCT", "UP_USG_PCT", "UP_PIE", "UP_RATING", "UP_WINS_PACE", "UP_W_PCT",
+# Most Improved is about change, so its inputs are this season against his best of the last MIP_PEAK_SEASONS real
+# seasons (UP_PEAK_...), plus who voters pass over: established stars (PRIOR_NBA), older players, and second-year
+# players, whose jump is expected.
+MIP_STATS = ["UP_PEAK_PTS", "UP_PEAK_MIN", "UP_PEAK_AST", "UP_PEAK_REB", "UP_PEAK_TS_PCT", "UP_PEAK_USG_PCT", "UP_PEAK_PIE",
+             "UP_PEAK_RATING", "UP_PEAK_WINS_PACE", "UP_PEAK_W_PCT",
              "OVER_BEST_PTS", "PTS", "MIN", "W_PCT", "GP_SHARE", "BBR_AGE", "SOPHOMORE", "PRIOR_NBA", "PRIOR", "UP_STATURE"]
 # UP_STATURE (_peak_climbs): held out 2016-17 to 2025-26, top-five spots 31 -> 32 of 50, winner model mean log chance
 # -1.39 -> -1.35, winners first / top three unchanged (6 / 8). Franz Wagner 2026-27: 17.4% -> 13.9% to win, 1st -> 2nd.
+# UP_PEAK_ in place of UP_ (changes from last season): a tie on the votes (top-five spots 32 -> 30 of 50, winners
+# first 6 -> 7, top three 8 / 8, mean log chance -1.348 -> -1.360; both kinds side by side 32, 7, -1.339). Taken because
+# a bounce-back from a lost or down year isn't a new level, as deserving_mip measures it and the market prices it:
+# Franz Wagner 2026-27 (34 games in 2025-26) 16.6% -> 4.6% to win, 1st -> 5th; Mitchell 15.5% and Jerome 8.3% lead.
 _CHANGES = ["PTS", "MIN", "AST", "REB", "TS_PCT", "USG_PCT", "PIE", "RATING", "WINS_PACE", "W_PCT"]
 LABELS.update({"UP_PTS": "scoring jump", "UP_MIN": "more minutes", "UP_AST": "more assists", "UP_REB": "more rebounds",
                "UP_TS_PCT": "better efficiency", "UP_USG_PCT": "bigger role", "UP_PIE": "more all-round production",
                "UP_RATING": "better impact rating", "UP_WINS_PACE": "more wins added", "UP_W_PCT": "team improved",
+               **{f"UP_PEAK_{c[3:]}": f"{v} (over his recent best)" for c, v in [("UP_PTS", "scoring jump"), ("UP_MIN", "more minutes"),
+                  ("UP_AST", "more assists"), ("UP_REB", "more rebounds"), ("UP_TS_PCT", "better efficiency"), ("UP_USG_PCT", "bigger role"),
+                  ("UP_PIE", "more all-round production"), ("UP_RATING", "better impact rating"), ("UP_WINS_PACE", "more wins added"),
+                  ("UP_W_PCT", "team improved")]},
                "OVER_BEST_PTS": "scoring above his previous best", "UP_STATURE": "climb above his recent best (stature)", "BBR_AGE": "age", "SOPHOMORE": "second-year player", "PRIOR_NBA": "already an All-NBA player"})
 # a "real" previous season: 20+ games. Held-out top-five picks are the same at 10, 15 and 20 (31 of 50), the winner
 # ranks a little better at 20; and at 15 a short injured stint becomes the baseline (Ty Jerome 2026-27: 15 games at
@@ -403,6 +413,11 @@ def _voter_table(df_master, rating_model, award="nba"):
     then = table[["PLAYER_ID", "yr"]].reset_index().merge(real, on="PLAYER_ID", suffixes=("", "_then"))
     table["BEST_PTS"] = then[then["yr_then"] < then["yr"]].groupby("index")["PTS"].max().reindex(table.index)
     table["OVER_BEST_PTS"] = (pd.to_numeric(table["PTS"], errors="coerce") - table["BEST_PTS"]).fillna(table["UP_PTS"])
+    # UP_PEAK_...: each change against his best of the last MIP_PEAK_SEASONS real seasons, not last season's
+    peak = pd.concat([seasons.assign(yr=seasons["yr"] + b) for b in range(1, MIP_PEAK_SEASONS + 1)]).groupby(["PLAYER_ID", "yr"]).max()
+    peak = peak.reindex(pd.MultiIndex.from_frame(table[["PLAYER_ID", "yr"]]))
+    for c in _CHANGES:
+        table[f"UP_PEAK_{c}"] = pd.to_numeric(table[c], errors="coerce").to_numpy() - peak[f"PREV_{c}"].to_numpy()
     debut = table.groupby("PLAYER_ID")["yr"].transform("min")
     first_data_year = table["yr"].min()                    # everyone "debuts" in the first season of the data
     table["SOPHOMORE"] = ((debut == table["yr"] - 1) & (debut > first_data_year)).astype(float)
