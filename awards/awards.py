@@ -2203,11 +2203,18 @@ def _defense_added(df_master, rating_model, bpm_model, season, min_min=None):
 # stats alone put defensive rebounders first (Jokic: 1st in 2022-23 by them, 19th here).
 DEFENSE_CATEGORIES = {"ADVANCED": ["D_LEBRON", "BBR_DBPM", "DWS48"], "DEFENDED": ["DEFENDED", "RIM"],
                       "ACTIVITY": ["CONTEST36", "DEFLECT36", "CHARGE36"]}
-# A fourth category, only when measured within position (by_position includes it, as deserving_alldefense does):
+# A fourth category:
 #   ASSIGNMENT  who he guarded: assignment difficulty and time on opponents' top-two scorers (matchups.py, 2017-18 on;
-#               earlier seasons average the other three). League-wide it would mostly say who guards centers (bigs guard
-#               lower-scoring players), so DPOY, which stays league-wide, leaves it out.
+#               earlier seasons average the other three).
+# All-Defensive measures it within position (by_position includes it, as deserving_alldefense does; see below).
+# DPOY counts it league-wide, every position (DPOY_ASSIGNMENT). In the same team test, on 2018-19 to 2025-26 (240
+# team-seasons, each season predicted by a fit without it), adding it league-wide to the three raised r from 0.567 to
+# 0.588 and improved 6 of 8 seasons. Fitted weight: about half the advanced category's. Points held below the matchups'
+# usual (PTS_VS_EXP) added nothing on top of the three (r 0.572), so it stays out. A modest gain: the 90% band on the
+# error reduction just touches zero (it clears zero, 7 of 8 seasons, against the three without our own rating, which
+# already uses the matchup columns). It costs the centers: their assignments are easy by scheme.
 ASSIGNMENT_CATEGORY = {"ASSIGNMENT": ["MU_DIFFICULTY_PER_100", "MU_TOP_SHARE_PCT"]}
+DPOY_ASSIGNMENT = True                           # False: DPOY on the three, as before
 # Guards and forwards only. A center's assignment is mostly his scheme: teams put their rim protector on the weakest
 # scorer so he can roam, and the matchup data credits only the man he's nominally on (Clingan, Wembanyama: near the
 # bottom). Centers average the other three. All-Defensive picks 2016-17 to 2025-26: 68 of 100 (every position: 65).
@@ -2218,8 +2225,10 @@ ALLDEFENSE_BY_POSITION = ("DEFENDED", "ACTIVITY", "ASSIGNMENT")  # deserving_all
 
 
 def _categories(by_position=()):
-    """The defensive categories in use: the three, plus ASSIGNMENT when it's measured within position."""
-    return {**DEFENSE_CATEGORIES, **(ASSIGNMENT_CATEGORY if "ASSIGNMENT" in by_position else {})}
+    """The defensive categories in use: the three, plus ASSIGNMENT when it's measured within position or, for DPOY
+    (no ASSIGNMENT in by_position), league-wide when DPOY_ASSIGNMENT is on."""
+    use = "ASSIGNMENT" in by_position or DPOY_ASSIGNMENT
+    return {**DEFENSE_CATEGORIES, **(ASSIGNMENT_CATEGORY if use else {})}
 
 
 def _position_group(pos):
@@ -2269,7 +2278,7 @@ def defense_categories(df_master, rating_model, season, by_position=(), prior_ga
     for cat in by_position:
         g = r.loc[inref].groupby("POS")[cat]
         r[cat] = ((r[cat] - r["POS"].map(g.mean())) / r["POS"].map(g.std())).clip(-3, 3)
-    if "ASSIGNMENT" in cats:
+    if "ASSIGNMENT" in by_position:                       # league-wide (DPOY) every position counts
         r.loc[~r["POS"].isin(ASSIGNMENT_POSITIONS), "ASSIGNMENT"] = np.nan   # skipped in DSCORE: the other three
     r["CURRENT_WEIGHT"] = 1.0
     every = sorted(_regular_season(df_master)["SEASON"].unique())
@@ -2295,12 +2304,14 @@ def deserving_dpoy(df_master, rating_model, bpm_model=None, season="2026-27", to
     AGREE counts how many of three have him first: our two defensive ratings and Basketball-Reference's defensive
     win shares (by="value") or defensive BPM (by="per_possession"). No reputation, no team defense for its own sake.
 
-    measure="categories" (default): the three DEFENSE_CATEGORIES weighted equally (defense_categories). by="value":
+    measure="categories" (default): the three DEFENSE_CATEGORIES plus ASSIGNMENT league-wide (DPOY_ASSIGNMENT; from
+    2017-18) weighted equally (defense_categories). by="value":
     DVALUE = DSCORE x minutes / 2,000, so playing more counts; by="per_possession": DSCORE. AGREE then counts how many of
-    the three categories have him first (All-Defensive: top ten). measure="rating": the defensive half of the two
+    the categories have him first (All-Defensive: top ten). measure="rating": the defensive half of the two
     ratings only, as above; it leans on defensive rebounds and steals (Jokic first for 2022-24).
 
-    Every version sees rim protection better than perimeter stoppers: none of them knows who he guarded. For a finished
+    The categories see rim protection better than perimeter stoppers; ASSIGNMENT (who he guarded) narrows that gap.
+    measure="rating" doesn't know who he guarded. For a finished
     season VOTE_FINISH / VOTE_SHARE are the real voting; this season, with voters (fit_dpoy_model), WIN_CHANCE.
     """
     if by not in ("value", "per_possession"):
