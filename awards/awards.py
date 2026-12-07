@@ -2488,6 +2488,8 @@ def _expected_climb(climbs, season):
 
 
 MIP_LOOKBACK = 3                          # seasons back to find his last full one (min_minutes_before)
+MIP_STATURE_FROM = "peak"              # "last": his last full season's stature; "peak": his best of the last MIP_PEAK_SEASONS
+MIP_PEAK_SEASONS = 3
 
 
 def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=1000):
@@ -2499,13 +2501,15 @@ def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=100
     every = sorted(_regular_season(df_master)["SEASON"].unique())
     i = every.index(season)
     now = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
-    frames, taken = [], set()
+    frames, taken, peaks = [], set(), []
     for s in every[max(0, i - MIP_LOOKBACK):i][::-1]:                   # last season first
         w = _wins_added(df_master, rating_model, bpm_model, s, min_min=10)
         w["_PACE"] = 82 / w.groupby("TEAM_ABBREVIATION")["GP"].transform("max").clip(lower=1)
         w["_STATURE"] = _stature_rank(w).reindex(w.index)
         w["BASE_SEASON"] = s
-        w = w[(w["MIN"] * w["GP"] >= min_minutes_before) & ~w.index.isin(taken)]
+        w = w[w["MIN"] * w["GP"] >= min_minutes_before]
+        peaks.append(w["_STATURE"].iloc[:0] if len(peaks) >= MIP_PEAK_SEASONS else w["_STATURE"])
+        w = w[~w.index.isin(taken)]
         taken |= set(w.index)
         frames.append(w)
     then = pd.concat(frames)
@@ -2513,6 +2517,9 @@ def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=100
     d = d[d["MIN"] * d["GP"] >= MVP_MIN_SHARE * 48 * d["TEAM_GAMES"]].copy()
     d["STATURE_BEFORE"], d["STATURE_NOW"] = then["_STATURE"].reindex(d.index), _stature_rank(now).reindex(d.index)
     d["BASE_SEASON"] = then["BASE_SEASON"].reindex(d.index)
+    if MIP_STATURE_FROM == "peak":               # his best rank in the last MIP_PEAK_SEASONS full seasons
+        best = pd.concat(peaks).dropna().groupby(level=0).min()
+        d["STATURE_BEFORE"] = np.fmin(d["STATURE_BEFORE"], best.reindex(d.index))
     d["UP_STATURE"] = np.log(d["STATURE_BEFORE"]) - np.log(d["STATURE_NOW"])
     d.attrs.update(then=then, current=current)
     return d
@@ -2537,6 +2544,11 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
     Needs min_minutes_before in his last full season (BASE_SEASON: last season, or if he missed most of it the most
     recent of the MIP_LOOKBACK before), 40%+ of his team's minutes this season, and the 65-game rule. With the
     fallback the winner's median rank is 2.5 and 7 of 10 rank in the top three.
+    The climb starts from his best stature in the last MIP_PEAK_SEASONS full seasons (MIP_STATURE_FROM="peak"), not
+    last season's: a rebound from a down year he played through isn't a new level (Franz Wagner 2026-27: 55th in
+    2025-26, 25th before, 16th now; 4th by last season, 24th by peak). Winners 2016-17 to 2025-26, last / peak 2 /
+    peak 3: median rank 3 / 3 / 3, top three 7 / 6 / 6, mean rank 6.2 / 5.4 / 4.8 (Daniels 27 -> 17, Alexander-Walker
+    9 -> 2; Ingram 2 -> 4, Maxey 3 -> 5). Even on the votes, and it measures what the award says.
     AGE_NORM is the typical change at his age (coaches.age_curve) and BEYOND_AGE the rise over it, for the 21-year-olds
     whose growth is expected. AGREE counts our two ratings' and Basketball-Reference's BPM's rises (value: win shares
     per 82) being in the top three. For a finished season, VOTE_FINISH is his place in the real top five.
