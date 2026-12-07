@@ -2536,6 +2536,7 @@ def _expected_climb(climbs, season):
 MIP_LOOKBACK = 3                          # seasons back to find his last full one (min_minutes_before)
 MIP_STATURE_FROM = "peak"              # "last": his last full season's stature; "peak": his best of the last MIP_PEAK_SEASONS
 MIP_PEAK_SEASONS = 3
+MIP_RANK_SHIFT = 3                        # climb = log(before + 3) - log(now + 3): 4th -> 1st is 0.56, not 1.39 (Wembanyama 2026-27 was 5th)
 
 
 def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=1000):
@@ -2566,7 +2567,7 @@ def _mip_pool(df_master, rating_model, bpm_model, season, min_minutes_before=100
     if MIP_STATURE_FROM == "peak":               # his best rank in the last MIP_PEAK_SEASONS full seasons
         best = pd.concat(peaks).dropna().groupby(level=0).min()
         d["STATURE_BEFORE"] = np.fmin(d["STATURE_BEFORE"], best.reindex(d.index))
-    d["UP_STATURE"] = np.log(d["STATURE_BEFORE"]) - np.log(d["STATURE_NOW"])
+    d["UP_STATURE"] = np.log(d["STATURE_BEFORE"] + MIP_RANK_SHIFT) - np.log(d["STATURE_NOW"] + MIP_RANK_SHIFT)
     d.attrs.update(then=then, current=current)
     return d
 
@@ -2576,12 +2577,15 @@ def deserving_mip(df_master, rating_model, bpm_model=None, season="2026-27", top
 
     by="stature" (default): the climb in where he stands in the league. Stature is wins added per game played (role and
     quality, not availability), ranked among rotation players (STATURE_MINUTES total minutes, scaled to the games
-    played so far); the climb is log(rank last season) - log(rank now), so 150th -> 30th counts like 10th -> 2nd.
+    played so far); the climb is log(rank before + 3) - log(rank now + 3) (MIP_RANK_SHIFT), so 150th -> 30th counts
+    about like 13th -> 2nd. Without the shift the top of the league counted far too much: Wembanyama 4th -> 1st in
+    2026-27 climbed as much as 100th -> 25th and ranked 5th (43rd with it). Winners 2016-17 to 2025-26, shift 0 / 3 / 5 /
+    10: median rank 3 / 2.5 / 2.5 / 3, mean 4.8 / 4.5 / 4.6 / 5.3, first 2 / 3 / 3 / 1.
     Per game, a healthy season after a lost one is no climb (Giannis 2026-27 ranked 2nd by value, per possession
     slightly worse). Ranked by BEYOND_EXPERIENCE: the climb minus EXP_CLIMB, the average climb for his YEAR in the
-    league in the other finished seasons (2nd year +0.25, 3rd +0.21, 4th +0.13, 5th +0.07, 6th on -0.08), so a
+    league in the other finished seasons (2nd year +0.39, 3rd +0.29, 4th +0.12, 5th -0.03, 6th on -0.32), so a
     sophomore gets credit only for climbing more than sophomores usually do. 2016-17 to 2025-26 the winner's median
-    rank is 3 (6 of 10 in the top three), against 3.5 and 5 by value, where established stars back from a down year
+    rank is 2.5 (6 of 10 in the top three, 3 first), against 3.5 and 5 by value, where established stars back from a down year
     (Jokic, Lillard, Kawhi, Herro) topped four seasons.
     by="value": the rise in wins added at an 82-game pace: he contributes more, which a bigger role counts
     toward. Every winner 2016-17 to 2025-26 ranks 1st to 12th by it (two 1st).
