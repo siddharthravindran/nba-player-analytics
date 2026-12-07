@@ -49,7 +49,7 @@ from scipy.stats import norm
 
 from nba_viz_utils import cached_fetch
 
-__all__ = ["fit_projection", "load_or_fit_projection", "project_season", "vote_standings", "RETURNING", "load_games", "player_ratings"]
+__all__ = ["fit_projection", "load_or_fit_projection", "project_season", "vote_standings", "RETURNING", "KNOWN_MOVES", "load_games", "player_ratings"]
 
 SEASONS = [f"{y}-{str(y + 1)[2:]}" for y in range(2015, 2027)]
 CURRENT = SEASONS[-1]
@@ -92,6 +92,9 @@ POSITION_GROUP = {"PG": "G", "SG": "G", "SF": "F", "PF": "F", "C": "C"}
 # past rating: nothing is taken off for the injury. A third entry overrides the minutes, a fourth the rating: (team, date, 26, 1.5).
 # An entry is ignored once he has played. Dates are judgments; delete or change one with RETURNING["..."] = ... in the notebook.
 RETURNING = {"Jimmy Butler III": ("GSW", "2027-01-15")}     # torn ACL; reported as January or February (Nov 22, 2026)
+# Traded players who haven't played for their new team yet: the master keeps them on the old one until they do, so
+# every projection moves them here (a moves= argument overrides). An entry is harmless once he has played there.
+KNOWN_MOVES = {"Jalen Green": "NOP", "Dejounte Murray": "PHX"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 
@@ -772,6 +775,7 @@ def rotations(proj, df_master, absences=None, season=CURRENT):
 
 def _outlook(proj, df_master, season, absences, moves=None):
     """Games played, games left, teams, ratings, home court, games behind each rating, and lineup adjustments per game left."""
+    moves = {**KNOWN_MOVES, **(moves or {})} if season == CURRENT else moves
     played = load_games(season)
     teams = sorted(proj.final[SEASONS[-2]].index)
     prior = proj.final[SEASONS[-2]].reindex(teams).fillna(0).to_numpy() * proj.carry
