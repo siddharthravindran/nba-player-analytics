@@ -66,12 +66,14 @@ LABELS.update({"DEFLECTIONS": "deflections", "CONTESTED_SHOTS": "shots contested
 # Most Improved is about change, so its inputs are this season minus last (UP_...), plus who voters pass over:
 # established stars (PRIOR_NBA), older players, and second-year players, whose jump is expected.
 MIP_STATS = ["UP_PTS", "UP_MIN", "UP_AST", "UP_REB", "UP_TS_PCT", "UP_USG_PCT", "UP_PIE", "UP_RATING", "UP_WINS_PACE", "UP_W_PCT",
-             "OVER_BEST_PTS", "PTS", "MIN", "W_PCT", "GP_SHARE", "BBR_AGE", "SOPHOMORE", "PRIOR_NBA", "PRIOR"]
+             "OVER_BEST_PTS", "PTS", "MIN", "W_PCT", "GP_SHARE", "BBR_AGE", "SOPHOMORE", "PRIOR_NBA", "PRIOR", "UP_STATURE"]
+# UP_STATURE (_peak_climbs): held out 2016-17 to 2025-26, top-five spots 31 -> 32 of 50, winner model mean log chance
+# -1.39 -> -1.35, winners first / top three unchanged (6 / 8). Franz Wagner 2026-27: 17.4% -> 13.9% to win, 1st -> 2nd.
 _CHANGES = ["PTS", "MIN", "AST", "REB", "TS_PCT", "USG_PCT", "PIE", "RATING", "WINS_PACE", "W_PCT"]
 LABELS.update({"UP_PTS": "scoring jump", "UP_MIN": "more minutes", "UP_AST": "more assists", "UP_REB": "more rebounds",
                "UP_TS_PCT": "better efficiency", "UP_USG_PCT": "bigger role", "UP_PIE": "more all-round production",
                "UP_RATING": "better impact rating", "UP_WINS_PACE": "more wins added", "UP_W_PCT": "team improved",
-               "OVER_BEST_PTS": "scoring above his previous best", "BBR_AGE": "age", "SOPHOMORE": "second-year player", "PRIOR_NBA": "already an All-NBA player"})
+               "OVER_BEST_PTS": "scoring above his previous best", "UP_STATURE": "climb above his recent best (stature)", "BBR_AGE": "age", "SOPHOMORE": "second-year player", "PRIOR_NBA": "already an All-NBA player"})
 # a "real" previous season: 20+ games. Held-out top-five picks are the same at 10, 15 and 20 (31 of 50), the winner
 # ranks a little better at 20; and at 15 a short injured stint becomes the baseline (Ty Jerome 2026-27: 15 games at
 # 19.7 points in 2025-26 hid his jump from 12.5, putting him at 0.5% to win against 4.3% at 20)
@@ -328,6 +330,29 @@ _AWARDS = {   # award -> (selections, stats, minimum minutes, team labels)
 MVP_PENALTIES = (0.003, 0.01, 0.03, 0.1, 0.3)
 
 
+_PEAK_CLIMBS = {}
+
+
+def _peak_climbs(df_master, rating_model, min_minutes_before=1000):
+    """{(PLAYER_ID, yr): stature climb}, every season: log(his best stature rank in the last MIP_PEAK_SEASONS seasons with
+    min_minutes_before) - log(his rank that season), as deserving_mip measures it. For the Most Improved voter model."""
+    from player_ranking import fit_rating_model
+    key = (id(df_master), id(rating_model), min_minutes_before, MIP_PEAK_SEASONS)
+    if key not in _PEAK_CLIMBS:
+        bpm = fit_rating_model(df_master, target="bpm", verbose=False)
+        rows = []
+        for season in sorted(_regular_season(df_master)["SEASON"].unique()):
+            w = _wins_added(df_master, rating_model, bpm, season, min_min=10)
+            rows.append(pd.DataFrame({"PID": w.index.astype("int64"), "yr": int(season[:4]), "RANK": _stature_rank(w).reindex(w.index).to_numpy(),
+                                      "FULL": (w["MIN"] * w["GP"] >= min_minutes_before).to_numpy()}))
+        r = pd.concat(rows, ignore_index=True).dropna(subset=["RANK"])
+        best = r[r["FULL"]]
+        before = pd.concat([best.assign(yr=best["yr"] + b) for b in range(1, MIP_PEAK_SEASONS + 1)]).groupby(["PID", "yr"])["RANK"].min()
+        now = r.set_index(["PID", "yr"])["RANK"]
+        _PEAK_CLIMBS[key] = (np.log(before.reindex(now.index)) - np.log(now)).dropna().to_dict()
+    return _PEAK_CLIMBS[key]
+
+
 def _voter_table(df_master, rating_model, award="nba"):
     """One row per rotation player per season with the stats voters see, and what the voters did."""
     selections, stats, pool_min, _ = _AWARDS[award]
@@ -400,6 +425,9 @@ def _voter_table(df_master, rating_model, award="nba"):
         if "finish" in picks.columns:
             table["FINISH"] = [picks.set_index(["name_key", "yr"])["finish"].get(k, np.nan) for k in zip(table["name_key"], table["yr"])]
         table = table[table["PREV_GP"] >= MIP_PREV_GP]
+        if "UP_STATURE" in stats:
+            climb = _peak_climbs(df_master, rating_model)
+            table["UP_STATURE"] = [climb.get(k, np.nan) for k in zip(table["PLAYER_ID"].astype("int64"), table["yr"])]
 
     pool = table[(table["MIN"] >= pool_min) & (table["GP_SHARE"] >= POOL_GP_SHARE)].copy()
     pool["REACH_65"] = _reach_chance(pool, in_progress)
@@ -591,7 +619,8 @@ def fit_mip_model(df_master, rating_model, penalty=None, verbose=True):
 
     Its inputs are changes from the previous season (scoring, minutes, role,
     efficiency, impact) plus the things that make voters look elsewhere: age,
-    being in a second season, and having already made an All-NBA team. Players
+    being in a second season, and having already made an All-NBA team, and his stature climb above his recent best
+    (UP_STATURE, as deserving_mip measures it: a rebound from a down year counts little). Players
     without 20 games the season before are left out, which removes rookies.
     Five spots a season is very little to learn from — read .check.
     """
