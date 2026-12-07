@@ -170,6 +170,11 @@ def add_matchups(df_master, seasons=None, fetch=False):
     2017-18, playoffs) stay empty, which the rating model reads as league average. In a held-out test (each of
     2017-18 to 2025-26 predicted from the others) these cut the defensive rating's error against LEBRON by 1.5%,
     in all nine seasons. MU_DEF_POSS is a count of possessions: kept for reference, the rating model leaves it out.
+    Through these inputs the rating already prices who a player guards: adding assignment difficulty on top of it
+    (D_RATING + k x assignment z, k chosen on the other seasons) barely moved next season's team net rating from last
+    season's ratings at this season's minutes (2018-19 to 2025-26, 240 team-seasons: RMSE 3.256 -> 3.246, 90% band
+    across zero; win % no better), so trade values and wins added use the rating as it is. DPOY's category score,
+    which has no rating-sized slot for it, does count it (awards.DPOY_ASSIGNMENT).
     """
     if fetch:
         fetch_matchups(seasons or ACTIVE_SEASON)
