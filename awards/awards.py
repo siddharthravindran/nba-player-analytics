@@ -1140,6 +1140,10 @@ def predict_mip(voters, df_master, rating_model, season="2026-27", top=10, stric
     CHANCE     probability of finishing in the top five of the vote (TOP5_PCT: the same in percent;
                these add up to about 500 over everyone, since five players finish top five)
     PTS_WAS / MIN_WAS / RATING_WAS   last season's numbers next to this season's
+    GP_WAS     games in that baseline season. Under ~40 it was likely cut short, and the jump can be a return to
+               health (Franz Wagner 2026-27: 34 games in 2025-26, scoring flat against his 60 games in 2024-25). A
+               40-game baseline was tried, 2016-17 to 2025-26: no top-five finisher's baseline changed, and held-out
+               winner chances got worse (mean log -1.39 to -1.59), so the model keeps 20 and this column flags the case.
     PTS_BEST   his best scoring season before this one; a return to an old level rarely gets votes
     SOPHOMORE  True for second-year players, who rarely win
     FINISH     where he actually finished, for seasons already voted on
@@ -1153,7 +1157,7 @@ def predict_mip(voters, df_master, rating_model, season="2026-27", top=10, stric
     out = pd.DataFrame({
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "AGE": pool["BBR_AGE"], "GP": pool["GP"].astype(int),
         "CHANCE": chance, "PTS": pool["PTS"], "PTS_WAS": pool["PREV_PTS"], "PTS_BEST": pool["BEST_PTS"], "MIN": pool["MIN"], "MIN_WAS": pool["PREV_MIN"],
-        "RATING": pool["RATING"], "RATING_WAS": pool["PREV_RATING"], "SOPHOMORE": pool["SOPHOMORE"] == 1,
+        "GP_WAS": pool["PREV_GP"].astype(int), "RATING": pool["RATING"], "RATING_WAS": pool["PREV_RATING"], "SOPHOMORE": pool["SOPHOMORE"] == 1,
         "ALL_NBA_BEFORE": pool["PRIOR_NBA"] > 0, "CAN_REACH_65": _can_reach(pool), "REACH_65": pool["REACH_65"],
         "WHY": [_reasons(r, 1) for _, r in pull.iterrows()], "WHY_NOT": [_reasons(r, -1) for _, r in pull.iterrows()],
     })
