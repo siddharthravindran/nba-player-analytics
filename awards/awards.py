@@ -732,14 +732,17 @@ def _box(pool):
     return {c: pd.to_numeric(pool[c], errors="coerce") if c in pool.columns else np.nan for c in _BOX}
 
 
-def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, sort_by="CHANCE"):
+def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, sort_by="TEAM"):
     """Each player's chance of an All-NBA spot for a season, best first, with the projected teams.
 
     CHANCE      probability of making any of the three teams
     CHANCE_IF_ELIGIBLE  the same if he reaches 65 games: the voters' view of him alone (CHANCE = this x REACH_65).
                 Near the top everyone is close to 1, so CHANCE's order there is mostly who is likelier to stay eligible
     PROJECTED   1st / 2nd / 3rd if he is among the 15 most likely eligible players (by CHANCE)
-    sort_by     "CHANCE" (default) or "CHANCE_IF_ELIGIBLE"
+    sort_by     "TEAM" (default): the projected First Team, then Second, then Third, each by CHANCE_IF_ELIGIBLE, then
+                everyone else by CHANCE. Within a team CHANCE mostly sorts by who is likelier to reach 65 games (Doncic
+                2026-27, 2 games missed, behind Jokic at 80.2% each though voters take him more surely: 99.98% vs 96.2%).
+                "CHANCE" or "CHANCE_IF_ELIGIBLE": one column for everyone
     ACTUAL      what happened, for seasons already voted on
     CAN_REACH_65  False once he has missed too many games to qualify (2023-24 on)
     REACH_65    chance he gets there; CHANCE is already multiplied by it
@@ -765,9 +768,15 @@ def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, so
     })
     if pool["DECIDED"].any():
         out.insert(out.columns.get_loc("CAN_REACH_65"), "ACTUAL", pool["VOTES"].map(TEAM_NAMES).fillna(""))
-    if sort_by not in ("CHANCE", "CHANCE_IF_ELIGIBLE"):
-        raise ValueError('sort_by must be "CHANCE" or "CHANCE_IF_ELIGIBLE"')
-    out = out.sort_values([sort_by, "CHANCE"], ascending=False).reset_index(drop=True)
+    if sort_by == "TEAM":
+        team = out["PROJECTED"].map({TEAM_NAMES[k]: 4 - k for k in (1, 2, 3)}).fillna(4)    # 1st -> 1
+        within = out["CHANCE_IF_ELIGIBLE"].where(team < 4, out["CHANCE"])
+        out = out.assign(_T=team, _W=within).sort_values(["_T", "_W"], ascending=[True, False]).drop(columns=["_T", "_W"])
+        out = out.reset_index(drop=True)
+    elif sort_by in ("CHANCE", "CHANCE_IF_ELIGIBLE"):
+        out = out.sort_values([sort_by, "CHANCE"], ascending=False).reset_index(drop=True)
+    else:
+        raise ValueError('sort_by must be "TEAM", "CHANCE" or "CHANCE_IF_ELIGIBLE"')
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     out.attrs.update(season=season, n=len(out))
     return out.head(top) if top else out
