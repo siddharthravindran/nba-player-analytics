@@ -18,6 +18,7 @@ import math
 import contextlib
 import html
 import io
+import json
 import sys
 import time
 from pathlib import Path
@@ -311,7 +312,18 @@ def race_data(d, heads=None):
             hl = headline(wide, latest_top, label)
         else:
             hl = ("", "")
-        out[key] = dict(h=hl[0], sub=hl[1], moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
+        teams_view = None
+        proj = {"allnba": d.get("nba"), "alldef": d.get("def")}.get(key)
+        if proj is not None:
+            teams_view = {}
+            for t in sorted(set(proj["PROJECTED"]) - {""}, key=TEAM_ORDER.get):
+                members = [p for p in proj.loc[proj["PROJECTED"] == t, "Player"] if p in wide.columns]
+                members = sorted(members, key=lambda p: -wide[p].iloc[-1])
+                word = {"1st": "First", "2nd": "Second", "3rd": "Third"}[t]
+                teams_view[t] = dict(label=f"{label} {word} Team",
+                                     series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in members],
+                                     today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(wide[p].iloc[-1]), 4)) for p in members])
+        out[key] = dict(teams=teams_view, h=hl[0], sub=hl[1], moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
                         days=[(t - first).days for t in wide.index], labels=[day(t) for t in wide.index],
                         series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in latest.index[:5]],
                         today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(v), 4)) for p, v in latest.head(8).items()])
@@ -321,10 +333,21 @@ def race_data(d, heads=None):
 CHART_JS = r"""
 const RACES = __RACES__;
 const W = 700, X0 = 44, X1 = 640, ns = 'http://www.w3.org/2000/svg';
+const TIERC = __TIERC__;
 const pc = (v) => (v < .01 ? '<1' : Math.round(v * 100)) + '%';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const pick = {};                                   // team shown in a team award's chart
+let view = null;
 function draw(key) {
-  const r = RACES[key]; if (!r) return;
+  const base = RACES[key]; if (!base) return;
+  const t = base.teams ? (pick[key] = pick[key] || '1st') : null;
+  const r = t && base.teams[t] ? Object.assign({}, base, base.teams[t]) : base;
+  view = r;
+  const seg = document.getElementById('chart-seg');
+  seg.hidden = !base.teams;
+  seg.innerHTML = base.teams ? Object.keys(base.teams).map((k) =>
+    `<button class="segb${k === t ? ' on' : ''}" data-ct="${k}" style="--tc:${TIERC[k][0]};--tb:${TIERC[k][1]}">${{'1st': 'First', '2nd': 'Second', '3rd': 'Third'}[k]}</button>`).join('') : '';
+  seg.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => { pick[key] = b.dataset.ct; draw(key); syncTable(key); }));
   if (r.h) { document.getElementById('headline').textContent = r.h; document.getElementById('headsub').textContent = r.sub; }
   const span = Math.max(1, r.days[r.days.length - 1]);
   const peak = Math.max(...r.series.flatMap((s) => s.vals));
@@ -389,7 +412,7 @@ function draw(key) {
 let current = 'mvp';
 const svgEl = document.getElementById('chart-svg'), tip = document.getElementById('tip');
 function hover(ev) {
-  const r = RACES[current]; if (!r) return;
+  const r = view; if (!r) return;
   const box = svgEl.getBoundingClientRect(), wrap = svgEl.closest('.chartwrap').getBoundingClientRect();
   const vx = (ev.clientX - box.left) / box.width * W;
   const span = Math.max(1, r.days[r.days.length - 1]);
@@ -434,9 +457,17 @@ function tier(box, t) {
   box.querySelectorAll('.tan .trow.body').forEach((r) => {
     r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t); });
 }
-document.querySelectorAll('.seg').forEach((g) => { const box = g.parentElement;
-  g.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => tier(box, b.dataset.tier)));
+document.querySelectorAll('.seg:not(.cseg)').forEach((g) => { const box = g.parentElement;
+  const key = box.closest('.view') ? box.closest('.view').dataset.view : null;
+  g.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => {
+    tier(box, b.dataset.tier);
+    if (key && RACES[key] && RACES[key].teams && RACES[key].teams[b.dataset.tier]) {
+      pick[key] = b.dataset.tier; if (current === key) draw(key); } }));
   tier(box, g.querySelector('.segb.on').dataset.tier); });
+function syncTable(key) {
+  const v = document.querySelector(`.view[data-view="${key}"] .seg`);
+  if (v) tier(v.parentElement, pick[key]);
+}
 
 // sortable tables: best first on the first click, the other way on the second
 document.querySelectorAll('.tbl.sortable').forEach((t) => {
@@ -976,6 +1007,7 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .mv{display:flex;flex-direction:column;gap:7px}.mvh{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .view[hidden],.trow[hidden]{display:none}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.cseg{margin:0}.cseg[hidden]{display:none}
 .segb{all:unset;cursor:pointer;font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid #23262D;color:#A3A8B2}
 .segb:hover{color:#EEF0F3}
 .segb.on{color:var(--tc);background:var(--tb);border-color:var(--tc)}
@@ -1054,7 +1086,8 @@ def page(d):
 <section id="chart" style="display: flex; flex-wrap: wrap; gap: 40px">
 <div style="flex: 999 1 560px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px">
-<h2 id="chart-title">MVP · chance of winning, day by day</h2><div class="legend" id="chart-legend">{legend}</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px"><h2 id="chart-title">MVP · chance of winning, day by day</h2>
+<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div></div><div class="legend" id="chart-legend">{legend}</div>
 </div>
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
@@ -1110,7 +1143,7 @@ Early in the season a hot or cold week moves these a lot. <a href="method.html" 
 </footer>
 
 </div></div>
-<script>{CHART_JS.replace("__RACES__", races)}</script>
+<script>{CHART_JS.replace("__RACES__", races).replace("__TIERC__", json.dumps(TIER))}</script>
 </body>
 </html>
 """
