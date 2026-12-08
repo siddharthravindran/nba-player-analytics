@@ -629,14 +629,21 @@ def _simulate_teams(pool, score, names, beta=TEAM_NOISE, sims=TEAM_SIMS, seed=0)
 
 
 def _project_teams(teams, eligible, names):
-    """Projected teams from simulated chances: eligible players ranked by expected placement (First Team counts
-    3, Second 2, Third 1, like the vote's points), five to a team. Ranking by CHANCE alone put Cooper Flagg (25% First
-    Team) on the First Team over Giannis Antetokounmpo (73%): near the top CHANCE is mostly the 65-game risk."""
-    points = sum((len(teams.columns) - k) * teams[c] for k, c in enumerate(teams.columns))
-    order = points[eligible].sort_values(ascending=False).index[:5 * len(teams.columns)]
+    """Projected teams from simulated chances: the 5n eligible players most likely to make any team, each placed on
+    the team he is most likely to make (an assignment that maximizes the summed chance of the exact team). So the team
+    a chart shows is the five likeliest for that team. Ranking every spot by any-team chance put Cooper Flagg (25%
+    First Team) on the First Team over Giannis Antetokounmpo (73%); ranking by expected placement put Stephen Curry
+    on the Third Team at 9% for it, over Bam Adebayo at 30%.
+    Also returns expected placement points (First 3, Second 2, Third 1), used to order players within a team."""
+    from scipy.optimize import linear_sum_assignment
+    n = len(teams.columns)
+    points = sum((n - k) * teams[c] for k, c in enumerate(teams.columns))
+    pick = teams.sum(axis=1)[eligible].sort_values(ascending=False).index[:5 * n]
     out = pd.Series("", index=teams.index)
-    for i, idx in enumerate(order):
-        out[idx] = teams.columns[i // 5]
+    if len(pick):
+        rows, cols = linear_sum_assignment(-np.repeat(teams.loc[pick].to_numpy(float), 5, axis=1))
+        for r_, c_ in zip(rows, cols):
+            out[pick[r_]] = teams.columns[c_ // 5]
     return out, points
 
 
@@ -792,7 +799,7 @@ def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, so
     CHANCE_1ST, CHANCE_2ND, CHANCE_3RD   the same for each team; they add up to CHANCE, and each team's to 5
     CHANCE_IF_ELIGIBLE  the voter model's chance if he reaches 65 games: the voters' view of him alone.
                 Near the top everyone is close to 1, so CHANCE's order there is mostly who is likelier to stay eligible
-    PROJECTED   1st / 2nd / 3rd: eligible players by expected placement (_project_teams), five a team
+    PROJECTED   1st / 2nd / 3rd: the likeliest 15, each on the team he is likeliest to make (_project_teams)
     sort_by     "TEAM" (default): the projected First Team, then Second, then Third, each by expected placement, then
                 everyone else by CHANCE. Within a team CHANCE mostly sorts by who is likelier to reach 65 games (Doncic
                 2026-27, 2 games missed, behind Jokic at 80.2% each though voters take him more surely: 99.98% vs 96.2%).

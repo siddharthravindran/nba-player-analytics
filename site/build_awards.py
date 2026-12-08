@@ -300,6 +300,40 @@ def week_moves(wide, teams):
                 down=mv(change[change <= -MOVE_MIN].head(3)))
 
 
+def team_headline(label, word, members, now, placed):
+    """One team's headline, from the numbers on its own chart: the shakiest projected pick against the likeliest
+    player projected below it or on no team. placed: player -> projected team ("" if none). Returns (h, sub, challenger)."""
+    if not members:
+        return ("", "", None)
+    mem = sorted(members, key=lambda p: -now[p])
+    weak = mem[-1]
+    rank = {"1st": 1, "2nd": 2, "3rd": 3}
+    here = rank[{v: k for k, v in TEAM_WORD.items()}[word]]
+    # the threat to the last spot comes from below: a lower team's pick moving up, or someone on no team
+    outside = [p for p in now.sort_values(ascending=False).index
+               if p not in mem and rank.get(placed.get(p, ""), 9) > here]
+    if not outside:
+        return (f"The {label} {word} Team", "", None)
+    nxt = outside[0]
+    gap = now[weak] - now[nxt]
+    if gap >= 0.15:
+        h = f"The {label} {word} Team looks settled"
+    elif gap < 0.05:
+        h = f"The last {label} {word} Team spot is a coin flip"
+    else:
+        h = f"{last_name(show(weak))} holds the last {label} {word} Team spot"
+    other = placed.get(nxt, "")
+    who = f"{show(nxt)} ({'projected ' + TEAM_WORD[other] + ' Team' if other else 'on no team yet'})"
+    sub = (f"{show(mem[0])} is the surest pick at {short(now[mem[0]])}. {show(weak)} is the shakiest at {short(now[weak])}; "
+           + (f"{who} is next at {short(now[nxt])}." if gap >= 0 else
+              f"{who} is ahead of him at {short(now[nxt])}, but more likely to land somewhere else."
+              if other else f"{who} is ahead of him at {short(now[nxt])}, but less likely to make any team."))
+    return (h, sub, nxt)
+
+
+TEAM_WORD = {"1st": "First", "2nd": "Second", "3rd": "Third"}
+
+
 def race_data(d, heads=None):
     """Every tab's chart: the five highest today, each with a value per saved day, and today's top eight."""
     import json
@@ -337,7 +371,14 @@ def race_data(d, heads=None):
                 extra = [p for p in now_t.sort_values(ascending=False).index if len(ht) and now_t[p] >= TEAM_SHOW_MIN and p not in members]
                 shown = sorted(members + extra[:TEAM_SHOW_MAX - len(members)], key=lambda p: -now_t[p])
                 f0 = wt.index[0]
-                teams_view[t] = dict(label=f"{label} {word} Team",
+                th = team_headline(label, word, members, now_t, dict(zip(proj["Player"], proj["PROJECTED"]))) if len(ht) else (*hl, None)
+                if th[2] and th[2] not in shown:                        # the headline's challenger is always drawn
+                    if len(shown) >= TEAM_SHOW_MAX:                         # make room by dropping the weakest extra, never a pick
+                        drop = [p for p in shown if p not in members][-1:]
+                        shown = [p for p in shown if p not in drop]
+                    shown = shown + [th[2]]
+                    shown = sorted(shown, key=lambda p: -now_t[p])
+                teams_view[t] = dict(label=f"{label} {word} Team", h=th[0], sub=th[1],
                                      what=f"chance of making the {word} Team" if len(ht) else what,
                                      moves=week_moves(wt, teams) if len(ht) else moves,
                                      start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wt.index], labels=[day(x) for x in wt.index],
