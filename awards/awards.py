@@ -1420,7 +1420,10 @@ def _win_chances(s, reach, sims=20_000, seed=0):
 EARLY_FLATTEN = {"smoy": 1.0, "mip": 0.4,
                  # All-Rookie: past rookie pools rebuilt from their first months (monthly splits, 2016-17 on) wanted the
                  # score times 0.40 of its full-season value at ~22 games, 0.47 at ~36, 0.61 at ~51: about (games/82)^0.75
-                 "rookie": 0.75}
+                 "rookie": 0.75,
+                 # Rookie of the Year, the same check on vote shares: 0.69 of full strength at ~6 games, 0.91 at ~22, 0.90
+                 # at ~36 and ~51, about (games/82)^0.1. The winner usually stands out early; the All-Rookie bubble doesn't
+                 "roy": 0.1}
 
 
 def _early(award, games):

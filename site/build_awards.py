@@ -337,6 +337,46 @@ def team_headline(label, word, members, now, placed):
 
 
 TEAM_WORD = {"1st": "First", "2nd": "Second", "3rd": "Third"}
+STAR_BUBBLE_IN, STAR_BUBBLE_OUT = 4, 3            # an All-Star conference chart: his last four picks and the next three
+
+
+def conference_views(d, wide, teams, label, hl):
+    """All-Star one conference at a time: twelve picks each, and the top of each sits near 100% all season, so the
+    chart is the bubble: the last STAR_BUBBLE_IN of the twelve and the STAR_BUBBLE_OUT closest outside, by the chart's
+    own numbers (saved the history's way: no Basketball-Reference stats, no teammate tax). When the table's live
+    projection has a different twelve, the subline says so."""
+    vote = d["star"]
+    conf_of = dict(zip(vote["Player"].map(A.norm_name), vote["CONF"]))
+    live = set(vote.loc[vote["SPOT"] != "next", "Player"].map(A.norm_name))
+    views = {}
+    for conf in ("East", "West"):
+        cols = [p for p in wide.columns if conf_of.get(A.norm_name(p)) == conf]
+        if not cols:
+            continue
+        wc = wide[cols]
+        now = wc.iloc[-1].sort_values(ascending=False)
+        mem, out_ = list(now.index[:12]), list(now.index[12:])
+        shown = sorted(mem[-STAR_BUBBLE_IN:] + out_[:STAR_BUBBLE_OUT], key=lambda p: -now[p])
+        h, sub = hl
+        if mem and out_:
+            weak, nxt = mem[-1], out_[0]
+            gap = now[weak] - now[nxt]
+            h = (f"The {conf}’s 12 All-Stars look settled" if gap >= 0.15 else
+                 f"The last {conf} All-Star spot is a coin flip" if gap < 0.05 else
+                 f"{last_name(show(weak))} holds the last {conf} All-Star spot")
+            sub = f"{show(weak)} is the 12th at {short(now[weak])}; {show(nxt)} is the first one out, at {short(now[nxt])}."
+            ins = [p for p in now.index if A.norm_name(p) in live and p not in mem]
+            outs = [p for p in mem if A.norm_name(p) not in live]
+            if ins or outs:
+                sub += (" The table below, with this season’s Basketball-Reference stats and the teammate tax, has "
+                        + _join([show(p) for p in ins]) + " in" + (" for " + _join([show(p) for p in outs]) if outs else "") + ".")
+        f0 = wc.index[0]
+        views[conf] = dict(label=f"{label} · {conf}", what="chance of being picked, the last spots", h=h, sub=sub,
+                           moves=week_moves(wc, teams), start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wc.index],
+                           labels=[day(x) for x in wc.index],
+                           series=[dict(name=show(p), vals=[round(float(v), 4) for v in wc[p]]) for p in shown],
+                           today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now[p]), 4)) for p in shown])
+    return views or None
 
 
 def race_data(d, heads=None):
@@ -389,6 +429,8 @@ def race_data(d, heads=None):
                                      start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wt.index], labels=[day(x) for x in wt.index],
                                      series=[dict(name=show(p), vals=[round(float(v), 4) for v in wt[p]]) for p in shown],
                                      today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now_t[p]), 4)) for p in shown])
+        if key == "allstar" and d.get("star") is not None:
+            teams_view = conference_views(d, wide, teams, label, hl)
         out[key] = dict(teams=teams_view, h=hl[0], sub=hl[1], moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
                         days=[(t - first).days for t in wide.index], labels=[day(t) for t in wide.index],
                         series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in latest.index[:5]],
@@ -406,13 +448,13 @@ const pick = {};                                   // team shown in a team award
 let view = null;
 function draw(key) {
   const base = RACES[key]; if (!base) return;
-  const t = base.teams ? (pick[key] = pick[key] || '1st') : null;
+  const t = base.teams ? (pick[key] = pick[key] || Object.keys(base.teams)[0]) : null;
   const r = t && base.teams[t] ? Object.assign({}, base, base.teams[t]) : base;
   view = r;
   const seg = document.getElementById('chart-seg');
   seg.hidden = !base.teams;
   seg.innerHTML = base.teams ? Object.keys(base.teams).map((k) =>
-    `<button class="segb${k === t ? ' on' : ''}" data-ct="${k}" style="--tc:${TIERC[k][0]};--tb:${TIERC[k][1]}">${{'1st': 'First', '2nd': 'Second', '3rd': 'Third'}[k]}</button>`).join('') : '';
+    `<button class="segb${k === t ? ' on' : ''}" data-ct="${k}" style="--tc:${(TIERC[k] || [base.accent])[0]};--tb:${(TIERC[k] || [0, 'rgba(244,114,182,.14)'])[1]}">${{'1st': 'First', '2nd': 'Second', '3rd': 'Third'}[k] || k}</button>`).join('') : '';
   seg.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => { pick[key] = b.dataset.ct; draw(key); syncTable(key); }));
   if (r.h) { document.getElementById('headline').textContent = r.h; document.getElementById('headsub').textContent = r.sub; }
   const span = Math.max(1, r.days[r.days.length - 1]);
