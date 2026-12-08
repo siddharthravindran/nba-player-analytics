@@ -597,6 +597,49 @@ def _reach_chance(pool, in_progress):
     return out
 
 
+# All-NBA / All-Defensive chances come from simulating the vote, so the spots always get filled: each run adds noise
+# to every voter score (TEAM_NOISE x a Gumbel draw), decides who reaches 65 games (REACH_65), ranks the eligible and
+# fills five a team. CHANCE is the share of runs he makes any team, CHANCE_1ST etc. each team; they add up, and each
+# team's add up to 5. The plain logistic x REACH_65 didn't refill: in December 2026 it summed to 9.9 All-NBA players,
+# not 15, and understated the bubble (Bam Adebayo 18% against 42% simulated). Checked on past seasons, each scored by
+# a model that never saw it: who is picked, held-out log-lik All-NBA -0.0651 (simulated) vs -0.0651 (logistic),
+# All-Defensive -0.0699 vs -0.0707; which team, given picked, -0.77 vs -1.10 for a guess (likeliest team right 104 of
+# 165) and -0.59 vs -0.69 (73 of 110). 1.25 suits both questions for both awards (who: best near 1.0; which team: 1.5
+# All-NBA, 1.25 All-Defensive).
+TEAM_NOISE = 1.25
+TEAM_SIMS = 20_000
+
+
+def _simulate_teams(pool, score, names, beta=TEAM_NOISE, sims=TEAM_SIMS, seed=0):
+    """Chance of each team per player (columns 1st, 2nd(, 3rd)) from simulated votes; see TEAM_NOISE."""
+    order = [names[k] for k in sorted(names, reverse=True)]
+    n_teams = len(order)
+    s = np.asarray(score, float)
+    reach = pool["REACH_65"].to_numpy(float) if "REACH_65" in pool else np.ones(len(s))
+    rng = np.random.default_rng(seed)
+    counts = np.zeros((len(s), n_teams))
+    runs = max(1, sims // 500)
+    for _ in range(runs):
+        z = s + beta * rng.gumbel(size=(500, len(s)))
+        z[rng.random((500, len(s))) >= reach] = -np.inf               # didn't reach 65 games this run
+        top = np.argsort(-z, axis=1)[:, :5 * n_teams]
+        for k in range(n_teams):
+            np.add.at(counts, (top[:, 5 * k:5 * k + 5].ravel(), k), 1)
+    return pd.DataFrame(counts / (runs * 500), index=pool.index, columns=order)
+
+
+def _project_teams(teams, eligible, names):
+    """Projected teams from simulated chances: eligible players ranked by expected placement (First Team counts
+    3, Second 2, Third 1, like the vote's points), five to a team. Ranking by CHANCE alone put Cooper Flagg (25% First
+    Team) on the First Team over Giannis Antetokounmpo (73%): near the top CHANCE is mostly the 65-game risk."""
+    points = sum((len(teams.columns) - k) * teams[c] for k, c in enumerate(teams.columns))
+    order = points[eligible].sort_values(ascending=False).index[:5 * len(teams.columns)]
+    out = pd.Series("", index=teams.index)
+    for i, idx in enumerate(order):
+        out[idx] = teams.columns[i // 5]
+    return out, points
+
+
 def _can_reach(pool):
     """From 2023-24: could he still finish with 65 games (less one of slack)? Earlier seasons had no minimum."""
     left = (SEASON_GAMES - pool["TEAM_GAMES"]).clip(lower=0) - pool.get("OUT", 0)
@@ -745,11 +788,12 @@ def _box(pool):
 def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, sort_by="TEAM"):
     """Each player's chance of an All-NBA spot for a season, best first, with the projected teams.
 
-    CHANCE      probability of making any of the three teams
-    CHANCE_IF_ELIGIBLE  the same if he reaches 65 games: the voters' view of him alone (CHANCE = this x REACH_65).
+    CHANCE      probability of making any of the three teams, from simulated votes that always fill 15 spots (TEAM_NOISE)
+    CHANCE_1ST, CHANCE_2ND, CHANCE_3RD   the same for each team; they add up to CHANCE, and each team's to 5
+    CHANCE_IF_ELIGIBLE  the voter model's chance if he reaches 65 games: the voters' view of him alone.
                 Near the top everyone is close to 1, so CHANCE's order there is mostly who is likelier to stay eligible
-    PROJECTED   1st / 2nd / 3rd if he is among the 15 most likely eligible players (by CHANCE)
-    sort_by     "TEAM" (default): the projected First Team, then Second, then Third, each by CHANCE_IF_ELIGIBLE, then
+    PROJECTED   1st / 2nd / 3rd: eligible players by expected placement (_project_teams), five a team
+    sort_by     "TEAM" (default): the projected First Team, then Second, then Third, each by expected placement, then
                 everyone else by CHANCE. Within a team CHANCE mostly sorts by who is likelier to reach 65 games (Doncic
                 2026-27, 2 games missed, behind Jokic at 80.2% each though voters take him more surely: 99.98% vs 96.2%).
                 "CHANCE" or "CHANCE_IF_ELIGIBLE": one column for everyone
@@ -764,15 +808,19 @@ def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, so
     games are projected to the end of the schedule (_project_season). It can't
     know about injuries still to come.
     """
-    pool, pull, chance = _voter_scores(voters, df_master, rating_model, season)
+    pool, pull, _ = _voter_scores(voters, df_master, rating_model, season)
     eligible = _can_reach(pool)
     reasons = _reasons
+    teams = _simulate_teams(pool, pull.sum(axis=1) + voters.intercept, TEAM_NAMES)
+    chance = teams.sum(axis=1)
+    projected, points = _project_teams(teams, eligible, TEAM_NAMES)
 
     out = pd.DataFrame({
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int),
         "TEAM_GAMES": pool["TEAM_GAMES"].astype(int), **_box(pool), "W_PCT": pool["W_PCT"],
         "CHANCE": chance, "CHANCE_IF_ELIGIBLE": 1 / (1 + np.exp(-(pull.sum(axis=1) + voters.intercept))),
-        "PROJECTED": _teams(chance, eligible),
+        "PROJECTED": projected, "_POINTS": points,
+        **{f"CHANCE_{t.upper()}": p for t, p in teams.items()},
         "CAN_REACH_65": eligible, "REACH_65": pool["REACH_65"], "RATING_RANK": pool["RATING"].rank(ascending=False).astype(int),
         "WHY": [reasons(r, 1) for _, r in pull.iterrows()], "WHY_NOT": [reasons(r, -1) for _, r in pull.iterrows()],
     })
@@ -780,13 +828,14 @@ def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, so
         out.insert(out.columns.get_loc("CAN_REACH_65"), "ACTUAL", pool["VOTES"].map(TEAM_NAMES).fillna(""))
     if sort_by == "TEAM":
         team = out["PROJECTED"].map({TEAM_NAMES[k]: 4 - k for k in (1, 2, 3)}).fillna(4)    # 1st -> 1
-        within = out["CHANCE_IF_ELIGIBLE"].where(team < 4, out["CHANCE"])
+        within = out["_POINTS"].where(team < 4, out["CHANCE"])
         out = out.assign(_T=team, _W=within).sort_values(["_T", "_W"], ascending=[True, False]).drop(columns=["_T", "_W"])
         out = out.reset_index(drop=True)
     elif sort_by in ("CHANCE", "CHANCE_IF_ELIGIBLE"):
         out = out.sort_values([sort_by, "CHANCE"], ascending=False).reset_index(drop=True)
     else:
         raise ValueError('sort_by must be "TEAM", "CHANCE" or "CHANCE_IF_ELIGIBLE"')
+    out = out.drop(columns="_POINTS")
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     out.attrs.update(season=season, n=len(out))
     return out.head(top) if top else out
@@ -1152,7 +1201,8 @@ def picked_vs_deserving(award, voters, df_master, rating_model, bpm_model=None, 
 def pick_all_defense(rating_model, df_master, season="2026-27", top=20, voters=None, reputation=True):
     """All-Defensive teams: each player's chance of a spot, best first, with the two projected teams.
 
-    CHANCE     probability of making either team, from the All-Defensive voting model
+    CHANCE     probability of making either team, from simulated votes on the All-Defensive model (TEAM_NOISE)
+    CHANCE_1ST, CHANCE_2ND   the same for each team; they add up to CHANCE, and each team's to 5
     PROJECTED  1st / 2nd for the ten most likely eligible players
     ACTUAL     what happened, for seasons already voted on
     WHY        what is pushing his chance up the most
@@ -1173,12 +1223,17 @@ def pick_all_defense(rating_model, df_master, season="2026-27", top=20, voters=N
                 del _defense_cache[old]
             _defense_cache[key] = fit_alldefense_model(df_master, rating_model, verbose=False, reputation=reputation)
         voters = _defense_cache[key]
-    pool, pull, chance = _voter_scores(voters, df_master, rating_model, season)
+    pool, pull, _ = _voter_scores(voters, df_master, rating_model, season)
     eligible = _can_reach(pool)
+    teams = _simulate_teams(pool, pull.sum(axis=1) + voters.intercept, DEFENSE_TEAM_NAMES)
+    chance = teams.sum(axis=1)
+    projected, _ = _project_teams(teams, eligible, DEFENSE_TEAM_NAMES)
     get = lambda c: pd.to_numeric(pool[c], errors="coerce") if c in pool.columns else np.nan
     out = pd.DataFrame({
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int), "MIN": pool["MIN"],
-        "CHANCE": chance, "PROJECTED": _teams(chance, eligible, DEFENSE_TEAM_NAMES), "CAN_REACH_65": eligible,
+        "CHANCE": chance, "PROJECTED": projected,
+        **{f"CHANCE_{t.upper()}": p for t, p in teams.items()},
+        "CAN_REACH_65": eligible,
         "REACH_65": pool["REACH_65"],
         "D_RATING": pool["D_RATING"], "DBPM": get("BBR_DBPM"), "STL": get("STL"), "BLK": get("BLK"),
         "DEFLECTIONS": get("DEFLECTIONS"), "OPP_FG_DIFF": get("PCT_PLUSMINUS"), "RIM_FG_PCT": get("DEF_RIM_FG_PCT"),
@@ -1652,7 +1707,8 @@ _allstar_cache = {}
 
 # ---------------------------------------------------------------- history
 AWARD_HISTORY = DATA_DIR / "award_history.parquet"
-AWARD_ORDER = ["MVP", "MVP (B-Ref tracker)", "All-NBA", "All-Star", "All-Defensive", "Most Improved", "Most Improved (win)", "Defensive Player of the Year",
+AWARD_ORDER = ["MVP", "MVP (B-Ref tracker)", "All-NBA", "All-NBA (1st)", "All-NBA (2nd)", "All-NBA (3rd)", "All-Star",
+               "All-Defensive", "All-Defensive (1st)", "All-Defensive (2nd)", "Most Improved", "Most Improved (win)", "Defensive Player of the Year",
                "Rookie of the Year", "Sixth Man of the Year"]
 
 
@@ -1707,6 +1763,9 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
             "Most Improved": predict_mip(mip, dm, rating_model, season, top=None, winner=mip_win),
         }
         parts["Most Improved (win)"] = parts["Most Improved"].assign(CHANCE=lambda t: t["WIN_PCT"] / 100)
+        for award, teams in (("All-NBA", ("1st", "2nd", "3rd")), ("All-Defensive", ("1st", "2nd"))):
+            for t in teams:
+                parts[f"{award} ({t})"] = parts[award].assign(CHANCE=lambda x, c=f"CHANCE_{t.upper()}": x[c])
         parts["Defensive Player of the Year"] = predict_dpoy(dpoy, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"})
         groups, group_pens = _group_snapshot(dm, rating_model, season, pen)
     finally:

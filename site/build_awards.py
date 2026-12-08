@@ -283,6 +283,23 @@ def mvp_chart(d):
                         + "".join(svg) + "</svg></div>"), legend
 
 
+TEAM_SHOW_MIN = 0.20                  # a team chart adds anyone this likely to make that team
+TEAM_SHOW_MAX = 7
+
+
+def week_moves(wide, teams):
+    """The biggest rises and falls since about a week ago."""
+    base = [t for t in wide.index if t <= wide.index[-1] - pd.Timedelta(days=7)]
+    base = base[-1] if base else wide.index[0]
+    if base == wide.index[-1]:
+        return None
+    change = (wide.iloc[-1] - wide.loc[base]).sort_values()
+    mv = lambda part: [dict(name=show(p), team=teams.get(p, ""), was=round(float(wide.at[base, p]), 4),
+                            now=round(float(wide.iloc[-1][p]), 4)) for p, c in part.items()]
+    return dict(since=day(base), up=mv(change[change >= MOVE_MIN].iloc[::-1].head(3)),
+                down=mv(change[change <= -MOVE_MIN].head(3)))
+
+
 def race_data(d, heads=None):
     """Every tab's chart: the five highest today, each with a value per saved day, and today's top eight."""
     import json
@@ -297,13 +314,7 @@ def race_data(d, heads=None):
         latest = wide.iloc[-1].sort_values(ascending=False)
         teams = h.sort_values("DATE").drop_duplicates("Player", keep="last").set_index("Player")["TEAM"]
         first = wide.index[0]
-        base = [t for t in wide.index if t <= wide.index[-1] - pd.Timedelta(days=7)]   # about a week ago
-        base = base[-1] if base else first
-        change = (wide.iloc[-1] - wide.loc[base]).sort_values()
-        mv = lambda part: [dict(name=show(p), team=teams.get(p, ""), was=round(float(wide.at[base, p]), 4),
-                                now=round(float(wide.iloc[-1][p]), 4)) for p, c in part.items()]
-        moves = dict(since=day(base), up=mv(change[change >= MOVE_MIN].iloc[::-1].head(3)),
-                     down=mv(change[change <= -MOVE_MIN].head(3))) if base != wide.index[-1] else None
+        moves = week_moves(wide, teams)
         track = track_record(key, d["models"][key])[3] if key in d.get("models", {}) else ""
         latest_top = list(latest.index[:2])
         if heads and key in heads:
@@ -317,12 +328,21 @@ def race_data(d, heads=None):
         if proj is not None:
             teams_view = {}
             for t in sorted(set(proj["PROJECTED"]) - {""}, key=TEAM_ORDER.get):
-                members = [p for p in proj.loc[proj["PROJECTED"] == t, "Player"] if p in wide.columns]
-                members = sorted(members, key=lambda p: -wide[p].iloc[-1])
                 word = {"1st": "First", "2nd": "Second", "3rd": "Third"}[t]
+                ht = d["hist"][d["hist"]["AWARD"] == f"{award} ({t})"]
+                wt = ht.pivot_table(index="DATE", columns="Player", values="CHANCE").fillna(0.0).sort_index() if len(ht) else wide
+                now_t = wt.iloc[-1]
+                members = [p for p in proj.loc[proj["PROJECTED"] == t, "Player"] if p in wt.columns]
+                # the projected five, plus anyone else with a real shot at this team
+                extra = [p for p in now_t.sort_values(ascending=False).index if len(ht) and now_t[p] >= TEAM_SHOW_MIN and p not in members]
+                shown = sorted(members + extra[:TEAM_SHOW_MAX - len(members)], key=lambda p: -now_t[p])
+                f0 = wt.index[0]
                 teams_view[t] = dict(label=f"{label} {word} Team",
-                                     series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in members],
-                                     today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(wide[p].iloc[-1]), 4)) for p in members])
+                                     what=f"chance of making the {word} Team" if len(ht) else what,
+                                     moves=week_moves(wt, teams) if len(ht) else moves,
+                                     start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wt.index], labels=[day(x) for x in wt.index],
+                                     series=[dict(name=show(p), vals=[round(float(v), 4) for v in wt[p]]) for p in shown],
+                                     today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now_t[p]), 4)) for p in shown])
         out[key] = dict(teams=teams_view, h=hl[0], sub=hl[1], moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
                         days=[(t - first).days for t in wide.index], labels=[day(t) for t in wide.index],
                         series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in latest.index[:5]],
@@ -389,7 +409,7 @@ function draw(key) {
   const gaps = r.days.some((t, i) => i && t - r.days[i - 1] > 2);
   document.getElementById('chart-legend').innerHTML = r.series.slice(0, 2).map((s, j) =>
       `<span><span class="key" style="background:${colors[j]}"></span>${esc(s.name.split(' ').slice(-1)[0])}</span>`).join('')
-    + (r.series.length > 2 ? '<span><span class="key" style="background:#5B616B;height:1px"></span>Next three</span>' : '')
+    + (r.series.length > 2 ? `<span><span class="key" style="background:#5B616B;height:1px"></span>Next ${['', 'one', 'two', 'three', 'four', 'five'][r.series.length - 2] || r.series.length - 2}</span>` : '')
     + (gaps ? '<span><svg width="16" height="4" style="vertical-align:middle;margin-right:6px" aria-hidden="true"><line x1="0" y1="2" x2="16" y2="2" stroke="#A3A8B2" stroke-width="2" stroke-dasharray="3 3"/></svg>No update those days</span>' : '');
   const barTop = Math.max(.5, r.today[0] ? r.today[0].v : .5);
   document.getElementById('today-title').innerHTML = `<span class="mark" style="background:${r.accent}"></span>${esc(r.label)} · today`;
@@ -455,7 +475,14 @@ draw(start); show(start);
 function tier(box, t) {
   box.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.tier === t));
   box.querySelectorAll('.tan .trow.body').forEach((r) => {
-    r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t); });
+    r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t);
+    if (r.dataset.ch) {                       // chance of making the team shown (any team under "All")
+      const v = JSON.parse(r.dataset.ch)[t], c = r.querySelectorAll('[role=cell]'), last = c[c.length - 1];
+      const acc = RACES[box.closest('.view').dataset.view].accent, a = .10 + .55 * Math.pow(Math.min(v, 1), .6);
+      const rgb = [1, 3, 5].map((i) => parseInt(acc.slice(i, i + 2), 16)).join(',');
+      last.innerHTML = v >= .01 ? `<span class="heat" style="background:rgba(${rgb},${a.toFixed(2)})">${pc(v)}</span>` : pc(v); } });
+  const hd = box.querySelectorAll('.tan .thead [role=columnheader]');
+  if (box.querySelector('[data-ch]') && hd.length) hd[hd.length - 1].textContent = t === 'all' ? 'Any team' : 'This team';
 }
 document.querySelectorAll('.seg:not(.cseg)').forEach((g) => { const box = g.parentElement;
   const key = box.closest('.view') ? box.closest('.view').dataset.view : null;
@@ -649,13 +676,14 @@ def dpoy_table(d):
 
 def allnba_table(d):
     return teams_table(d, "allnba", d["nba"], d["nba_des"], "All-NBA", ("1st", "2nd", "3rd"), "wins added",
-                       "Chance is his chance of making any team; even the top players stop near 80%, because they still "
-                       "have to play 65 games.")
+                       "Chance is his chance of making the team shown (any team under All 15). It comes from simulating "
+                       "the vote 20,000 times, so each team's chances add up to its five spots; even the top players stop "
+                       "near 80% for some team, because they still have to play 65 games.")
 
 
 def alldef_table(d):
     return teams_table(d, "alldef", d["def"], d["def_des"], "All-Defensive", ("1st", "2nd"), "defensive wins added",
-                       "Chance is his chance of making either team. Voters lean on reputation here, so a first-timer "
+                       "Chance is his chance of making the team shown (either team under All 10). Voters lean on reputation here, so a first-timer "
                        "needs better numbers than a past pick.")
 
 
@@ -669,6 +697,11 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
     saved = d["now"][d["now"]["AWARD"] == award]                      # match the chart when today was saved
     if len(saved):
         chance.update(lookup(saved, "CHANCE"))
+    per_team = {t: lookup(voters, f"CHANCE_{t.upper()}") for t in tiers if f"CHANCE_{t.upper()}" in voters}
+    for t in per_team:
+        saved_t = d["now"][d["now"]["AWARD"] == f"{award} ({t})"]
+        if len(saved_t):
+            per_team[t].update(lookup(saved_t, "CHANCE"))
     gp = lookup(voters, "GP")
     team_games = lookup(voters, "TEAM_GAMES") if "TEAM_GAMES" in voters else {}
     deserving = des[des["RANK"] <= spots]
@@ -690,7 +723,9 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
                                   (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ""), INK if arrow else "#5B616B"),
                                   pct(chance.get(k))],
                      f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if rank is None or pd.isna(rank) else int(rank)}</span>',
-                     "#1A1C21", f' data-d="{deserves}" data-v="{v}"'))
+                     "#1A1C21", f' data-d="{deserves}" data-v="{v}"'
+                     + (" data-ch='" + json.dumps({**{t: round(float(per_team[t].get(k, 0) or 0), 4) for t in per_team},
+                                                   "all": round(float(chance.get(k, 0) or 0), 4)}) + "'" if per_team else "")))
     by_rank = lambda names: sorted(names, key=lambda n: rank_all.get(A.norm_name(n), 99))
     firsts_d = set(deserving.loc[deserving["DESERVES"] == "1st", "Player"])
     firsts_v = set(vote.loc[vote["PROJECTED"] == "1st", "Player"])
