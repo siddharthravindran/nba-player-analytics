@@ -105,10 +105,14 @@ _PULL_TO_LAST_SEASON = {"defense", "defense_norep", "dpoy"}
 KNOWN_ABSENCES = {}
 GAMES_PER_WEEK = 3.5
 INDEFINITE_GAMES = 10                        # "out" with no timeline: about three weeks. A judgment, not fitted
-# All-Star: coaches and media pass over players who have missed a lot by the vote. Starters are picked about
-# 40 games in, reserves about 50; more than about 10 games missed by then is roughly the cut-off (an estimate).
+# All-Star: coaches and media mark down players who have missed a lot by the vote. Starters are picked about
+# 40 games in, reserves about 50. Not a cut-off: 41 of 275 All-Stars since 2015-16 had missed more than 10 games
+# by Jan 31 (Jimmy Butler 19 in 2021-22; Stephen Curry 11, 15 and 11). Fitted on those seasons, one held out at a
+# time, the odds are untouched through ALLSTAR_MISSED_FREE games missed and multiplied by about 0.67 for each game
+# past it (12 missed x1, 15 x0.29, 20 x0.04). The held-out fit beat both no term and the old hard limit of 10.
 ALLSTAR_VOTE_AT = {"starter": 40, "reserve": 50}
-ALLSTAR_MISSED_LIMIT = 10           # the awards whose stats are pulled toward last season; games are projected for all
+ALLSTAR_MISSED_FREE = 12
+ALLSTAR_MISSED_PENALTY = 0.41       # log-odds per game missed past ALLSTAR_MISSED_FREE
 # Teammate tax: coaches rarely give a mediocre team two All-Stars. A player who isn't his team's best candidate is
 # marked down by how far below third in the conference the team is at the vote: 0 through 3rd, a third of a step
 # per spot from 4th, TAX_MAX_STEPS at 9th and below. The size of a step is fitted (fit_allstar_model).
@@ -548,7 +552,10 @@ def _chance_to_play(need, can_play, a, b):
 
 
 def _allstar_chance(pool, in_progress, at):
-    """Chance he has missed no more than ALLSTAR_MISSED_LIMIT games by the time the All-Star vote is `at` games in."""
+    """How much games missed by the time the All-Star vote is `at` games in mark him down, as a multiplier on his
+    odds (1.0 = not at all): exp(-ALLSTAR_MISSED_PENALTY x games past ALLSTAR_MISSED_FREE), averaged over how
+    many of the games left before the vote he plays."""
+    from scipy.stats import betabinom
     out = pd.Series(1.0, index=pool.index)
     now = pool["SEASON"] == in_progress
     if in_progress is None or not now.any():
@@ -558,12 +565,15 @@ def _allstar_chance(pool, in_progress, at):
     window = (at - cur["TEAM_GAMES"]).clip(lower=0)
     out_then = cur.get("OUT", 0)
     out_then = np.minimum(out_then, window) if np.ndim(out_then) else 0
-    missed = cur["TEAM_GAMES"] - cur["GP"] + out_then
-    can_play = (window - out_then).clip(lower=0)
-    need = can_play - (ALLSTAR_MISSED_LIMIT - missed)              # games he must play of the ones he can
-    p = _chance_to_play(need, can_play, a, b)
-    p[(ALLSTAR_MISSED_LIMIT - missed).to_numpy() < 0] = 0.0
-    out.loc[cur.index] = p
+    missed = (cur["TEAM_GAMES"] - cur["GP"] + out_then).to_numpy(float)
+    can_play = np.asarray((window - out_then).clip(lower=0), int)
+    mult = []
+    for m, n in zip(missed, can_play):
+        played = np.arange(n + 1)
+        prob = betabinom.pmf(played, n, a, b) if n > 0 else np.ones(1)
+        total = m + (n - played)                                   # missed by the vote
+        mult.append(float(prob @ np.exp(-ALLSTAR_MISSED_PENALTY * np.maximum(0, total - ALLSTAR_MISSED_FREE))))
+    out.loc[cur.index] = mult
     return out
 
 
@@ -797,7 +807,7 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
 
     SPOT     "starter" for a conference's top five, "reserve" for the rest of the 12, "next" for the next 12 in line (24 per conference)
     SCORE    the voting model's score (higher is better); it keeps separating players after CHANCE has hit zero
-    AVAILABLE  chance he has missed no more than ALLSTAR_MISSED_LIMIT games by the vote
+    AVAILABLE  how much games missed by the vote mark him down: a multiplier on his odds, 1.0 = not at all
     CHANCE   his chance of being picked, from the All-Star voting model
     VOTE_SEED    his team's average conference rank at the vote (about 47 games in): simulated until then, real after
     TAX          what his score loses for a better-rated teammate on a team below third (0 for most)
@@ -813,9 +823,9 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
     All-Star starters are half fan vote, and popularity is only seen through
     past selections. Positions are ignored, and there is no
     65-game rule: the vote happens in January. Coaches and media do pass over
-    players who have missed a lot, though: starters are ranked on their chance
-    of having missed no more than ALLSTAR_MISSED_LIMIT games by game 40, the
-    rest on the same by game 50 (AVAILABLE). KNOWN_ABSENCES count as missed.
+    players who have missed a lot, though: past ALLSTAR_MISSED_FREE games missed
+    by the vote (game 40 for starters, 50 for the rest), each game cuts his odds
+    by about a third (AVAILABLE). KNOWN_ABSENCES count as missed.
     """
     if voters is None or voters.award != "star":
         key = (id(df_master), id(rating_model))
@@ -834,7 +844,7 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
         cost = per_step * step * _not_first(pool, score)
         score = base + weight * score + cost
         chance = 1 / (1 + np.exp(-score))
-    with np.errstate(divide="ignore"):                       # odds times the chance he's available; 0 sinks him
+    with np.errstate(divide="ignore"):                       # odds times the games-missed markdown (AVAILABLE)
         as_starter = score + np.log(pool["ALLSTAR_OK_STARTER"])
         as_reserve = score + np.log(pool["ALLSTAR_OK_RESERVE"])
     out = pd.DataFrame({
