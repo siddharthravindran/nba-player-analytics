@@ -40,6 +40,7 @@ RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("mip", "Most Improved", "Most Improved (win)", "chance of winning", "#B794F6"),
          ("dpoy", "Defensive Player", "Defensive Player of the Year", "chance of winning", "#34D399"),
          ("smoy", "Sixth Man", "Sixth Man of the Year", "chance of winning", "#F6AD55"),
+         ("allstar", "All-Star", "All-Star", "chance of being picked", "#F472B6"),
          ("allnba", "All-NBA", "All-NBA", "chance of making a team", "#F6C343"),
          ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#A3E635")]
 ACCENT = {r[0]: r[4] for r in RACES}
@@ -91,8 +92,11 @@ def gather():
     dpoy_v = _quiet(A.fit_dpoy_model, df, model, verbose=False)
     nba_v = _quiet(A.fit_allnba_model, df, model, verbose=False)
     def_v = _quiet(A.fit_alldefense_model, df, model, verbose=False)
+    star_v = _quiet(A.fit_allstar_model, df, model, verbose=False)
+    by_season = star_v.check.groupby("SEASON", as_index=False)[["RIGHT_OF_12", "TOP_SCORERS", "TOP_RATING"]].sum()
+    star_v.check = by_season.rename(columns={"RIGHT_OF_12": "RIGHT_OF_24", "TOP_SCORERS": "BY_POINTS", "TOP_RATING": "BY_RATING"})
     models = dict(mvp=_quiet(A.fit_mvp_model, df, model, verbose=False), roy=_quiet(A.fit_roy_model, df, model, verbose=False),
-                  mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allnba=nba_v, alldef=def_v)
+                  mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allstar=star_v, allnba=nba_v, alldef=def_v)
     d = dict(
         today=today, hist=hist, now=now,
         mip=_quiet(A.predict_mip, mip_v, df, model, SEASON, top=None, winner=mip_w),
@@ -104,6 +108,8 @@ def gather():
         **{"def": _quiet(A.pick_all_defense, model, df, SEASON, top=None, voters=def_v)},
         def_des=_quiet(A.deserving_alldefense, df, model, bpm, SEASON, next_up=1000),
         models=models,
+        star=_quiet(A.predict_allstars, star_v, df, model, SEASON, next_up=40),
+        star_des=_quiet(A.deserving_allstars, df, model, bpm, SEASON, voters=star_v),
         mvp_des=_quiet(A.deserving_mvp, df, model, bpm, SEASON, top=1000, market=False),
         markets={a: _market(a) for a in ("mvp", "mip", "dpoy")},
     )
@@ -380,11 +386,11 @@ draw(start); show(start);
 function tier(box, t) {
   box.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.tier === t));
   box.querySelectorAll('.tan .trow.body').forEach((r) => {
-    r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t); });
+    r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t); });
 }
 document.querySelectorAll('.seg').forEach((g) => { const box = g.parentElement;
   g.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => tier(box, b.dataset.tier)));
-  tier(box, '1st'); });
+  tier(box, g.querySelector('.segb.on').dataset.tier); });
 
 // sortable tables: best first on the first click, the other way on the second
 document.querySelectorAll('.tbl.sortable').forEach((t) => {
@@ -605,6 +611,55 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
     return _chips(html_out), notes(paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot)
 
 
+def allstar_table(d):
+    """Each conference's 12: where voters put him (starter or reserve) next to his rank in wins added."""
+    vote, des = d["star"], d["star_des"]
+    chance = lookup(vote, "PICK_CHANCE")             # live, with the teammate tax, so it follows the ranking
+    team_games = lookup(d["nba"], "TEAM_GAMES")
+    rows, paras, hurt = [], [], []
+    for conf in ("East", "West"):
+        v = vote[(vote["CONF"] == conf) & (vote["SPOT"] != "next")]
+        de = des[des["CONF"] == conf]
+        rank = lookup(de, "RANK")
+        top = de[de["RANK"] <= 12]
+        extra = top[~top["Player"].map(A.norm_name).isin(v["Player"].map(A.norm_name))]
+        entries = [(r.RANK, r.Player, r.TEAM, r.SPOT, r.AVAILABLE, r.GP) for r in v.itertuples()]
+        entries += [(None, r.Player, r.TEAM, "", None, r.GP) for r in extra.itertuples()]
+        for vr, name, team, spot, avail, gp in entries:
+            k = A.norm_name(name)
+            dr = rank.get(k)
+            rows.append((name, team, [ordinal(dr, good=12) if dr is not None else ("—", DIM),
+                                      ("@spot:" + spot.title() if spot else "—", INK if spot else "#5B616B"),
+                                      pct(chance.get(k))],
+                         f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if vr is None else int(vr)}</span>',
+                         "#1A1C21", f' data-c="{conf}"'))
+            if avail is not None and avail < 0.8 and k in team_games:
+                hurt.append(f"{name} has played {int(gp)} of {int(team_games[k])}")
+        snubbed = [r.Player for r in extra.itertuples()]
+        lifted = [r.Player for r in v.itertuples() if (rank.get(A.norm_name(r.Player)) or 99) > 12]
+        same = 12 - len(snubbed)
+        line = f"Voters and wins added share {same} of 12."
+        if snubbed:
+            line += f" The numbers would add {_join(snubbed[:3])}" + (f" (and {len(snubbed) - 3} more)" if len(snubbed) > 3 else "")
+            line += f"; voters take {_join(lifted[:3])}" + (f" (and {len(lifted) - 3} more)" if len(lifted) > 3 else "") + " instead."
+        paras.append((f"The {conf}.", line))
+    if hurt:
+        paras.append(("Games missed.", _cap(_join(hurt)) + " of their teams’ games. Voters forgive about a dozen missed "
+                      "by the vote; past that, each game cuts the odds by about a third."))
+    picker = ('<div class="seg" role="group" aria-label="Conference shown">'
+              + "".join(f'<button class="segb{" on" if c == "East" else ""}" data-tier="{c}" style="--tc: {ACCENT["allstar"]}; '
+                        f'--tb: rgba(244,114,182,.14)">{c}</button>' for c in ("East", "West")) + "</div>")
+    html_out = picker + table("All-Star", "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
+                              lead='<span role="columnheader" class="r">#</span>', accent=ACCENT["allstar"])
+    import re
+    html_out = re.sub(r"@spot:(Starter|Reserve)", lambda m: f'<span class="chip" style="color: {ACCENT["allstar"] if m.group(1) == "Starter" else MUTED}; '
+                      f'background: {"rgba(244,114,182,.14)" if m.group(1) == "Starter" else "rgba(163,168,178,.10)"}">{m.group(1)}</span>', html_out)
+    return html_out, notes(paras, "# is where voters rank him in his conference: five starters, then seven reserves. Deserves is "
+                                  "his conference rank in wins added. Chance includes the markdown for games missed and the teammate tax (coaches "
+                                  "rarely pick two from a middling team); the chart above leaves the tax out and is measured without Basketball-Reference’s stats (the saved days "
+                                  "before Nov 13 couldn’t have them), so it can differ: most for Stephen Curry, whose B-Ref numbers are strong.")
+
+
 def _cap(t):
     return t[:1].upper() + t[1:]
 
@@ -641,6 +696,7 @@ SCORE = {
     "dpoy": ("winner", "WINNER_RANK", [("the best defensive impact rating", "BEST_D_RATING"), ("the most blocks", "MOST_BLOCKS"),
                                        ("the most defensive win shares", "MOST_DEF_WS")]),
     "smoy": ("winner", "WINNER_RANK", [("the top-scoring bench player", "TOP_SCORER_RANK")]),
+    "allstar": ("spots", "RIGHT_OF_24", [("each conference's 12 top scorers", "BY_POINTS"), ("each conference's 12 best impact ratings", "BY_RATING")]),
     "allnba": ("spots", "RIGHT_OF_15", [("the top 15 in wins added", "BY_WINS"), ("the top 15 in BPM", "BY_BPM"), ("the top 15 scorers", "BY_POINTS")]),
     "alldef": ("spots", "RIGHT_OF_10", [("the top 10 in defensive impact rating", "BY_D_RATING"), ("the top 10 in defensive BPM", "BY_DBPM"),
                                          ("the top 10 in steals plus blocks", "BY_STOCKS")]),
@@ -857,6 +913,7 @@ def page(d):
     dpoy_t, dpoy_n = dpoy_table(d)
     nba_t, nba_n = allnba_table(d)
     def_t, def_n = alldef_table(d)
+    star_t, star_n = allstar_table(d)
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
     return f"""<!doctype html>
@@ -911,6 +968,11 @@ def page(d):
 <section class="pair view" data-view="dpoy" id="dpoy-view">
 <div class="main">{section_head('Defensive Player · four ways to call it', 'Our voter model’s chance of winning, the market, who deserves it, and how hard his assignments are', ACCENT['dpoy'])}{dpoy_t}</div>
 <div class="side">{dpoy_n}</div>
+</section>
+
+<section class="pair view" data-view="allstar" id="allstar-table">
+<div class="main">{section_head('All-Star · who voters will pick, and who has earned it', 'Twelve a conference; wins added so far for who deserves it', ACCENT['allstar'])}{star_t}</div>
+<div class="side">{star_n}</div>
 </section>
 
 <section class="pair view" data-view="allnba" id="allnba-table">

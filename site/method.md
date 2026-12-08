@@ -33,3 +33,6 @@ from this season (Daniels vs. Curry on All-NBA is a good one). -->
 <!-- Why the top players stop near 80% (the 65-game rule). -->
 
 ## alldef
+
+## allstar
+<!-- Fans vote for half of each starter pick. How does the model see popularity (past selections)? And the games-missed rule: Curry is the example. -->

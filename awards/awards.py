@@ -808,6 +808,7 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
     SPOT     "starter" for a conference's top five, "reserve" for the rest of the 12, "next" for the next 12 in line (24 per conference)
     SCORE    the voting model's score (higher is better); it keeps separating players after CHANCE has hit zero
     AVAILABLE  how much games missed by the vote mark him down: a multiplier on his odds, 1.0 = not at all
+    PICK_CHANCE  his chance of being picked with that markdown (at the reserve vote); CHANCE leaves it out
     CHANCE   his chance of being picked, from the All-Star voting model
     VOTE_SEED    his team's average conference rank at the vote (about 47 games in): simulated until then, real after
     TAX          what his score loses for a better-rated teammate on a team below third (0 for most)
@@ -852,6 +853,7 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int),
         **_box(pool), "W_PCT": pool["W_PCT"], "SCORE": score, "CHANCE": chance, "VOTE_SEED": seed.round(1), "TAX": cost.round(2) + 0.0,
         "RATING": pool["RATING"], "WHY": [_reasons(r, 1) for _, r in pull.iterrows()],
+        "PICK_CHANCE": 1 / (1 + np.exp(-as_reserve)),           # with the games-missed markdown at the reserve vote
         "_STARTER": as_starter, "_RESERVE": as_reserve,
         "OK_STARTER": pool["ALLSTAR_OK_STARTER"], "OK_RESERVE": pool["ALLSTAR_OK_RESERVE"],
     })
@@ -866,7 +868,7 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
         parts.append(g)
     out = pd.concat(parts)
     out["SPOT"] = np.select([out["RANK"] <= 5, out["RANK"] <= spots], ["starter", "reserve"], default="next")
-    cols = ["CONF", "SPOT", "RANK", "Player", "TEAM", "GP", *_BOX, "W_PCT", "SCORE", "CHANCE", "AVAILABLE", "VOTE_SEED", "TAX", "RATING_RANK", "WHY"]
+    cols = ["CONF", "SPOT", "RANK", "Player", "TEAM", "GP", *_BOX, "W_PCT", "SCORE", "CHANCE", "PICK_CHANCE", "AVAILABLE", "VOTE_SEED", "TAX", "RATING_RANK", "WHY"]
     out = out[cols].reset_index(drop=True)
     out.attrs.update(season=season)
     return out
@@ -1699,7 +1701,8 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
         parts = {
             "MVP": predict_mvp(mvp, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"}),
             "All-NBA": predict_allnba(nba, dm, rating_model, season, top=None),
-            "All-Star": predict_allstars(star, dm, rating_model, season, next_up=40, tax=False),
+            "All-Star": predict_allstars(star, dm, rating_model, season, next_up=40, tax=False)
+                        .assign(CHANCE=lambda t: t["PICK_CHANCE"]),       # games missed by the vote count
             "All-Defensive": pick_all_defense(rating_model, dm, season, top=None, voters=dfn),
             "Most Improved": predict_mip(mip, dm, rating_model, season, top=None, winner=mip_win),
         }
