@@ -111,7 +111,9 @@ def gather():
         star=_quiet(A.predict_allstars, star_v, df, model, SEASON, next_up=40),
         star_des=_quiet(A.deserving_allstars, df, model, bpm, SEASON, voters=star_v),
         mvp_des=_quiet(A.deserving_mvp, df, model, bpm, SEASON, top=1000, market=False),
-        markets={a: _market(a) for a in ("mvp", "mip", "dpoy")},
+        markets={a: _market(a) for a in ("mvp", "mip", "dpoy", "smoy")},
+        smoy=_quiet(A.predict_smoy, models["smoy"], df, model, SEASON, top=None),
+        smoy_des=_quiet(A.deserving_smoy, df, model, bpm, SEASON, top=1000, market=False),
     )
     print(f"gathered in {time.time() - started:.0f}s")
     return d
@@ -511,6 +513,43 @@ def mip_table(d):
     return table("Most Improved", "t3", "minmax(0, 1fr) 64px 64px 76px", ["Voters", "Market", "Deserving"], rows,
                  sortable=True, accent=ACCENT["mip"]), notes(
         paras, "A dash under Deserving: under 1,000 minutes in his last full season, so there’s nothing to measure from.")
+
+
+def smoy_table(d):
+    p = d["smoy"].copy()
+    p["CHANCE"] = p["WIN_PCT"].astype(float) / 100
+    saved = d["now"][d["now"]["AWARD"] == "Sixth Man of the Year"]              # what the chart shows, when saved
+    if len(saved):
+        p["CHANCE"] = p["Player"].map(saved.set_index("Player")["CHANCE"]).fillna(0.0)
+    p = p.sort_values("CHANCE", ascending=False).head(8)
+    market = d["markets"]["smoy"][0]
+    des = d["smoy_des"]
+    rank = lookup(des, "RANK")
+    rows = []
+    for _, r in p.iterrows():
+        k = A.norm_name(r["Player"])
+        bench = (f'{int(r["BENCH_GP"])}/{int(r["GP"])}', INK if r["BENCH_GP"] > r["GP"] / 2 else DIM, float(r["BENCH_GP"] / max(r["GP"], 1)), None)
+        rows.append((r["Player"], r["TEAM"], [pct(r["CHANCE"]), pct(market.get(k)), ordinal(rank.get(k)), bench], "", "#1A1C21"))
+    ours = p["Player"].iloc[0]
+    mk = max(market, key=market.get) if market else None
+    mk_name = next((n for n in d["smoy"]["Player"] if A.norm_name(n) == mk), mk)
+    best = des.iloc[0]["Player"]
+    if ours == mk_name == best:
+        paras = [("Everyone agrees on the favorite.", f"{ours} leads our voter model, the market and the deserving ranking.")]
+    elif ours == mk_name:
+        paras = [("Voters and the market agree.", f"Both favor {ours}, but {best} has done the most off the bench.")]
+    elif mk_name == best:
+        paras = [("The market sides with the numbers.", f"Our voter model favors {ours}; the market and the deserving ranking favor {best}.")]
+    else:
+        paras = [("Three different answers.", f"Our voter model favors {ours}, the market {mk_name}, and {best} has done the most off the bench.")]
+    top = p["CHANCE"].iloc[0]
+    if top < 0.25:
+        paras.append(("Nobody has a grip on it.", f"The favorite is at {short(top)}. Sixth Man voters lean on scoring and team "
+                      "record, and both are still noisy a month in."))
+    return table("Sixth Man", "t4", "minmax(0, 1fr) 64px 64px 76px 64px", ["Voters", "Market", "Deserving", "Bench"], rows,
+                 sortable=True, accent=ACCENT["smoy"]), notes(
+        paras, "Bench is games off the bench of games played; to qualify he has to come off the bench more often than he "
+               "starts. Deserving ranks wins added in bench minutes.")
 
 
 def dpoy_table(d):
@@ -941,6 +980,7 @@ def page(d):
     nba_t, nba_n, nba_h = allnba_table(d)
     def_t, def_n, def_h = alldef_table(d)
     star_t, star_h, star_n = allstar_table(d)
+    smoy_t, smoy_n = smoy_table(d)
     races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h})
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
@@ -996,6 +1036,11 @@ def page(d):
 <section class="pair view" data-view="dpoy" id="dpoy-view">
 <div class="main">{section_head('Defensive Player · four ways to call it', 'Our voter model’s chance of winning, the market, who deserves it, and how hard his assignments are', ACCENT['dpoy'])}{dpoy_t}</div>
 <div class="side">{dpoy_n}</div>
+</section>
+
+<section class="pair view" data-view="smoy" id="smoy-view">
+<div class="main">{section_head('Sixth Man · three ways to call it', 'Our voter model’s chance of winning, the market, and who has done the most off the bench', ACCENT['smoy'])}{smoy_t}</div>
+<div class="side">{smoy_n}</div>
 </section>
 
 <section class="pair view" data-view="allstar" id="allstar-table">
