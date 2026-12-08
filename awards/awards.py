@@ -1640,7 +1640,7 @@ _allstar_cache = {}
 
 # ---------------------------------------------------------------- history
 AWARD_HISTORY = DATA_DIR / "award_history.parquet"
-AWARD_ORDER = ["MVP", "MVP (B-Ref tracker)", "All-NBA", "All-Star", "All-Defensive", "Most Improved",
+AWARD_ORDER = ["MVP", "MVP (B-Ref tracker)", "All-NBA", "All-Star", "All-Defensive", "Most Improved", "Most Improved (win)",
                "Rookie of the Year", "Sixth Man of the Year"]
 
 
@@ -1683,14 +1683,16 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
         star = fit_allstar_model(dm, rating_model, penalty=pen.get("All-Star"), verbose=False)
         dfn = fit_alldefense_model(dm, rating_model, penalty=pen.get("All-Defensive"), verbose=False)
         mip = fit_mip_model(dm, rating_model, penalty=pen.get("Most Improved"), verbose=False)
+        mip_win = fit_mip_winner_model(dm, rating_model, penalty=pen.get("Most Improved (win)"), verbose=False)
         mvp = fit_mvp_model(dm, rating_model, penalty=pen.get("MVP"), verbose=False)
         parts = {
             "MVP": predict_mvp(mvp, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"}),
             "All-NBA": predict_allnba(nba, dm, rating_model, season, top=None),
             "All-Star": predict_allstars(star, dm, rating_model, season, next_up=40, tax=False),
             "All-Defensive": pick_all_defense(rating_model, dm, season, top=None, voters=dfn),
-            "Most Improved": predict_mip(mip, dm, rating_model, season, top=None),
+            "Most Improved": predict_mip(mip, dm, rating_model, season, top=None, winner=mip_win),
         }
+        parts["Most Improved (win)"] = parts["Most Improved"].assign(CHANCE=lambda t: t["WIN_PCT"] / 100)
         groups, group_pens = _group_snapshot(dm, rating_model, season, pen)
     finally:
         KNOWN_ABSENCES.clear()
@@ -1709,7 +1711,7 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
     out.append(groups)
     out = pd.concat(out, ignore_index=True)
     out.attrs["penalties"] = {**group_pens, "All-NBA": nba.penalty, "All-Star": star.penalty, "All-Defensive": dfn.penalty,
-                              "Most Improved": mip.penalty, "MVP": mvp.penalty}
+                              "Most Improved": mip.penalty, "Most Improved (win)": mip_win.penalty, "MVP": mvp.penalty}
     return out
 
 

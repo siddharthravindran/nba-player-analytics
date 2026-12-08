@@ -34,6 +34,16 @@ from player_ranking import fit_rating_model  # noqa: E402
 
 SEASON = "2026-27"
 MVP_LINES = ["#6EA8FF", "#FFB547"]          # the race's top two today; everyone else is gray
+# the chart's races: tab id, label, history AWARD, what CHANCE is, accent (the leader's line, the tab, the section marks)
+RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
+         ("roy", "Rookie of the Year", "Rookie of the Year", "chance of winning", "#4FD1C5"),
+         ("mip", "Most Improved", "Most Improved (win)", "chance of winning", "#B794F6"),
+         ("smoy", "Sixth Man", "Sixth Man of the Year", "chance of winning", "#F6AD55"),
+         ("allnba", "All-NBA", "All-NBA", "chance of making a team", "#F6C343"),
+         ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#68D391")]
+ACCENT = {r[0]: r[4] for r in RACES} | {"dpoy": "#68D391"}
+TIER = {"1st": ("#F6C343", "rgba(246,195,67,.14)"), "2nd": ("#C9D1DC", "rgba(201,209,220,.12)"),
+        "3rd": ("#E0A274", "rgba(224,162,116,.14)")}
 INK, DIM, MUTED, LINE = "#EEF0F3", "#7C828D", "#A3A8B2", "#23262D"
 TEAM_ORDER = {"1st": 1, "2nd": 2, "3rd": 3}
 
@@ -97,16 +107,16 @@ def gather():
 
 def pct(v):
     if v is None or pd.isna(v):
-        return ("—", DIM)
-    return ("<1%" if v < 0.01 else f"{round(v * 100)}%", INK)
+        return ("—", DIM, -1, None)
+    return ("<1%" if v < 0.01 else f"{round(v * 100)}%", INK, float(v), float(v))
 
 
 def ordinal(n, good=10):
     if n is None or pd.isna(n):
-        return ("—", DIM)
+        return ("—", DIM, -99999, None)
     n = int(n)
     suffix = "th" if 10 < n % 100 < 14 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-    return (f"{n}{suffix}", INK if n <= good else DIM)
+    return (f"{n}{suffix}", INK if n <= good else DIM, -n, None)
 
 
 def short(v):
@@ -133,17 +143,39 @@ def name_cell(name, team):
             f'<span style="color: {DIM}; font-size: 12px">{e(team)}</span></span>')
 
 
-def table(label, cls, cols, heads, rows, lead=""):
-    """rows: [(name, team, [(text, color), ...], prefix_html)]. heads: numeric column titles."""
+def _rgba(hex_color, a):
+    h = hex_color.lstrip("#")
+    return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{a:.2f})"
+
+
+def cell(v, accent=None):
+    """One numeric cell. v: (text, color[, sort key[, heat]]). A heat value tints the cell in the table's accent."""
+    text, color = v[0], v[1]
+    key = v[2] if len(v) > 2 else None
+    heat = v[3] if len(v) > 3 else None
+    inner = e(text)
+    if accent and heat is not None and heat >= 0.01:
+        inner = f'<span class="heat" style="background: {_rgba(accent, 0.10 + 0.55 * min(heat, 1) ** 0.6)}">{inner}</span>'
+    data = f' data-v="{key}"' if key is not None else ""
+    return f'<span role="cell" class="num r"{data} style="color: {color}">{inner}</span>'
+
+
+def table(label, cls, cols, heads, rows, lead="", sortable=False, accent=None):
+    """rows: [(name, team, [cell values], prefix_html, line color)]. heads: numeric column titles.
+    sortable: the column headers sort the rows (best first; again for the other way)."""
+    def h(i, t):
+        if not sortable:
+            return f'<span role="columnheader" class="r">{e(t)}</span>'
+        on = " on" if i == 0 else ""
+        return (f'<span role="columnheader" class="r"><button class="sort{on}" data-col="{i}" style="--accent: {accent or INK}">'
+                f'{e(t)}<span class="arrow" aria-hidden="true"></span></button></span>')
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}">{lead}'
-            f'<span role="columnheader">Player</span>'
-            + "".join(f'<span role="columnheader" class="r">{e(h)}</span>' for h in heads) + "</div>")
+            f'<span role="columnheader">Player</span>' + "".join(h(i, t) for i, t in enumerate(heads)) + "</div>")
     body = ""
     for name, team, vals, pre, line in rows:
-        body += (f'<div role="row" class="trow" style="grid-template-columns: {cols}; border-bottom-color: {line}">{pre}'
-                 + name_cell(name, team)
-                 + "".join(f'<span role="cell" class="num r" style="color: {c}">{e(t)}</span>' for t, c in vals) + "</div>")
-    return f'<div role="table" class="tbl {cls}" aria-label="{e(label)}">{head}{body}</div>'
+        body += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}; border-bottom-color: {line}">{pre}'
+                 + name_cell(name, team) + "".join(cell(v, accent) for v in vals) + "</div>")
+    return f'<div role="table" class="tbl {cls}{" sortable" if sortable else ""}" aria-label="{e(label)}">{head}{body}</div>'
 
 
 def bars(rows, top):
@@ -156,8 +188,9 @@ def bars(rows, top):
     return out
 
 
-def section_head(title, sub):
-    return (f'<div style="display: flex; flex-direction: column; gap: 3px"><h2>{e(title)}</h2>'
+def section_head(title, sub, accent=None):
+    mark = f'<span class="mark" style="background: {accent}"></span>' if accent else ""
+    return (f'<div style="display: flex; flex-direction: column; gap: 3px"><h2>{mark}{e(title)}</h2>'
             f'<div class="sub">{e(sub)}</div></div>')
 
 
@@ -233,6 +266,102 @@ def mvp_chart(d):
                         + "".join(svg) + "</svg></div>"), legend
 
 
+def race_data(d):
+    """Every tab's chart: the five highest today, each with a value per saved day, and today's top eight."""
+    import json
+    out = {}
+    for key, label, award, what, accent in RACES:
+        h = d["hist"][d["hist"]["AWARD"] == award]
+        if h.empty and award == "Most Improved (win)":                 # before the win chance was saved
+            h, what = d["hist"][d["hist"]["AWARD"] == "Most Improved"], "chance of a top-five finish"
+        if h.empty:
+            continue
+        wide = h.pivot_table(index="DATE", columns="Player", values="CHANCE").fillna(0.0).sort_index()
+        latest = wide.iloc[-1].sort_values(ascending=False)
+        teams = h.sort_values("DATE").drop_duplicates("Player", keep="last").set_index("Player")["TEAM"]
+        first = wide.index[0]
+        out[key] = dict(label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
+                        days=[(t - first).days for t in wide.index], labels=[day(t) for t in wide.index],
+                        series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in latest.index[:5]],
+                        today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(v), 4)) for p, v in latest.head(8).items()])
+    return json.dumps(out, ensure_ascii=False)
+
+
+CHART_JS = r"""
+const RACES = __RACES__;
+const W = 700, X0 = 44, X1 = 640, ns = 'http://www.w3.org/2000/svg';
+const pc = (v) => (v < .01 ? '<1' : Math.round(v * 100)) + '%';
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+function draw(key) {
+  const r = RACES[key]; if (!r) return;
+  const span = Math.max(1, r.days[r.days.length - 1]);
+  const peak = Math.max(...r.series.flatMap((s) => s.vals));
+  const top = [.1, .2, .4, .6, .8, 1].find((t) => t >= peak * 1.08) || 1;            // the axis fits the race
+  const x = (d) => X0 + d / span * (X1 - X0), y = (v) => 260 - v / top * 240;
+  const pt = (i, vals) => x(r.days[i]).toFixed(1) + ' ' + y(vals[i]).toFixed(1);
+  const path = (vals) => { let solid = 'M' + pt(0, vals), gap = '';
+    for (let i = 1; i < vals.length; i++) {
+      if (r.days[i] - r.days[i - 1] > 2) { gap += 'M' + pt(i - 1, vals) + ' L' + pt(i, vals) + ' '; solid += ' M' + pt(i, vals); }
+      else solid += ' L' + pt(i, vals); }
+    return [solid, gap || 'M0 0']; };
+  const colors = [r.accent, '#E4E7EC'];
+  let g = '';
+  for (const f of [0, .25, .5, .75, 1]) { const v = f * top;
+    g += `<line x1="${X0}" x2="${X1}" y1="${y(v)}" y2="${y(v)}" stroke="#23262D"/><text x="36" y="${y(v) + 4}" fill="#7C828D" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${+(v * 100).toFixed(1)}%</text>`; }
+  for (let d = 0; d <= span; d += 7) {
+    const first = new Date(r.start + 'T12:00:00'); first.setDate(first.getDate() + d);
+    const lab = first.toLocaleString('en-US', {month: 'short'}) + ' ' + first.getDate();
+    g += `<text x="${x(d)}" y="290" fill="#7C828D" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${lab}</text>`;
+  }
+  r.series.slice(2).forEach((s) => { const [a, b] = path(s.vals);
+    g += `<path d="${a}" fill="none" stroke="#5B616B" stroke-width="1.25"/><path d="${b}" fill="none" stroke="#5B616B" stroke-width="1.25" stroke-dasharray="2 4"/>`; });
+  r.series.slice(0, 2).reverse().forEach((s, j) => { const c = colors[1 - j], [a, b] = path(s.vals);
+    g += `<path d="${a}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/><path d="${b}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 5" opacity=".7"/>`;
+    s.vals.forEach((v, i) => { g += `<circle cx="${x(r.days[i])}" cy="${y(v)}" r="7" fill="transparent"><title>${esc(r.labels[i])}: ${esc(s.name)} ${pc(v)}</title></circle>`; });
+    const v = s.vals[s.vals.length - 1];
+    g += `<circle cx="${x(span)}" cy="${y(v)}" r="4" fill="${c}" stroke="#0C0D10" stroke-width="2"/>`; });
+  const ends = r.series.slice(0, 2).map((s) => [y(s.vals[s.vals.length - 1]), pc(s.vals[s.vals.length - 1]), '#EEF0F3']);
+  if (r.series.length > 2) { const rest = Math.max(...r.series.slice(2).map((s) => s.vals[s.vals.length - 1]));
+    ends.push([y(rest), '≤' + Math.max(1, Math.ceil(rest * 100)) + '%', '#7C828D']); }
+  ends.sort((a, b) => a[0] - b[0]); let last = -99;
+  for (const [yy, t, c] of ends) { const yv = Math.max(yy, last + 14); last = yv;
+    g += `<text x="650" y="${yv + 4}" fill="${c}" font-size="12" font-family="JetBrains Mono, monospace">${esc(t)}</text>`; }
+  document.getElementById('chart-svg').innerHTML = g;
+  document.getElementById('chart-svg').setAttribute('aria-label', `${r.label} ${r.what}, ${r.labels[0]} to ${r.labels[r.labels.length - 1]}`);
+  document.getElementById('chart-title').textContent = `${r.label} · ${r.what}, day by day`;
+  const gaps = r.days.some((t, i) => i && t - r.days[i - 1] > 2);
+  document.getElementById('chart-legend').innerHTML = r.series.slice(0, 2).map((s, j) =>
+      `<span><span class="key" style="background:${colors[j]}"></span>${esc(s.name.split(' ').slice(-1)[0])}</span>`).join('')
+    + (r.series.length > 2 ? '<span><span class="key" style="background:#5B616B;height:1px"></span>Next three</span>' : '')
+    + (gaps ? '<span><svg width="16" height="4" style="vertical-align:middle;margin-right:6px" aria-hidden="true"><line x1="0" y1="2" x2="16" y2="2" stroke="#A3A8B2" stroke-width="2" stroke-dasharray="3 3"/></svg>No update those days</span>' : '');
+  const barTop = Math.max(.5, r.today[0] ? r.today[0].v : .5);
+  document.getElementById('today-title').innerHTML = `<span class="mark" style="background:${r.accent}"></span>${esc(r.label)} · today`;
+  document.getElementById('today-sub').textContent = r.what[0].toUpperCase() + r.what.slice(1);
+  document.getElementById('today-bars').innerHTML = r.today.map((p) =>
+    `<div class="bar"><div class="barline"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${pc(p.v)}</span></div>`
+    + `<div style="height:2px;background:#23262D" aria-hidden="true"><div style="height:2px;background:${r.accent};width:${Math.max(1, Math.round(p.v / barTop * 100))}%"></div></div></div>`).join('');
+  document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.race === key;
+    b.setAttribute('aria-selected', on); b.style.background = on ? RACES[b.dataset.race].accent + '26' : '';
+    b.style.borderColor = on ? RACES[b.dataset.race].accent : ''; b.style.color = on ? '#EEF0F3' : ''; });
+}
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+  draw(b.dataset.race); history.replaceState(null, '', '#' + b.dataset.race); }));
+draw(RACES[location.hash.slice(1)] ? location.hash.slice(1) : 'mvp');
+
+// sortable tables: best first on the first click, the other way on the second
+document.querySelectorAll('.tbl.sortable').forEach((t) => {
+  const btns = t.querySelectorAll('button.sort');
+  btns.forEach((b) => b.addEventListener('click', () => {
+    const col = +b.dataset.col, rows = [...t.querySelectorAll('.trow.body')];
+    const flip = b.classList.contains('on') && !b.classList.contains('up');
+    btns.forEach((o) => o.classList.remove('on', 'up')); b.classList.add('on'); if (flip) b.classList.add('up');
+    const val = (r) => { const c = r.querySelectorAll('[data-v]')[col]; return c ? +c.dataset.v : -1e9; };
+    rows.sort((a, c) => flip ? val(a) - val(c) : val(c) - val(a)).forEach((r) => t.appendChild(r));
+  }));
+});
+"""
+
+
 def headline(wide, lead):
     a, b = lead
     va, vb = wide[a].iloc[-1], wide[b].iloc[-1]
@@ -288,8 +417,9 @@ def mvp_table(d):
                       f"{name[hi][0].upper() + name[hi][1:]} gives him {short(r[hi])}; {others[0]} and {others[1]} have him at "
                       f"{short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][0]])} and "
                       f"{short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][1]])}."))
-    return table("MVP", "t4", "minmax(0, 1fr) 64px 64px 72px 76px", ["Voters", "Market", "B-Ref", "Deserving"], rows), notes(
-        paras, "Deserving ranks wins added so far. A dash means that source doesn’t list him.")
+    return table("MVP", "t4", "minmax(0, 1fr) 64px 64px 72px 76px", ["Voters", "Market", "B-Ref", "Deserving"], rows,
+                 sortable=True, accent=ACCENT["mvp"]), notes(
+        paras, "Click a column to sort by it. Deserving ranks wins added so far. A dash means that source doesn’t list him.")
 
 
 # ---------------------------------------------------------------- MIP, DPOY
@@ -315,7 +445,8 @@ def mip_table(d):
     paras.append(("How improvement is measured.",
                   "Both of our models compare a player with his best of the last three seasons, not just last season, "
                   "so a bounce-back from a down or short year doesn’t count as a breakout."))
-    return table("Most Improved", "t3", "minmax(0, 1fr) 64px 64px 76px", ["Voters", "Market", "Deserving"], rows), notes(
+    return table("Most Improved", "t3", "minmax(0, 1fr) 64px 64px 76px", ["Voters", "Market", "Deserving"], rows,
+                 sortable=True, accent=ACCENT["mip"]), notes(
         paras, "A dash under Deserving: under 1,000 minutes in his last full season, so there’s nothing to measure from.")
 
 
@@ -338,7 +469,7 @@ def dpoy_table(d):
         paras.append((f"{top['Player']} deserves it most.",
                       "He leads the league in " + (", ".join(leads[:-1]) + " and " + leads[-1] if len(leads) > 1 else leads[0]) + "."))
     return table("Defensive Player of the Year", "t4", "minmax(0, 1fr) 56px 56px 72px 80px",
-                 ["Voters", "Market", "Deserving", "Assignment"], rows), notes(paras)
+                 ["Voters", "Market", "Deserving", "Assignment"], rows, sortable=True, accent=ACCENT["dpoy"]), notes(paras)
 
 
 # ---------------------------------------------------------------- All-NBA
@@ -365,8 +496,9 @@ def allnba_table(d):
             ups.append((name, v))
         elif dn and vn and vn > dn:
             downs.append((name, v))
-        rows.append((name, team, [(deserves or "—", INK if deserves else DIM), ((v or "—") + arrow, INK if arrow else "#5B616B"),
-                                  (pct(chance.get(k))[0], MUTED)],
+        rows.append((name, team, [("@chip:" + deserves if deserves else "—", DIM),
+                                  (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ("" if v else "")), INK if arrow else "#5B616B"),
+                                  pct(chance.get(k))],
                      f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if rank is None or pd.isna(rank) else int(rank)}</span>',
                      "#2E323A" if rank in (5, 10) else "#1A1C21"))
     firsts_d = set(deserving.loc[deserving["DESERVES"] == "1st", "Player"])
@@ -397,10 +529,24 @@ def allnba_table(d):
             bits.append(f"they take {r.Player} instead, {ordinal(rk)[0] if rk else 'well down'} in wins added"
                         + (f" after playing {int(gp[k])} of his team’s {int(team_games[k])} games" if gp.get(k, 99) < 0.8 * team_games.get(k, 0) else ""))
         paras.append(("Swaps." if len(bits) > 2 else "One swap.", "; ".join(bits) + "."))
-    return table("All-NBA", "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
-                 lead='<span role="columnheader" class="r">#</span>'), notes(
+    html_out = table("All-NBA", "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
+                     lead='<span role="columnheader" class="r">#</span>', accent=ACCENT["allnba"])
+    return _chips(html_out), notes(
         paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. Chance is his chance of making "
                "any team; even the top players stop near 80%, because they still have to play 65 games.")
+
+
+def _chips(text):
+    """Turn the @chip:1st / @arrow: markers in the All-NBA table into tier chips: gold, silver, bronze."""
+    import re
+
+    def chip(m):
+        tier, arrow = m.group(1), m.group(2) or ""
+        fg, bg = TIER[tier]
+        a = f'<span class="arr">{e(arrow.strip())}</span>' if arrow else ""
+        return f'<span class="chip" style="color: {fg}; background: {bg}">{tier}</span>{a}'
+    text = re.sub(r"@chip:(1st|2nd|3rd)(?:@arrow:([^<]+))?", chip, text)
+    return re.sub(r"—@arrow:([^<]+)", lambda m: f'—<span class="arr">{e(m.group(1).strip())}</span>', text)
 
 
 def _join(names):
@@ -435,6 +581,26 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#A3A8B2}
 .pill{padding:6px 12px;border:1px solid #23262D;border-radius:999px;color:#A3A8B2}
 .chart{overflow-x:auto}
+.hero{position:relative}
+.hero::before{content:"";position:absolute;inset:-260px -400px -200px -400px;z-index:-1;pointer-events:none;
+  background:radial-gradient(closest-side at 32% 48%,rgba(110,168,255,.15),transparent),
+             radial-gradient(closest-side at 55% 40%,rgba(183,148,246,.10),transparent),
+             radial-gradient(closest-side at 72% 58%,rgba(246,195,67,.06),transparent)}
+.page{position:relative;z-index:0;overflow:hidden}
+button.pill{font:inherit;font-size:13px;background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.mark{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.heat{display:inline-block;padding:2px 6px;border-radius:4px;margin:-2px -6px -2px 0}
+.chip{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:500}
+.arr{margin-left:4px;color:#EEF0F3}
+button.sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;letter-spacing:inherit}
+button.sort:hover{color:#EEF0F3}
+button.sort.on{color:var(--accent)}
+button.sort .arrow::after{content:"";}
+button.sort.on .arrow::after{content:"↓"}
+button.sort.on.up .arrow::after{content:"↑"}
+button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
 @media (max-width:600px){
 h1{font-size:40px}
 .chart{direction:rtl}.chart svg{min-width:600px;direction:ltr}
@@ -450,15 +616,15 @@ h1{font-size:40px}
 
 def page(d):
     wide, lead, chart, legend = mvp_chart(d)
+    races = race_data(d)
     h, sub = headline(wide, lead)
-    roy = d["now"][d["now"]["AWARD"] == "Rookie of the Year"].sort_values("CHANCE", ascending=False).head(5)
+    chart_inner = chart.split(">", 2)[2].rsplit("</svg>", 1)[0] if "<svg" in chart else ""      # no-script fallback: MVP
     mvp_t, mvp_n = mvp_table(d)
     mip_t, mip_n = mip_table(d)
     dpoy_t, dpoy_n = dpoy_table(d)
     nba_t, nba_n = allnba_table(d)
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
-    pill = lambda href, text: f'<a class="pill" href="{href}">{text}</a>'
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -477,51 +643,52 @@ def page(d):
 <div style="display: flex; gap: 24px; flex-wrap: wrap"><a href="#" style="color: {INK}">Awards</a></div>
 </nav>
 
-<header style="display: flex; flex-direction: column; gap: 14px">
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Awards race · {SEASON} · updated {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<nav aria-label="Awards on this page" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px">
-{pill('#mvp', 'MVP')}{pill('#roy', 'Rookie of the Year')}{pill('#mip-dpoy', 'Most Improved')}{pill('#mip-dpoy', 'Defensive Player')}{pill('#allnba', 'All-NBA')}
-</nav>
+<div role="tablist" aria-label="Award shown in the chart" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px">
+{"".join(f'<button class="tab pill" role="tab" data-race="{k}"><span class="dot" style="background: {c}"></span>{e(lab)}</button>' for k, lab, _, _, c in RACES)}
+</div>
 </header>
 
-<section id="mvp" style="display: flex; flex-wrap: wrap; gap: 40px">
+<section id="chart" style="display: flex; flex-wrap: wrap; gap: 40px">
 <div style="flex: 999 1 560px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px">
-<h2>MVP · chance of winning, day by day</h2><div class="legend">{legend}</div>
+<h2 id="chart-title">MVP · chance of winning, day by day</h2><div class="legend" id="chart-legend">{legend}</div>
 </div>
-{chart}
+<div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 </div>
-<div id="roy" style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
-{section_head('Rookie of the Year', 'Chance of winning')}
-{bars(list(zip(roy['Player'], roy['TEAM'], roy['CHANCE'])), max(0.5, roy['CHANCE'].max()))}
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 3px"><h2 id="today-title">Today</h2><div class="sub" id="today-sub"></div></div>
+<div id="today-bars" style="display: flex; flex-direction: column; gap: 14px"></div>
 </div>
 </section>
 
 <section class="pair" id="mvp-views">
-<div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it')}{mvp_t}</div>
+<div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it', ACCENT['mvp'])}{mvp_t}</div>
 <div class="side">{mvp_n}</div>
 </section>
 
 <section class="grid2" id="mip-dpoy">
-<div class="card">{section_head('Most Improved', 'Our voter model’s chance of winning, beside the market and who has improved most')}{mip_t}{mip_n}</div>
-<div class="card">{section_head('Defensive Player of the Year', 'Our voter model’s chance of winning, the market, who deserves it, and how hard his assignments are')}{dpoy_t}{dpoy_n}</div>
+<div class="card">{section_head('Most Improved', 'Our voter model’s chance of winning, beside the market and who has improved most', ACCENT['mip'])}{mip_t}{mip_n}</div>
+<div class="card">{section_head('Defensive Player of the Year', 'Our voter model’s chance of winning, the market, who deserves it, and how hard his assignments are', ACCENT['dpoy'])}{dpoy_t}{dpoy_n}</div>
 </section>
 
-<section class="pair" id="allnba">
-<div class="main">{section_head('All-NBA · who deserves it, and where voters will put him', 'Ranked by wins added so far; five a team, no positions')}{nba_t}</div>
+<section class="pair" id="allnba-table">
+<div class="main">{section_head('All-NBA · who deserves it, and where voters will put him', 'Ranked by wins added so far; five a team, no positions', ACCENT['allnba'])}{nba_t}</div>
 <div class="side">{nba_n}</div>
 </section>
 
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px; max-width: 760px">
-<span style="color: {MUTED}">How to read this.</span> The MVP chart, Rookie of the Year and every “Voters” column predict how voters
+<span style="color: {MUTED}">How to read this.</span> The chart, the list beside it and every “Voters” column predict how voters
 will vote, from models trained on every vote since 2015-16. “Deserving” ranks who has actually earned it, and the two can disagree.
 “Market” is the Polymarket price on {mday}, with the house margin taken out; a dash means the market doesn’t list him.
 Early in the season a hot or cold week moves these a lot.
 </footer>
 
 </div></div>
+<script>{CHART_JS.replace("__RACES__", races)}</script>
 </body>
 </html>
 """
