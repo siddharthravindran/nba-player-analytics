@@ -21,6 +21,9 @@ from this season (Daniels vs. Curry on All-NBA is a good one). -->
 
 ## roy
 
+## allrookie
+<!-- All-Rookie: what voters reward in rookies, and why early-season chances are softened -->
+
 ## mip
 <!-- Your bounce-back point: why change from a player's best recent season, not just last season. Franz is the example. -->
 

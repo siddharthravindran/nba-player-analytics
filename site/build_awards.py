@@ -38,6 +38,7 @@ MVP_LINES = ["#6EA8FF", "#FFB547"]          # the race's top two today; everyone
 # the chart's races: tab id, label, history AWARD, what CHANCE is, accent (the leader's line, the tab, the section marks)
 RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("roy", "Rookie of the Year", "Rookie of the Year", "chance of winning", "#4FD1C5"),
+         ("allrookie", "All-Rookie", "All-Rookie", "chance of making a team", "#A5F3FC"),
          ("mip", "Most Improved", "Most Improved (win)", "chance of winning", "#B794F6"),
          ("dpoy", "Defensive Player", "Defensive Player of the Year", "chance of winning", "#34D399"),
          ("smoy", "Sixth Man", "Sixth Man of the Year", "chance of winning", "#F6AD55"),
@@ -94,10 +95,12 @@ def gather():
     nba_v = _quiet(A.fit_allnba_model, df, model, verbose=False)
     def_v = _quiet(A.fit_alldefense_model, df, model, verbose=False)
     star_v = _quiet(A.fit_allstar_model, df, model, verbose=False)
+    rook_v = _quiet(A.fit_allrookie_model, df, model, verbose=False)
     by_season = star_v.check.groupby("SEASON", as_index=False)[["RIGHT_OF_12", "TOP_SCORERS", "TOP_RATING"]].sum()
     star_v.check = by_season.rename(columns={"RIGHT_OF_12": "RIGHT_OF_24", "TOP_SCORERS": "BY_POINTS", "TOP_RATING": "BY_RATING"})
     models = dict(mvp=_quiet(A.fit_mvp_model, df, model, verbose=False), roy=_quiet(A.fit_roy_model, df, model, verbose=False),
-                  mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allstar=star_v, allnba=nba_v, alldef=def_v)
+                  mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allstar=star_v, allnba=nba_v, alldef=def_v,
+                  allrookie=rook_v)
     d = dict(
         today=today, hist=hist, now=now,
         mip=_quiet(A.predict_mip, mip_v, df, model, SEASON, top=None, winner=mip_w),
@@ -108,6 +111,8 @@ def gather():
         nba_des=_quiet(A.deserving_allnba, df, model, bpm, SEASON, next_up=1000),
         **{"def": _quiet(A.pick_all_defense, model, df, SEASON, top=None, voters=def_v)},
         def_des=_quiet(A.deserving_alldefense, df, model, bpm, SEASON, next_up=1000),
+        rook=_quiet(A.predict_allrookie, rook_v, df, model, SEASON, top=None),
+        rook_des=_quiet(A.deserving_allrookie, df, model, bpm, SEASON),
         models=models,
         star=_quiet(A.predict_allstars, star_v, df, model, SEASON, next_up=40),
         star_des=_quiet(A.deserving_allstars, df, model, bpm, SEASON, voters=star_v),
@@ -358,7 +363,7 @@ def race_data(d, heads=None):
         else:
             hl = ("", "")
         teams_view = None
-        proj = {"allnba": d.get("nba"), "alldef": d.get("def")}.get(key)
+        proj = {"allnba": d.get("nba"), "alldef": d.get("def"), "allrookie": d.get("rook")}.get(key)
         if proj is not None:
             teams_view = {}
             for t in sorted(set(proj["PROJECTED"]) - {""}, key=TEAM_ORDER.get):
@@ -722,6 +727,13 @@ def allnba_table(d):
                        "near 80% for some team, because they still have to play 65 games.")
 
 
+def allrookie_table(d):
+    return teams_table(d, "allrookie", d["rook"], d["rook_des"], "All-Rookie", ("1st", "2nd"), "wins added",
+                       "Chance is his chance of making the team shown (either team under All 10). There is no games minimum "
+                       "for this one. Early in the season the chances are pulled toward each other: in past seasons a "
+                       "rookie's first weeks said much less about his spring than the model's full-season fit assumes.")
+
+
 def alldef_table(d):
     return teams_table(d, "alldef", d["def"], d["def_des"], "All-Defensive", ("1st", "2nd"), "defensive wins added",
                        "Chance is his chance of making the team shown (either team under All 10). Voters lean on reputation here, so a first-timer "
@@ -908,6 +920,7 @@ SCORE = {
     "smoy": ("winner", "WINNER_RANK", [("the top-scoring bench player", "TOP_SCORER_RANK")]),
     "allstar": ("spots", "RIGHT_OF_24", [("each conference's 12 top scorers", "BY_POINTS"), ("each conference's 12 best impact ratings", "BY_RATING")]),
     "allnba": ("spots", "RIGHT_OF_15", [("the top 15 in wins added", "BY_WINS"), ("the top 15 in BPM", "BY_BPM"), ("the top 15 scorers", "BY_POINTS")]),
+    "allrookie": ("spots", "RIGHT_OF_10", [("the 10 top-scoring rookies", "BY_POINTS"), ("the 10 rookies playing the most minutes", "BY_MINUTES")]),
     "alldef": ("spots", "RIGHT_OF_10", [("the top 10 in defensive impact rating", "BY_D_RATING"), ("the top 10 in defensive BPM", "BY_DBPM"),
                                          ("the top 10 in steals plus blocks", "BY_STOCKS")]),
 }
@@ -1130,9 +1143,10 @@ def page(d):
     dpoy_t, dpoy_n = dpoy_table(d)
     nba_t, nba_n, nba_h = allnba_table(d)
     def_t, def_n, def_h = alldef_table(d)
+    rook_t, rook_n, rook_h = allrookie_table(d)
     star_t, star_h, star_n = allstar_table(d)
     smoy_t, smoy_n = smoy_table(d)
-    races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h})
+    races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h, "allrookie": rook_h})
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
     return f"""<!doctype html>
@@ -1204,6 +1218,11 @@ def page(d):
 <section class="pair view" data-view="allnba" id="allnba-table">
 <div class="main">{section_head('All-NBA · who deserves it, and where voters will put him', 'Ranked by wins added so far; five a team, no positions', ACCENT['allnba'])}{nba_t}</div>
 <div class="side">{nba_n}</div>
+</section>
+
+<section class="pair view" data-view="allrookie" id="allrookie-table">
+<div class="main">{section_head('All-Rookie · who deserves it, and where voters will put him', 'Ranked by wins added so far among rookies; five a team, no positions', ACCENT['allrookie'])}{rook_t}</div>
+<div class="side">{rook_n}</div>
 </section>
 
 <section class="pair view" data-view="alldef" id="alldef-table">

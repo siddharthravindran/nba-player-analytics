@@ -165,6 +165,30 @@ def _alldefense_selections(refresh=False):
     return long[["name_key", "yr", "weight"]]
 
 
+def _allrookie_selections(refresh=False):
+    """All-Rookie teams from Basketball-Reference, one row per selection: name_key, yr, weight (1st = 2, 2nd = 1)."""
+    cache = DATA_DIR / "allrookie_raw.parquet"
+    if cache.exists() and not refresh:
+        raw = pd.read_parquet(cache)
+    else:
+        from io import StringIO
+        html = _get("https://www.basketball-reference.com/awards/all_rookie.html")
+        start = html.find('<table', html.find('id="div_awards_all_rookie"'))
+        raw = pd.read_html(StringIO(html[start:html.find("</table>", start) + 8]))[0]
+        raw.columns = [str(c) for c in raw.columns]
+        raw = raw.astype(object).where(raw.notna(), None).astype("string")
+        raw.to_parquet(cache)
+    raw = raw[raw["Lg"] == "NBA"]
+    long = raw.melt(id_vars=["Season", "Tm"], value_vars=[c for c in raw.columns if c.startswith("Unnamed")],
+                    value_name="player").dropna(subset=["player"])
+    long["name_key"] = long["player"].str.replace(r"\s*\(T\)$", "", regex=True).map(norm_name)
+    long["name_key"] = long["name_key"].replace({"gregory jackson": "gg jackson"})       # NBA.com's name for him
+    long["yr"] = long["Season"].str[:4].astype(int)
+    long["SEASON"] = long["Season"]
+    long["weight"] = long["Tm"].map({"1st": 2, "2nd": 1})
+    return long[["name_key", "yr", "SEASON", "weight"]]
+
+
 def _mip_selections(refresh=False):
     """Top five in each season's Most Improved Player vote (Basketball-Reference): name_key, yr, weight, finish."""
     cache = DATA_DIR / "mip_voting.parquet"
@@ -1393,7 +1417,10 @@ def _win_chances(s, reach, sims=20_000, seed=0):
 # or the impact rating, 10-11 seasons, each season held out): Sixth Man leaders at 16 games were claimed at 80% and won
 # 2 of 10, Most Improved 57% and 2 of 10, and flattening helped both. It did not help MVP or Rookie of the Year
 # reliably, so they are left alone. The exponents: temperature x (games / 82) ** k.
-EARLY_FLATTEN = {"smoy": 1.0, "mip": 0.4}
+EARLY_FLATTEN = {"smoy": 1.0, "mip": 0.4,
+                 # All-Rookie: past rookie pools rebuilt from their first months (monthly splits, 2016-17 on) wanted the
+                 # score times 0.40 of its full-season value at ~22 games, 0.47 at ~36, 0.61 at ~51: about (games/82)^0.75
+                 "rookie": 0.75}
 
 
 def _early(award, games):
@@ -1716,7 +1743,7 @@ _allstar_cache = {}
 AWARD_HISTORY = DATA_DIR / "award_history.parquet"
 AWARD_ORDER = ["MVP", "MVP (B-Ref tracker)", "All-NBA", "All-NBA (1st)", "All-NBA (2nd)", "All-NBA (3rd)", "All-Star",
                "All-Defensive", "All-Defensive (1st)", "All-Defensive (2nd)", "Most Improved", "Most Improved (win)", "Defensive Player of the Year",
-               "Rookie of the Year", "Sixth Man of the Year"]
+               "Rookie of the Year", "All-Rookie", "All-Rookie (1st)", "All-Rookie (2nd)", "Sixth Man of the Year"]
 
 
 def _for_history(df_master, season):
@@ -1761,6 +1788,7 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
         mip_win = fit_mip_winner_model(dm, rating_model, penalty=pen.get("Most Improved (win)"), verbose=False)
         dpoy = fit_dpoy_model(dm, rating_model, penalty=pen.get("Defensive Player of the Year"), verbose=False)
         mvp = fit_mvp_model(dm, rating_model, penalty=pen.get("MVP"), verbose=False)
+        rook = fit_allrookie_model(dm, rating_model, penalty=pen.get("All-Rookie"), verbose=False)
         parts = {
             "MVP": predict_mvp(mvp, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"}),
             "All-NBA": predict_allnba(nba, dm, rating_model, season, top=None),
@@ -1768,9 +1796,10 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
                         .assign(CHANCE=lambda t: t["PICK_CHANCE"]),       # games missed by the vote count
             "All-Defensive": pick_all_defense(rating_model, dm, season, top=None, voters=dfn),
             "Most Improved": predict_mip(mip, dm, rating_model, season, top=None, winner=mip_win),
+            "All-Rookie": predict_allrookie(rook, dm, rating_model, season, top=None),
         }
         parts["Most Improved (win)"] = parts["Most Improved"].assign(CHANCE=lambda t: t["WIN_PCT"] / 100)
-        for award, teams in (("All-NBA", ("1st", "2nd", "3rd")), ("All-Defensive", ("1st", "2nd"))):
+        for award, teams in (("All-NBA", ("1st", "2nd", "3rd")), ("All-Defensive", ("1st", "2nd")), ("All-Rookie", ("1st", "2nd"))):
             for t in teams:
                 parts[f"{award} ({t})"] = parts[award].assign(CHANCE=lambda x, c=f"CHANCE_{t.upper()}": x[c])
         parts["Defensive Player of the Year"] = predict_dpoy(dpoy, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"})
@@ -1793,7 +1822,7 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
     out = pd.concat(out, ignore_index=True)
     out.attrs["penalties"] = {**group_pens, "All-NBA": nba.penalty, "All-Star": star.penalty, "All-Defensive": dfn.penalty,
                               "Most Improved": mip.penalty, "Most Improved (win)": mip_win.penalty,
-                              "Defensive Player of the Year": dpoy.penalty, "MVP": mvp.penalty}
+                              "Defensive Player of the Year": dpoy.penalty, "MVP": mvp.penalty, "All-Rookie": rook.penalty}
     return out
 
 
@@ -2159,6 +2188,119 @@ def fit_roy_model(df_master, rating_model, penalty=None, verbose=True):
 def predict_roy(voters, df_master, rating_model, season="2026-27", top=10):
     """Each rookie's percentage chance of winning Rookie of the Year, for a season (WIN_PCT adds up to 100 over the pool). KNOWN_ABSENCES count as games missed (OUT)."""
     return _predict_group(voters, df_master, rating_model, season, top, "Rookie of the Year")
+
+
+# ---------------------------------------------------------------- All-Rookie
+# Voters: a logistic model of who makes either team, on the Rookie of the Year pool and inputs (_VOTE_STATS["roy"],
+# standardized within each season), each season predicted without seeing it. Chances come from simulating the vote
+# (_simulate_teams), like All-NBA, but with no 65-game rule: All-Rookie doesn't have one.
+# Held out, 2016-17 to 2025-26: 86 of 99 picks right and 47 of 50 First Team, against 76 for the ten top scorers and
+# 75 for the most minutes (TEAM_NOISE 1.25 was about the best noise here too).
+
+ROOKIE_TEAM_NAMES = DEFENSE_TEAM_NAMES
+ALLROOKIE_PENALTIES = (0.1, 0.3, 1.0, 3.0, 10.0)
+
+
+def _allrookie_frame(df_master, rating_model):
+    d = _award_pool(df_master, rating_model, "roy")
+    picks = _allrookie_selections().set_index(["name_key", "SEASON"])["weight"]
+    d["PICK"] = [int(picks.get((k, s), 0)) for k, s in zip(d["key"], d["SEASON"])]
+    stats = _VOTE_STATS["roy"]
+    X = d[stats].apply(pd.to_numeric, errors="coerce")
+    Z = ((X - X.groupby(d["SEASON"]).transform("mean")) / X.groupby(d["SEASON"]).transform("std")).clip(-5, 5).fillna(0)
+    return d, Z
+
+
+def fit_allrookie_model(df_master, rating_model, penalty=None, verbose=True):
+    """All-Rookie voting model: who makes either team, from the Rookie of the Year inputs. .check is the season-by-season
+    test, with the projection made the way predict_allrookie makes it (simulated vote, _project_teams)."""
+    d, Zf = _allrookie_frame(df_master, rating_model)
+    stats, Z = list(Zf.columns), Zf.to_numpy(float)
+    seasons = sorted(s for s in d["SEASON"].unique() if s < max(SEASONS))
+    known = d["SEASON"].isin(seasons).to_numpy()
+    y = (d["PICK"] > 0).to_numpy()
+
+    def held_out(C):
+        sc = np.full(len(d), np.nan)
+        for s in seasons:
+            t = (d["SEASON"] == s).to_numpy()
+            sc[t] = LogisticRegression(C=C, max_iter=5000).fit(Z[known & ~t], y[known & ~t]).decision_function(Z[t])
+        return sc
+
+    if penalty is None:
+        def loss(C):
+            p = (1 / (1 + np.exp(-held_out(C)[known]))).clip(1e-6, 1 - 1e-6)
+            return float(-(np.where(y[known], np.log(p), np.log(1 - p))).mean())
+        penalty = min(ALLROOKIE_PENALTIES, key=loss)
+    score = held_out(penalty)
+    real_of = {2: "1st", 1: "2nd", 0: ""}
+    rows, missed = [], []
+    for s in seasons:
+        here = d[d["SEASON"] == s]
+        sc = score[(d["SEASON"] == s).to_numpy()]
+        teams = _simulate_teams(here, sc, ROOKIE_TEAM_NAMES, sims=4000)
+        team, _ = _project_teams(teams, pd.Series(True, index=here.index), ROOKIE_TEAM_NAMES)
+        real = here["PICK"].map(real_of)
+        hit = (team != "") & (real != "")
+        actual = set(real[real != ""].index)
+        rows.append({"SEASON": s, "RIGHT_OF_10": int(hit.sum()), "FIRST_TEAM_OF_5": int(((team == "1st") & (real == "1st")).sum()),
+                     "SAME_TEAM": int(((team == real) & hit).sum()),
+                     "BY_POINTS": len(set(here.nlargest(10, "PTS").index) & actual),
+                     "BY_MINUTES": len(set(here.nlargest(10, "MINUTES_PG").index) & actual)})
+        chance = teams.sum(axis=1)
+        for idx in ((team != "") ^ (real != "")).pipe(lambda w: w[w]).index:
+            missed.append({"SEASON": s, "Player": here.at[idx, "PLAYER_NAME"], "PROJECTED": team[idx], "ACTUAL": real[idx],
+                           "CHANCE": float(chance[idx]), "GP": int(here.at[idx, "GAMES"])})
+    check = pd.DataFrame(rows)
+    fit = LogisticRegression(C=penalty, max_iter=5000).fit(Z[known], y[known])
+    weights = pd.Series(fit.coef_[0], index=stats).sort_values(key=np.abs, ascending=False)
+    if verbose:
+        print(f"\nAll-Rookie voting model: {int(y[known].sum())} selections over {len(seasons)} seasons, penalty C={penalty:g}")
+        print(f"Each season predicted without seeing it: {check['RIGHT_OF_10'].sum()} of {10 * len(seasons)} spots right, "
+              f"first team {check['FIRST_TEAM_OF_5'].sum()} of {5 * len(seasons)}")
+        print(f"  for comparison, the ten top scorers get {check['BY_POINTS'].sum()}, the most minutes {check['BY_MINUTES'].sum()}")
+        print("What voters reward: " + ", ".join(f"{k} ({v:+.2f})" for k, v in weights.head(6).items()))
+    return AllNBAModel(weights, float(fit.intercept_[0]), penalty, seasons, check, pd.DataFrame(missed), "rookie")
+
+
+def predict_allrookie(voters, df_master, rating_model, season="2026-27", top=20):
+    """Each rookie's chance of an All-Rookie team, best first, with the projected teams.
+
+    CHANCE      probability of making either team, from simulated votes that always fill ten spots (TEAM_NOISE)
+    CHANCE_1ST, CHANCE_2ND   the same for each team; they add up to CHANCE, and each team's to 5
+    PROJECTED   1st / 2nd: the likeliest ten, each on the team he is likeliest to make (_project_teams)
+    KNOWN_ABSENCES count as games missed, as in predict_roy. A season in progress is softened by _early("rookie")."""
+    d, Zf = _allrookie_frame(df_master, rating_model)
+    here = (d["SEASON"] == season).to_numpy()
+    if not here.any():
+        raise ValueError(f"no rookies for {season}")
+    cur = d[here]
+    score = Zf[here].to_numpy(float) @ voters.weights.reindex(Zf.columns).to_numpy() + voters.intercept
+    in_progress = season == max(SEASONS) and cur["SHARE"].max() == 0
+    if in_progress and KNOWN_ABSENCES:
+        _, shift, can = _absence_shift(d, cur, "roy")
+        score = np.where(can, score - voters.weights["GAMES"] * shift, -np.inf)
+    if in_progress:                              # a rookie's first weeks say less about his season (EARLY_FLATTEN)
+        score = score * _early("rookie", cur["GAMES"].max())
+    teams = _simulate_teams(cur, score, ROOKIE_TEAM_NAMES)
+    projected, points = _project_teams(teams, pd.Series(np.isfinite(score), index=cur.index), ROOKIE_TEAM_NAMES)
+    out = pd.DataFrame({"Player": cur["PLAYER_NAME"], "TEAM": cur["TEAM_ABBREVIATION"], "GP": cur["GAMES"].astype(int),
+                        "MIN": cur["MINUTES_PG"].round(1), "PTS": cur["PTS"].round(1), "REB": cur["REB"].round(1),
+                        "AST": cur["AST"].round(1), "TS_PCT": cur["TS_PCT"].round(3), "RATING": cur["RATING"].round(2),
+                        "CHANCE": teams.sum(axis=1), "CHANCE_1ST": teams["1st"], "CHANCE_2ND": teams["2nd"],
+                        "PROJECTED": projected, "_POINTS": points})
+    out = out.sort_values("CHANCE", ascending=False).drop(columns="_POINTS").reset_index(drop=True)
+    out.insert(0, "RANK", np.arange(1, len(out) + 1))
+    out.attrs.update(season=season, title="All-Rookie")
+    return out.head(top) if top else out
+
+
+def deserving_allrookie(df_master, rating_model, bpm_model=None, season="2026-27", spots=10):
+    """Who has earned the All-Rookie teams: the Rookie of the Year deserving list (wins added), top five First Team,
+    next five Second. DESERVES is "1st", "2nd" or ""."""
+    d = deserving_roy(df_master, rating_model, bpm_model, season, top=1000, market=False).sort_values("RANK").reset_index(drop=True)
+    d["DESERVES"] = np.where(d["RANK"] <= 5, "1st", np.where(d["RANK"] <= spots, "2nd", ""))
+    return d
 
 
 def fit_smoy_model(df_master, rating_model, penalty=None, verbose=True):
