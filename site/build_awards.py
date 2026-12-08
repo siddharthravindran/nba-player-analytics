@@ -337,12 +337,11 @@ def team_headline(label, word, members, now, placed):
 
 
 TEAM_WORD = {"1st": "First", "2nd": "Second", "3rd": "Third"}
-STAR_BUBBLE_IN, STAR_BUBBLE_OUT = 4, 3            # an All-Star conference chart: his last four picks and the next three
+STAR_SHOW_OUT = 3                                 # an All-Star conference chart: all twelve, and the next three
 
 
 def conference_views(d, wide, teams, label, hl):
-    """All-Star one conference at a time: twelve picks each, and the top of each sits near 100% all season, so the
-    chart is the bubble: the last STAR_BUBBLE_IN of the twelve and the STAR_BUBBLE_OUT closest outside, by the chart's
+    """All-Star one conference at a time: the twelve picks and the STAR_SHOW_OUT closest outside, by the chart's
     own numbers (saved the history's way: no Basketball-Reference stats, no teammate tax). When the table's live
     projection has a different twelve, the subline says so."""
     vote = d["star"]
@@ -356,7 +355,7 @@ def conference_views(d, wide, teams, label, hl):
         wc = wide[cols]
         now = wc.iloc[-1].sort_values(ascending=False)
         mem, out_ = list(now.index[:12]), list(now.index[12:])
-        shown = sorted(mem[-STAR_BUBBLE_IN:] + out_[:STAR_BUBBLE_OUT], key=lambda p: -now[p])
+        shown = sorted(mem + out_[:STAR_SHOW_OUT], key=lambda p: -now[p])
         h, sub = hl
         if mem and out_:
             weak, nxt = mem[-1], out_[0]
@@ -371,7 +370,7 @@ def conference_views(d, wide, teams, label, hl):
                 sub += (" The table below, with this season’s Basketball-Reference stats and the teammate tax, has "
                         + _join([show(p) for p in ins]) + " in" + (" for " + _join([show(p) for p in outs]) if outs else "") + ".")
         f0 = wc.index[0]
-        views[conf] = dict(label=f"{label} · {conf}", what="chance of being picked, the last spots", h=h, sub=sub,
+        views[conf] = dict(label=f"{label} · {conf}", what="chance of being picked", h=h, sub=sub,
                            moves=week_moves(wc, teams), start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wc.index],
                            labels=[day(x) for x in wc.index],
                            series=[dict(name=show(p), vals=[round(float(v), 4) for v in wc[p]]) for p in shown],
@@ -497,7 +496,7 @@ function draw(key) {
   const gaps = r.days.some((t, i) => i && t - r.days[i - 1] > 2);
   document.getElementById('chart-legend').innerHTML = r.series.slice(0, 2).map((s, j) =>
       `<span><span class="key" style="background:${colors[j]}"></span>${esc(s.name.split(' ').slice(-1)[0])}</span>`).join('')
-    + (r.series.length > 2 ? `<span><span class="key" style="background:#5B616B;height:1px"></span>Next ${['', 'one', 'two', 'three', 'four', 'five'][r.series.length - 2] || r.series.length - 2}</span>` : '')
+    + (r.series.length > 2 ? `<span><span class="key" style="background:#5B616B;height:1px"></span>${r.series.length > 7 ? 'Everyone else' : 'Next ' + ['', 'one', 'two', 'three', 'four', 'five'][r.series.length - 2]}</span>` : '')
     + (gaps ? '<span><svg width="16" height="4" style="vertical-align:middle;margin-right:6px" aria-hidden="true"><line x1="0" y1="2" x2="16" y2="2" stroke="#A3A8B2" stroke-width="2" stroke-dasharray="3 3"/></svg>No update those days</span>' : '');
   const barTop = Math.max(.5, r.today[0] ? r.today[0].v : .5);
   document.getElementById('today-title').innerHTML = `<span class="mark" style="background:${r.accent}"></span>${esc(r.label)} · today`;
