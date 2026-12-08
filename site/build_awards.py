@@ -347,6 +347,7 @@ def conference_views(d, wide, teams, label, hl):
     vote = d["star"]
     conf_of = dict(zip(vote["Player"].map(A.norm_name), vote["CONF"]))
     live = set(vote.loc[vote["SPOT"] != "next", "Player"].map(A.norm_name))
+    starters = set(vote.loc[vote["SPOT"] == "starter", "Player"].map(A.norm_name))
     views = {}
     for conf in ("East", "West"):
         cols = [p for p in wide.columns if conf_of.get(A.norm_name(p)) == conf]
@@ -355,7 +356,9 @@ def conference_views(d, wide, teams, label, hl):
         wc = wide[cols]
         now = wc.iloc[-1].sort_values(ascending=False)
         mem, out_ = list(now.index[:12]), list(now.index[12:])
-        shown = sorted(mem + out_[:STAR_SHOW_OUT], key=lambda p: -now[p])
+        start = [p for p in mem if A.norm_name(p) in starters]
+        groups = {f"{conf} starters": start,                                     # the five the vote seeds as starters
+                  f"{conf} reserves": [p for p in mem if p not in start] + out_[:STAR_SHOW_OUT]}
         h, sub = hl
         if mem and out_:
             weak, nxt = mem[-1], out_[0]
@@ -370,11 +373,14 @@ def conference_views(d, wide, teams, label, hl):
                 sub += (" The table below, with this season’s Basketball-Reference stats and the teammate tax, has "
                         + _join([show(p) for p in ins]) + " in" + (" for " + _join([show(p) for p in outs]) if outs else "") + ".")
         f0 = wc.index[0]
-        views[conf] = dict(label=f"{label} · {conf}", what="chance of being picked", h=h, sub=sub,
-                           moves=week_moves(wc, teams), start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wc.index],
-                           labels=[day(x) for x in wc.index],
-                           series=[dict(name=show(p), vals=[round(float(v), 4) for v in wc[p]]) for p in shown],
-                           today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now[p]), 4)) for p in shown])
+        for name, shown in groups.items():
+            shown = sorted(shown, key=lambda p: -now[p])
+            kind = name.split()[1]
+            views[name] = dict(label=f"{label} · {conf} {kind}", what="chance of making the team", h=h, sub=sub,
+                               moves=week_moves(wc[shown], teams) if shown else None, start=f"{f0:%Y-%m-%d}",
+                               days=[(x - f0).days for x in wc.index], labels=[day(x) for x in wc.index],
+                               series=[dict(name=show(p), vals=[round(float(v), 4) for v in wc[p]]) for p in shown],
+                               today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now[p]), 4)) for p in shown])
     return views or None
 
 
@@ -575,12 +581,14 @@ document.querySelectorAll('.seg:not(.cseg)').forEach((g) => { const box = g.pare
   const key = box.closest('.view') ? box.closest('.view').dataset.view : null;
   g.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => {
     tier(box, b.dataset.tier);
-    if (key && RACES[key] && RACES[key].teams && RACES[key].teams[b.dataset.tier]) {
-      pick[key] = b.dataset.tier; if (current === key) draw(key); } }));
+    const views = key && RACES[key] && RACES[key].teams ? Object.keys(RACES[key].teams) : [];
+    const to = views.includes(b.dataset.tier) ? b.dataset.tier
+      : (pick[key] && pick[key].split(' ')[0] === b.dataset.tier) ? pick[key] : views.find((k) => k.split(' ')[0] === b.dataset.tier);
+    if (to) { pick[key] = to; if (current === key) draw(key); } }));
   tier(box, g.querySelector('.segb.on').dataset.tier); });
 function syncTable(key) {
   const v = document.querySelector(`.view[data-view="${key}"] .seg`);
-  if (v) tier(v.parentElement, pick[key]);
+  if (v) tier(v.parentElement, pick[key].split(' ')[0]);          // "East reserves" -> the table's East
 }
 
 // sortable tables: best first on the first click, the other way on the second
