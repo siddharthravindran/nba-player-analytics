@@ -38,10 +38,11 @@ MVP_LINES = ["#6EA8FF", "#FFB547"]          # the race's top two today; everyone
 RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("roy", "Rookie of the Year", "Rookie of the Year", "chance of winning", "#4FD1C5"),
          ("mip", "Most Improved", "Most Improved (win)", "chance of winning", "#B794F6"),
+         ("dpoy", "Defensive Player", "Defensive Player of the Year", "chance of winning", "#34D399"),
          ("smoy", "Sixth Man", "Sixth Man of the Year", "chance of winning", "#F6AD55"),
          ("allnba", "All-NBA", "All-NBA", "chance of making a team", "#F6C343"),
-         ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#68D391")]
-ACCENT = {r[0]: r[4] for r in RACES} | {"dpoy": "#68D391"}
+         ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#A3E635")]
+ACCENT = {r[0]: r[4] for r in RACES}
 TIER = {"1st": ("#F6C343", "rgba(246,195,67,.14)"), "2nd": ("#C9D1DC", "rgba(201,209,220,.12)"),
         "3rd": ("#E0A274", "rgba(224,162,116,.14)")}
 INK, DIM, MUTED, LINE = "#EEF0F3", "#7C828D", "#A3A8B2", "#23262D"
@@ -172,8 +173,8 @@ def table(label, cls, cols, heads, rows, lead="", sortable=False, accent=None):
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}">{lead}'
             f'<span role="columnheader">Player</span>' + "".join(h(i, t) for i, t in enumerate(heads)) + "</div>")
     body = ""
-    for name, team, vals, pre, line in rows:
-        body += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}; border-bottom-color: {line}">{pre}'
+    for name, team, vals, pre, line, *attrs in rows:
+        body += (f'<div role="row" class="trow body"{attrs[0] if attrs else ""} style="grid-template-columns: {cols}; border-bottom-color: {line}">{pre}'
                  + name_cell(name, team) + "".join(cell(v, accent) for v in vals) + "</div>")
     return f'<div role="table" class="tbl {cls}{" sortable" if sortable else ""}" aria-label="{e(label)}">{head}{body}</div>'
 
@@ -344,9 +345,23 @@ function draw(key) {
     b.setAttribute('aria-selected', on); b.style.background = on ? RACES[b.dataset.race].accent + '26' : '';
     b.style.borderColor = on ? RACES[b.dataset.race].accent : ''; b.style.color = on ? '#EEF0F3' : ''; });
 }
+function show(key) {
+  document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== key; });
+}
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+  show(b.dataset.race);
   draw(b.dataset.race); history.replaceState(null, '', '#' + b.dataset.race); }));
-draw(RACES[location.hash.slice(1)] ? location.hash.slice(1) : 'mvp');
+const start = RACES[location.hash.slice(1)] ? location.hash.slice(1) : 'mvp';
+draw(start); show(start);
+
+// All-NBA: one team at a time (who deserves it, and who voters put there)
+function tier(t) {
+  document.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.tier === t));
+  document.querySelectorAll('.tan .trow.body').forEach((r) => {
+    r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t); });
+}
+document.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => tier(b.dataset.tier)));
+tier('1st');
 
 // sortable tables: best first on the first click, the other way on the second
 document.querySelectorAll('.tbl.sortable').forEach((t) => {
@@ -425,7 +440,11 @@ def mvp_table(d):
 # ---------------------------------------------------------------- MIP, DPOY
 
 def mip_table(d):
-    p = d["mip"].sort_values("WIN_PCT", ascending=False).head(6)
+    p = d["mip"].copy()
+    saved = d["now"][d["now"]["AWARD"] == "Most Improved (win)"]
+    if len(saved):
+        p["WIN_PCT"] = p["Player"].map(saved.set_index("Player")["CHANCE"] * 100).fillna(0.0)
+    p = p.sort_values("WIN_PCT", ascending=False).head(6)
     market = d["markets"]["mip"][0]
     des = lookup(d["mip_des"], "RANK")
     rows = []
@@ -451,7 +470,11 @@ def mip_table(d):
 
 
 def dpoy_table(d):
-    p = d["dpoy"].sort_values("WIN_CHANCE", ascending=False).head(6)
+    p = d["dpoy"].copy()
+    saved = d["now"][d["now"]["AWARD"] == "Defensive Player of the Year"]        # what the chart shows, when saved
+    if len(saved):
+        p["WIN_CHANCE"] = p["Player"].map(saved.set_index("Player")["CHANCE"]).fillna(0.0)
+    p = p.sort_values("WIN_CHANCE", ascending=False).head(6)
     market = d["markets"]["dpoy"][0]
     des = d["dpoy_des"]
     rank, asg = lookup(des, "RANK"), lookup(des, "ASSIGNMENT_RANK")
@@ -479,6 +502,9 @@ def allnba_table(d):
     vote = d["nba"][d["nba"]["PROJECTED"] != ""]
     team_of = lookup(vote, "PROJECTED")
     chance = lookup(d["nba"], "CHANCE")
+    saved = d["now"][d["now"]["AWARD"] == "All-NBA"]                 # match the chart when today was saved
+    if len(saved):
+        chance.update(lookup(saved, "CHANCE"))
     gp = lookup(d["nba"], "GP")
     team_games = lookup(d["nba"], "TEAM_GAMES")
     deserving = des[des["RANK"] <= 15]
@@ -500,7 +526,7 @@ def allnba_table(d):
                                   (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ("" if v else "")), INK if arrow else "#5B616B"),
                                   pct(chance.get(k))],
                      f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if rank is None or pd.isna(rank) else int(rank)}</span>',
-                     "#2E323A" if rank in (5, 10) else "#1A1C21"))
+                     "#1A1C21", f' data-d="{deserves}" data-v="{v}"'))
     firsts_d = set(deserving.loc[deserving["DESERVES"] == "1st", "Player"])
     firsts_v = set(vote.loc[vote["PROJECTED"] == "1st", "Player"])
     paras = []
@@ -529,7 +555,11 @@ def allnba_table(d):
             bits.append(f"they take {r.Player} instead, {ordinal(rk)[0] if rk else 'well down'} in wins added"
                         + (f" after playing {int(gp[k])} of his team’s {int(team_games[k])} games" if gp.get(k, 99) < 0.8 * team_games.get(k, 0) else ""))
         paras.append(("Swaps." if len(bits) > 2 else "One swap.", "; ".join(bits) + "."))
-    html_out = table("All-NBA", "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
+    picker = ('<div class="seg" role="group" aria-label="Team shown">'
+              + "".join(f'<button class="segb{" on" if t == "1st" else ""}" data-tier="{t}" style="--tc: {TIER[t][0]}; --tb: {TIER[t][1]}">'
+                        f'{n} Team</button>' for t, n in (("1st", "First"), ("2nd", "Second"), ("3rd", "Third")))
+              + '<button class="segb" data-tier="all" style="--tc: #EEF0F3; --tb: rgba(238,240,243,.08)">All 15</button></div>')
+    html_out = picker + table("All-NBA", "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
                      lead='<span role="columnheader" class="r">#</span>', accent=ACCENT["allnba"])
     return _chips(html_out), notes(
         paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. Chance is his chance of making "
@@ -581,6 +611,12 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#A3A8B2}
 .pill{padding:6px 12px;border:1px solid #23262D;border-radius:999px;color:#A3A8B2}
 .chart{overflow-x:auto}
+.view[hidden],.trow[hidden]{display:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.segb{all:unset;cursor:pointer;font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid #23262D;color:#A3A8B2}
+.segb:hover{color:#EEF0F3}
+.segb.on{color:var(--tc);background:var(--tb);border-color:var(--tc)}
+.segb:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
 .hero{position:relative}
 .hero::before{content:"";position:absolute;inset:-260px -400px -200px -400px;z-index:-1;pointer-events:none;
   background:radial-gradient(closest-side at 32% 48%,rgba(110,168,255,.15),transparent),
@@ -665,17 +701,22 @@ def page(d):
 </div>
 </section>
 
-<section class="pair" id="mvp-views">
+<section class="pair view" data-view="mvp" id="mvp-views">
 <div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it', ACCENT['mvp'])}{mvp_t}</div>
 <div class="side">{mvp_n}</div>
 </section>
 
-<section class="grid2" id="mip-dpoy">
-<div class="card">{section_head('Most Improved', 'Our voter model’s chance of winning, beside the market and who has improved most', ACCENT['mip'])}{mip_t}{mip_n}</div>
-<div class="card">{section_head('Defensive Player of the Year', 'Our voter model’s chance of winning, the market, who deserves it, and how hard his assignments are', ACCENT['dpoy'])}{dpoy_t}{dpoy_n}</div>
+<section class="pair view" data-view="mip" id="mip-view">
+<div class="main">{section_head('Most Improved · three ways to call it', 'Our voter model’s chance of winning, beside the market and who has improved most', ACCENT['mip'])}{mip_t}</div>
+<div class="side">{mip_n}</div>
 </section>
 
-<section class="pair" id="allnba-table">
+<section class="pair view" data-view="dpoy" id="dpoy-view">
+<div class="main">{section_head('Defensive Player · four ways to call it', 'Our voter model’s chance of winning, the market, who deserves it, and how hard his assignments are', ACCENT['dpoy'])}{dpoy_t}</div>
+<div class="side">{dpoy_n}</div>
+</section>
+
+<section class="pair view" data-view="allnba" id="allnba-table">
 <div class="main">{section_head('All-NBA · who deserves it, and where voters will put him', 'Ranked by wins added so far; five a team, no positions', ACCENT['allnba'])}{nba_t}</div>
 <div class="side">{nba_n}</div>
 </section>
