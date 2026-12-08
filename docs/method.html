@@ -32,6 +32,13 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#A3A8B2}
 .pill{padding:6px 12px;border:1px solid #23262D;border-radius:999px;color:#A3A8B2}
 .chart{overflow-x:auto}
+.tip{position:absolute;pointer-events:none;z-index:2;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.08);
+  background:rgba(18,20,25,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35);
+  font-size:12px;color:#EEF0F3;display:flex;flex-direction:column;gap:5px}
+.tip[hidden]{display:none}
+.tipd{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7C828D;margin-bottom:1px}
+.tipr{display:flex;justify-content:space-between;gap:14px;align-items:baseline}
+.tipk{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;vertical-align:0}
 #movers:empty{display:none}
 .mcard{display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.65;color:#A3A8B2}
 .mcard h2{color:#EEF0F3}.mcard p{margin:0}.prose{color:#C9CDD4;font-size:15px}
