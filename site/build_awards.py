@@ -349,7 +349,6 @@ function draw(key) {
     g += `<path d="${a}" fill="none" stroke="#5B616B" stroke-width="1.25"/><path d="${b}" fill="none" stroke="#5B616B" stroke-width="1.25" stroke-dasharray="2 4"/>`; });
   r.series.slice(0, 2).reverse().forEach((s, j) => { const c = colors[1 - j], [a, b] = path(s.vals);
     g += `<path d="${a}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/><path d="${b}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 5" opacity=".7"/>`;
-    s.vals.forEach((v, i) => { g += `<circle cx="${x(r.days[i])}" cy="${y(v)}" r="7" fill="transparent"><title>${esc(r.labels[i])}: ${esc(s.name)} ${pc(v)}</title></circle>`; });
     const v = s.vals[s.vals.length - 1];
     g += `<circle cx="${x(span)}" cy="${y(v)}" r="4" fill="${c}" stroke="#0C0D10" stroke-width="2"/>`; });
   const ends = r.series.slice(0, 2).map((s) => [y(s.vals[s.vals.length - 1]), pc(s.vals[s.vals.length - 1]), '#EEF0F3']);
@@ -358,7 +357,10 @@ function draw(key) {
   ends.sort((a, b) => a[0] - b[0]); let last = -99;
   for (const [yy, t, c] of ends) { const yv = Math.max(yy, last + 14); last = yv;
     g += `<text x="650" y="${yv + 4}" fill="${c}" font-size="12" font-family="JetBrains Mono, monospace">${esc(t)}</text>`; }
+  g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
+  g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   document.getElementById('chart-svg').innerHTML = g;
+  current = key;
   document.getElementById('chart-svg').setAttribute('aria-label', `${r.label} ${r.what}, ${r.labels[0]} to ${r.labels[r.labels.length - 1]}`);
   document.getElementById('chart-title').textContent = `${r.label} · ${r.what}, day by day`;
   const gaps = r.days.some((t, i) => i && t - r.days[i - 1] > 2);
@@ -383,6 +385,40 @@ function draw(key) {
     b.setAttribute('aria-selected', on); b.style.background = on ? RACES[b.dataset.race].accent + '26' : '';
     b.style.borderColor = on ? RACES[b.dataset.race].accent : ''; b.style.color = on ? '#EEF0F3' : ''; });
 }
+// hover: a guide at the nearest saved day and a box with every line's value then
+let current = 'mvp';
+const svgEl = document.getElementById('chart-svg'), tip = document.getElementById('tip');
+function hover(ev) {
+  const r = RACES[current]; if (!r) return;
+  const box = svgEl.getBoundingClientRect(), wrap = svgEl.closest('.chartwrap').getBoundingClientRect();
+  const vx = (ev.clientX - box.left) / box.width * W;
+  const span = Math.max(1, r.days[r.days.length - 1]);
+  const xs = r.days.map((d) => X0 + d / span * (X1 - X0));
+  let i = 0; xs.forEach((v, j) => { if (Math.abs(v - vx) < Math.abs(xs[i] - vx)) i = j; });
+  const peak = Math.max(...r.series.flatMap((s) => s.vals));
+  const top = [.1, .2, .4, .6, .8, 1].find((t) => t >= peak * 1.08) || 1;
+  const yv = (v) => 260 - v / top * 240;
+  const col = (j) => j === 0 ? r.accent : j === 1 ? '#E4E7EC' : '#7C828D';
+  const guide = document.getElementById('guide'); guide.setAttribute('x1', xs[i]); guide.setAttribute('x2', xs[i]); guide.setAttribute('opacity', '.6');
+  document.getElementById('dots').innerHTML = r.series.map((s, j) =>
+    `<circle cx="${xs[i]}" cy="${yv(s.vals[i])}" r="${j < 2 ? 3.5 : 2.5}" fill="${col(j)}" stroke="#0C0D10" stroke-width="1.5"/>`).join('');
+  const rows = r.series.map((s, j) => [s, j]).sort((a, b) => b[0].vals[i] - a[0].vals[i]);
+  tip.innerHTML = `<div class="tipd">${esc(r.labels[i])}</div>` + rows.map(([s, j]) =>
+    `<div class="tipr"><span><span class="tipk" style="background:${col(j)}"></span>${esc(s.name)}</span><span class="num">${pc(s.vals[i])}</span></div>`).join('');
+  tip.hidden = false;
+  const px = box.left - wrap.left + xs[i] / W * box.width, py = ev.clientY - wrap.top;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = (px + 14 + w > wrap.width ? px - 14 - w : px + 14) + 'px';
+  tip.style.top = Math.max(0, Math.min(py - h / 2, wrap.height - h)) + 'px';
+}
+function unhover() {
+  tip.hidden = true; const g = document.getElementById('guide'); if (g) g.setAttribute('opacity', '0');
+  const d = document.getElementById('dots'); if (d) d.innerHTML = '';
+}
+svgEl.addEventListener('pointermove', hover);
+svgEl.addEventListener('pointerdown', hover);
+svgEl.addEventListener('pointerleave', unhover);
+
 function show(key) {
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== key; });
 }
@@ -922,6 +958,13 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#A3A8B2}
 .pill{padding:6px 12px;border:1px solid #23262D;border-radius:999px;color:#A3A8B2}
 .chart{overflow-x:auto}
+.tip{position:absolute;pointer-events:none;z-index:2;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.08);
+  background:rgba(18,20,25,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35);
+  font-size:12px;color:#EEF0F3;display:flex;flex-direction:column;gap:5px}
+.tip[hidden]{display:none}
+.tipd{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7C828D;margin-bottom:1px}
+.tipr{display:flex;justify-content:space-between;gap:14px;align-items:baseline}
+.tipk{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;vertical-align:0}
 #movers:empty{display:none}
 .mcard{display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.65;color:#A3A8B2}
 .mcard h2{color:#EEF0F3}.mcard p{margin:0}.prose{color:#C9CDD4;font-size:15px}
@@ -1013,7 +1056,8 @@ def page(d):
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px">
 <h2 id="chart-title">MVP · chance of winning, day by day</h2><div class="legend" id="chart-legend">{legend}</div>
 </div>
-<div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
+<div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
+<div id="tip" class="tip" hidden></div></div>
 </div>
 <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-direction: column; gap: 3px"><h2 id="today-title">Today</h2><div class="sub" id="today-sub"></div></div>
