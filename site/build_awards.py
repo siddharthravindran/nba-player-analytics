@@ -43,6 +43,7 @@ RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("allnba", "All-NBA", "All-NBA", "chance of making a team", "#F6C343"),
          ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#A3E635")]
 ACCENT = {r[0]: r[4] for r in RACES}
+MOVE_MIN = 0.01                       # a week's change smaller than a point isn't a move
 TIER = {"1st": ("#F6C343", "rgba(246,195,67,.14)"), "2nd": ("#C9D1DC", "rgba(201,209,220,.12)"),
         "3rd": ("#E0A274", "rgba(224,162,116,.14)")}
 INK, DIM, MUTED, LINE = "#EEF0F3", "#7C828D", "#A3A8B2", "#23262D"
@@ -89,6 +90,9 @@ def gather():
     mip_w = _quiet(A.fit_mip_winner_model, df, model, verbose=False)
     dpoy_v = _quiet(A.fit_dpoy_model, df, model, verbose=False)
     nba_v = _quiet(A.fit_allnba_model, df, model, verbose=False)
+    def_v = _quiet(A.fit_alldefense_model, df, model, verbose=False)
+    models = dict(mvp=_quiet(A.fit_mvp_model, df, model, verbose=False), roy=_quiet(A.fit_roy_model, df, model, verbose=False),
+                  mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allnba=nba_v, alldef=def_v)
     d = dict(
         today=today, hist=hist, now=now,
         mip=_quiet(A.predict_mip, mip_v, df, model, SEASON, top=None, winner=mip_w),
@@ -97,6 +101,9 @@ def gather():
         dpoy_des=_quiet(A.deserving_dpoy, df, model, bpm, SEASON, top=1000),
         nba=_quiet(A.predict_allnba, nba_v, df, model, SEASON, top=None),
         nba_des=_quiet(A.deserving_allnba, df, model, bpm, SEASON, next_up=1000),
+        **{"def": _quiet(A.pick_all_defense, model, df, SEASON, top=None, voters=def_v)},
+        def_des=_quiet(A.deserving_alldefense, df, model, bpm, SEASON, next_up=1000),
+        models=models,
         mvp_des=_quiet(A.deserving_mvp, df, model, bpm, SEASON, top=1000, market=False),
         markets={a: _market(a) for a in ("mvp", "mip", "dpoy")},
     )
@@ -281,7 +288,15 @@ def race_data(d):
         latest = wide.iloc[-1].sort_values(ascending=False)
         teams = h.sort_values("DATE").drop_duplicates("Player", keep="last").set_index("Player")["TEAM"]
         first = wide.index[0]
-        out[key] = dict(label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
+        base = [t for t in wide.index if t <= wide.index[-1] - pd.Timedelta(days=7)]   # about a week ago
+        base = base[-1] if base else first
+        change = (wide.iloc[-1] - wide.loc[base]).sort_values()
+        mv = lambda part: [dict(name=show(p), team=teams.get(p, ""), was=round(float(wide.at[base, p]), 4),
+                                now=round(float(wide.iloc[-1][p]), 4)) for p, c in part.items()]
+        moves = dict(since=day(base), up=mv(change[change >= MOVE_MIN].iloc[::-1].head(3)),
+                     down=mv(change[change <= -MOVE_MIN].head(3))) if base != wide.index[-1] else None
+        track = track_record(key, d["models"][key])[3] if key in d.get("models", {}) else ""
+        out[key] = dict(moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
                         days=[(t - first).days for t in wide.index], labels=[day(t) for t in wide.index],
                         series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in latest.index[:5]],
                         today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(v), 4)) for p, v in latest.head(8).items()])
@@ -341,6 +356,13 @@ function draw(key) {
   document.getElementById('today-bars').innerHTML = r.today.map((p) =>
     `<div class="bar"><div class="barline"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${pc(p.v)}</span></div>`
     + `<div style="height:2px;background:#23262D" aria-hidden="true"><div style="height:2px;background:${r.accent};width:${Math.max(1, Math.round(p.v / barTop * 100))}%"></div></div></div>`).join('');
+  document.getElementById('track').innerHTML = r.track ? `Track record: <a href="method.html#${key}">${esc(r.track)}</a>` : '';
+  const m = r.moves, mrow = (p, c) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span>`
+    + `<span class="num" style="font-size:12px;color:#A3A8B2">${pc(p.was)} → <span style="color:${c}">${pc(p.now)}</span></span></div>`;
+  document.getElementById('movers').innerHTML = !m || !(m.up.length + m.down.length) ? '' :
+    `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">Biggest moves in a week</div></div>`
+    + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Rising</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
+    + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Falling</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
   document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.race === key;
     b.setAttribute('aria-selected', on); b.style.background = on ? RACES[b.dataset.race].accent + '26' : '';
     b.style.borderColor = on ? RACES[b.dataset.race].accent : ''; b.style.color = on ? '#EEF0F3' : ''; });
@@ -355,13 +377,14 @@ const start = RACES[location.hash.slice(1)] ? location.hash.slice(1) : 'mvp';
 draw(start); show(start);
 
 // All-NBA: one team at a time (who deserves it, and who voters put there)
-function tier(t) {
-  document.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.tier === t));
-  document.querySelectorAll('.tan .trow.body').forEach((r) => {
+function tier(box, t) {
+  box.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.tier === t));
+  box.querySelectorAll('.tan .trow.body').forEach((r) => {
     r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t); });
 }
-document.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => tier(b.dataset.tier)));
-tier('1st');
+document.querySelectorAll('.seg').forEach((g) => { const box = g.parentElement;
+  g.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => tier(box, b.dataset.tier)));
+  tier(box, '1st'); });
 
 // sortable tables: best first on the first click, the other way on the second
 document.querySelectorAll('.tbl.sortable').forEach((t) => {
@@ -498,16 +521,30 @@ def dpoy_table(d):
 # ---------------------------------------------------------------- All-NBA
 
 def allnba_table(d):
-    des = d["nba_des"]
-    vote = d["nba"][d["nba"]["PROJECTED"] != ""]
+    return teams_table(d, "allnba", d["nba"], d["nba_des"], "All-NBA", ("1st", "2nd", "3rd"), "wins added",
+                       "Chance is his chance of making any team; even the top players stop near 80%, because they still "
+                       "have to play 65 games.")
+
+
+def alldef_table(d):
+    return teams_table(d, "alldef", d["def"], d["def_des"], "All-Defensive", ("1st", "2nd"), "defensive wins added",
+                       "Chance is his chance of making either team. Voters lean on reputation here, so a first-timer "
+                       "needs better numbers than a past pick.")
+
+
+def teams_table(d, key, voters, des, award, tiers, measure, foot):
+    """Who deserves each team next to where voters will put him, one team at a time. voters: the voter model's
+    predictions (CHANCE, PROJECTED); des: the deserving list (RANK, DESERVES)."""
+    spots = 5 * len(tiers)
+    vote = voters[voters["PROJECTED"] != ""]
     team_of = lookup(vote, "PROJECTED")
-    chance = lookup(d["nba"], "CHANCE")
-    saved = d["now"][d["now"]["AWARD"] == "All-NBA"]                 # match the chart when today was saved
+    chance = lookup(voters, "CHANCE")
+    saved = d["now"][d["now"]["AWARD"] == award]                      # match the chart when today was saved
     if len(saved):
         chance.update(lookup(saved, "CHANCE"))
-    gp = lookup(d["nba"], "GP")
-    team_games = lookup(d["nba"], "TEAM_GAMES")
-    deserving = des[des["RANK"] <= 15]
+    gp = lookup(voters, "GP")
+    team_games = lookup(voters, "TEAM_GAMES") if "TEAM_GAMES" in voters else {}
+    deserving = des[des["RANK"] <= spots]
     extra = vote[~vote["Player"].map(A.norm_name).isin(deserving["Player"].map(A.norm_name))]
     rank_all = lookup(des, "RANK")
     rows, ups, downs = [], [], []
@@ -523,20 +560,19 @@ def allnba_table(d):
         elif dn and vn and vn > dn:
             downs.append((name, v))
         rows.append((name, team, [("@chip:" + deserves if deserves else "—", DIM),
-                                  (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ("" if v else "")), INK if arrow else "#5B616B"),
+                                  (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ""), INK if arrow else "#5B616B"),
                                   pct(chance.get(k))],
                      f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if rank is None or pd.isna(rank) else int(rank)}</span>',
                      "#1A1C21", f' data-d="{deserves}" data-v="{v}"'))
+    by_rank = lambda names: sorted(names, key=lambda n: rank_all.get(A.norm_name(n), 99))
     firsts_d = set(deserving.loc[deserving["DESERVES"] == "1st", "Player"])
     firsts_v = set(vote.loc[vote["PROJECTED"] == "1st", "Player"])
     paras = []
     if firsts_d == firsts_v:
-        paras.append(("The First Team is settled.", ", ".join(sorted(firsts_d, key=lambda n: rank_all.get(A.norm_name(n), 99))[:-1])
-                      + " and " + sorted(firsts_d, key=lambda n: rank_all.get(A.norm_name(n), 99))[-1] + " make it on both lists."))
+        paras.append(("The First Team is settled.", _join(by_rank(firsts_d)) + " make it on both lists."))
     else:
-        paras.append(("The First Team is up for grabs.", "The two lists share "
-                      f"{len(firsts_d & firsts_v)} of five: voters pick {', '.join(sorted(firsts_v - firsts_d))}, the numbers "
-                      f"{', '.join(sorted(firsts_d - firsts_v))}."))
+        paras.append(("The First Team is up for grabs.", f"The two lists share {len(firsts_d & firsts_v)} of five: voters pick "
+                      f"{_join(by_rank(firsts_v - firsts_d))}, the numbers {_join(by_rank(firsts_d - firsts_v))}."))
     moved = []
     if ups:
         moved.append("voters lift " + _join([n for n, _ in ups]) + " a team")
@@ -547,23 +583,30 @@ def allnba_table(d):
     out_d = [r for r in deserving.itertuples() if A.norm_name(r.Player) not in team_of]
     if out_d or len(extra):
         bits = []
+        swaps = max(len(out_d), len(extra))                     # one out, one in: a swap
+        more = max(0, swaps - 2)
+        out_d, extra = out_d[:2], extra.head(2)
         for r in out_d:
-            bits.append(f"{r.Player} is {ordinal(r.RANK)[0]} in wins added, but voters give him {short(chance.get(A.norm_name(r.Player), 0))}")
+            bits.append(f"{r.Player} is {ordinal(r.RANK)[0]} in {measure}, but voters give him {short(chance.get(A.norm_name(r.Player), 0))}")
         for r in extra.itertuples():
             k = A.norm_name(r.Player)
             rk = rank_all.get(k)
-            bits.append(f"they take {r.Player} instead, {ordinal(rk)[0] if rk else 'well down'} in wins added"
+            bits.append(f"they take {r.Player} instead, {ordinal(rk)[0] if rk else 'well down'} in {measure}"
                         + (f" after playing {int(gp[k])} of his team’s {int(team_games[k])} games" if gp.get(k, 99) < 0.8 * team_games.get(k, 0) else ""))
-        paras.append(("Swaps." if len(bits) > 2 else "One swap.", "; ".join(bits) + "."))
+        tail = f"; and {more} more like these" if more else ""
+        paras.append(("Swaps." if swaps > 1 else "One swap.", _cap("; ".join(bits)) + tail + "."))
+    word = {"1st": "First", "2nd": "Second", "3rd": "Third"}
     picker = ('<div class="seg" role="group" aria-label="Team shown">'
               + "".join(f'<button class="segb{" on" if t == "1st" else ""}" data-tier="{t}" style="--tc: {TIER[t][0]}; --tb: {TIER[t][1]}">'
-                        f'{n} Team</button>' for t, n in (("1st", "First"), ("2nd", "Second"), ("3rd", "Third")))
-              + '<button class="segb" data-tier="all" style="--tc: #EEF0F3; --tb: rgba(238,240,243,.08)">All 15</button></div>')
-    html_out = picker + table("All-NBA", "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
-                     lead='<span role="columnheader" class="r">#</span>', accent=ACCENT["allnba"])
-    return _chips(html_out), notes(
-        paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. Chance is his chance of making "
-               "any team; even the top players stop near 80%, because they still have to play 65 games.")
+                        f'{word[t]} Team</button>' for t in tiers)
+              + f'<button class="segb" data-tier="all" style="--tc: #EEF0F3; --tb: rgba(238,240,243,.08)">All {spots}</button></div>')
+    html_out = picker + table(award, "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
+                              lead='<span role="columnheader" class="r">#</span>', accent=ACCENT[key])
+    return _chips(html_out), notes(paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot)
+
+
+def _cap(t):
+    return t[:1].upper() + t[1:]
 
 
 def _chips(text):
@@ -580,7 +623,152 @@ def _chips(text):
 
 
 def _join(names):
+    names = list(names)
+    if not names:
+        return "nobody"
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+# ---------------------------------------------------------------- track record
+
+# how each model is scored on past seasons (every season predicted by a model fitted without that season's votes):
+# kind "winner": the real winner's rank by the model; "spots": how many of the real team spots it filled.
+# rules: simple yardsticks to beat, as (plain words, check column, how a column counts as a hit)
+SCORE = {
+    "mvp": ("winner", "WINNER_RANK", [("the best impact rating on a top-three team", "TOP_TEAM_RATING"), ("the top scorer", "TOP_SCORER")]),
+    "roy": ("winner", "WINNER_RANK", [("the top-scoring rookie", "TOP_SCORER_RANK")]),
+    "mip": ("winner", "WINNER_RANK", [("the biggest scoring jump", "BIGGEST_SCORING_JUMP_RANK")]),
+    "dpoy": ("winner", "WINNER_RANK", [("the best defensive impact rating", "BEST_D_RATING"), ("the most blocks", "MOST_BLOCKS"),
+                                       ("the most defensive win shares", "MOST_DEF_WS")]),
+    "smoy": ("winner", "WINNER_RANK", [("the top-scoring bench player", "TOP_SCORER_RANK")]),
+    "allnba": ("spots", "RIGHT_OF_15", [("the top 15 in wins added", "BY_WINS"), ("the top 15 in BPM", "BY_BPM"), ("the top 15 scorers", "BY_POINTS")]),
+    "alldef": ("spots", "RIGHT_OF_10", [("the top 10 in defensive impact rating", "BY_D_RATING"), ("the top 10 in defensive BPM", "BY_DBPM"),
+                                         ("the top 10 in steals plus blocks", "BY_STOCKS")]),
+}
+
+
+def track_record(key, m):
+    """(one-line summary, per-season cells [(season, text, good)], best rule's line) for a model's held-out seasons."""
+    kind, col, rules = SCORE[key]
+    c = m.check
+    n = len(c)
+    if kind == "winner":
+        hits = int((c[col] == 1).sum())
+        score = lambda r: int((c[r] == 1).sum()) if r.endswith("_RANK") else int((c[r] == c["WINNER"]).sum())
+        best = max(rules, key=lambda r: score(r[1]))
+        line = f"Picked the winner in {hits} of {n} past seasons, and had him in its top three in {int((c[col] <= 3).sum())}."
+        rule = f"Going by {best[0]} picks {score(best[1])} of {n}."
+        cells = [(s, ordinal(v)[0], v == 1) for s, v in zip(c["SEASON"], c[col])]
+        short_line = f"Picked the winner {hits} of {n} past seasons"
+    else:
+        spots = int(col.rsplit("_", 1)[1])
+        avg = c[col].mean()
+        best = max(rules, key=lambda r: c[r[1]].mean())
+        line = f"Named {avg:.1f} of the {spots} real picks a season, on average, over {n} past seasons."
+        rule = f"Taking {best[0]} gets {c[best[1]].mean():.1f}; the model beat that in {int((c[col] > c[best[1]]).sum())} of {n} seasons."
+        cells = [(s, f"{v}/{spots}", v > r) for s, v, r in zip(c["SEASON"], c[col], c[best[1]])]
+        short_line = f"Named {avg:.1f} of {spots} real picks a season"
+    return line, rule, cells, short_line
+
+
+def label(k):
+    if k == "PRIOR":
+        return "past votes"
+    return A.LABELS.get(k) or {"MINUTES_PG": "minutes", "GAMES": "games played"}.get(k, k.replace("_", " ").lower())
+
+
+def rewards(m, n=5):
+    w = m.weights[m.weights.abs() > 1e-6].head(n)
+    up = [label(k) for k, v in w.items() if v > 0]
+    down = [label(k) for k, v in w.items() if v < 0]
+    return up, down
+
+
+def read_method(path=ROOT / "site" / "method.md"):
+    """Your words for the method page: '## key' sections (intro, voters, deserving, mvp, roy, ...), paragraphs split by
+    blank lines, <!-- comments --> ignored. A section left empty doesn't show."""
+    import re
+    if not path.exists():
+        return {}
+    text = re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S)
+    out = {}
+    for part in re.split(r"^## +", text, flags=re.M)[1:]:
+        key, _, body = part.partition("\n")
+        paras = [" ".join(p.split()) for p in re.split(r"\n\s*\n", body) if p.strip()]
+        if paras:
+            out[key.strip().lower()] = paras
+    return out
+
+
+def method_page(d):
+    mine = read_method()
+    say = lambda k: "".join(f'<p class="prose">{_md(p)}</p>' for p in mine.get(k, []))
+    cards = []
+    for key, lab, _, _, accent in RACES:
+        m = d["models"][key]
+        line, rule, cells, _ = track_record(key, m)
+        up, down = rewards(m)
+        strip = "".join(f'<div class="sc{" hit" if good else ""}" style="--a: {accent}" title="{e(s)}"><span class="scy">’{s[-2:]}</span>'
+                        f'<span class="num">{e(t)}</span></div>' for s, t, good in cells)
+        cards.append(f"""<section class="mcard" id="{key}">
+<h2><span class="mark" style="background: {accent}"></span>{e(lab)}</h2>
+{say(key)}
+<p><span style="color: {INK}">{e(line)}</span> {e(rule)}</p>
+<div class="strip">{strip}</div>
+<p class="foot">What voters reward most: {e(", ".join(up))}{(". Counts against: " + e(", ".join(down))) if down else ""}.</p>
+</section>""")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works · Court Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{CSS}</style>
+</head>
+<body>
+<div class="page"><div class="wrap" style="max-width: 880px">
+{nav("method")}
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">How it works</div>
+<h1>Two questions, every award</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; color: {MUTED}">Who will voters pick, and who has actually earned it.
+Every model here is checked against the seasons it never saw.</p>
+</header>
+{('<section class="mcard">' + say("intro") + "</section>") if mine.get("intro") else ""}
+{('<section class="mcard"><h2>What voters will do</h2>' + say("voters") + "</section>") if mine.get("voters") else ""}
+{('<section class="mcard"><h2>Who has earned it</h2>' + say("deserving") + "</section>") if mine.get("deserving") else ""}
+<section class="mcard" style="gap: 8px">
+<h2>The track record</h2>
+<p>Each past season is predicted by a model trained on every <em>other</em> season’s votes, so it never sees the answer.
+It does see that season’s final stats, so this is how well it reads a finished season, not what it said in March.
+Each square is a season: the real winner’s rank by the model, or how many real team spots it named.
+Lit squares are winners picked, or seasons where it beat the best simple rule.</p>
+</section>
+{"".join(cards)}
+<footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
+Votes since 2015-16 from Basketball-Reference. Updated {day(d['today'])}.</footer>
+</div></div>
+</body>
+</html>
+"""
+
+
+def _md(t):
+    """Just enough markdown for the method page: **bold**, *italic*, [links](url)."""
+    import re
+    t = e(t)
+    t = re.sub(r"\*\*(.+?)\*\*", r'<strong style="color: #EEF0F3; font-weight: 600">\1</strong>', t)
+    t = re.sub(r"\*(.+?)\*", r"<em>\1</em>", t)
+    return re.sub(r"\[(.+?)\]\((.+?)\)", r'<a href="\2" style="color: #EEF0F3; text-decoration: underline">\1</a>', t)
+
+
+def nav(here):
+    link = lambda href, name, key: f'<a href="{href}"' + (f' style="color: {INK}"' if key == here else "") + f">{name}</a>"
+    return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
+            f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Court Notes</a>'
+            f'<div style="display: flex; gap: 24px; flex-wrap: wrap">{link("./", "Awards", "awards")}{link("method.html", "How it works", "method")}</div></nav>')
 
 
 # ---------------------------------------------------------------- page
@@ -611,6 +799,15 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:#A3A8B2}
 .pill{padding:6px 12px;border:1px solid #23262D;border-radius:999px;color:#A3A8B2}
 .chart{overflow-x:auto}
+#movers:empty{display:none}
+.mcard{display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.65;color:#A3A8B2}
+.mcard h2{color:#EEF0F3}.mcard p{margin:0}.prose{color:#C9CDD4;font-size:15px}
+.strip{display:flex;flex-wrap:wrap;gap:6px}
+.sc{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding:6px 4px;border-radius:6px;border:1px solid #23262D;font-size:12px;color:#7C828D}
+.sc.hit{border-color:var(--a);color:#EEF0F3;background:color-mix(in srgb,var(--a) 14%,transparent)}
+.scy{font-size:10px;color:#7C828D}
+#track a{color:#A3A8B2;text-decoration:underline;text-decoration-color:#3A3F48}#track a:hover{color:#EEF0F3}
+.mv{display:flex;flex-direction:column;gap:7px}.mvh{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .view[hidden],.trow[hidden]{display:none}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
 .segb{all:unset;cursor:pointer;font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid #23262D;color:#A3A8B2}
@@ -659,6 +856,7 @@ def page(d):
     mip_t, mip_n = mip_table(d)
     dpoy_t, dpoy_n = dpoy_table(d)
     nba_t, nba_n = allnba_table(d)
+    def_t, def_n = alldef_table(d)
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
     return f"""<!doctype html>
@@ -674,10 +872,7 @@ def page(d):
 <body>
 <div class="page"><div class="wrap">
 
-<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">
-<a href="#" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Court Notes</a>
-<div style="display: flex; gap: 24px; flex-wrap: wrap"><a href="#" style="color: {INK}">Awards</a></div>
-</nav>
+{nav("awards")}
 
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Awards race · {SEASON} · updated {day(d['today'])}</div>
@@ -698,6 +893,8 @@ def page(d):
 <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-direction: column; gap: 3px"><h2 id="today-title">Today</h2><div class="sub" id="today-sub"></div></div>
 <div id="today-bars" style="display: flex; flex-direction: column; gap: 14px"></div>
+<div id="track" class="sub" style="line-height: 1.5"></div>
+<div id="movers" style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #23262D; padding-top: 16px; margin-top: 6px"></div>
 </div>
 </section>
 
@@ -721,11 +918,16 @@ def page(d):
 <div class="side">{nba_n}</div>
 </section>
 
+<section class="pair view" data-view="alldef" id="alldef-table">
+<div class="main">{section_head('All-Defensive · who deserves it, and where voters will put him', 'Ranked by defensive wins added so far; five a team, no positions', ACCENT['alldef'])}{def_t}</div>
+<div class="side">{def_n}</div>
+</section>
+
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px; max-width: 760px">
 <span style="color: {MUTED}">How to read this.</span> The chart, the list beside it and every “Voters” column predict how voters
 will vote, from models trained on every vote since 2015-16. “Deserving” ranks who has actually earned it, and the two can disagree.
 “Market” is the Polymarket price on {mday}, with the house margin taken out; a dash means the market doesn’t list him.
-Early in the season a hot or cold week moves these a lot.
+Early in the season a hot or cold week moves these a lot. <a href="method.html" style="color: {MUTED}; text-decoration: underline">How the models work, and how often they’ve been right</a>.
 </footer>
 
 </div></div>
@@ -742,24 +944,33 @@ def main():
     args = ap.parse_args()
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    text = page(gather())
-    for plain, accented in ACCENTS.items():                  # names come from the stats unaccented, in notes too
-        text = text.replace(plain, accented).replace(last_name(plain), last_name(accented))
+    d = gather()
+    text = accent_names(page(d))
     out.write_text(text)
     print(f"wrote {out}")
+    method = out.with_name("method.html")
+    method.write_text(accent_names(method_page(d)))
+    print(f"wrote {method}")
     if args.publish:
         publish(out)
+
+
+def accent_names(text):
+    for plain, accented in ACCENTS.items():                  # names come from the stats unaccented, in notes too
+        text = text.replace(plain, accented).replace(last_name(plain), last_name(accented))
+    return text
 
 
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(ROOT)]
-    rel = str(out.resolve().relative_to(ROOT))
-    if not subprocess.run(git + ["status", "--porcelain", "--", rel], capture_output=True, text=True).stdout.strip():
+    rel = [str(f.resolve().relative_to(ROOT)) for f in (out, out.with_name("method.html")) if f.exists()]
+    if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return
     stamp = pd.Timestamp.now(tz="America/Los_Angeles").strftime("%Y-%m-%d")
-    subprocess.run(git + ["commit", "-q", "-m", f"awards page: {stamp}", "--", rel], check=True)
+    subprocess.run(git + ["add", "--"] + rel, check=True)
+    subprocess.run(git + ["commit", "-q", "-m", f"awards page: {stamp}", "--"] + rel, check=True)
     subprocess.run(git + ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
                           "push", "-q", "origin", "main"], check=True)
     print("🌐 pushed: https://siddharthravindran.github.io/nba-player-analytics/ (a minute or two to update)")
