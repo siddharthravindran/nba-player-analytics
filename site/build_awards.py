@@ -280,7 +280,7 @@ def mvp_chart(d):
                         + "".join(svg) + "</svg></div>"), legend
 
 
-def race_data(d):
+def race_data(d, heads=None):
     """Every tab's chart: the five highest today, each with a value per saved day, and today's top eight."""
     import json
     out = {}
@@ -302,7 +302,14 @@ def race_data(d):
         moves = dict(since=day(base), up=mv(change[change >= MOVE_MIN].iloc[::-1].head(3)),
                      down=mv(change[change <= -MOVE_MIN].head(3))) if base != wide.index[-1] else None
         track = track_record(key, d["models"][key])[3] if key in d.get("models", {}) else ""
-        out[key] = dict(moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
+        latest_top = list(latest.index[:2])
+        if heads and key in heads:
+            hl = heads[key]
+        elif len(latest_top) == 2:
+            hl = headline(wide, latest_top, label)
+        else:
+            hl = ("", "")
+        out[key] = dict(h=hl[0], sub=hl[1], moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
                         days=[(t - first).days for t in wide.index], labels=[day(t) for t in wide.index],
                         series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in latest.index[:5]],
                         today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(v), 4)) for p, v in latest.head(8).items()])
@@ -316,6 +323,7 @@ const pc = (v) => (v < .01 ? '<1' : Math.round(v * 100)) + '%';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
 function draw(key) {
   const r = RACES[key]; if (!r) return;
+  if (r.h) { document.getElementById('headline').textContent = r.h; document.getElementById('headsub').textContent = r.sub; }
   const span = Math.max(1, r.days[r.days.length - 1]);
   const peak = Math.max(...r.series.flatMap((s) => s.vals));
   const top = [.1, .2, .4, .6, .8, 1].find((t) => t >= peak * 1.08) || 1;            // the axis fits the race
@@ -406,21 +414,28 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
 """
 
 
-def headline(wide, lead):
+def headline(wide, lead, label="MVP"):
+    """The headline for a one-winner race, from its saved days: who leads, by how much, since when."""
     a, b = lead
     va, vb = wide[a].iloc[-1], wide[b].iloc[-1]
     leader = wide.idxmax(axis=1)
     since = leader[leader != a].index.max()
     led_from = wide.index[0] if pd.isna(since) else leader[leader.index > since].index.min()
-    rest = wide.iloc[-1].drop([a, b]).max()
-    if va - vb >= 0.3:
+    rest = wide.iloc[-1].drop([a, b]).max() if wide.shape[1] > 2 else 0.0
+    if va < 0.25:
+        h = f"The {label} race is wide open"
+    elif va - vb >= 0.3:
         h = f"{last_name(a)} has pulled away"
     elif va - vb >= 0.1:
-        h = f"{last_name(a)} leads the MVP race"
+        h = f"{last_name(a)} leads the {label} race"
     else:
         h = f"{last_name(a)} and {last_name(b)} are neck and neck"
-    led = (f"He has led every day since {day(led_from)}" if led_from > wide.index[0]
-           else f"He has led every day since {day(wide.index[0])}")
+    if led_from > wide.index[0] and (wide.index[-1] - led_from).days <= 10:
+        led = f"{a} took the lead on {day(led_from)}"
+    elif led_from > wide.index[0]:
+        led = f"{a} has led every day since {day(led_from)}"
+    else:
+        led = f"{a} has led every day since we started tracking on {day(led_from)}"
     sub = f"{led} and sits at {short(va)}, with {b} at {short(vb)} and nobody else above {max(1, math.ceil(rest * 100))}%."
     return h, sub
 
@@ -608,7 +623,13 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
               + f'<button class="segb" data-tier="all" style="--tc: #EEF0F3; --tb: rgba(238,240,243,.08)">All {spots}</button></div>')
     html_out = picker + table(award, "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
                               lead='<span role="columnheader" class="r">#</span>', accent=ACCENT[key])
-    return _chips(html_out), notes(paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot)
+    agree = len(set(vote["Player"].map(A.norm_name)) & set(deserving["Player"].map(A.norm_name)))
+    inn, out_ = vote, voters[voters["PROJECTED"] == ""]           # in the voter model's own order (if he plays enough games)
+    h = f"The {award} First Team " + ("looks settled" if firsts_d == firsts_v else "is up for grabs")
+    sub = f"Voters and {measure} agree on {agree} of {spots} spots."
+    if len(inn) and len(out_):
+        sub += f" Last one in: {inn.iloc[-1]['Player']}; first one out: {out_.iloc[0]['Player']}."
+    return _chips(html_out), notes(paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot), (h, sub)
 
 
 def allstar_table(d):
@@ -616,7 +637,7 @@ def allstar_table(d):
     vote, des = d["star"], d["star_des"]
     chance = lookup(vote, "PICK_CHANCE")             # live, with the teammate tax, so it follows the ranking
     team_games = lookup(d["nba"], "TEAM_GAMES")
-    rows, paras, hurt = [], [], []
+    rows, paras, hurt, bubble, shared = [], [], [], {}, 0
     for conf in ("East", "West"):
         v = vote[(vote["CONF"] == conf) & (vote["SPOT"] != "next")]
         de = des[des["CONF"] == conf]
@@ -635,6 +656,10 @@ def allstar_table(d):
                          "#1A1C21", f' data-c="{conf}"'))
             if avail is not None and avail < 0.8 and k in team_games:
                 hurt.append(f"{name} has played {int(gp)} of {int(team_games[k])}")
+        allv = vote[vote["CONF"] == conf]
+        bubble[conf] = (allv[allv["RANK"] == 12]["Player"].iloc[0] if (allv["RANK"] == 12).any() else None,
+                        allv[allv["RANK"] == 13]["Player"].iloc[0] if (allv["RANK"] == 13).any() else None)
+        shared += 12 - len(extra)
         snubbed = [r.Player for r in extra.itertuples()]
         lifted = [r.Player for r in v.itertuples() if (rank.get(A.norm_name(r.Player)) or 99) > 12]
         same = 12 - len(snubbed)
@@ -654,7 +679,10 @@ def allstar_table(d):
     import re
     html_out = re.sub(r"@spot:(Starter|Reserve)", lambda m: f'<span class="chip" style="color: {ACCENT["allstar"] if m.group(1) == "Starter" else MUTED}; '
                       f'background: {"rgba(244,114,182,.14)" if m.group(1) == "Starter" else "rgba(163,168,178,.10)"}">{m.group(1)}</span>', html_out)
-    return html_out, notes(paras, "# is where voters rank him in his conference: five starters, then seven reserves. Deserves is "
+    h = "Voters and the numbers mostly agree" if shared >= 20 else "Voters and the numbers split on the All-Star bubble"
+    bits = [f"in the {c}, {i} is the last one in and {o} the first one out" for c, (i, o) in bubble.items() if i and o]
+    sub = f"They share {shared} of 24 spots. " + (_cap("; ".join(bits)) + "." if bits else "")
+    return html_out, (h, sub), notes(paras, "# is where voters rank him in his conference: five starters, then seven reserves. Deserves is "
                                   "his conference rank in wins added. Chance includes the markdown for games missed and the teammate tax (coaches "
                                   "rarely pick two from a middling team); the chart above leaves the tax out and is measured without Basketball-Reference’s stats (the saved days "
                                   "before Nov 13 couldn’t have them), so it can differ: most for Stephen Curry, whose B-Ref numbers are strong.")
@@ -905,15 +933,15 @@ h1{font-size:40px}
 
 def page(d):
     wide, lead, chart, legend = mvp_chart(d)
-    races = race_data(d)
     h, sub = headline(wide, lead)
     chart_inner = chart.split(">", 2)[2].rsplit("</svg>", 1)[0] if "<svg" in chart else ""      # no-script fallback: MVP
     mvp_t, mvp_n = mvp_table(d)
     mip_t, mip_n = mip_table(d)
     dpoy_t, dpoy_n = dpoy_table(d)
-    nba_t, nba_n = allnba_table(d)
-    def_t, def_n = alldef_table(d)
-    star_t, star_n = allstar_table(d)
+    nba_t, nba_n, nba_h = allnba_table(d)
+    def_t, def_n, def_h = alldef_table(d)
+    star_t, star_h, star_n = allstar_table(d)
+    races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h})
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
     return f"""<!doctype html>
@@ -933,8 +961,8 @@ def page(d):
 
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Awards race · {SEASON} · updated {day(d['today'])}</div>
-<h1>{e(h)}</h1>
-<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+<h1 id="headline">{e(h)}</h1>
+<p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div role="tablist" aria-label="Award shown in the chart" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px">
 {"".join(f'<button class="tab pill" role="tab" data-race="{k}"><span class="dot" style="background: {c}"></span>{e(lab)}</button>' for k, lab, _, _, c in RACES)}
 </div>
