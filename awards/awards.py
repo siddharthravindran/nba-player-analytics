@@ -128,7 +128,7 @@ EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "N
 
 __all__ = ["KNOWN_ABSENCES", "AWARD_ABSENCES", "use_injury_report", "add_absences", "load_overrides", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
            "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp",
-           "fit_allrookie_model", "predict_allrookie", "deserving_allrookie", "fit_clutch_model", "predict_clutch"]
+           "fit_allrookie_model", "predict_allrookie", "deserving_allrookie", "fit_clutch_model", "predict_clutch", "deserving_clutch"]
 
 
 @dataclass
@@ -1988,6 +1988,30 @@ def clutch_snapshot(season="2026-27", day=None, model=None):
     t = predict_clutch(model, season, day, top=None)
     return (pd.DataFrame({"AWARD": "Clutch Player of the Year", "Player": t["Player"], "TEAM": t["TEAM"],
                           "GP": t["SEASON_GP"].astype(float), "CHANCE": t["CHANCE"].astype(float), "RANK": t["RANK"]}), model.penalty)
+
+
+def deserving_clutch(season="2026-27", day=None, top=20):
+    """Who has earned Clutch Player of the Year, ignoring voters: VALUE = clutch points above what average clutch shooting
+    would score on his shots (PTS_ADDED) minus his turnovers at the league's clutch points per possession (a turnover
+    throws away an average possession). Efficiency over volume; assists are left out (how much of the shot the pass
+    deserves is a guess). Same pool as the voting model. Past seasons rank the winner 1st (Curry 2023-24), 8th (Brunson
+    2024-25, the volume pick) and 1st (Gilgeous-Alexander 2025-26). VOTE_SHARE for seasons already voted on."""
+    from team_projection import load_games
+    g = load_games(season)
+    if day is not None:
+        g = g[pd.to_datetime(g["DATE"]) < pd.Timestamp(day).normalize()]
+    games = pd.concat([g["HOME"], g["AWAY"]]).value_counts().max() if len(g) else 1
+    d, _ = _clutch_pool(clutch_stats(season, day), games)
+    ppp = d["PTS"].sum() / (d["FGA"] + 0.44 * d["FTA"] + d["TOV"]).sum()
+    votes = _clutch_votes()
+    out = pd.DataFrame({"Player": d["PLAYER_NAME"].to_numpy(), "TEAM": d["TEAM_ABBREVIATION"].to_numpy(), "GP": d["GP"].astype(int).to_numpy(),
+                        "MIN": d["MIN"].round(1).to_numpy(), "PTS": d["PTS"].astype(int).to_numpy(), "TOV": d["TOV"].astype(int).to_numpy(),
+                        "PTS_ADDED": d["PTS_ADDED"].round(1).to_numpy(), "VALUE": (d["PTS_ADDED"] - ppp * d["TOV"]).round(1).to_numpy(),
+                        "VOTE_SHARE": d["key"].map(votes[votes["SEASON"] == season].set_index("key")["SHARE"]).fillna(0.0).to_numpy()})
+    out = out.sort_values("VALUE", ascending=False).reset_index(drop=True)
+    out.insert(0, "RANK", np.arange(1, len(out) + 1))
+    out.attrs.update(season=season, ppp=float(ppp))
+    return out.head(top) if top else out
 
 
 AWARD_ABSENCES = DATA_DIR / "award_absences.parquet"

@@ -1,10 +1,11 @@
 """Build the awards page (one static HTML file) from the models and the saved data.
 
-    python3 site/build_awards.py                    # writes docs/index.html (the GitHub Pages site)
+    python3 site/build_awards.py                    # writes ../nothing-but-numbers/index.html (the site's own repo)
     python3 site/build_awards.py --publish          # ... then commits and pushes it: live in a minute or two
     python3 site/build_awards.py --out /tmp/a.html  # somewhere else, to look at first
 
-Live at https://siddharthravindran.github.io/nba-player-analytics/ (Pages serves docs/ on main).
+Live at https://siddharthravindran.github.io/nothing-but-numbers/ (Pages serves that repo's main branch).
+docs/ in this repo only redirects there now.
 
 Everything on the page comes from here: the MVP chart and the voters' MVP and
 Rookie of the Year numbers from data/award_history.parquet (save_award_snapshot),
@@ -27,6 +28,8 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT.parent / "nothing-but-numbers"                          # the site's own repo, beside this one
+SITE_URL = "https://siddharthravindran.github.io/nothing-but-numbers/"
 sys.path.insert(0, str(ROOT))
 import nba_paths  # noqa: E402,F401  (awards, ratings and pipeline folders)
 import awards as A  # noqa: E402
@@ -141,6 +144,7 @@ def gather():
         coy_des=_quiet(C.deserving_coy, df, model, co, tstats, votes, SEASON, top=100),
         rook_des=_quiet(A.deserving_allrookie, df, model, bpm, SEASON),
         clutch=_quiet(A.predict_clutch, models["clutch"], SEASON, top=None),
+        clutch_des=_quiet(A.deserving_clutch, SEASON, top=None),
         models=models,
         star=_quiet(A.predict_allstars, star_v, df, model, SEASON, next_up=40),
         star_des=_quiet(A.deserving_allstars, df, model, bpm, SEASON, voters=star_v),
@@ -649,14 +653,40 @@ def headline(wide, lead, label="MVP"):
     since = leader[leader != a].index.max()
     led_from = wide.index[0] if pd.isna(since) else leader[leader.index > since].index.min()
     rest = wide.iloc[-1].drop([a, b]).max() if wide.shape[1] > 2 else 0.0
-    if va < 0.25:
-        h = f"The {label} race is wide open"
-    elif va - vb >= 0.3:
-        h = f"{last_name(a)} has pulled away"
-    elif va - vb >= 0.1:
-        h = f"{last_name(a)} leads the {label} race"
+    # the week's story first (who moved), then where things stand. A week = the nearest saved day 7+ days back.
+    back = wide.index[wide.index <= wide.index[-1] - pd.Timedelta(days=7)]
+    wk = wide.loc[back.max()] if len(back) else wide.iloc[0]
+    gap, gap_wk = va - vb, wk[a] - wk[b]
+    rise = (wide.iloc[-1] - wk).drop(a)
+    riser = rise.idxmax() if len(rise) else None
+    new_lead = led_from > wide.index[0] and (wide.index[-1] - led_from).days <= 7
+    A_, B_ = last_name(a), last_name(b)
+    if new_lead and va >= 0.15:
+        h = f"{A_} takes over the {label} race" if gap >= 0.1 else f"{A_} edges past {B_} for the {label} lead"
+    elif va < 0.25:
+        if riser is not None and rise[riser] >= 0.05:
+            h = f"{last_name(riser)} is the riser in a wide-open {label} race"
+        elif gap < 0.03:
+            h = f"{A_} and {B_} share the lead in a wide-open {label} race"
+        else:
+            h = f"{A_} leads a crowded {label} field"
+    elif gap_wk - gap >= 0.1 and gap < 0.3:
+        h = f"{B_} is closing in on {A_}"
+    elif wk[a] - va >= 0.1:
+        h = f"{A_} still leads the {label} race, but it's tightening"
+    elif gap - gap_wk >= 0.1:
+        h = f"{A_} is pulling away"
+    elif gap >= 0.3:
+        if va >= 0.75:
+            h = f"{A_} is running away with {label}"
+        elif (wide.index[-1] - led_from).days >= 21:
+            h = f"It's {A_}'s {label} race to lose"
+        else:
+            h = f"{A_} has pulled away"
+    elif gap >= 0.1:
+        h = f"{A_} leads the {label} race"
     else:
-        h = f"{last_name(a)} and {last_name(b)} are neck and neck"
+        h = f"{A_} and {B_} are neck and neck"
     if led_from > wide.index[0] and (wide.index[-1] - led_from).days <= 10:
         led = f"{a} took the lead on {day(led_from)}"
     elif led_from > wide.index[0]:
@@ -1038,25 +1068,35 @@ def clutch_table(d):
     p = p.sort_values("CHANCE", ascending=False)
     pts_rank = p["PTS"].rank(ascending=False, method="min")
     add_rank = p["PTS_ADDED"].rank(ascending=False, method="min")
+    des = d["clutch_des"]
+    des_rank = lookup(des, "RANK")
+    shown = list(p.head(8).index) + [i for i in p.index if des_rank.get(A.norm_name(p.at[i, "Player"]), 99) <= 3 and i not in p.head(8).index]
     rows = []
-    for i, r in p.head(8).iterrows():
-        rows.append((show(r["Player"]), r["TEAM"], [(f"{r['W']}–{r['L']}", INK, float(r["W"] - r["L"])),
-                                                    (f"{r['PTS']}", INK, float(r["PTS"])),
+    for i, r in p.loc[shown].iterrows():
+        dr = des_rank.get(A.norm_name(r["Player"]))
+        rows.append((show(r["Player"]), r["TEAM"], [(f"{r['PTS']}", INK, float(r["PTS"])),
                                                     (f"{r['PTS_ADDED']:+.0f}", INK if r["PTS_ADDED"] > 0 else DIM, float(r["PTS_ADDED"])),
+                                                    ordinal(dr, good=3),
                                                     pct(r["CHANCE"])], "", "#1A1C21"))
     lead = p.iloc[0]
-    best = p.loc[p["PTS_ADDED"].idxmax()]
+    top_des = des.iloc[0]
+    lead_des = des_rank.get(A.norm_name(lead["Player"]))
     paras = [(f"Why voters like {show(lead['Player'])}.",
               f"{int(lead['PTS'])} clutch points, {ordinal(int(pts_rank[lead.name]))[0]} in the league, on {lead['TS_PCT']:.0%} "
               f"true shooting: {lead['PTS_ADDED']:+.0f} points above what average clutch shooting would score on the same shots "
               f"({ordinal(int(add_rank[lead.name]))[0]}). Voters weigh the volume about three times as much as the efficiency."),
-             (f"{show(best['Player'])} has been the most efficient.",
-              f"{best['PTS_ADDED']:+.0f} points above average on {int(best['PTS'])} clutch points, in {best['MIN']:.0f} clutch minutes."),
+             (("Voters and the numbers agree." if top_des["Player"] == lead["Player"] else f"{show(top_des['Player'])} has earned it most."),
+              f"{show(top_des['Player'])}: {top_des['PTS_ADDED']:+.0f} points above average shooting on {int(top_des['PTS'])} clutch points"
+              + (" without a turnover." if top_des["TOV"] == 0 else f", {top_des['VALUE']:+.0f} after his {int(top_des['TOV'])} turnover"
+                 + ("s." if top_des["TOV"] > 1 else "."))
+              + ("" if top_des["Player"] == lead["Player"] else
+                 f" {show(lead['Player'])} is {ordinal(lead_des)[0] if lead_des else 'outside the pool'} by that measure: voters reward his volume.")),
              ("Small numbers.", "Clutch time is the last five minutes with the score within five: a few minutes a game, so a "
               "hot week moves the board. Early in the season the chances are pulled toward each other.")]
-    return table("Clutch Player of the Year", "t4", "minmax(0, 1fr) 64px 56px 64px 72px", ["Clutch W–L", "Points", "vs avg", "Voters"],
-                 rows, sortable=True, accent=ACCENT["clutch"]), notes(paras, "Clutch W–L: his team's record in games he played "
-                 "clutch minutes. vs avg: clutch points minus what the league's clutch true shooting would score on his shots "
+    return table("Clutch Player of the Year", "t4", "minmax(0, 1fr) 56px 64px 72px 72px", ["Points", "vs avg", "Deserves", "Voters"],
+                 rows, sortable=True, accent=ACCENT["clutch"]), notes(paras, "Deserves: rank by points above average shooting "
+                 "minus turnovers (each worth the league's clutch points per possession); it ignores voters and volume. "
+                 "vs avg: clutch points minus what the league's clutch true shooting would score on his shots "
                  "and free throws. The 65-game rule applies: a player's chance can't exceed his chance of reaching 65 games. The award "
                  "started in 2023-24, so the model learns from three votes.")
 
@@ -1175,7 +1215,7 @@ def method_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How it works · Court Notes</title>
+<title>How it works · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}</style>
@@ -1220,7 +1260,7 @@ def _md(t):
 def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
-            f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Court Notes</a>'
+            f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div style="display: flex; gap: 24px; flex-wrap: wrap">{link("./", "Awards", "awards")}{link("method.html", "How it works", "method")}</div></nav>')
 
 
@@ -1341,7 +1381,7 @@ def page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Awards race · {SEASON} · Court Notes</title>
+<title>Awards race · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}</style>
@@ -1443,7 +1483,7 @@ Early in the season a hot or cold week moves these a lot. <a href="method.html" 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", default=str(ROOT / "docs" / "index.html"))
+    ap.add_argument("--out", default=str(SITE / "index.html"))
     ap.add_argument("--publish", action="store_true", help="commit and push the page (only with the default --out)")
     args = ap.parse_args()
     out = Path(args.out)
@@ -1467,8 +1507,8 @@ def accent_names(text):
 
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
-    git = ["git", "-C", str(ROOT)]
-    rel = [str(f.resolve().relative_to(ROOT)) for f in (out, out.with_name("method.html")) if f.exists()]
+    git = ["git", "-C", str(SITE)]
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html")) if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return
@@ -1477,7 +1517,7 @@ def publish(out):
     subprocess.run(git + ["commit", "-q", "-m", f"awards page: {stamp}", "--"] + rel, check=True)
     subprocess.run(git + ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
                           "push", "-q", "origin", "main"], check=True)
-    print("🌐 pushed: https://siddharthravindran.github.io/nba-player-analytics/ (a minute or two to update)")
+    print(f"🌐 pushed: {SITE_URL} (a minute or two to update)")
 
 
 if __name__ == "__main__":
