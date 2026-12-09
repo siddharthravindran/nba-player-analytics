@@ -153,6 +153,15 @@ def gather():
         smoy=_quiet(A.predict_smoy, models["smoy"], df, model, SEASON, top=None),
         smoy_des=_quiet(A.deserving_smoy, df, model, bpm, SEASON, top=1000, market=False),
     )
+    try:                                          # the standings page: never let it sink the awards
+        from team_projection import load_or_fit_projection, project_season
+        proj = _quiet(load_or_fit_projection, df, model)
+        d["standings"] = _quiet(project_season, proj, df, absences=dict(A.KNOWN_ABSENCES))
+        ck = proj.check
+        d["standings_check"] = ({**ck.drop(columns="IN_80_RANGE").mean().to_dict(), "IN_80": float(ck["IN_80_RANGE"].mean()),
+                                 "SEASONS": len(ck)} if isinstance(ck, pd.DataFrame) and "IN_80_RANGE" in ck else {})
+    except Exception as ex:
+        print(f"⚠️ standings left out ({type(ex).__name__}: {ex})")
     print(f"gathered in {time.time() - started:.0f}s")
     return d
 
@@ -1248,6 +1257,94 @@ Votes since 2015-16 from Basketball-Reference (Coach of the Year since 2005-06).
 """
 
 
+TEAM_NAMES = None
+
+
+def team_name(abbr):
+    global TEAM_NAMES
+    if TEAM_NAMES is None:
+        from nba_api.stats.static import teams as _t
+        TEAM_NAMES = {t["abbreviation"]: t["nickname"] for t in _t.get_teams()}
+    return TEAM_NAMES.get(abbr, abbr)
+
+
+def standings_page(d):
+    """Each conference in projected order: record now, projected final record (wins rounded, losses to 82), the 80%
+    range of wins, and the chance of the playoffs (top six or through the play-in) and the title."""
+    s = d["standings"].copy()
+    s["PW"] = np.floor(s["PROJ_W"] + 0.5).astype(int)                 # halves round up (60.5 -> 61; Python's round gives 60)
+    s["PL"] = 82 - s["PW"]
+    gp_max = int((s["W"] + s["L"]).max())
+    blocks, heads = [], {}
+    cols = "20px minmax(0, 1fr) 50px 66px 52px 60px 40px"
+    for conf in ("East", "West"):
+        c = s[s["CONF"] == conf].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
+        heads[conf] = c.iloc[0]
+        rows = ""
+        for i, r in c.iterrows():
+            seed = i + 1
+            line = "#3A3F48" if seed in (6, 10) else "#1A1C21"
+            tag = ('<span class="sub" style="margin-left: 6px">play-in</span>' if seed == 7 else "")
+            rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}; border-bottom-color: {line}">'
+                     f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{seed}</span>'
+                     f'<span role="cell" class="who">{e(team_name(r["TEAM"]))}{tag}</span>'
+                     f'<span role="cell" class="num r" style="color: {MUTED}">{r["W"]}–{r["L"]}</span>'
+                     f'<span role="cell" class="num r" style="font-weight: 600">{r["PW"]}–{r["PL"]}</span>'
+                     f'<span role="cell" class="num r" style="color: {MUTED}">{r["LOW_80"]}–{r["HIGH_80"]}</span>'
+                     f'<span role="cell" class="num r">{pct(r["PLAYOFFS"])[0]}</span>'
+                     f'<span role="cell" class="num r" style="color: {MUTED}">{pct(r["TITLE"])[0]}</span></div>')
+        head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
+                f'<span role="columnheader">Team</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
+                for h in ("Now", "Projected", "Range", "Playoffs", "Title")) + "</div>")
+        blocks.append(f'<div class="card">{section_head(conf, "Projected order: a line after 6th (straight to the playoffs) and 10th (the play-in)")}'
+                      f'<div role="table" class="tbl tst" aria-label="{conf} standings projection">{head}{rows}</div></div>')
+    ck = d.get("standings_check") or {}
+    check_p = (f'<p><span style="color: {INK}">How good is it.</span> Frozen at this point of past seasons, it missed teams\' final '
+               f'win totals by {ck["MODEL"]:.1f} on average, against {ck["PACE"]:.1f} for going by the current pace and '
+               f'{ck["LAST_SEASON"]:.1f} for last season\'s record, over {ck["SEASONS"]} seasons; {ck["IN_80"]:.0%} of teams finished inside '
+               f'their 80% range. The playoff rounds are simulated the same way but '
+               f'haven\'t been tested against past playoffs.</p>') if {"MODEL", "PACE", "LAST_SEASON"} <= set(ck) else ""
+    best = s.sort_values("PROJ_W", ascending=False).iloc[0]
+    fav = s.sort_values("TITLE", ascending=False).iloc[0]
+    h = f"The {team_name(best['TEAM'])} are headed for the best record"
+    sub = (f"Projected {best['PW']}–{best['PL']}, {gp_max} games in. "
+           + (f"They're the title favorite too, at {pct(fav['TITLE'])[0]}." if fav["TEAM"] == best["TEAM"]
+              else f"The title favorite is the {team_name(fav['TEAM'])}, at {pct(fav['TITLE'])[0]}."))
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standings projection · {SEASON} · Nothing But Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{CSS}</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+{nav("standings")}
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Standings projection · {SEASON} · updated {day(d['today'])}</div>
+<h1>{e(h)}</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+</header>
+<section class="grid2">{"".join(blocks)}</section>
+<section class="side" style="max-width: 760px">
+<p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
+pulled toward its roster (last season's player ratings at this season's minutes). Every remaining game is then played out
+10,000 times, with known injuries and each player's history of missing games moving a team's strength game by game.
+Projected is the average finish, wins rounded and the losses to 82; Range is the wins it lands between eight times out of ten.
+Playoffs counts the top six and the play-in winners.</p>
+{check_p}
+</section>
+<footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
+Games from NBA.com; injuries from Basketball-Reference's injury report. Updated {day(d['today'])}.</footer>
+</div></div>
+</body>
+</html>
+"""
+
+
 def _md(t):
     """Just enough markdown for the method page: **bold**, *italic*, [links](url)."""
     import re
@@ -1261,7 +1358,8 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div style="display: flex; gap: 24px; flex-wrap: wrap">{link("./", "Awards", "awards")}{link("method.html", "How it works", "method")}</div></nav>')
+            f'<div style="display: flex; gap: 24px; flex-wrap: wrap">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
+            f'{link("method.html", "How it works", "method")}</div></nav>')
 
 
 # ---------------------------------------------------------------- page
@@ -1355,6 +1453,8 @@ h1{font-size:40px}
 .t3 .trow{grid-template-columns:minmax(0,1fr) 48px 48px 64px !important}
 .t4 .trow{grid-template-columns:minmax(0,1fr) 42px 44px 58px 64px !important}
 .tan .trow{grid-template-columns:20px minmax(0,1fr) 54px 54px 40px !important}
+.tst .trow{grid-template-columns:18px minmax(0,1fr) 44px 52px 46px 44px !important}
+.tst .trow>:last-child{display:none}
 }
 """
 
@@ -1495,6 +1595,10 @@ def main():
     method = out.with_name("method.html")
     method.write_text(accent_names(method_page(d)))
     print(f"wrote {method}")
+    if d.get("standings") is not None:
+        st = out.with_name("standings.html")
+        st.write_text(standings_page(d))
+        print(f"wrote {st}")
     if args.publish:
         publish(out)
 
@@ -1508,7 +1612,7 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html")) if f.exists()]
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html")) if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return
