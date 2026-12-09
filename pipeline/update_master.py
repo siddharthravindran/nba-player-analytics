@@ -2,7 +2,8 @@
 
     python3 pipeline/update_master.py              # refresh, check, save + timestamped backup
     python3 pipeline/update_master.py --dry-run    # refresh and check, write nothing
-    python3 pipeline/update_master.py --extras     # also team tables, monthly splits and Inside the Game
+    python3 pipeline/update_master.py --extras     # also team tables, monthly splits, Inside the Game, the award
+                                                   # snapshot and the awards site (built and pushed)
     python3 pipeline/update_master.py --keep-backups 30
 
 Meant to run unattended every morning (see launchd/com.nbadatavis.update-master.plist),
@@ -166,25 +167,46 @@ def extras():
                                                force_refresh=True),
     }
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
+    jobs["awards site"] = publish_site               # after the snapshot it draws from
+    failed = set()
     for name, job in jobs.items():
+        if name == "awards site" and "award snapshot" in failed:
+            print("⚠️ awards site not published: today's snapshot failed")
+            continue
         try:
             job()
         except Exception as e:
+            failed.add(name)
             print(f"⚠️ {name} failed: {type(e).__name__}: {e}")
 
 
 def award_snapshot():
-    """Today's chances in every award race, added to data/award_history.parquet (awards.save_award_snapshot).
-    Counts the injury report read fresh (not the notebook's overrides). Dated the day it runs:
-    the morning run holds the night before's games, as a snapshot saved that day in the notebook would."""
+    """Today's chances in every award race, added to data/award_history.parquet (awards.save_award_snapshot), counting
+    the injury report read fresh plus your overrides (awards/absence_overrides.py), as the notebook's absences cell
+    does. Dated the day it runs: the morning run holds the night before's games, as a snapshot saved that day in the
+    notebook would."""
     sys.path.insert(0, str(MASTER.parent.parent))
     import nba_paths  # noqa: F401  (the awards and ratings folders)
-    from awards import save_award_snapshot
+    from awards import KNOWN_ABSENCES, add_absences, load_overrides, save_award_snapshot, use_injury_report
     from player_ranking import fit_rating_model
     started = time.time()
     df = pd.read_parquet(MASTER).set_index(INDEX_COLS).sort_index()
+    KNOWN_ABSENCES.clear()
+    try:
+        use_injury_report(df, refresh=True)
+    except Exception as e:
+        print(f"⚠️ injury report not read ({type(e).__name__}: {e}); overrides only")
+    add_absences(df, load_overrides())
+    print(f"🩹 {len(KNOWN_ABSENCES)} absences counted")
     snap = save_award_snapshot(df, fit_rating_model(df, verbose=False))
     print(f"🏆 award snapshot saved: {len(snap):,} rows, {snap['AWARD'].nunique()} races ({time.time() - started:.0f}s)")
+
+
+def publish_site():
+    """Rebuild the awards site from today's snapshot and push it (site/build_awards.py --publish)."""
+    import subprocess
+    root = MASTER.parent.parent
+    subprocess.run([sys.executable, "-W", "ignore", str(root / "site" / "build_awards.py"), "--publish"], cwd=root, check=True)
 
 
 def main():

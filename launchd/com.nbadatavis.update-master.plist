@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.nbadatavis.update-master</string>
+
+    <!-- caffeinate -i keeps the Mac awake until the refresh finishes; without it
+         a machine that woke only for the schedule can go back to sleep mid-fetch.
+         /usr/bin/python3 is the interpreter the notebooks' "Python 3" kernel uses. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/caffeinate</string>
+        <string>-i</string>
+        <string>/usr/bin/python3</string>
+        <string>pipeline/update_master.py</string>
+        <string>--extras</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/siddharthravindran/Documents/nba_data_vis</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+        <!-- gh (for the site push) is in /usr/local/bin; launchd's default PATH leaves it out -->
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <!-- 4:05am: five minutes after the sentiment pipeline's start, inside the
+         same 3:55am scheduled wake. If the Mac is asleep at that time launchd
+         runs the job when it next wakes. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>4</integer>
+        <key>Minute</key>
+        <integer>5</integer>
+    </dict>
+
+    <key>KeepAlive</key>
+    <false/>
+    <key>RunAtLoad</key>
+    <false/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/siddharthravindran/Documents/nba_data_vis/logs/update_master.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/siddharthravindran/Documents/nba_data_vis/logs/update_master.log</string>
+</dict>
+</plist>

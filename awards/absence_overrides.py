@@ -1,0 +1,48 @@
+"""Your own absence estimates: they win over the injury report, in the notebook and in the morning job alike.
+
+Each line: "Player": (games he'll miss, the date you set it). Counted down as his team plays and dropped at 0, so a
+line expires on its own (awards.add_absences). Ranges use the midpoint at 3.5 games a week. Review weekly.
+Edit and save; the next notebook run or morning job reads it fresh (awards.load_overrides).
+"""
+
+OVERRIDES = {
+    "Jalen Williams": (79, "2026-10-25"),        # ankle/fibula surgery: out for the season
+    "Cason Wallace": (79, "2026-10-25"),         # labrum surgery: out for the season
+    "GG Jackson": (40, "2026-11-14"),            # out about three months
+    "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
+    "Chet Holmgren": (35, "2026-10-26"),         # patella tendon tear 8-10 weeks
+    "Jaren Jackson Jr.": (30, "2026-10-26"),     # 3-6 weeks
+    "Kon Knueppel": (16, "2026-11-4"),          # left hamstring sprain: 3-6 weeks
+    "Lauri Markkanen": (20, "2026-11-7"),       # right hand non-displaced fracture: 4-6 weeks
+    "Caleb Wilson": (17, "2026-11-11"),          # fractured hand, surgery: 4-6 weeks
+    "CJ McCollum": (17, "2026-11-16"),           # left calf sprain: 4-6 weeks
+    "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
+    "Paolo Banchero": (25, "2026-10-24"),         # 6-8 weeks
+    "Kawhi Leonard": (35, "2026-10-24"),          # left knee swelling 6-8 weeks
+    "Evan Mobley": (15, "2026-11-12"),            # sprained right big toe: 1-2 weeks
+    "Jalen Duren": (23, "2026-10-23"),            # right hamstring sprain: 7-8 weeks
+    "RJ Barrett": (9, "2026-11-18"),             # mild right hamstring strain: re-evaluated in 2 weeks
+    "Jerami Grant": (13, "2026-11-19"),           # Grade 1 left calf strain: at least 2 weeks
+    "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
+    "Cameron Boozer": (12, "2026-11-20"),        # right ankle: re-evaluated in 4 weeks
+    "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
+    "Cade Cunningham": (10 ,"2026-11-23"), # right knee tendinopathy, 4-6 weeks
+    "Donte DiVincenzo": (45, "2026-10-20"), # torn achilles: 8-9 months
+    "Moses Moody": (40, "2026-10-20"), #torn patella tendon: 8-9 months
+    "Myles Turner": (25, "2026-11-30"), # right MCL sprain: 6-8 weeks
+    "Bradley Beal": (40, "2026-10-20"), # right knee inflammation: indefinitely
+    "Jordan Miller": (82, "2026-10-20"), # torn leftrotator cuff: 7-8 months,
+    "Mouhamed Gueye": (35, "2026-10-20"), # fractured left foot: 8-10 weeks
+    "Dereck Lively II": (41, "2026-10-20"), # fractured right foot: 8-10 weeks
+    "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
+    "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
+    "Tobias Harris": (30, "2026-10-20"), # sprained left calf: 6-8 weeks
+    "Zach LaVine": (15, "2026-11-24"), # right knee patellofemoral pain: 4-5 weeks
+    "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
+    "Damian Lillard": (8, "2026-11-26"), # right calf tightness: 2-3 weeks
+    "Norman Powell": (10, "2026-11-21"), # right hamstring sprain: 3-4 weeks
+    "Luguentz Dort": (8, "2026-12-4"), # left shoulder AC joint sprain: 2-3 weeks 
+    "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
+    "LaMelo Ball": (8, "2026-11-26"), # left ankle sprain: 2-3 weeks
+}
+# not in: Murray-Boyles (concussion protocol, no timeline), Sengun, Caruso (pending), DTD players (0 games)

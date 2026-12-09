@@ -36,6 +36,7 @@ the 65-game rule, and narrative.
 """
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -125,7 +126,7 @@ TEAM_NAMES = {3: "1st", 2: "2nd", 1: "3rd"}
 DEFENSE_TEAM_NAMES = {2: "1st", 1: "2nd"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
-__all__ = ["KNOWN_ABSENCES", "AWARD_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
+__all__ = ["KNOWN_ABSENCES", "AWARD_ABSENCES", "use_injury_report", "add_absences", "load_overrides", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
            "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp",
            "fit_allrookie_model", "predict_allrookie", "deserving_allrookie", "fit_clutch_model", "predict_clutch"]
 
@@ -2136,6 +2137,15 @@ def _contract_team(name):
     c = fetch_contract_years()
     c = c[(c["SEASON"] == max(c["SEASON"].min(), "2026-27")) & (c["Player"].map(norm_name) == norm_name(name))]
     return None if c.empty else c["Tm"].replace(BBR_TEAM).iloc[0]
+
+
+OVERRIDES_FILE = Path(__file__).with_name("absence_overrides.py")
+
+
+def load_overrides(path=OVERRIDES_FILE):
+    """Your absence overrides ({player: (games, date set)}), read fresh from awards/absence_overrides.py each call."""
+    import runpy
+    return dict(runpy.run_path(str(path))["OVERRIDES"])
 
 
 def add_absences(df_master, overrides, season="2026-27", today=None):
