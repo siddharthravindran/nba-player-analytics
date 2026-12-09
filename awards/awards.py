@@ -1746,7 +1746,7 @@ _allstar_cache = {}
 AWARD_HISTORY = DATA_DIR / "award_history.parquet"
 AWARD_ORDER = ["MVP", "MVP (B-Ref tracker)", "All-NBA", "All-NBA (1st)", "All-NBA (2nd)", "All-NBA (3rd)", "All-Star",
                "All-Defensive", "All-Defensive (1st)", "All-Defensive (2nd)", "Most Improved", "Most Improved (win)", "Defensive Player of the Year",
-               "Rookie of the Year", "All-Rookie", "All-Rookie (1st)", "All-Rookie (2nd)", "Sixth Man of the Year", "Coach of the Year"]
+               "Rookie of the Year", "All-Rookie", "All-Rookie (1st)", "All-Rookie (2nd)", "Sixth Man of the Year", "Coach of the Year", "Clutch Player of the Year"]
 
 
 def _for_history(df_master, season):
@@ -1788,6 +1788,150 @@ def coy_snapshot(df_master, rating_model, season="2026-27", day=None, penalty=No
     rows = pd.DataFrame({"AWARD": "Coach of the Year", "Player": t["COACH"], "TEAM": t["TEAM"], "GP": t["TEAM"].map(gp).astype(float),
                          "CHANCE": t["WIN_CHANCE"].astype(float), "RANK": np.arange(1, len(t) + 1)})
     return rows, v.penalty
+
+
+# ---------------------------------------------------------------- Clutch Player of the Year
+
+# NBA.com's clutch time: the last five minutes, score within five. The award started in 2023-24, so the model has three
+# voted seasons and stays small: clutch points (volume) and clutch points above what league-average clutch shooting
+# would score on the same shots (efficiency), standardized within each season's pool. With each season held out it
+# named all three winners (Curry, Brunson, Gilgeous-Alexander) and 4, 5 and 3 of the real top five. Of the other pairs
+# and triples tried (plus-minus, clutch wins, makes, scoring average), none did better and several missed a winner;
+# plus-minus barely moves voters.
+CLUTCH_FEATURES = {"PTS": "clutch points", "PTS_ADDED": "clutch points above average shooting"}
+CLUTCH_FROM = "2023-24"
+CLUTCH_POOL_MIN = 50.0            # clutch minutes over a full season to be in the pool; scaled by games so far
+CLUTCH_PENALTY = 0.01
+# A season in progress: rebuilt as of 10, 22, 35 and 50 games into 2023-24 to 2025-26 (date_to on the clutch split),
+# the vote shares wanted 0.53, 0.63, 0.83 and 0.87 of full strength: about (games/82)^0.3. Clutch leads are noisier
+# than they look, but the eventual winner led at each checkpoint in 2 of 3 seasons.
+EARLY_FLATTEN["clutch"] = 0.3
+
+
+def _clutch_votes(refresh=False):
+    """Clutch Player of the Year voting (Basketball-Reference): SEASON, key, SHARE, FINISH. Cached."""
+    cache = DATA_DIR / "clutch_voting.parquet"
+    if cache.exists() and not refresh:
+        return pd.read_parquet(cache)
+    from io import StringIO
+    frames = []
+    for year in range(int(CLUTCH_FROM[:4]) + 1, int(max(SEASONS)[:4]) + 1):
+        html = _get(f"https://www.basketball-reference.com/awards/awards_{year}.html")
+        at = html.find('id="clutch_poy"')
+        if at < 0:
+            continue                                                        # not voted on yet
+        tb = pd.read_html(StringIO(html[html.rfind("<table", 0, at):html.find("</table>", at) + 8]))[0]
+        tb.columns = [c[-1] if isinstance(c, tuple) else c for c in tb.columns]
+        frames.append(pd.DataFrame({"SEASON": f"{year - 1}-{str(year)[2:]}", "key": tb["Player"].map(norm_name),
+                                    "SHARE": pd.to_numeric(tb["Share"], errors="coerce").fillna(0.0),
+                                    "FINISH": np.arange(1, len(tb) + 1)}))
+    out = pd.concat(frames, ignore_index=True)
+    out.to_parquet(cache, index=False)
+    return out
+
+
+def clutch_stats(season, day=None, refresh=None):
+    """Every player's clutch totals (NBA.com) through the day before `day` (None: the whole season so far), with
+    PTS_ADDED: points minus what the league's clutch true shooting would score on his shots and free throws."""
+    import time
+    from nba_api.stats.endpoints import LeagueDashPlayerClutch
+    from nba_viz_utils import cached_fetch
+    last = None if day is None else pd.Timestamp(day).normalize() - pd.Timedelta(days=1)
+    tag = f"player_clutch_{season}" + ("" if last is None else f"_to_{last:%Y%m%d}")
+    fresh = (season == max(SEASONS) and last is None) if refresh is None else refresh
+    d = cached_fetch(tag, lambda: LeagueDashPlayerClutch(
+        season=season, per_mode_detailed="Totals", clutch_time="Last 5 Minutes", ahead_behind="Ahead or Behind",
+        point_diff=5, timeout=60, date_to_nullable="" if last is None else last.strftime("%m/%d/%Y")).get_data_frames()[0],
+        force_refresh=fresh).copy()
+    time.sleep(0.3)
+    d["PLAYER_ID"] = d["PLAYER_ID"].astype(int)
+    d["key"] = d["PLAYER_NAME"].map(norm_name)
+    league_ts = d["PTS"].sum() / (2 * (d["FGA"].sum() + 0.44 * d["FTA"].sum()))
+    d["PTS_ADDED"] = d["PTS"] - 2 * league_ts * (d["FGA"] + 0.44 * d["FTA"])
+    d["SEASON"] = season
+    return d
+
+
+def _clutch_pool(d, games):
+    d = d[d["MIN"] >= CLUTCH_POOL_MIN * min(games, SEASON_GAMES) / SEASON_GAMES].copy()
+    X = d[list(CLUTCH_FEATURES)].astype(float)
+    return d, ((X - X.mean()) / X.std()).fillna(0).to_numpy()
+
+
+@dataclass
+class ClutchModel:
+    weights: pd.Series
+    penalty: float
+    check: pd.DataFrame = field(default_factory=pd.DataFrame)
+
+
+def fit_clutch_model(penalty=CLUTCH_PENALTY, verbose=True):
+    """Clutch Player of the Year vote shares as a softmax over each season's pool, every voted season held out once.
+    check: SEASON, WINNER, PICKED, WINNER_RANK, WIN_CHANCE, TOP5_HITS."""
+    votes = _clutch_votes()
+    seasons = sorted(votes["SEASON"].unique())
+    pools = {}
+    for s in seasons:
+        d, Z = _clutch_pool(clutch_stats(s, refresh=False), SEASON_GAMES)
+        d["SHARE"] = d["key"].map(votes[votes["SEASON"] == s].set_index("key")["SHARE"]).fillna(0.0).to_numpy()
+        pools[s] = (d, Z)
+
+    def fit(use):
+        Z = np.vstack([pools[s][1] for s in use])
+        sizes = np.cumsum([0] + [len(pools[s][0]) for s in use])
+        groups = [np.arange(a, b) for a, b in zip(sizes[:-1], sizes[1:])]
+        q = [pools[s][0]["SHARE"].to_numpy() / pools[s][0]["SHARE"].sum() for s in use]
+        return _fit_shares(Z, groups, q, penalty)
+    rows = []
+    for s in seasons:
+        w = fit([x for x in seasons if x != s])
+        d, Z = pools[s]
+        p = _softmax(Z @ w)
+        win = int(d["SHARE"].to_numpy().argmax())
+        real5 = set(np.argsort(-d["SHARE"].to_numpy())[:5])
+        rows.append({"SEASON": s, "WINNER": d["PLAYER_NAME"].iloc[win], "PICKED": d["PLAYER_NAME"].iloc[int(p.argmax())],
+                     "WINNER_RANK": int((p > p[win]).sum()) + 1, "WIN_CHANCE": float(p[win]),
+                     "TOP5_HITS": len(set(np.argsort(-p)[:5]) & real5),
+                     "TOP_SCORER_RANK": int(d["PTS"].rank(ascending=False, method="min").iloc[win]),
+                     "MOST_ADDED_RANK": int(d["PTS_ADDED"].rank(ascending=False, method="min").iloc[win])})
+    check = pd.DataFrame(rows)
+    model = ClutchModel(pd.Series(fit(seasons), index=list(CLUTCH_FEATURES)), penalty, check)
+    if verbose:
+        print(f"Clutch Player: picked the winner in {int((check.WINNER_RANK == 1).sum())} of {len(check)} held-out seasons; "
+              f"weights {model.weights.round(2).to_dict()}")
+        print(check.to_string(index=False))
+    return model
+
+
+def predict_clutch(model, season="2026-27", day=None, top=20):
+    """This season's Clutch Player chances, with stats through the day before `day` (None: the latest). Softened early
+    in the season by (games/82) ** EARLY_FLATTEN["clutch"], games from the game log."""
+    from team_projection import load_games
+    g = load_games(season)
+    if day is not None:
+        g = g[pd.to_datetime(g["DATE"]) < pd.Timestamp(day).normalize()]
+    games = pd.concat([g["HOME"], g["AWAY"]]).value_counts().max() if len(g) else 1
+    d, Z = _clutch_pool(clutch_stats(season, day), games)
+    chance = _softmax(_early("clutch", games) * (Z @ model.weights.to_numpy()))
+    tsa = d["FGA"] + 0.44 * d["FTA"]
+    out = pd.DataFrame({"Player": d["PLAYER_NAME"].to_numpy(), "TEAM": d["TEAM_ABBREVIATION"].to_numpy(),
+                        "GP": d["GP"].astype(int).to_numpy(), "W": d["W"].astype(int).to_numpy(), "L": d["L"].astype(int).to_numpy(),
+                        "MIN": d["MIN"].round(1).to_numpy(), "PTS": d["PTS"].astype(int).to_numpy(),
+                        "TS_PCT": (d["PTS"] / (2 * tsa)).where(tsa > 0).round(3).to_numpy(),
+                        "PTS_ADDED": d["PTS_ADDED"].round(1).to_numpy(), "PLUS_MINUS": d["PLUS_MINUS"].astype(int).to_numpy(),
+                        "CHANCE": chance})
+    out = out.sort_values("CHANCE", ascending=False).reset_index(drop=True)
+    out.insert(0, "RANK", np.arange(1, len(out) + 1))
+    out.attrs.update(season=season, games=int(games))
+    return out.head(top) if top else out
+
+
+def clutch_snapshot(season="2026-27", day=None, model=None):
+    """Clutch Player chances in the history's format. Returns (rows, penalty)."""
+    model = model or fit_clutch_model(verbose=False)
+    t = predict_clutch(model, season, day, top=None)
+    return (pd.DataFrame({"AWARD": "Clutch Player of the Year", "Player": t["Player"], "TEAM": t["TEAM"],
+                          "GP": t["GP"].astype(float), "CHANCE": t["CHANCE"].astype(float), "RANK": t["RANK"]}), model.penalty)
 
 
 def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
@@ -1847,6 +1991,10 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
         out.append(coy)
     except Exception as e:
         print(f"⚠️ Coach of the Year left out of the snapshot ({type(e).__name__}: {e})")
+    try:
+        out.append(clutch_snapshot(season)[0])
+    except Exception as e:
+        print(f"⚠️ Clutch Player left out of the snapshot ({type(e).__name__}: {e})")
     out = pd.concat(out, ignore_index=True)
     out.attrs["penalties"] = {**group_pens, "All-NBA": nba.penalty, "All-Star": star.penalty, "All-Defensive": dfn.penalty,
                               "Most Improved": mip.penalty, "Most Improved (win)": mip_win.penalty,

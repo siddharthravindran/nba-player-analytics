@@ -44,6 +44,7 @@ RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("smoy", "Sixth Man", "Sixth Man of the Year", "chance of winning", "#F6AD55"),
          ("allstar", "All-Star", "All-Star", "chance of being picked", "#F472B6"),
          ("coy", "Coach of the Year", "Coach of the Year", "chance of winning", "#FCA5A5"),
+         ("clutch", "Clutch Player", "Clutch Player of the Year", "chance of winning", "#38BDF8"),
          ("allnba", "All-NBA", "All-NBA", "chance of making a team", "#F6C343"),
          ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#A3E635")]
 ACCENT = {r[0]: r[4] for r in RACES}
@@ -107,7 +108,7 @@ def gather():
     star_v.check = by_season.rename(columns={"RIGHT_OF_12": "RIGHT_OF_24", "TOP_SCORERS": "BY_POINTS", "TOP_RATING": "BY_RATING"})
     models = dict(mvp=_quiet(A.fit_mvp_model, df, model, verbose=False), roy=_quiet(A.fit_roy_model, df, model, verbose=False),
                   mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allstar=star_v, allnba=nba_v, alldef=def_v,
-                  allrookie=rook_v, coy=coy_v)
+                  allrookie=rook_v, coy=coy_v, clutch=_quiet(A.fit_clutch_model, verbose=False))
     d = dict(
         today=today, hist=hist, now=now,
         mip=_quiet(A.predict_mip, mip_v, df, model, SEASON, top=None, winner=mip_w),
@@ -123,6 +124,7 @@ def gather():
         coy_gp=asof[asof["SEASON"] == SEASON].set_index("TEAM")["GP"].to_dict(),
         coy_des=_quiet(C.deserving_coy, df, model, co, tstats, votes, SEASON, top=100),
         rook_des=_quiet(A.deserving_allrookie, df, model, bpm, SEASON),
+        clutch=_quiet(A.predict_clutch, models["clutch"], SEASON, top=None),
         models=models,
         star=_quiet(A.predict_allstars, star_v, df, model, SEASON, next_up=40),
         star_des=_quiet(A.deserving_allstars, df, model, bpm, SEASON, voters=star_v),
@@ -1003,6 +1005,37 @@ def _join(names):
 
 # ---------------------------------------------------------------- track record
 
+def clutch_table(d):
+    """Voters' chance (the chart's, when today is saved) with the clutch numbers behind it."""
+    p = d["clutch"].copy()
+    saved = d["now"][d["now"]["AWARD"] == "Clutch Player of the Year"]
+    if len(saved):
+        p["CHANCE"] = p["Player"].map(saved.set_index("Player")["CHANCE"]).fillna(0.0)
+    p = p.sort_values("CHANCE", ascending=False)
+    pts_rank = p["PTS"].rank(ascending=False, method="min")
+    add_rank = p["PTS_ADDED"].rank(ascending=False, method="min")
+    rows = []
+    for i, r in p.head(8).iterrows():
+        rows.append((show(r["Player"]), r["TEAM"], [(f"{r['W']}–{r['L']}", INK, float(r["W"] - r["L"])),
+                                                    (f"{r['PTS']}", INK, float(r["PTS"])),
+                                                    (f"{r['PTS_ADDED']:+.0f}", INK if r["PTS_ADDED"] > 0 else DIM, float(r["PTS_ADDED"])),
+                                                    pct(r["CHANCE"])], "", "#1A1C21"))
+    lead = p.iloc[0]
+    best = p.loc[p["PTS_ADDED"].idxmax()]
+    paras = [(f"Why voters like {show(lead['Player'])}.",
+              f"{int(lead['PTS'])} clutch points, {ordinal(int(pts_rank[lead.name]))[0]} in the league, on {lead['TS_PCT']:.0%} "
+              f"true shooting: {lead['PTS_ADDED']:+.0f} points above what average clutch shooting would score on the same shots "
+              f"({ordinal(int(add_rank[lead.name]))[0]}). Voters weigh the volume about three times as much as the efficiency."),
+             (f"{show(best['Player'])} has been the most efficient.",
+              f"{best['PTS_ADDED']:+.0f} points above average on {int(best['PTS'])} clutch points, in {best['MIN']:.0f} clutch minutes."),
+             ("Small numbers.", "Clutch time is the last five minutes with the score within five: a few minutes a game, so a "
+              "hot week moves the board. Early in the season the chances are pulled toward each other.")]
+    return table("Clutch Player of the Year", "t4", "minmax(0, 1fr) 64px 56px 64px 72px", ["Clutch W–L", "Points", "vs avg", "Voters"],
+                 rows, sortable=True, accent=ACCENT["clutch"]), notes(paras, "Clutch W–L: his team's record in games he played "
+                 "clutch minutes. vs avg: clutch points minus what the league's clutch true shooting would score on his shots "
+                 "and free throws. The award started in 2023-24, so the model learns from three votes.")
+
+
 # how each model is scored on past seasons (every season predicted by a model fitted without that season's votes):
 # kind "winner": the real winner's rank by the model; "spots": how many of the real team spots it filled.
 # rules: simple yardsticks to beat, as (plain words, check column, how a column counts as a hit)
@@ -1016,6 +1049,8 @@ SCORE = {
     "allstar": ("spots", "RIGHT_OF_24", [("each conference's 12 top scorers", "BY_POINTS"), ("each conference's 12 best impact ratings", "BY_RATING")]),
     "allnba": ("spots", "RIGHT_OF_15", [("the top 15 in wins added", "BY_WINS"), ("the top 15 in BPM", "BY_BPM"), ("the top 15 scorers", "BY_POINTS")]),
     "coy": ("winner", "WINNER_RANK", [("the best record", "BEST_RECORD"), ("the biggest improvement", "MOST_IMPROVED")]),
+    "clutch": ("winner", "WINNER_RANK", [("the top clutch scorer", "TOP_SCORER_RANK"),
+                                         ("the most clutch points above average shooting", "MOST_ADDED_RANK")]),
     "allrookie": ("spots", "RIGHT_OF_10", [("the 10 top-scoring rookies", "BY_POINTS"), ("the 10 rookies playing the most minutes", "BY_MINUTES")]),
     "alldef": ("spots", "RIGHT_OF_10", [("the top 10 in defensive impact rating", "BY_D_RATING"), ("the top 10 in defensive BPM", "BY_DBPM"),
                                          ("the top 10 in steals plus blocks", "BY_STOCKS")]),
@@ -1065,6 +1100,8 @@ COY_LABELS = {"SEED": "a high seed", "OVER_EXPECT": "beating the preseason expec
 
 def rewards(m, n=5):
     w = m.weights[m.weights.abs() > 1e-6]
+    if isinstance(m, A.ClutchModel):
+        return [A.CLUTCH_FEATURES[k] for k, v in w.items() if v > 0], [A.CLUTCH_FEATURES[k] for k, v in w.items() if v < 0]
     if "SEED" in w:                                           # a lower seed number is better: say it the right way round
         w = w.copy(); w["SEED"] = -w["SEED"]
     if "LAST_W_PCT" in w:                                     # a low record last season helps: a turnaround
@@ -1257,6 +1294,7 @@ def page(d):
     def_t, def_n, def_h = alldef_table(d)
     rook_t, rook_n, rook_h = allrookie_table(d)
     coy_t, coy_n = coy_table(d)
+    clutch_t, clutch_n = clutch_table(d)
     star_t, star_h, star_n = allstar_table(d)
     smoy_t, smoy_n = smoy_table(d)
     races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h, "allrookie": rook_h})
@@ -1331,6 +1369,11 @@ def page(d):
 <section class="pair view" data-view="coy" id="coy-table">
 <div class="main">{section_head('Coach of the Year · voters, the betting line, and who has earned it', 'Chance of winning; record against the preseason betting line; deserving ranks wins beyond what the players explain', ACCENT['coy'])}{coy_t}</div>
 <div class="side">{coy_n}</div>
+</section>
+
+<section class="pair view" data-view="clutch" id="clutch-table">
+<div class="main">{section_head('Clutch Player of the Year · who voters will pick', 'Chance of winning, with the clutch numbers voters look at: last five minutes, score within five', ACCENT['clutch'])}{clutch_t}</div>
+<div class="side">{clutch_n}</div>
 </section>
 
 <section class="pair view" data-view="allnba" id="allnba-table">

@@ -35,6 +35,9 @@ from this season (Daniels vs. Curry on All-NBA is a good one). -->
 ## coy
 <!-- Coach of the Year: what voters reward (beating expectations), and why the deserving side is the weakest model -->
 
+## clutch
+<!-- Clutch Player: only three voted seasons, so a two-number model; what "points above average shooting" means. -->
+
 ## allnba
 <!-- Why the top players stop near 80% (the 65-game rule). -->
 
