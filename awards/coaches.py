@@ -33,7 +33,7 @@ import pandas as pd
 from bbref_stats import _get
 from nba_viz_utils import DATA_DIR, cached_fetch, should_refresh
 
-__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations", "coaching_excess", "deserving_coy", "coy_history", "age_curve",
+__all__ = ["fetch_coaches", "fetch_coy_votes", "primary_coaches", "team_coaching_stats", "follow_the_coach", "fit_coy_model", "predict_coy", "style_changes", "preseason_expectations", "coaching_excess", "deserving_coy", "coy_history", "age_curve", "fetch_win_totals", "stats_asof",
            "COACH_STATS"]
 
 FIRST_SEASON = "2004-05"                     # team shot zones and the coaches pages are complete from here
@@ -386,6 +386,41 @@ def preseason_expectations(df_master, rating_model, seasons=None, refresh=False)
     return out
 
 
+SCHEDULED_GAMES = {"2011-12": 66, "2020-21": 72}       # lockout and COVID seasons; the lines were set for these
+OLD_TEAM_NAMES = {"New Jersey Nets": "BKN", "Seattle SuperSonics": "OKC", "New Orleans Hornets": "NOP",
+                  "New Orleans/Oklahoma City Hornets": "NOP", "Charlotte Bobcats": "CHA", "Charlotte Hornets": "CHA",
+                  "Los Angeles Clippers": "LAC", "LA Clippers": "LAC"}
+
+
+def fetch_win_totals(seasons=None, refresh=False):
+    """Each team's preseason over/under on wins (Basketball-Reference's preseason odds pages): SEASON, TEAM, LINE,
+    EXP_W_PCT (the line over the games scheduled), SOURCE = "market". What the media expected going in, which is
+    what "beat expectations" means to a Coach of the Year voter. Cached at data/win_totals.parquet; the season in
+    progress is kept once fetched (the lines are set before it starts)."""
+    from nba_api.stats.static import teams as nba_teams
+    path = DATA_DIR / "win_totals.parquet"
+    seasons = seasons or _seasons(last="2026-27")
+    have = pd.read_parquet(path) if path.exists() and not refresh else pd.DataFrame(columns=["SEASON"])
+    todo = [x for x in seasons if x not in set(have["SEASON"])]
+    abbr = {t["full_name"]: t["abbreviation"] for t in nba_teams.get_teams()} | OLD_TEAM_NAMES
+    rows = [have]
+    for x in todo:
+        html = _get(f"https://www.basketball-reference.com/leagues/NBA_{int(x[:4]) + 1}_preseason_odds.html")
+        t = _table(html, "NBA_preseason_odds")
+        if t is None:
+            continue
+        t = t[pd.to_numeric(t["W-L O/U"], errors="coerce").notna()]
+        team = t["Team"].str.replace("*", "", regex=False).str.strip().map(abbr)
+        if team.isna().any():
+            raise ValueError(f"unknown team names {sorted(t.loc[team.isna(), 'Team'])} in {x}")
+        line = t["W-L O/U"].astype(float).to_numpy()
+        rows.append(pd.DataFrame({"SEASON": x, "TEAM": team.to_numpy(), "LINE": line,
+                                  "EXP_W_PCT": line / SCHEDULED_GAMES.get(x, 82), "SOURCE": "market"}))
+    out = pd.concat(rows, ignore_index=True)
+    out.to_parquet(path, index=False)
+    return out
+
+
 def stats_asof(stats, season, day, games=None):
     """stats with `season`'s record and net rating as they stood before `day`, from the game log: GP, W_PCT, and NET
     (the margin per game, per 100 possessions at the team's season pace). Everything else is left as it is. For
@@ -415,9 +450,10 @@ COY_FEATURES = {
 }
 COY_PENALTIES = (0.003, 0.01, 0.03, 0.1, 0.3)
 # A season in progress: the score times (games / 82) ** COY_EARLY. Rebuilt from the game logs at 8 to 60 games into
-# 2016-17 to 2025-26 (stats_asof), the vote shares wanted 0.25 of full strength at 8 games, 0.50 at 22, 0.73 at 45 and
-# 0.84 at 60: an exponent of 0.48 to 0.59 at every checkpoint. The leader after 22 games won 1 of those 10 seasons.
-COY_EARLY = 0.55
+# 2016-17 to 2025-26 (stats_asof), with the betting lines as the expectation, the vote shares wanted 0.20 of full
+# strength at 8 games, 0.45 at 22, 0.72 at 45 and 0.79 at 60: exponents 0.55 to 0.77, about 0.6. The leader after 22
+# games won 2 of those 10 seasons. (With the roster forecast it was 0.55, and 1 of 10.)
+COY_EARLY = 0.6
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 
@@ -438,7 +474,7 @@ def _coy_frame(stats, coaches, votes, expectations=None):
     if expectations is not None:
         e = expectations.set_index(["SEASON", "TEAM"])["EXP_W_PCT"]
         roster = pd.Series([e.get((x, tm), np.nan) for x, tm in zip(s["SEASON"], s["TEAM"])], index=s.index)
-        s.loc[roster.notna(), "EXP_SOURCE"] = "roster"
+        s.loc[roster.notna(), "EXP_SOURCE"] = expectations["SOURCE"].iloc[0] if "SOURCE" in expectations else "roster"
         s["EXP_W_PCT"] = roster.fillna(s["EXP_W_PCT"])
     s["OVER_EXPECT"] = s["W_PCT"] - s["EXP_W_PCT"]
     s["CONF"] = np.where(s["TEAM"].isin(EAST), "East", "West")
@@ -473,6 +509,11 @@ class COYModel:
 
 def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True, expectations=None, features=None):
     """Coach of the Year voting model: each season's vote shares as a softmax over its coaches, tested a season at a time.
+
+    expectations: pass fetch_win_totals(), the preseason betting lines. Voters judge a coach against what was expected
+    in October, and the lines are that: tested on 2005-06 to 2025-26 they pick the winner 13 of 21 and have him in the
+    top three 19 of 21 (since 2016-17, all 10), against 11 and 17 with preseason_expectations (the roster forecast,
+    which runs low on deep teams whose stars miss early games: Minnesota 38 wins in 2026-27 against a line of 48.5).
 
     check: every season predicted without seeing it, the real winner, the model's pick, the winner's rank
     and chance, and two yardsticks (the best record, the biggest improvement).

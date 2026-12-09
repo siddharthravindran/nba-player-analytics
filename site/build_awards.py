@@ -100,7 +100,7 @@ def gather():
     import coaches as C
     co, votes = _quiet(C.fetch_coaches), _quiet(C.fetch_coy_votes)
     tstats = _quiet(C.team_coaching_stats, current=True)
-    expect = _quiet(C.preseason_expectations, df, model)
+    expect = _quiet(C.fetch_win_totals)                                # preseason betting lines: what voters judge against
     coy_v = _quiet(C.fit_coy_model, tstats, co, votes, verbose=False, expectations=expect)
     asof = C.stats_asof(tstats, SEASON, today)                          # the same records the chart's last day used
     by_season = star_v.check.groupby("SEASON", as_index=False)[["RIGHT_OF_12", "TOP_SCORERS", "TOP_RATING"]].sum()
@@ -800,18 +800,17 @@ def coy_table(d):
                                              pct(r["WIN_CHANCE"]), ordinal(rank.get(r["COACH"]))], "", "#1A1C21"))
     lead, top = p.iloc[0], des.iloc[0]
     paras = [(f"Why voters like {lead['COACH']}.", f"{lead['TEAM']} is on pace for {lead['W_PCT'] * 82:.0f} wins against a "
-              f"preseason forecast of {lead['EXP_W_PCT'] * 82:.0f}, and is the {ordinal(lead['SEED'])[0]} seed in its conference. "
-              "Beating the forecast is what voters reward most, then a high seed."),
+              f"preseason betting line of {lead['EXP_W_PCT'] * 82:.1f}, and is the {ordinal(lead['SEED'])[0]} seed in its conference. "
+              "Voters reward beating the line most, then a high seed."),
              (f"{top['COACH']} has earned it most.", f"{top['TEAM']} is {top['EXCESS']:+.1f} points a game better than its "
               f"players’ ratings from before the season say it should be, worth about {top['VALUE']:+.0f} wins over a season "
               "after allowing for luck this early."),
              ("Read the deserving rank loosely.", "Outplaying your players’ past ratings is partly coaching and partly young "
               "players improving, health and luck. It barely repeats from one season to the next, even under the same coach.")]
-    return table("Coach of the Year", "t4", "minmax(0, 1fr) 64px 72px 56px 72px", ["Record", "vs forecast", "Voters", "Deserving"],
-                 rows, sortable=True, accent=ACCENT["coy"]), notes(paras, "vs forecast: wins above the preseason forecast "
-                 "over 82 games, at the current pace. The forecast comes from the players each team used early on. Early in the "
-                 "season the voter chances are pulled toward each other: the leader after 22 games went on to win in 1 of the "
-                 "last 10 seasons.")
+    return table("Coach of the Year", "t4", "minmax(0, 1fr) 64px 72px 56px 72px", ["Record", "vs line", "Voters", "Deserving"],
+                 rows, sortable=True, accent=ACCENT["coy"]), notes(paras, "vs line: wins above the preseason over/under "
+                 "over 82 games, at the current pace. Early in the season the voter chances are pulled toward each other: the "
+                 "leader after 22 games went on to win in 2 of the last 10 seasons.")
 
 
 # ---------------------------------------------------------------- All-NBA
@@ -1330,7 +1329,7 @@ def page(d):
 </section>
 
 <section class="pair view" data-view="coy" id="coy-table">
-<div class="main">{section_head('Coach of the Year · voters, the forecast, and who has earned it', 'Chance of winning; record against the preseason forecast; deserving ranks wins beyond what the players explain', ACCENT['coy'])}{coy_t}</div>
+<div class="main">{section_head('Coach of the Year · voters, the betting line, and who has earned it', 'Chance of winning; record against the preseason betting line; deserving ranks wins beyond what the players explain', ACCENT['coy'])}{coy_t}</div>
 <div class="side">{coy_n}</div>
 </section>
 

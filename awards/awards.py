@@ -1778,7 +1778,7 @@ def coy_snapshot(df_master, rating_model, season="2026-27", day=None, penalty=No
     import coaches as C
     if data is None:
         data = (C.fetch_coaches(), C.fetch_coy_votes(), C.team_coaching_stats(current=True),
-                C.preseason_expectations(df_master, rating_model))
+                C.fetch_win_totals())                                   # the betting lines: what voters judge against
     co, votes, stats, exp = data
     v = C.fit_coy_model(stats, co, votes, penalty=penalty, verbose=False, expectations=exp)
     day = pd.Timestamp(day if day is not None else pd.Timestamp.today()).normalize()
