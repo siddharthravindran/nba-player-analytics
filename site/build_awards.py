@@ -351,7 +351,54 @@ def week_moves(wide, teams):
                 down=mv(change[change <= -MOVE_MIN].head(3)))
 
 
-def team_headline(label, word, members, now, placed):
+def week_ago(wide):
+    """The chart's values a week before its last day (None until it has a week), and on the saved day before it."""
+    back = wide[wide.index <= wide.index[-1] - pd.Timedelta(days=7)]
+    return (back.iloc[-1] if len(back) else None, wide.iloc[-2] if len(wide) > 1 else None)
+
+
+def spot_headline(group, spot, mem, nxt, now, ago=(None, None)):
+    """The last-spot headline for a team or an All-Star conference, with the week's movement in it.
+    group: "the All-NBA First Team"; spot: "the last All-NBA First Team spot"; mem: the picks, surest first;
+    nxt: the first one out; ago: the same chances a week earlier and the day before (week_ago)."""
+    ago, prev = ago
+    weak = mem[-1]
+    gap = now[weak] - now[nxt]
+    W, N = last_name(show(weak)), last_name(show(nxt))
+    G = group[0].upper() + group[1:]
+    if ago is not None:
+        a = lambda p: float(ago.get(p, 0.0))
+        d_weak, d_nxt, d_gap = now[weak] - a(weak), now[nxt] - a(nxt), gap - (a(weak) - a(nxt))
+    else:
+        d_weak, d_nxt, d_gap = 0.0, 0.0, 0.0
+    new_in = []
+    if prev is not None:                              # in today, not yesterday: news for one day only
+        b = lambda p: float(prev.get(p, 0.0))
+        then = sorted(set(mem) | {nxt}, key=lambda p: -b(p))[:len(mem)]
+        new_in = [p for p in mem if p not in then and b(p) < now[p]]
+    if new_in:
+        p = max(new_in, key=lambda x: now[x] - float(prev.get(x, 0.0)))
+        return f"{last_name(show(p))} moves onto {group}" if p != weak or gap >= 0.05 else f"{last_name(show(p))} just cracks {group}"
+    if gap >= 0.30:
+        return f"{G} is all but locked"
+    if gap >= 0.15:
+        return f"{G} looks settled" if d_gap > -0.05 else f"{G} is settled, for now"
+    if gap < 0.05:
+        if d_nxt >= 0.08:
+            return f"{N} is knocking on {group}"
+        if d_weak <= -0.08:
+            return f"{W} is about to lose {spot}"
+        return f"{spot[0].upper() + spot[1:]} is a coin flip"
+    if d_nxt >= 0.08:
+        return f"{N} is closing in on {spot}"
+    if d_weak <= -0.08:
+        return f"{W}'s hold on {spot} is slipping"
+    if d_gap >= 0.05:
+        return f"{W} tightens his grip on {spot}"
+    return f"{W} holds {spot}"
+
+
+def team_headline(label, word, members, now, placed, ago=(None, None)):
     """One team's headline, from the numbers on its own chart: the shakiest projected pick against the likeliest
     player projected below it or on no team. placed: player -> projected team ("" if none). Returns (h, sub, challenger)."""
     if not members:
@@ -367,12 +414,7 @@ def team_headline(label, word, members, now, placed):
         return (f"The {label} {word} Team", "", None)
     nxt = outside[0]
     gap = now[weak] - now[nxt]
-    if gap >= 0.15:
-        h = f"The {label} {word} Team looks settled"
-    elif gap < 0.05:
-        h = f"The last {label} {word} Team spot is a coin flip"
-    else:
-        h = f"{last_name(show(weak))} holds the last {label} {word} Team spot"
+    h = spot_headline(f"the {label} {word} Team", f"the last {label} {word} Team spot", mem, nxt, now, ago)
     other = placed.get(nxt, "")
     who = f"{show(nxt)} ({'projected ' + TEAM_WORD[other] + ' Team' if other else 'on no team yet'})"
     sub = (f"{show(mem[0])} is the surest pick at {short(now[mem[0]])}. {show(weak)} is the shakiest at {short(now[weak])}; "
@@ -409,9 +451,7 @@ def conference_views(d, wide, teams, label, hl):
         if mem and out_:
             weak, nxt = mem[-1], out_[0]
             gap = now[weak] - now[nxt]
-            h = (f"The {conf}’s 12 All-Stars look settled" if gap >= 0.15 else
-                 f"The last {conf} All-Star spot is a coin flip" if gap < 0.05 else
-                 f"{last_name(show(weak))} holds the last {conf} All-Star spot")
+            h = spot_headline(f"the {conf} All-Star team", f"the last {conf} All-Star spot", mem, nxt, now, week_ago(wc))
             sub = f"{show(weak)} is the 12th at {short(now[weak])}; {show(nxt)} is the first one out, at {short(now[nxt])}."
             ins = [p for p in now.index if A.norm_name(p) in live and p not in mem]
             outs = [p for p in mem if A.norm_name(p) not in live]
@@ -467,7 +507,7 @@ def race_data(d, heads=None):
                 extra = [p for p in now_t.sort_values(ascending=False).index if len(ht) and now_t[p] >= TEAM_SHOW_MIN and p not in members]
                 shown = sorted(members + extra[:TEAM_SHOW_MAX - len(members)], key=lambda p: -now_t[p])
                 f0 = wt.index[0]
-                th = team_headline(label, word, members, now_t, dict(zip(proj["Player"], proj["PROJECTED"]))) if len(ht) else (*hl, None)
+                th = team_headline(label, word, members, now_t, dict(zip(proj["Player"], proj["PROJECTED"])), week_ago(wt)) if len(ht) else (*hl, None)
                 if th[2] and th[2] not in shown:                        # the headline's challenger is always drawn
                     if len(shown) >= TEAM_SHOW_MAX:                         # make room by dropping the weakest extra, never a pick
                         drop = [p for p in shown if p not in members][-1:]
