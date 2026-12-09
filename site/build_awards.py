@@ -1448,7 +1448,7 @@ def page(d):
 </section>
 
 <section class="pair view" data-view="clutch" id="clutch-table">
-<div class="main">{section_head('Clutch Player of the Year · voters and who has earned it', 'Voters' chance next to the efficiency rank, in the last five minutes with the score within five', ACCENT['clutch'])}{clutch_t}</div>
+<div class="main">{section_head('Clutch Player of the Year · voters and who has earned it', 'Voters’ chance next to the efficiency rank, in the last five minutes with the score within five', ACCENT['clutch'])}{clutch_t}</div>
 <div class="side">{clutch_n}</div>
 </section>
 
