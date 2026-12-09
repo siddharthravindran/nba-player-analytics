@@ -125,7 +125,7 @@ TEAM_NAMES = {3: "1st", 2: "2nd", 1: "3rd"}
 DEFENSE_TEAM_NAMES = {2: "1st", 1: "2nd"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
-__all__ = ["KNOWN_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
+__all__ = ["KNOWN_ABSENCES", "AWARD_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
            "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp"]
 
 
@@ -1976,30 +1976,38 @@ def predict_clutch(model, season="2026-27", day=None, top=20):
 
 
 def clutch_snapshot(season="2026-27", day=None, model=None):
-    """Clutch Player chances in the history's format, with no injury absences (like every award in the history: there
-    are no old injury reports for past days). Returns (rows, penalty)."""
+    """Clutch Player chances in the history's format: today's with KNOWN_ABSENCES, a past `day` with none (there are no
+    old injury reports). Returns (rows, penalty)."""
     model = model or fit_clutch_model(verbose=False)
-    saved = dict(KNOWN_ABSENCES)
-    KNOWN_ABSENCES.clear()
-    try:
-        t = predict_clutch(model, season, day, top=None)
-    finally:
-        KNOWN_ABSENCES.update(saved)
+    t = predict_clutch(model, season, day, top=None)
     return (pd.DataFrame({"AWARD": "Clutch Player of the Year", "Player": t["Player"], "TEAM": t["TEAM"],
                           "GP": t["SEASON_GP"].astype(float), "CHANCE": t["CHANCE"].astype(float), "RANK": t["RANK"]}), model.penalty)
 
 
-def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
+AWARD_ABSENCES = DATA_DIR / "award_absences.parquet"
+INJURIES_FROM = "2026-12-09"        # the first snapshot to count the injury report; earlier days in the history don't
+
+
+def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, injuries=True):
     """Every player's chance in every award race today, long format: AWARD, Player, TEAM, GP, CHANCE, RANK.
 
-    Measured the way the history is (_for_history), with no injury absences:
-    there are no old injury reports, so past days couldn't have them either.
-    penalties: {award: penalty} to skip the penalty search (faster; the history
-    backfill passes today's).
+    Measured the way the history is (_for_history). injuries=True (from INJURIES_FROM on) counts today's injury
+    absences: KNOWN_ABSENCES as you've set them (the injury cell, with your overrides), or, if it's empty, the injury
+    report read fresh. Each day in the history is then what was known that day; days before INJURIES_FROM have none
+    (there are no old injury reports to rebuild them from). The absences used are in attrs["absences"], and
+    save_award_snapshot keeps them in data/award_absences.parquet so the site can use the same ones.
+    injuries=False: none, as before. penalties: {award: penalty} to skip the penalty search.
     """
     pen = penalties or {}
     saved = dict(KNOWN_ABSENCES)
-    KNOWN_ABSENCES.clear()
+    if not injuries:
+        KNOWN_ABSENCES.clear()
+    elif not KNOWN_ABSENCES:
+        try:
+            use_injury_report(df_master, season)
+        except Exception as e:
+            print(f"⚠️ injury report not read; no absences counted ({type(e).__name__}: {e})")
+    used = dict(KNOWN_ABSENCES)
     try:
         dm = _for_history(df_master, season)
         nba = fit_allnba_model(dm, rating_model, penalty=pen.get("All-NBA"), verbose=False)
@@ -2025,6 +2033,11 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
                 parts[f"{award} ({t})"] = parts[award].assign(CHANCE=lambda x, c=f"CHANCE_{t.upper()}": x[c])
         parts["Defensive Player of the Year"] = predict_dpoy(dpoy, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"})
         groups, group_pens = _group_snapshot(dm, rating_model, season, pen)
+        try:
+            clutch = clutch_snapshot(season)[0]                 # its own data: never let it sink the rest
+        except Exception as e:
+            clutch = None
+            print(f"⚠️ Clutch Player left out of the snapshot ({type(e).__name__}: {e})")
     finally:
         KNOWN_ABSENCES.clear()
         KNOWN_ABSENCES.update(saved)
@@ -2046,23 +2059,29 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
         out.append(coy)
     except Exception as e:
         print(f"⚠️ Coach of the Year left out of the snapshot ({type(e).__name__}: {e})")
-    try:
-        out.append(clutch_snapshot(season)[0])
-    except Exception as e:
-        print(f"⚠️ Clutch Player left out of the snapshot ({type(e).__name__}: {e})")
+    if clutch is not None:
+        out.append(clutch)
     out = pd.concat(out, ignore_index=True)
     out.attrs["penalties"] = {**group_pens, "All-NBA": nba.penalty, "All-Star": star.penalty, "All-Defensive": dfn.penalty,
                               "Most Improved": mip.penalty, "Most Improved (win)": mip_win.penalty,
                               "Defensive Player of the Year": dpoy.penalty, "MVP": mvp.penalty, "All-Rookie": rook.penalty,
                               **({"Coach of the Year": coy_pen} if coy_pen is not None else {})}
+    out.attrs["absences"] = used
     return out
 
 
 def save_award_snapshot(df_master, rating_model, date=None, season="2026-27", penalties=None, path=AWARD_HISTORY):
     """Add today's (or `date`'s) award chances to data/award_history.parquet, replacing that date if it's there."""
     date = pd.Timestamp(date or pd.Timestamp.today()).normalize()
-    snap = award_snapshot(df_master, rating_model, season, penalties).assign(DATE=date)
+    snap = award_snapshot(df_master, rating_model, season, penalties)
+    used = snap.attrs.get("absences", {})
+    snap = snap.assign(DATE=date)
     pens = snap.attrs.get("penalties")
+    ab = pd.DataFrame({"DATE": date, "Player": list(used), "GAMES": [float(g) for g in used.values()]})
+    if AWARD_ABSENCES.exists():
+        old_ab = pd.read_parquet(AWARD_ABSENCES)
+        ab = pd.concat([old_ab[old_ab["DATE"] != date], ab], ignore_index=True)
+    ab.to_parquet(AWARD_ABSENCES, index=False)
     full = snap
     if path.exists():
         old = pd.read_parquet(path)

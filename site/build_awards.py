@@ -90,6 +90,10 @@ def gather():
     hist = hist[hist["DATE"] >= hist["DATE"].max() - pd.Timedelta(days=40)]
     today = hist["DATE"].max()
     now = hist[hist["DATE"] == today]
+    A.KNOWN_ABSENCES.clear()                     # the injury absences the snapshot used that day, so the tables match the chart
+    if A.AWARD_ABSENCES.exists():
+        ab = pd.read_parquet(A.AWARD_ABSENCES)
+        A.KNOWN_ABSENCES.update(dict(zip(ab.loc[ab["DATE"] == today, "Player"], ab.loc[ab["DATE"] == today, "GAMES"])))
 
     mip_v = _quiet(A.fit_mip_model, df, model, verbose=False)
     mip_w = _quiet(A.fit_mip_winner_model, df, model, verbose=False)
