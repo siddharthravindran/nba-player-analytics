@@ -825,9 +825,11 @@ def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, so
     CHANCE_IF_ELIGIBLE  the voter model's chance if he reaches 65 games: the voters' view of him alone.
                 Near the top everyone is close to 1, so CHANCE's order there is mostly who is likelier to stay eligible
     PROJECTED   1st / 2nd / 3rd: the likeliest 15, each on the team he is likeliest to make (_project_teams)
-    sort_by     "TEAM" (default): the projected First Team, then Second, then Third, each by expected placement, then
-                everyone else by CHANCE. Within a team CHANCE mostly sorts by who is likelier to reach 65 games (Doncic
-                2026-27, 2 games missed, behind Jokic at 80.2% each though voters take him more surely: 99.98% vs 96.2%).
+    sort_by     "TEAM" (default): the projected First Team, then Second, then Third, each in the voters' order (the
+                voter model's score, as CHANCE_IF_ELIGIBLE: who they back most if he plays enough), then everyone else by
+                CHANCE. The 65-game odds decide which team he's on, not his place within it.
+                "PLACEMENT": the same teams, each by expected placement (3 x First + 2 x Second + 1 x Third chance), which
+                mixes in the games risk (Curry 2026-27, at 47% to reach 65 games, last on the Second Team).
                 "CHANCE" or "CHANCE_IF_ELIGIBLE": one column for everyone
     ACTUAL      what happened, for seasons already voted on
     CAN_REACH_65  False once he has missed too many games to qualify (2023-24 on)
@@ -851,23 +853,23 @@ def predict_allnba(voters, df_master, rating_model, season="2026-27", top=30, so
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int),
         "TEAM_GAMES": pool["TEAM_GAMES"].astype(int), **_box(pool), "W_PCT": pool["W_PCT"],
         "CHANCE": chance, "CHANCE_IF_ELIGIBLE": 1 / (1 + np.exp(-(pull.sum(axis=1) + voters.intercept))),
-        "PROJECTED": projected, "_POINTS": points,
+        "PROJECTED": projected, "_POINTS": points, "_VOTE": pull.sum(axis=1),
         **{f"CHANCE_{t.upper()}": p for t, p in teams.items()},
         "CAN_REACH_65": eligible, "REACH_65": pool["REACH_65"], "RATING_RANK": pool["RATING"].rank(ascending=False).astype(int),
         "WHY": [reasons(r, 1) for _, r in pull.iterrows()], "WHY_NOT": [reasons(r, -1) for _, r in pull.iterrows()],
     })
     if pool["DECIDED"].any():
         out.insert(out.columns.get_loc("CAN_REACH_65"), "ACTUAL", pool["VOTES"].map(TEAM_NAMES).fillna(""))
-    if sort_by == "TEAM":
+    if sort_by in ("TEAM", "PLACEMENT"):
         team = out["PROJECTED"].map({TEAM_NAMES[k]: 4 - k for k in (1, 2, 3)}).fillna(4)    # 1st -> 1
-        within = out["_POINTS"].where(team < 4, out["CHANCE"])
+        within = out["_VOTE" if sort_by == "TEAM" else "_POINTS"].where(team < 4, out["CHANCE"])
         out = out.assign(_T=team, _W=within).sort_values(["_T", "_W"], ascending=[True, False]).drop(columns=["_T", "_W"])
         out = out.reset_index(drop=True)
     elif sort_by in ("CHANCE", "CHANCE_IF_ELIGIBLE"):
         out = out.sort_values([sort_by, "CHANCE"], ascending=False).reset_index(drop=True)
     else:
-        raise ValueError('sort_by must be "TEAM", "CHANCE" or "CHANCE_IF_ELIGIBLE"')
-    out = out.drop(columns="_POINTS")
+        raise ValueError('sort_by must be "TEAM", "PLACEMENT", "CHANCE" or "CHANCE_IF_ELIGIBLE"')
+    out = out.drop(columns=["_POINTS", "_VOTE"])
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     out.attrs.update(season=season, n=len(out))
     return out.head(top) if top else out
@@ -2023,7 +2025,7 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, in
         rook = fit_allrookie_model(dm, rating_model, penalty=pen.get("All-Rookie"), verbose=False)
         parts = {
             "MVP": predict_mvp(mvp, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"}),
-            "All-NBA": predict_allnba(nba, dm, rating_model, season, top=None),
+            "All-NBA": predict_allnba(nba, dm, rating_model, season, top=None, sort_by="PLACEMENT"),   # RANK as in the saved history
             "All-Star": predict_allstars(star, dm, rating_model, season, next_up=40, tax=False)
                         .assign(CHANCE=lambda t: t["PICK_CHANCE"]),       # games missed by the vote count
             "All-Defensive": pick_all_defense(rating_model, dm, season, top=None, voters=dfn),

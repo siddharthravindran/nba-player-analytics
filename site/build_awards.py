@@ -929,7 +929,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
     h = f"The {award} First Team " + ("looks settled" if firsts_d == firsts_v else "is up for grabs")
     sub = f"Voters and {measure} agree on {agree} of {spots} spots."
     if len(inn) and len(out_):
-        sub += f" Last one in: {inn.iloc[-1]['Player']}; first one out: {out_.iloc[0]['Player']}."
+        sub += f" Last one in: {inn.nsmallest(1, 'CHANCE').iloc[0]['Player']}; first one out: {out_.iloc[0]['Player']}."
     return _chips(html_out), notes(paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot), (h, sub)
 
 
