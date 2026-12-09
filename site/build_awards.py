@@ -162,6 +162,11 @@ def gather():
                                  "SEASONS": len(ck)} if isinstance(ck, pd.DataFrame) and "IN_80_RANGE" in ck else {})
     except Exception as ex:
         print(f"⚠️ standings left out ({type(ex).__name__}: {ex})")
+    try:                                          # the contracts page: same rule, never sinks the awards
+        from trade_value import trade_value
+        d["contracts"] = _quiet(trade_value, model, df, absences=dict(A.KNOWN_ABSENCES), verbose=False)
+    except Exception as ex:
+        print(f"⚠️ contracts left out ({type(ex).__name__}: {ex})")
     print(f"gathered in {time.time() - started:.0f}s")
     return d
 
@@ -1347,6 +1352,109 @@ Games from NBA.com; injuries from Basketball-Reference's injury report. Updated 
 """
 
 
+def money(v, sign=False):
+    s = f"${abs(v):,.0f}M" if abs(v) >= 9.95 else f"${abs(v):.1f}M"
+    return (("+" if v >= 0 else "−") + s) if sign else s
+
+
+def contracts_page(d):
+    """Every contract by trade value: what a player is projected to be worth over the rest of his deal, minus what
+    he's owed, plus the edge of holding his rights when it ends. Best and worst, then all of them by team."""
+    t = d["contracts"].sort_values("TRADE_VALUE_M", ascending=False).reset_index(drop=True)
+    t["N"] = range(1, len(t) + 1)
+    cols = "30px minmax(0, 1fr) 40px 70px 76px 64px 74px"
+    head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
+            f'<span role="columnheader">Player</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
+            for h in ("Age", "Paid now", "Worth now", "Through", "Value")) + "</div>")
+
+    def row(r, extra=""):
+        v = r["TRADE_VALUE_M"]
+        return (f'<div role="row" class="trow body"{extra} style="grid-template-columns: {cols}">'
+                f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r["N"]}</span>'
+                + name_cell(r["Player"], r["TEAM"]) +
+                f'<span role="cell" class="num r" style="color: {MUTED}">{int(r["AGE"]) if pd.notna(r["AGE"]) else "—"}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}">{money(r["SALARY_NOW_M"])}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}">{money(r["WORTH_NOW_M"])}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}">’{str(r["THROUGH"])[-2:]}</span>'
+                f'<span role="cell" class="num r" style="font-weight: 600; color: {"#6EA8FF" if v >= 0 else "#F6AD55"}">'
+                f'{money(v, sign=True)}</span></div>')
+
+    def tbl(rows, label, extra=lambda r: "", cls="tct"):
+        return (f'<div role="table" class="tbl {cls}" aria-label="{e(label)}">{head}'
+                + "".join(row(r, extra(r)) for _, r in rows.iterrows()) + "</div>")
+
+    best, worst = t.head(15), t.tail(15).iloc[::-1]
+    top, bot = t.iloc[0], t.iloc[-1]
+    teams = sorted(t["TEAM"].unique(), key=team_name)
+    opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams)
+    team_tot = t.groupby("TEAM")["TRADE_VALUE_M"].sum().sort_values(ascending=False)
+    h = f"{last_name(top['Player'])} has the best contract in the league"
+    sub = (f"{show(top['Player'])} is worth {money(top['TRADE_VALUE_M'])} more than he's paid over his deal. "
+           f"At the other end, {show(bot['Player'])} is {money(bot['TRADE_VALUE_M'])} under water.")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta(h, sub, "contracts.html")}
+<title>Contract value · {SEASON} · Nothing But Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{CSS}
+select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px}}
+.hide{{display:none !important}}
+.tcard .trow{{grid-template-columns:30px minmax(0,1fr) 64px 76px 70px !important}}
+.tcard .trow>:nth-child(3),.tcard .trow>:nth-child(6){{display:none}}
+@media (max-width:600px){{.tcard .trow{{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}}}}</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+{nav("contracts")}
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Contract value · {SEASON} · updated {day(d['today'])}</div>
+<h1>{e(h)}</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+</header>
+<section class="grid2">
+<div class="card">{section_head("Best contracts", "Most value over what they’re owed")}{tbl(best, "Best contracts", cls="tct tcard")}</div>
+<div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth")}{tbl(worst, "Worst contracts", cls="tct tcard")}</div>
+</section>
+<section class="card" style="gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
+{section_head("Every contract", f"All {len(t)} players under contract, by value")}
+<label class="sub" style="display: flex; gap: 8px; align-items: center">Team <select id="team"><option value="">All teams</option>{opts}</select></label>
+</div>
+<p class="foot" id="teamsum"></p>
+{tbl(t, "Every contract", lambda r: f' data-team="{r["TEAM"]}"')}
+</section>
+<section class="side" style="max-width: 760px">
+<p><span style="color: {INK}">What Value means.</span> A player's projected worth over the rest of his contract minus what he's owed,
+plus the edge of holding his rights when it ends. Worth prices the wins his rating and minutes add at what wins cost on the market,
+with extra for moving a team's title odds, since concentrated talent matters more than the same wins spread around. The projection
+ages him and counts how often he misses games; this season counts only the games left, and known injuries come off.</p>
+<p><span style="color: {INK}">Reading it.</span> Paid now and Worth now are this season's full rates. A rookie deal or a bargain
+contract runs high; a max deal for a player past his peak runs negative. Value is a trade asset's worth to a team, not a verdict on
+the player: a negative contract can still belong to a very good player.</p>
+</section>
+<footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
+Salaries and contract years from public contract data; ratings from this site's player model. Updated {day(d['today'])}.</footer>
+</div></div>
+<script>
+const TOT = {{{",".join(f'"{k}":{v:.0f}' for k, v in team_tot.items())}}};
+const RK = {{{",".join(f'"{k}":"{ordinal(i + 1)[0]}"' for i, k in enumerate(team_tot.index))}}};
+const NAMES = {{{",".join(f'"{x}":"{team_name(x)}"' for x in teams)}}};
+document.getElementById("team").addEventListener("change", ev => {{
+  const v = ev.target.value, rows = document.querySelectorAll('[data-team]');
+  rows.forEach(r => r.classList.toggle("hide", v && r.dataset.team !== v));
+  const n = TOT[v], s = document.getElementById("teamsum");
+  s.textContent = v ? `${{NAMES[v]}} contracts add up to ${{n >= 0 ? "+" : "−"}}$${{Math.abs(n).toLocaleString()}}M, ${{RK[v]}} of 30.` : "";
+}});
+</script>
+</body>
+</html>
+"""
+
+
 def share_meta(title, desc, path=""):
     """Share tags, so a posted link shows as a card (title, the day's headline, og.png) instead of a bare URL."""
     url = SITE_URL + path
@@ -1374,6 +1482,7 @@ def nav(here):
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div style="display: flex; gap: 24px; flex-wrap: wrap">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
+            f'{link("contracts.html", "Contracts", "contracts")}'
             f'{link("method.html", "How it works", "method")}</div></nav>')
 
 
@@ -1470,6 +1579,8 @@ h1{font-size:40px}
 .tan .trow{grid-template-columns:20px minmax(0,1fr) 54px 54px 40px !important}
 .tst .trow{grid-template-columns:18px minmax(0,1fr) 44px 52px 46px 44px !important}
 .tst .trow>:last-child{display:none}
+.tct .trow{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}
+.tct .trow>:nth-child(3),.tct .trow>:nth-child(6){display:none}
 }
 """
 
@@ -1611,6 +1722,10 @@ def main():
     method = out.with_name("method.html")
     method.write_text(accent_names(method_page(d)))
     print(f"wrote {method}")
+    if d.get("contracts") is not None:
+        ct = out.with_name("contracts.html")
+        ct.write_text(accent_names(contracts_page(d)))
+        print(f"wrote {ct}")
     if d.get("standings") is not None:
         st = out.with_name("standings.html")
         st.write_text(standings_page(d))
@@ -1628,7 +1743,8 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"), out.with_name("og.png")) if f.exists()]
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"),
+                                                       out.with_name("contracts.html"), out.with_name("og.png")) if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return
