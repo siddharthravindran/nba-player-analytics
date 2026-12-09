@@ -900,7 +900,7 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
     The tax uses the expected standings on the day coaches vote, not today's:
     averaged over simulated seasons, so it moves smoothly. proj: from
     load_or_fit_projection (the saved fit if not given). tax=False leaves it
-    out; the award history does, because earlier days were saved without it.
+    out; the award history does before INJURIES_FROM, because those days were saved without it.
 
     Uses the All-Star voting model (fit_allstar_model), trained on real
     All-Star selections; pass any voters, it fits that model once if needed.
@@ -2002,8 +2002,8 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, in
     (there are no old injury reports to rebuild them from). The absences used are in attrs["absences"], and
     save_award_snapshot keeps them in data/award_absences.parquet so the site can use the same ones.
     injuries=False: none, as before. penalties: {award: penalty} to skip the penalty search.
-    bbref=True (from INJURIES_FROM on) keeps this season's Basketball-Reference stats, so the saved chances match the
-    live tables; bbref=False strips them (_for_history), as for the days before, which couldn't have them.
+    bbref=True (from INJURIES_FROM on) keeps this season's Basketball-Reference stats and the All-Star teammate penalty,
+    so the saved chances match the live tables; bbref=False leaves both out (_for_history), as for the days before.
     """
     pen = penalties or {}
     saved = dict(KNOWN_ABSENCES)
@@ -2028,7 +2028,7 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, in
         parts = {
             "MVP": predict_mvp(mvp, dm, rating_model, season, top=None).rename(columns={"WIN_CHANCE": "CHANCE"}),
             "All-NBA": predict_allnba(nba, dm, rating_model, season, top=None, sort_by="PLACEMENT"),   # RANK as in the saved history
-            "All-Star": predict_allstars(star, dm, rating_model, season, next_up=40, tax=False)
+            "All-Star": predict_allstars(star, dm, rating_model, season, next_up=40, tax=bbref)   # teammate penalty from INJURIES_FROM, as the tables
                         .assign(CHANCE=lambda t: t["PICK_CHANCE"]),       # games missed by the vote count
             "All-Defensive": pick_all_defense(rating_model, dm, season, top=None, voters=dfn),
             "Most Improved": predict_mip(mip, dm, rating_model, season, top=None, winner=mip_win),
