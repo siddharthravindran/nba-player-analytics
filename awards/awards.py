@@ -1990,10 +1990,10 @@ def clutch_snapshot(season="2026-27", day=None, model=None):
 
 
 AWARD_ABSENCES = DATA_DIR / "award_absences.parquet"
-INJURIES_FROM = "2026-12-09"        # the first snapshot to count the injury report; earlier days in the history don't
+INJURIES_FROM = "2026-12-09"        # the first snapshot to count the injury report and keep this season's B-Ref stats; earlier days don't
 
 
-def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, injuries=True):
+def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, injuries=True, bbref=True):
     """Every player's chance in every award race today, long format: AWARD, Player, TEAM, GP, CHANCE, RANK.
 
     Measured the way the history is (_for_history). injuries=True (from INJURIES_FROM on) counts today's injury
@@ -2002,6 +2002,8 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, in
     (there are no old injury reports to rebuild them from). The absences used are in attrs["absences"], and
     save_award_snapshot keeps them in data/award_absences.parquet so the site can use the same ones.
     injuries=False: none, as before. penalties: {award: penalty} to skip the penalty search.
+    bbref=True (from INJURIES_FROM on) keeps this season's Basketball-Reference stats, so the saved chances match the
+    live tables; bbref=False strips them (_for_history), as for the days before, which couldn't have them.
     """
     pen = penalties or {}
     saved = dict(KNOWN_ABSENCES)
@@ -2014,7 +2016,7 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, in
             print(f"⚠️ injury report not read; no absences counted ({type(e).__name__}: {e})")
     used = dict(KNOWN_ABSENCES)
     try:
-        dm = _for_history(df_master, season)
+        dm = df_master if bbref else _for_history(df_master, season)
         nba = fit_allnba_model(dm, rating_model, penalty=pen.get("All-NBA"), verbose=False)
         star = fit_allstar_model(dm, rating_model, penalty=pen.get("All-Star"), verbose=False)
         dfn = fit_alldefense_model(dm, rating_model, penalty=pen.get("All-Defensive"), verbose=False)

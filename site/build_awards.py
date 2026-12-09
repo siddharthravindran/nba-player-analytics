@@ -48,6 +48,18 @@ RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("allnba", "All-NBA", "All-NBA", "chance of making a team", "#F6C343"),
          ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#A3E635")]
 ACCENT = {r[0]: r[4] for r in RACES}
+TAB_GROUPS = [("Players", ["mvp", "roy", "mip", "dpoy", "smoy", "clutch"]),      # the tab bar, one row each on a phone
+              ("Teams", ["allnba", "alldef", "allstar", "allrookie"]),
+              ("Coaches", ["coy"])]
+assert sorted(k for _, ks in TAB_GROUPS for k in ks) == sorted(r[0] for r in RACES), "every race needs a tab group"
+
+
+def tab_groups():
+    by = {r[0]: r for r in RACES}
+    return "\n".join(
+        f'<div class="tabg" role="group" aria-label="{g}"><span class="tabl">{g}</span><div class="tabr">'
+        + "".join(f'<button class="tab pill" role="tab" data-race="{k}"><span class="dot" style="background: {by[k][4]}"></span>'
+                  f'{html.escape(by[k][1])}</button>' for k in ks) + "</div></div>" for g, ks in TAB_GROUPS)
 MOVE_MIN = 0.01                       # a week's change smaller than a point isn't a move
 TIER = {"1st": ("#F6C343", "rgba(246,195,67,.14)"), "2nd": ("#C9D1DC", "rgba(201,209,220,.12)"),
         "3rd": ("#E0A274", "rgba(224,162,116,.14)")}
@@ -514,7 +526,7 @@ function draw(key) {
   if (inj > 0 && inj <= r.days[r.days.length - 1]) {           // from here on the chances count the injury report
     const xi = x(inj).toFixed(1), right = inj > span / 2;
     g += `<line x1="${xi}" x2="${xi}" y1="20" y2="260" stroke="#7C828D" stroke-width="1" stroke-dasharray="1 3"/>`
-      + `<text x="${right ? +xi - 5 : +xi + 5}" y="16" fill="#7C828D" font-size="11" text-anchor="${right ? 'end' : 'start'}" font-family="JetBrains Mono, monospace">injuries counted from here</text>`; }
+      + `<text x="${right ? +xi - 5 : +xi + 5}" y="16" fill="#7C828D" font-size="11" text-anchor="${right ? 'end' : 'start'}" font-family="JetBrains Mono, monospace">injuries and B-Ref stats counted from here</text>`; }
   g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   document.getElementById('chart-svg').innerHTML = g;
@@ -540,6 +552,8 @@ function draw(key) {
     + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Rising</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
     + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Falling</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
   document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.race === key;
+    if (on && b.parentElement.scrollWidth > b.parentElement.clientWidth)        // a phone's scrolling row: keep it in view
+      b.parentElement.scrollTo({left: b.offsetLeft - b.parentElement.offsetLeft - 40, behavior: 'smooth'});
     b.setAttribute('aria-selected', on); b.style.background = on ? RACES[b.dataset.race].accent + '26' : '';
     b.style.borderColor = on ? RACES[b.dataset.race].accent : ''; b.style.color = on ? '#EEF0F3' : ''; });
 }
@@ -1270,6 +1284,11 @@ section{border-top:1px solid #23262D;padding-top:28px}
 button.pill{font:inherit;font-size:13px;background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
 button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.tabs{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:13px}
+.tabg{display:flex;align-items:center;gap:10px;min-width:0}
+.tabl{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D}
+.tabr{display:flex;flex-wrap:wrap;gap:8px}
+.tabr .pill{white-space:nowrap}
 .mark{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .heat{display:inline-block;padding:2px 6px;border-radius:4px;margin:-2px -6px -2px 0}
 .chip{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:500}
@@ -1283,6 +1302,12 @@ button.sort.on.up .arrow::after{content:"↑"}
 button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
 @media (max-width:600px){
 h1{font-size:40px}
+.tabs{flex-direction:column;flex-wrap:nowrap;gap:8px}
+.tabg{gap:8px}
+.tabl{flex:0 0 58px}
+.tabr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 24px 2px 2px;margin:-2px 0;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.tabr::-webkit-scrollbar{display:none}
 .chart{direction:rtl}.chart svg{min-width:600px;direction:ltr}
 .tbl .trow{gap:6px;font-size:13px}
 .tbl .who{white-space:normal;overflow:visible}
@@ -1330,8 +1355,8 @@ def page(d):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Awards race · {SEASON} · updated {day(d['today'])}</div>
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<div role="tablist" aria-label="Award shown in the chart" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px">
-{"".join(f'<button class="tab pill" role="tab" data-race="{k}"><span class="dot" style="background: {c}"></span>{e(lab)}</button>' for k, lab, _, _, c in RACES)}
+<div role="tablist" aria-label="Award shown in the chart" class="tabs">
+{tab_groups()}
 </div>
 </header>
 
