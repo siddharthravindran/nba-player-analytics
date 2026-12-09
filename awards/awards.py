@@ -126,7 +126,8 @@ DEFENSE_TEAM_NAMES = {2: "1st", 1: "2nd"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 __all__ = ["KNOWN_ABSENCES", "AWARD_ABSENCES", "use_injury_report", "add_absences", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
-           "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp"]
+           "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp",
+           "fit_allrookie_model", "predict_allrookie", "deserving_allrookie", "fit_clutch_model", "predict_clutch"]
 
 
 @dataclass
