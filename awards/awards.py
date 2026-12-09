@@ -1876,7 +1876,10 @@ def _season_games(season, day=None):
 
 
 def _clutch_reach(d, season, day, avail):
-    """Chance each player in a clutch pool ends the season with 65 games (less GAMES_SLACK): 1 or 0 once it's over."""
+    """Chance each player in a clutch pool ends the season with 65 games (less GAMES_SLACK): 1 or 0 once it's over.
+    For the latest day of the season in progress, games in KNOWN_ABSENCES (the injury report, plus your overrides)
+    come off the games he can still play, as for the other awards. A past day (day given) has none: there are no old
+    injury reports. Returns (reach, season games, games out)."""
     from team_projection import load_games
     g = load_games(season)
     if day is not None:
@@ -1884,12 +1887,16 @@ def _clutch_reach(d, season, day, avail):
     team_games = pd.concat([g["HOME"], g["AWAY"]]).value_counts()
     pool = pd.DataFrame({"SEASON": season, "GP": d["PLAYER_ID"].map(_season_games(season, day)).fillna(d["GP"]).to_numpy(),
                          "TEAM_GAMES": d["TEAM_ABBREVIATION"].map(team_games).fillna(0).to_numpy()}, index=d.index)
+    pool["OUT"] = 0.0
+    if day is None and season == max(SEASONS) and KNOWN_ABSENCES:
+        out = {norm_name(k): v for k, v in KNOWN_ABSENCES.items()}
+        pool["OUT"] = d["key"].map(out).fillna(0).astype(float).to_numpy()
     reach = _can_reach(pool).astype(float)
-    left = (SEASON_GAMES - pool["TEAM_GAMES"]).clip(lower=0)
-    live = (left > 0) & (pool["SEASON"] >= GAMES_RULE_FROM)
+    left = ((SEASON_GAMES - pool["TEAM_GAMES"]).clip(lower=0) - pool["OUT"]).clip(lower=0)
+    live = (left > 0) & (pool["SEASON"] >= GAMES_RULE_FROM) & (reach > 0)
     if live.any():
         reach[live] = _chance_to_play(GAMES_RULE - GAMES_SLACK - pool.loc[live, "GP"], left[live], *avail)
-    return reach.to_numpy(), pool["GP"].to_numpy()
+    return reach.to_numpy(), pool["GP"].to_numpy(), pool["OUT"].to_numpy()
 
 
 def fit_clutch_model(penalty=CLUTCH_PENALTY, verbose=True):
@@ -1952,11 +1959,11 @@ def predict_clutch(model, season="2026-27", day=None, top=20):
         g = g[pd.to_datetime(g["DATE"]) < pd.Timestamp(day).normalize()]
     games = pd.concat([g["HOME"], g["AWAY"]]).value_counts().max() if len(g) else 1
     d, Z = _clutch_pool(clutch_stats(season, day), games)
-    reach, season_gp = _clutch_reach(d, season, day, model.avail)
+    reach, season_gp, out_games = _clutch_reach(d, season, day, model.avail)
     chance = _win_chances(_early("clutch", games) * (Z @ model.weights.to_numpy()), reach)
     tsa = d["FGA"] + 0.44 * d["FTA"]
     out = pd.DataFrame({"Player": d["PLAYER_NAME"].to_numpy(), "TEAM": d["TEAM_ABBREVIATION"].to_numpy(),
-                        "GP": d["GP"].astype(int).to_numpy(), "SEASON_GP": season_gp.astype(int), "REACH_65": reach.round(3),
+                        "GP": d["GP"].astype(int).to_numpy(), "SEASON_GP": season_gp.astype(int), "OUT": out_games.astype(int), "REACH_65": reach.round(3),
                         "W": d["W"].astype(int).to_numpy(), "L": d["L"].astype(int).to_numpy(),
                         "MIN": d["MIN"].round(1).to_numpy(), "PTS": d["PTS"].astype(int).to_numpy(),
                         "TS_PCT": (d["PTS"] / (2 * tsa)).where(tsa > 0).round(3).to_numpy(),
@@ -1969,9 +1976,15 @@ def predict_clutch(model, season="2026-27", day=None, top=20):
 
 
 def clutch_snapshot(season="2026-27", day=None, model=None):
-    """Clutch Player chances in the history's format. Returns (rows, penalty)."""
+    """Clutch Player chances in the history's format, with no injury absences (like every award in the history: there
+    are no old injury reports for past days). Returns (rows, penalty)."""
     model = model or fit_clutch_model(verbose=False)
-    t = predict_clutch(model, season, day, top=None)
+    saved = dict(KNOWN_ABSENCES)
+    KNOWN_ABSENCES.clear()
+    try:
+        t = predict_clutch(model, season, day, top=None)
+    finally:
+        KNOWN_ABSENCES.update(saved)
     return (pd.DataFrame({"AWARD": "Clutch Player of the Year", "Player": t["Player"], "TEAM": t["TEAM"],
                           "GP": t["SEASON_GP"].astype(float), "CHANCE": t["CHANCE"].astype(float), "RANK": t["RANK"]}), model.penalty)
 
