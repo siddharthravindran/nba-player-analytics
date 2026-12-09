@@ -1224,6 +1224,7 @@ def method_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta("How it works · Nothing But Numbers", "Two questions for every NBA award: who will voters pick, and who has actually earned it. Every model is checked against seasons it never saw.", "method.html")}
 <title>How it works · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1315,6 +1316,7 @@ def standings_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta(h, sub, "standings.html")}
 <title>Standings projection · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1343,6 +1345,19 @@ Games from NBA.com; injuries from Basketball-Reference's injury report. Updated 
 </body>
 </html>
 """
+
+
+def share_meta(title, desc, path=""):
+    """Share tags, so a posted link shows as a card (title, the day's headline, og.png) instead of a bare URL."""
+    url = SITE_URL + path
+    t, dsc = e(title), e(desc)
+    return (f'<meta name="description" content="{dsc}">\n<meta property="og:type" content="website">\n'
+            f'<meta property="og:site_name" content="Nothing But Numbers">\n<meta property="og:title" content="{t}">\n'
+            f'<meta property="og:description" content="{dsc}">\n<meta property="og:url" content="{url}">\n'
+            f'<meta property="og:image" content="{SITE_URL}og.png">\n<meta property="og:image:width" content="1200">\n'
+            f'<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n'
+            f'<meta name="twitter:title" content="{t}">\n<meta name="twitter:description" content="{dsc}">\n'
+            f'<meta name="twitter:image" content="{SITE_URL}og.png">')
 
 
 def _md(t):
@@ -1481,6 +1496,7 @@ def page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta(h, sub)}
 <title>Awards race · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1612,7 +1628,7 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html")) if f.exists()]
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"), out.with_name("og.png")) if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return
