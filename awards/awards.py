@@ -1616,7 +1616,9 @@ def _games_out(row, today, left):
         days = (int(n) if n.isdigit() else _NUMBERS[n]) * _UNIT_DAYS[m.group(2).lower()]
         since = (today - row["Update"]).days if pd.notna(row["Update"]) else 0
         return round(max(days - since, 0) / 7 * GAMES_PER_WEEK), f"{m.group(0)} from {row['Update']:%b %d}"
-    if re.search(r"(?:out|OUT|Out) (?:for|on) \w+'?s? \(", text) or re.search(r"did not play (?:on|in) \w+", text, re.I):
+    # one named game with no timeline: "out for Tuesday's (Dec. 8) game", "will not return to Tuesday's (Dec. 8) game"
+    if (re.search(r"(?:out|OUT|Out) (?:for|on) \w+'?s? \(", text) or re.search(r"did not play (?:on|in) \w+", text, re.I)
+            or re.search(r"\w+day's \([A-Z][a-z]+\.? \d+\) game", text)):
         return 1.0, "out for one game"
     return float(INDEFINITE_GAMES), "out indefinitely"
 
@@ -1627,8 +1629,8 @@ def use_injury_report(df_master, season="2026-27", today=None, refresh=False):
     Timelines are read from the text ("re-evaluated in approximately six weeks",
     "at least four to six weeks", "3-4 months"), always the shorter end and
     counted from the update date, at GAMES_PER_WEEK. "Re-evaluated in" is a
-    checkup, not a return, so these lean short. "Out" for a named game counts
-    as one game; "out" with no timeline as INDEFINITE_GAMES; day-to-day as none. Set your own numbers after calling this:
+    checkup, not a return, so these lean short. A line naming one game ("out for
+    Tuesday's (Dec. 8) game", "will not return to ...") counts as one game; "out" with no timeline as INDEFINITE_GAMES; day-to-day as none. Set your own numbers after calling this:
     KNOWN_ABSENCES["Stephen Curry"] = 12 overrides the report.
     """
     rep = fetch_injuries(force=refresh)
