@@ -43,6 +43,7 @@ RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("dpoy", "Defensive Player", "Defensive Player of the Year", "chance of winning", "#34D399"),
          ("smoy", "Sixth Man", "Sixth Man of the Year", "chance of winning", "#F6AD55"),
          ("allstar", "All-Star", "All-Star", "chance of being picked", "#F472B6"),
+         ("coy", "Coach of the Year", "Coach of the Year", "chance of winning", "#FCA5A5"),
          ("allnba", "All-NBA", "All-NBA", "chance of making a team", "#F6C343"),
          ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#A3E635")]
 ACCENT = {r[0]: r[4] for r in RACES}
@@ -96,11 +97,17 @@ def gather():
     def_v = _quiet(A.fit_alldefense_model, df, model, verbose=False)
     star_v = _quiet(A.fit_allstar_model, df, model, verbose=False)
     rook_v = _quiet(A.fit_allrookie_model, df, model, verbose=False)
+    import coaches as C
+    co, votes = _quiet(C.fetch_coaches), _quiet(C.fetch_coy_votes)
+    tstats = _quiet(C.team_coaching_stats, current=True)
+    expect = _quiet(C.preseason_expectations, df, model)
+    coy_v = _quiet(C.fit_coy_model, tstats, co, votes, verbose=False, expectations=expect)
+    asof = C.stats_asof(tstats, SEASON, today)                          # the same records the chart's last day used
     by_season = star_v.check.groupby("SEASON", as_index=False)[["RIGHT_OF_12", "TOP_SCORERS", "TOP_RATING"]].sum()
     star_v.check = by_season.rename(columns={"RIGHT_OF_12": "RIGHT_OF_24", "TOP_SCORERS": "BY_POINTS", "TOP_RATING": "BY_RATING"})
     models = dict(mvp=_quiet(A.fit_mvp_model, df, model, verbose=False), roy=_quiet(A.fit_roy_model, df, model, verbose=False),
                   mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allstar=star_v, allnba=nba_v, alldef=def_v,
-                  allrookie=rook_v)
+                  allrookie=rook_v, coy=coy_v)
     d = dict(
         today=today, hist=hist, now=now,
         mip=_quiet(A.predict_mip, mip_v, df, model, SEASON, top=None, winner=mip_w),
@@ -112,6 +119,9 @@ def gather():
         **{"def": _quiet(A.pick_all_defense, model, df, SEASON, top=None, voters=def_v)},
         def_des=_quiet(A.deserving_alldefense, df, model, bpm, SEASON, next_up=1000),
         rook=_quiet(A.predict_allrookie, rook_v, df, model, SEASON, top=None),
+        coy=_quiet(C.predict_coy, coy_v, asof, co, votes, SEASON, top=100),
+        coy_gp=asof[asof["SEASON"] == SEASON].set_index("TEAM")["GP"].to_dict(),
+        coy_des=_quiet(C.deserving_coy, df, model, co, tstats, votes, SEASON, top=100),
         rook_des=_quiet(A.deserving_allrookie, df, model, bpm, SEASON),
         models=models,
         star=_quiet(A.predict_allstars, star_v, df, model, SEASON, next_up=40),
@@ -767,6 +777,43 @@ def dpoy_table(d):
                  ["Voters", "Market", "Deserving", "Assignment"], rows, sortable=True, accent=ACCENT["dpoy"]), notes(paras)
 
 
+# ---------------------------------------------------------------- Coach of the Year
+
+def coy_table(d):
+    """Voters' chance (the chart's, when today is saved), the record against the preseason forecast, and the
+    deserving rank: how far the team has outplayed its players' ratings (coaches.deserving_coy)."""
+    p = d["coy"].copy()
+    saved = d["now"][d["now"]["AWARD"] == "Coach of the Year"]
+    if len(saved):
+        p["WIN_CHANCE"] = p["COACH"].map(saved.set_index("Player")["CHANCE"]).fillna(0.0)
+    p = p.sort_values("WIN_CHANCE", ascending=False).head(8)
+    des = d["coy_des"]
+    rank = dict(zip(des["COACH"], des["RANK"]))
+    gp = d["coy_gp"]
+    rows = []
+    for _, r in p.iterrows():
+        g = int(gp.get(r["TEAM"], 0))
+        w = int(round(r["W_PCT"] * g))
+        over = r["OVER_EXPECT"] * 82
+        rows.append((r["COACH"], r["TEAM"], [(f"{w}–{g - w}", INK, float(r["W_PCT"])),
+                                             (f"{over:+.0f}", INK if over > 0 else DIM, float(over)),
+                                             pct(r["WIN_CHANCE"]), ordinal(rank.get(r["COACH"]))], "", "#1A1C21"))
+    lead, top = p.iloc[0], des.iloc[0]
+    paras = [(f"Why voters like {lead['COACH']}.", f"{lead['TEAM']} is on pace for {lead['W_PCT'] * 82:.0f} wins against a "
+              f"preseason forecast of {lead['EXP_W_PCT'] * 82:.0f}, and is the {ordinal(lead['SEED'])[0]} seed in its conference. "
+              "Beating the forecast is what voters reward most, then a high seed."),
+             (f"{top['COACH']} has earned it most.", f"{top['TEAM']} is {top['EXCESS']:+.1f} points a game better than its "
+              f"players’ ratings from before the season say it should be, worth about {top['VALUE']:+.0f} wins over a season "
+              "after allowing for luck this early."),
+             ("Read the deserving rank loosely.", "Outplaying your players’ past ratings is partly coaching and partly young "
+              "players improving, health and luck. It barely repeats from one season to the next, even under the same coach.")]
+    return table("Coach of the Year", "t4", "minmax(0, 1fr) 64px 72px 56px 72px", ["Record", "vs forecast", "Voters", "Deserving"],
+                 rows, sortable=True, accent=ACCENT["coy"]), notes(paras, "vs forecast: wins above the preseason forecast "
+                 "over 82 games, at the current pace. The forecast comes from the players each team used early on. Early in the "
+                 "season the voter chances are pulled toward each other: the leader after 22 games went on to win in 1 of the "
+                 "last 10 seasons.")
+
+
 # ---------------------------------------------------------------- All-NBA
 
 def allnba_table(d):
@@ -969,6 +1016,7 @@ SCORE = {
     "smoy": ("winner", "WINNER_RANK", [("the top-scoring bench player", "TOP_SCORER_RANK")]),
     "allstar": ("spots", "RIGHT_OF_24", [("each conference's 12 top scorers", "BY_POINTS"), ("each conference's 12 best impact ratings", "BY_RATING")]),
     "allnba": ("spots", "RIGHT_OF_15", [("the top 15 in wins added", "BY_WINS"), ("the top 15 in BPM", "BY_BPM"), ("the top 15 scorers", "BY_POINTS")]),
+    "coy": ("winner", "WINNER_RANK", [("the best record", "BEST_RECORD"), ("the biggest improvement", "MOST_IMPROVED")]),
     "allrookie": ("spots", "RIGHT_OF_10", [("the 10 top-scoring rookies", "BY_POINTS"), ("the 10 rookies playing the most minutes", "BY_MINUTES")]),
     "alldef": ("spots", "RIGHT_OF_10", [("the top 10 in defensive impact rating", "BY_D_RATING"), ("the top 10 in defensive BPM", "BY_DBPM"),
                                          ("the top 10 in steals plus blocks", "BY_STOCKS")]),
@@ -1002,11 +1050,27 @@ def track_record(key, m):
 def label(k):
     if k == "PRIOR":
         return "past votes"
+    import coaches as C
+    if k in COY_LABELS:
+        return COY_LABELS[k]
+    if k in C.COY_FEATURES:
+        return C.COY_FEATURES[k]
     return A.LABELS.get(k) or {"MINUTES_PG": "minutes", "GAMES": "games played"}.get(k, k.replace("_", " ").lower())
 
 
+COY_LABELS = {"SEED": "a high seed", "OVER_EXPECT": "beating the preseason expectation", "WIN_CHANGE": "improving on last season",
+              "W_PCT": "the team's record", "NET": "net rating", "PART_SEASON": "coaching only part of the season",
+              "FIRST_YEAR": "a first season with the team", "PAST_WINS": "having won it before", "LAST_W_PCT": "a bad team last season",
+              "NET_CHANGE": "net rating improvement", "RETURNING": "a returning roster", "EXP_W_PCT": "a high preseason expectation"}
+
+
 def rewards(m, n=5):
-    w = m.weights[m.weights.abs() > 1e-6].head(n)
+    w = m.weights[m.weights.abs() > 1e-6]
+    if "SEED" in w:                                           # a lower seed number is better: say it the right way round
+        w = w.copy(); w["SEED"] = -w["SEED"]
+    if "LAST_W_PCT" in w:                                     # a low record last season helps: a turnaround
+        w = w.copy(); w["LAST_W_PCT"] = -w["LAST_W_PCT"]
+    w = w.head(n)
     up = [label(k) for k, v in w.items() if v > 0]
     down = [label(k) for k, v in w.items() if v < 0]
     return up, down
@@ -1076,7 +1140,7 @@ Lit squares are winners picked, or seasons where it beat the best simple rule.</
 </section>
 {"".join(cards)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
-Votes since 2015-16 from Basketball-Reference. Updated {day(d['today'])}.</footer>
+Votes since 2015-16 from Basketball-Reference (Coach of the Year since 2005-06). Updated {day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>
@@ -1193,6 +1257,7 @@ def page(d):
     nba_t, nba_n, nba_h = allnba_table(d)
     def_t, def_n, def_h = alldef_table(d)
     rook_t, rook_n, rook_h = allrookie_table(d)
+    coy_t, coy_n = coy_table(d)
     star_t, star_h, star_n = allstar_table(d)
     smoy_t, smoy_n = smoy_table(d)
     races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h, "allrookie": rook_h})
@@ -1262,6 +1327,11 @@ def page(d):
 <section class="pair view" data-view="allstar" id="allstar-table">
 <div class="main">{section_head('All-Star · who voters will pick, and who has earned it', 'Twelve a conference; wins added so far for who deserves it', ACCENT['allstar'])}{star_t}</div>
 <div class="side">{star_n}</div>
+</section>
+
+<section class="pair view" data-view="coy" id="coy-table">
+<div class="main">{section_head('Coach of the Year · voters, the forecast, and who has earned it', 'Chance of winning; record against the preseason forecast; deserving ranks wins beyond what the players explain', ACCENT['coy'])}{coy_t}</div>
+<div class="side">{coy_n}</div>
 </section>
 
 <section class="pair view" data-view="allnba" id="allnba-table">

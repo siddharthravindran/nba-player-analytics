@@ -32,6 +32,9 @@ from this season (Daniels vs. Curry on All-NBA is a good one). -->
 
 ## smoy
 
+## coy
+<!-- Coach of the Year: what voters reward (beating expectations), and why the deserving side is the weakest model -->
+
 ## allnba
 <!-- Why the top players stop near 80% (the 65-game rule). -->
 

@@ -386,6 +386,24 @@ def preseason_expectations(df_master, rating_model, seasons=None, refresh=False)
     return out
 
 
+def stats_asof(stats, season, day, games=None):
+    """stats with `season`'s record and net rating as they stood before `day`, from the game log: GP, W_PCT, and NET
+    (the margin per game, per 100 possessions at the team's season pace). Everything else is left as it is. For
+    predict_coy on a past day (the award history) and for testing how early a season can be read."""
+    from team_projection import load_games
+    g = load_games(season) if games is None else games
+    g = g[pd.to_datetime(g["DATE"]) < pd.Timestamp(day)]
+    long = pd.concat([pd.DataFrame({"TEAM": g["HOME"], "M": g["MARGIN"]}), pd.DataFrame({"TEAM": g["AWAY"], "M": -g["MARGIN"]})])
+    t = long.groupby("TEAM")["M"].agg(GP="size", W=lambda m: (m > 0).sum(), MARGIN="mean")
+    out = stats.copy()
+    here = out["SEASON"] == season
+    team = out.loc[here, "TEAM"]
+    out.loc[here, "GP"] = team.map(t["GP"]).fillna(0).to_numpy()
+    out.loc[here, "W_PCT"] = (team.map(t["W"]) / team.map(t["GP"])).to_numpy()
+    out.loc[here, "NET"] = (team.map(t["MARGIN"]) / out.loc[here, "PACE"] * 100).round(1).to_numpy()
+    return out
+
+
 # ---------------------------------------------------------------- Coach of the Year voting
 
 COY_FEATURES = {
@@ -396,6 +414,10 @@ COY_FEATURES = {
     "OVER_EXPECT": "record vs preseason expectation", "EXP_W_PCT": "preseason expectation",
 }
 COY_PENALTIES = (0.003, 0.01, 0.03, 0.1, 0.3)
+# A season in progress: the score times (games / 82) ** COY_EARLY. Rebuilt from the game logs at 8 to 60 games into
+# 2016-17 to 2025-26 (stats_asof), the vote shares wanted 0.25 of full strength at 8 games, 0.50 at 22, 0.73 at 45 and
+# 0.84 at 60: an exponent of 0.48 to 0.59 at every checkpoint. The leader after 22 games won 1 of those 10 seasons.
+COY_EARLY = 0.55
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 
@@ -502,7 +524,8 @@ def fit_coy_model(stats, coaches, votes, penalty=None, verbose=True, expectation
 def predict_coy(model, stats, coaches, votes, season, top=10):
     """Each coach's chance of Coach of the Year for `season` (stats must include it), with what pushes him up.
 
-    Early in a season it is "if the vote were today", on records so far, and far too sure of itself."""
+    A season in progress is softened by (games / 82) ** COY_EARLY: early records say much less than the fit on full
+    seasons assumes. For a past day, pass stats_asof(stats, season, day)."""
     from awards import _softmax
     f = _coy_frame(stats, coaches, votes, model.expectations)
     f = f[f["SEASON"] == season].reset_index(drop=True)
@@ -511,10 +534,12 @@ def predict_coy(model, stats, coaches, votes, season, top=10):
     Z = f[[f"Z_{k}" for k in model.weights.index]].set_axis(list(model.weights.index), axis=1)
     pull = Z * model.weights.reindex(Z.columns)
     score = pull.sum(axis=1).to_numpy()
+    games = float(f["GP"].max()) if "GP" in f else 82.0
+    early = 1.0 if f["VOTED"].any() else (min(max(games, 1.0), 82.0) / 82.0) ** COY_EARLY
     out = pd.DataFrame({"COACH": f["COACH"], "TEAM": f["TEAM"], "W_PCT": f["W_PCT"].round(3), "LAST_W_PCT": f["LAST_W_PCT"].round(3),
                         "EXP_W_PCT": f["EXP_W_PCT"].round(3), "OVER_EXPECT": f["OVER_EXPECT"].round(3),
                         "NET": f["NET"], "NET_CHANGE": f["NET_CHANGE"].round(1), "SEED": f["SEED"].astype(int),
-                        "FIRST_YEAR": f["FIRST_YEAR"].astype(bool), "WIN_CHANCE": _softmax(model.temperature * score).round(3),
+                        "FIRST_YEAR": f["FIRST_YEAR"].astype(bool), "WIN_CHANCE": _softmax(early * model.temperature * score).round(3),
                         "WHY": [", ".join(COY_FEATURES[k] for k, v in r.nlargest(2).items() if v > 0.15) for _, r in pull.iterrows()]})
     if f["VOTED"].any():
         out["VOTE_SHARE"], out["FINISH"] = f["VOTE_SHARE"], f["FINISH"]

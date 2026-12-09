@@ -1746,7 +1746,7 @@ _allstar_cache = {}
 AWARD_HISTORY = DATA_DIR / "award_history.parquet"
 AWARD_ORDER = ["MVP", "MVP (B-Ref tracker)", "All-NBA", "All-NBA (1st)", "All-NBA (2nd)", "All-NBA (3rd)", "All-Star",
                "All-Defensive", "All-Defensive (1st)", "All-Defensive (2nd)", "Most Improved", "Most Improved (win)", "Defensive Player of the Year",
-               "Rookie of the Year", "All-Rookie", "All-Rookie (1st)", "All-Rookie (2nd)", "Sixth Man of the Year"]
+               "Rookie of the Year", "All-Rookie", "All-Rookie (1st)", "All-Rookie (2nd)", "Sixth Man of the Year", "Coach of the Year"]
 
 
 def _for_history(df_master, season):
@@ -1769,6 +1769,25 @@ def _group_snapshot(dm, rating_model, season, pen):
                                  "CHANCE": t["WIN_PCT"].astype(float) / 100, "RANK": t["RANK"]}))
         used[title] = voters.penalty
     return pd.concat(out, ignore_index=True), used
+
+
+def coy_snapshot(df_master, rating_model, season="2026-27", day=None, penalty=None, data=None):
+    """Coach of the Year chances in the history's format (Player holds the coach), with records as they stood before
+    `day` (default today: games through yesterday) from the game log, so a backfilled day and today are measured
+    alike. data: (coaches, votes, stats, expectations) to reuse. Returns (rows, penalty)."""
+    import coaches as C
+    if data is None:
+        data = (C.fetch_coaches(), C.fetch_coy_votes(), C.team_coaching_stats(current=True),
+                C.preseason_expectations(df_master, rating_model))
+    co, votes, stats, exp = data
+    v = C.fit_coy_model(stats, co, votes, penalty=penalty, verbose=False, expectations=exp)
+    day = pd.Timestamp(day if day is not None else pd.Timestamp.today()).normalize()
+    st = C.stats_asof(stats, season, day)
+    t = C.predict_coy(v, st, co, votes, season, top=100)
+    gp = st[st["SEASON"] == season].set_index("TEAM")["GP"]
+    rows = pd.DataFrame({"AWARD": "Coach of the Year", "Player": t["COACH"], "TEAM": t["TEAM"], "GP": t["TEAM"].map(gp).astype(float),
+                         "CHANCE": t["WIN_CHANCE"].astype(float), "RANK": np.arange(1, len(t) + 1)})
+    return rows, v.penalty
 
 
 def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
@@ -1822,10 +1841,17 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
         m = m.sort_values("CHANCE", ascending=False).reset_index(drop=True)
         out.append(m.assign(AWARD="MVP (B-Ref tracker)", RANK=np.arange(1, len(m) + 1))[["AWARD", "Player", "TEAM", "GP", "CHANCE", "RANK"]])
     out.append(groups)
+    coy_pen = None
+    try:                                                  # team-level and its own data: never let it sink the rest
+        coy, coy_pen = coy_snapshot(df_master, rating_model, season, penalty=pen.get("Coach of the Year"))
+        out.append(coy)
+    except Exception as e:
+        print(f"⚠️ Coach of the Year left out of the snapshot ({type(e).__name__}: {e})")
     out = pd.concat(out, ignore_index=True)
     out.attrs["penalties"] = {**group_pens, "All-NBA": nba.penalty, "All-Star": star.penalty, "All-Defensive": dfn.penalty,
                               "Most Improved": mip.penalty, "Most Improved (win)": mip_win.penalty,
-                              "Defensive Player of the Year": dpoy.penalty, "MVP": mvp.penalty, "All-Rookie": rook.penalty}
+                              "Defensive Player of the Year": dpoy.penalty, "MVP": mvp.penalty, "All-Rookie": rook.penalty,
+                              **({"Coach of the Year": coy_pen} if coy_pen is not None else {})}
     return out
 
 
