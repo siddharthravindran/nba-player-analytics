@@ -1033,7 +1033,8 @@ def clutch_table(d):
     return table("Clutch Player of the Year", "t4", "minmax(0, 1fr) 64px 56px 64px 72px", ["Clutch W–L", "Points", "vs avg", "Voters"],
                  rows, sortable=True, accent=ACCENT["clutch"]), notes(paras, "Clutch W–L: his team's record in games he played "
                  "clutch minutes. vs avg: clutch points minus what the league's clutch true shooting would score on his shots "
-                 "and free throws. The award started in 2023-24, so the model learns from three votes.")
+                 "and free throws. The 65-game rule applies: a player's chance can't exceed his chance of reaching 65 games. The award "
+                 "started in 2023-24, so the model learns from three votes.")
 
 
 # how each model is scored on past seasons (every season predicted by a model fitted without that season's votes):

@@ -1863,6 +1863,33 @@ class ClutchModel:
     weights: pd.Series
     penalty: float
     check: pd.DataFrame = field(default_factory=pd.DataFrame)
+    avail: tuple = (None, None)        # beta parameters for the share of games a clutch-pool player plays
+
+
+def _season_games(season, day=None):
+    """Each player's games played (all teams) through the day before `day` (None: the whole season), by PLAYER_ID."""
+    from team_projection import _asof_minutes
+    last = (pd.Timestamp(day).normalize() if day is not None
+            else pd.Timestamp.today().normalize() if season == max(SEASONS)
+            else pd.Timestamp(f"{int(season[:4]) + 1}-06-30")) - pd.Timedelta(days=1)
+    return _asof_minutes(season, last).groupby("PLAYER_ID")["GP"].sum()
+
+
+def _clutch_reach(d, season, day, avail):
+    """Chance each player in a clutch pool ends the season with 65 games (less GAMES_SLACK): 1 or 0 once it's over."""
+    from team_projection import load_games
+    g = load_games(season)
+    if day is not None:
+        g = g[pd.to_datetime(g["DATE"]) < pd.Timestamp(day).normalize()]
+    team_games = pd.concat([g["HOME"], g["AWAY"]]).value_counts()
+    pool = pd.DataFrame({"SEASON": season, "GP": d["PLAYER_ID"].map(_season_games(season, day)).fillna(d["GP"]).to_numpy(),
+                         "TEAM_GAMES": d["TEAM_ABBREVIATION"].map(team_games).fillna(0).to_numpy()}, index=d.index)
+    reach = _can_reach(pool).astype(float)
+    left = (SEASON_GAMES - pool["TEAM_GAMES"]).clip(lower=0)
+    live = (left > 0) & (pool["SEASON"] >= GAMES_RULE_FROM)
+    if live.any():
+        reach[live] = _chance_to_play(GAMES_RULE - GAMES_SLACK - pool.loc[live, "GP"], left[live], *avail)
+    return reach.to_numpy(), pool["GP"].to_numpy()
 
 
 def fit_clutch_model(penalty=CLUTCH_PENALTY, verbose=True):
@@ -1871,10 +1898,20 @@ def fit_clutch_model(penalty=CLUTCH_PENALTY, verbose=True):
     votes = _clutch_votes()
     seasons = sorted(votes["SEASON"].unique())
     pools = {}
+    shares = []
     for s in seasons:
-        d, Z = _clutch_pool(clutch_stats(s, refresh=False), SEASON_GAMES)
+        d = clutch_stats(s, refresh=False)
+        d = d[d["MIN"] >= CLUTCH_POOL_MIN].copy()
+        d["SEASON_GP"] = d["PLAYER_ID"].map(_season_games(s)).fillna(d["GP"]).to_numpy()
         d["SHARE"] = d["key"].map(votes[votes["SEASON"] == s].set_index("key")["SHARE"]).fillna(0.0).to_numpy()
-        pools[s] = (d, Z)
+        shares.append((d["SEASON_GP"] / SEASON_GAMES).clip(0.005, 0.995))
+        # the 65-game rule: voters can only pick the eligible (anyone who got a vote is kept, in case of an exception)
+        d = d[(d["SEASON_GP"] >= GAMES_RULE - GAMES_SLACK) | (d["SHARE"] > 0)]
+        X = d[list(CLUTCH_FEATURES)].astype(float)
+        pools[s] = (d, ((X - X.mean()) / X.std()).fillna(0).to_numpy())
+    share = pd.concat(shares)
+    k = share.mean() * (1 - share.mean()) / share.var() - 1
+    avail = (share.mean() * k, (1 - share.mean()) * k)
 
     def fit(use):
         Z = np.vstack([pools[s][1] for s in use])
@@ -1895,7 +1932,7 @@ def fit_clutch_model(penalty=CLUTCH_PENALTY, verbose=True):
                      "TOP_SCORER_RANK": int(d["PTS"].rank(ascending=False, method="min").iloc[win]),
                      "MOST_ADDED_RANK": int(d["PTS_ADDED"].rank(ascending=False, method="min").iloc[win])})
     check = pd.DataFrame(rows)
-    model = ClutchModel(pd.Series(fit(seasons), index=list(CLUTCH_FEATURES)), penalty, check)
+    model = ClutchModel(pd.Series(fit(seasons), index=list(CLUTCH_FEATURES)), penalty, check, avail)
     if verbose:
         print(f"Clutch Player: picked the winner in {int((check.WINNER_RANK == 1).sum())} of {len(check)} held-out seasons; "
               f"weights {model.weights.round(2).to_dict()}")
@@ -1905,17 +1942,22 @@ def fit_clutch_model(penalty=CLUTCH_PENALTY, verbose=True):
 
 def predict_clutch(model, season="2026-27", day=None, top=20):
     """This season's Clutch Player chances, with stats through the day before `day` (None: the latest). Softened early
-    in the season by (games/82) ** EARLY_FLATTEN["clutch"], games from the game log."""
+    in the season by (games/82) ** EARLY_FLATTEN["clutch"], games from the game log. The 65-game rule applies: REACH_65
+    is his chance of getting there (games so far against a beta-binomial for the rest, as the other awards do), and
+    the chances come from drawing who qualifies (_win_chances), so nobody's can exceed his reach. GP is clutch games;
+    SEASON_GP all games."""
     from team_projection import load_games
     g = load_games(season)
     if day is not None:
         g = g[pd.to_datetime(g["DATE"]) < pd.Timestamp(day).normalize()]
     games = pd.concat([g["HOME"], g["AWAY"]]).value_counts().max() if len(g) else 1
     d, Z = _clutch_pool(clutch_stats(season, day), games)
-    chance = _softmax(_early("clutch", games) * (Z @ model.weights.to_numpy()))
+    reach, season_gp = _clutch_reach(d, season, day, model.avail)
+    chance = _win_chances(_early("clutch", games) * (Z @ model.weights.to_numpy()), reach)
     tsa = d["FGA"] + 0.44 * d["FTA"]
     out = pd.DataFrame({"Player": d["PLAYER_NAME"].to_numpy(), "TEAM": d["TEAM_ABBREVIATION"].to_numpy(),
-                        "GP": d["GP"].astype(int).to_numpy(), "W": d["W"].astype(int).to_numpy(), "L": d["L"].astype(int).to_numpy(),
+                        "GP": d["GP"].astype(int).to_numpy(), "SEASON_GP": season_gp.astype(int), "REACH_65": reach.round(3),
+                        "W": d["W"].astype(int).to_numpy(), "L": d["L"].astype(int).to_numpy(),
                         "MIN": d["MIN"].round(1).to_numpy(), "PTS": d["PTS"].astype(int).to_numpy(),
                         "TS_PCT": (d["PTS"] / (2 * tsa)).where(tsa > 0).round(3).to_numpy(),
                         "PTS_ADDED": d["PTS_ADDED"].round(1).to_numpy(), "PLUS_MINUS": d["PLUS_MINUS"].astype(int).to_numpy(),
@@ -1931,7 +1973,7 @@ def clutch_snapshot(season="2026-27", day=None, model=None):
     model = model or fit_clutch_model(verbose=False)
     t = predict_clutch(model, season, day, top=None)
     return (pd.DataFrame({"AWARD": "Clutch Player of the Year", "Player": t["Player"], "TEAM": t["TEAM"],
-                          "GP": t["GP"].astype(float), "CHANCE": t["CHANCE"].astype(float), "RANK": t["RANK"]}), model.penalty)
+                          "GP": t["SEASON_GP"].astype(float), "CHANCE": t["CHANCE"].astype(float), "RANK": t["RANK"]}), model.penalty)
 
 
 def award_snapshot(df_master, rating_model, season="2026-27", penalties=None):
