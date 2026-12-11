@@ -1982,6 +1982,7 @@ function calc() {{
 <div class="kv"><span>Salary check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "takes in " + fmt(x.inn - x.room) + " too much"}}</b></div>
 <div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div></div>`;
   res.innerHTML = card(a) + card(b);
+  if (window.trackVerdict) trackVerdict();
 }}
 for (const s of ["a", "b"]) $("t" + s).onchange = () => {{ sel[s].clear(); draw(s); calc(); }};
 const q = new URLSearchParams(location.search);
@@ -2274,11 +2275,36 @@ def main():
 GOATCOUNTER = ""
 
 
+# Besides page views: an event per award tab opened ("tab/mvp"), per trade machine verdict shown ("trade/verdict"),
+# and how long a page stayed in front, in buckets ("time/standings/1-3m"), sent once when the visitor leaves.
+# GoatCounter keeps no visitor IDs, so these are counts, not sessions.
+COUNTER_EVENTS = """<script>
+(function () {
+  var page = (location.pathname.split("/").pop() || "index.html").replace(".html", "");
+  function ev(path) { if (window.goatcounter && goatcounter.count) goatcounter.count({path: path, title: path, event: true}); }
+  document.addEventListener("click", function (x) {
+    var t = x.target.closest && x.target.closest("[role=tab][data-race]");
+    if (t) ev("tab/" + t.dataset.race);
+  });
+  var seen = 0, since = Date.now(), sent = false;
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") { seen += Date.now() - since; send(); } else since = Date.now();
+  });
+  function send() {
+    if (sent) return; sent = true;
+    var s = seen / 1000, b = s < 10 ? "0-10s" : s < 30 ? "10-30s" : s < 60 ? "30-60s" : s < 180 ? "1-3m" : s < 600 ? "3-10m" : "10m+";
+    ev("time/" + page + "/" + b);
+  }
+  window.trackVerdict = function () { if (!window._tv) { window._tv = 1; ev("trade/verdict"); } };
+})();
+</script>"""
+
+
 def with_counter(text):
     if not GOATCOUNTER:
         return text
     tag = f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>'
-    return text.replace("</head>", tag + "\n</head>", 1)
+    return text.replace("</head>", tag + "\n</head>", 1).replace("</body>", COUNTER_EVENTS + "\n</body>", 1)
 
 
 def accent_names(text):
