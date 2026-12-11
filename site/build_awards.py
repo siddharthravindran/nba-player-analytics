@@ -167,6 +167,8 @@ def gather():
     try:                                          # the contracts page: same rule, never sinks the awards
         from trade_value import trade_value
         d["contracts"] = _quiet(trade_value, model, df, absences=dict(A.KNOWN_ABSENCES), verbose=False)
+        from trade_value import fetch_contract_years
+        d["contract_years"] = _quiet(fetch_contract_years)              # season-by-season salaries, for the Owed hover
     except Exception as ex:
         print(f"⚠️ contracts left out ({type(ex).__name__}: {ex})")
     try:                                          # the trade machine: same rule
@@ -1411,24 +1413,39 @@ def contracts_page(d):
     # Totals over the rest of the deal, so the row adds up: Worth - Owed = Value. Worth includes the edge of holding
     # his rights when the deal ends (RESIGN_M); the hover splits it. Value is computed from the rounded Worth and
     # Owed as shown, so a reader's subtraction always matches.
-    cols = "30px minmax(0, 1fr) 40px 40px 80px 80px 80px"
+    cols = "30px minmax(0, 1fr) 40px 40px 108px 108px 80px 80px 80px"
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
             f'<span role="columnheader">Player</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
-            for h in ("Age", "Years", "Worth", "Owed", "Value")) + "</div>")
+            for h in ("Age", "Years", "Paid / yr", "Worth / yr", "Worth", "Owed", "Value")) + "</div>")
     rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)          # money()'s precision
+    cy = d.get("contract_years")
+    pay = {} if cy is None else {n: g.sort_values("SEASON") for n, g in cy[cy["SEASON"] >= SEASON].groupby("Player")}
+
+    def per_year(now, after, years):
+        """This season -> the average per season after it. One average across a rookie deal and the extension that
+        follows (Wembanyama: $16.9M, then $43.5M up) would describe neither, so the two are shown apart."""
+        if years <= 1 or pd.isna(after):
+            return money(now)
+        return f'{money(now)} <span style="color: {DIM}">→</span> {money(after / (years - 1))}'
 
     def row(r, extra=""):
         w, o = rnd(r["WORTH_M"] + r["RESIGN_M"]), rnd(r["OWED_M"])
         v = w - o
-        tip = (f'On the court {money(r["WORTH_M"])}, rights after the deal {money(r["RESIGN_M"])}. '
-               f'This season: paid {money(r["SALARY_NOW_M"])}, worth {money(r["WORTH_NOW_M"])} a year.')
+        yrs = int(r["YEARS"])
+        tip = f'On the court {money(r["WORTH_M"])}, rights after the deal {money(r["RESIGN_M"])}.'
+        g = pay.get(r["Player"])
+        owed_tip = ("Salary by season: " + ", ".join(f"’{x.SEASON[-2:]} {money(x.Salary / 1e6)}" + (f" ({x.OPTION} option)" if x.OPTION else "")
+                                                     for x in g.itertuples()) + ". This season counts only the games left."
+                    if g is not None and len(g) else "This season counts only the games left.")
         return (f'<div role="row" class="trow body"{extra} style="grid-template-columns: {cols}">'
                 f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r["N"]}</span>'
                 + name_cell(r["Player"], r["TEAM"]) +
                 f'<span role="cell" class="num r" style="color: {MUTED}">{int(r["AGE"]) if pd.notna(r["AGE"]) else "—"}</span>'
-                f'<span role="cell" class="num r" style="color: {MUTED}" title="Through {r["THROUGH"]}">{int(r["YEARS"])}</span>'
-                f'<span role="cell" class="num r" style="color: {MUTED}; cursor: help" title="{e(tip)}">{money(w)}</span>'
-                f'<span role="cell" class="num r" style="color: {MUTED}">{money(o)}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}" title="Through {r["THROUGH"]}">{yrs}</span>'
+                f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["SALARY_NOW_M"], r.get("OWED_AFTER_M"), yrs)}</span>'
+                f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["WORTH_THIS_M"] if pd.notna(r.get("WORTH_THIS_M")) else r["WORTH_NOW_M"], r.get("WORTH_AFTER_M"), yrs)}</span>'
+                f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(tip)}">{money(w)}</span>'
+                f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(owed_tip)}">{money(o)}</span>'
                 f'<span role="cell" class="num r" style="font-weight: 600; color: {"#6EA8FF" if v >= 0 else "#F6AD55"}">'
                 f'{money(v, sign=True)}</span></div>')
 
@@ -1458,7 +1475,7 @@ def contracts_page(d):
 select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px}}
 .hide{{display:none !important}}
 .tcard .trow{{grid-template-columns:30px minmax(0,1fr) 70px 70px 74px !important}}
-.tcard .trow>:nth-child(3),.tcard .trow>:nth-child(4){{display:none}}
+.tcard .trow>:nth-child(3),.tcard .trow>:nth-child(4),.tcard .trow>:nth-child(5),.tcard .trow>:nth-child(6){{display:none}}
 @media (max-width:600px){{.tcard .trow{{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}}}}</style>
 </head>
 <body>
@@ -1486,10 +1503,12 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 plus the edge of holding his rights when it ends. Worth prices the wins his rating and minutes add at what wins cost on the market,
 with extra for moving a team's title odds, since concentrated talent matters more than the same wins spread around. The projection
 ages him and counts how often he misses games; this season counts only the games left, and known injuries come off.</p>
-<p><span style="color: {INK}">Reading a row.</span> Every number is a total over the rest of the deal, so Worth − Owed = Value.
-Years is how many seasons are left, this one included; this season counts only the games still to play. Worth includes the edge of
-holding his rights when the deal ends, which is why young stars on rookie deals run so high: hover over Worth to see that piece,
-and this season's salary and worth per year. A rookie deal or a bargain contract runs high; a max deal for a player past his peak
+<p><span style="color: {INK}">Reading a row.</span> Worth, Owed and Value are totals over the rest of the deal, so Worth − Owed =
+Value. Years is how many seasons are left, this one included; this season counts only the games still to play. Paid / yr and
+Worth / yr are for context: this season's full rate, then the average per season after it, kept apart so a rookie deal and the
+extension that follows aren't blended into one number. Worth includes the edge of holding his rights when the deal ends, which is
+why young stars on rookie deals run so high; Worth / yr leaves it out. Hover over Worth to see that piece, and over Owed for the
+salary in each season. A rookie deal or a bargain contract runs high; a max deal for a player past his peak
 runs negative. Value is a trade asset's worth to a team, not a verdict on the player: a negative contract can still belong to a
 very good player.</p>
 </section>
@@ -1816,7 +1835,7 @@ h1{font-size:40px}
 .tst .trow{grid-template-columns:18px minmax(0,1fr) 44px 52px 46px 44px !important}
 .tst .trow>:last-child{display:none}
 .tct .trow{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}
-.tct .trow>:nth-child(3),.tct .trow>:nth-child(4){display:none}
+.tct .trow>:nth-child(3),.tct .trow>:nth-child(4),.tct .trow>:nth-child(5),.tct .trow>:nth-child(6){display:none}
 }
 """
 

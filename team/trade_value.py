@@ -579,6 +579,9 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
     WORTH_NOW_M / SALARY_NOW_M   full-season rates for this season, for a quick read
     WORTH_FULL_M / OWED_FULL_M   WORTH_M / OWED_M as a contract is quoted: every season whole (this one too) and in that
                     season's dollars (WORTH_M and OWED_M count only the games left and are in today's cap dollars)
+    WORTH_THIS_M    this season's part of WORTH_FULL_M (title value included, known absences taken off)
+    WORTH_AFTER_M / OWED_AFTER_M   the seasons after this one, quoted the same way: / (YEARS - 1) is the per-season
+                    average after this season, so an extension isn't blended with the rookie deal before it
 
     TITLE_M         the part of WORTH_M that is title value (see TITLE_VALUE)
     RESIGN_M        the edge of holding his rights when the deal ends: re-signed at market (max-capped) with chance RESIGN_CHANCE (see RESIGN_YEARS)
@@ -625,6 +628,11 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
         "WORTH_FULL_M": (kept_contract["WORTH_M"] / full).groupby(kept_contract["PLAYER_ID"]).sum(),
         "OWED_FULL_M": (kept_contract["SALARY_M"] / full).groupby(kept_contract["PLAYER_ID"]).sum(),
     })
+    # the quoted-contract view split at this season, so a rookie deal and the extension after it aren't averaged together
+    now_c, later = kept_contract[kept_contract["AHEAD"] == 0], kept_contract[kept_contract["AHEAD"] > 0]
+    out["WORTH_THIS_M"] = (now_c["WORTH_M"] / full[now_c.index]).groupby(now_c["PLAYER_ID"]).sum().reindex(out.index)
+    out["WORTH_AFTER_M"] = (later["WORTH_M"] / full[later.index]).groupby(later["PLAYER_ID"]).sum().reindex(out.index).fillna(0.0)
+    out["OWED_AFTER_M"] = (later["SALARY_M"] / full[later.index]).groupby(later["PLAYER_ID"]).sum().reindex(out.index).fillna(0.0)
     out["RESIGN_M"] = ((resign["WORTH_M"] - resign["SALARY_M"]) * resign["DISCOUNT"]).groupby(resign["PLAYER_ID"]).sum()
     out["RESIGN_M"] = out["RESIGN_M"].fillna(0.0)
     out["WORTH_M"] = out["WORTH_M"] - (resign["WORTH_M"] * resign["DISCOUNT"]).groupby(resign["PLAYER_ID"]).sum().reindex(out.index).fillna(0)
@@ -633,7 +641,8 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
     out = out.dropna(subset=["TRADE_VALUE_M"]).sort_values("TRADE_VALUE_M", ascending=False).reset_index(drop=True)
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     cols = ["RANK", "Player", "TEAM", "AGE", "TRADE_VALUE_M", "WORTH_M", "TITLE_M", "OWED_M", "RESIGN_M", "YEARS", "THROUGH", "LEVEL",
-            "MPG", "AVAILABILITY", "WORTH_NOW_M", "SALARY_NOW_M", "WORTH_FULL_M", "OWED_FULL_M"]
+            "MPG", "AVAILABILITY", "WORTH_NOW_M", "SALARY_NOW_M", "WORTH_FULL_M", "OWED_FULL_M",
+            "WORTH_THIS_M", "WORTH_AFTER_M", "OWED_AFTER_M"]
     out = out[cols]
     out.attrs.update(price_of_a_win=price, cap_growth=cap_growth, discount=discount, n=len(out), title_value=title_value)
     if verbose:
