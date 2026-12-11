@@ -1552,38 +1552,41 @@ CHANGE_MIN_WINS = 0.5       # nor a projection move under half a win
 CHANGE_TOP = 6
 
 
-def _yesterday_master(df):
-    """The master before the last refresh that added games: the newest backup whose games played differ from today's."""
-    cols = ["SEASON", "PLAYER_NAME", "GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M"]
-    gp_now = df.loc[df["SEASON"] == SEASON, "GP"].sum()
-    for b in sorted((ROOT / "data").glob("df_master_current_backup_2*.parquet"), reverse=True)[:6]:
-        m = pd.read_parquet(b, columns=cols)
-        m = m[m["SEASON"] == SEASON]
-        if m["GP"].sum() != gp_now:
-            return m
-    return None
-
-
-def _game_lines(df):
-    """{player: "34 pts, 9 reb, 6 ast" for the games added since the last refresh}; totals today minus totals then."""
-    old = _yesterday_master(df)
-    if old is None:
+def _game_lines(since, today):
+    """{player: ("20 pts, 13 reb, 6 ast", "1 stl, 1 blk, 11 def reb, 4 deflections")} for the games since the previous
+    snapshot: a snapshot dated D holds the games through D-1, so the new ones were played from `since` to today-1.
+    Exact box scores from the league game log (the master's per-game averages are rounded, so differencing them is off
+    by a point or two), deflections and contests from the hustle stats over the same dates. {} if the fetch fails."""
+    if since is None:
         return {}
-    stats = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M"]
-    cur = df[df["SEASON"] == SEASON].set_index("PLAYER_NAME")
-    old = old.set_index("PLAYER_NAME")
+    import sys as _s
+    _s.path.insert(0, str(ROOT / "pipeline"))
+    import nba_viz_utils  # noqa: F401  (the stats.nba.com headers)
+    from nba_api.stats.endpoints import leaguegamelog, leaguehustlestatsplayer
+    lo, hi = pd.Timestamp(since).strftime("%m/%d/%Y"), (pd.Timestamp(today) - pd.Timedelta(days=1)).strftime("%m/%d/%Y")
+    try:
+        g = leaguegamelog.LeagueGameLog(season=SEASON, player_or_team_abbreviation="P", date_from_nullable=lo,
+                                        date_to_nullable=hi, timeout=60).get_data_frames()[0]
+    except Exception:
+        return {}
+    try:
+        hu = leaguehustlestatsplayer.LeagueHustleStatsPlayer(season=SEASON, date_from_nullable=lo, date_to_nullable=hi,
+                                                             timeout=60).get_data_frames()[0].set_index("PLAYER_NAME")
+    except Exception:
+        hu = pd.DataFrame()
     out = {}
-    for n, r in cur.iterrows():
-        g0 = old["GP"].get(n, 0)
-        g = int(r["GP"] - (0 if pd.isna(g0) else g0))
-        if g <= 0:
-            continue
-        tot = {c: r[c] * r["GP"] - (old.at[n, c] * old.at[n, "GP"] if n in old.index else 0) for c in stats}
-        parts = [f"{tot['PTS']:.0f} pts", f"{tot['REB']:.0f} reb", f"{tot['AST']:.0f} ast"]
-        for c, lab in (("STL", "stl"), ("BLK", "blk")):
-            if round(tot[c]) >= 3:
-                parts.append(f"{tot[c]:.0f} {lab}")
-        out[n] = ", ".join(parts) + (f" in {g} games" if g > 1 else "")
+    for n, x in g.groupby("PLAYER_NAME"):
+        k = len(x)
+        t = x[["PTS", "REB", "AST", "STL", "BLK", "DREB"]].sum()
+        tail = f" in {k} games" if k > 1 else ""
+        off = [f"{t.PTS} pts", f"{t.REB} reb", f"{t.AST} ast"] + [f"{t[c]} {c.lower()}" for c in ("STL", "BLK") if t[c] >= 3]
+        dfn = [f"{t.STL} stl", f"{t.BLK} blk", f"{t.DREB} def reb"]
+        if n in hu.index:
+            for c, lab in (("DEFLECTIONS", "deflections"), ("CONTESTED_SHOTS", "contests")):
+                v = int(hu.at[n, c]) if c in hu.columns and pd.notna(hu.at[n, c]) else 0
+                if v:
+                    dfn.append(f"{v} {lab}")
+        out[n] = (", ".join(off) + tail, ", ".join(dfn) + tail)
     return out
 
 
@@ -1592,7 +1595,7 @@ def what_changed(df, d):
     hist, today = d["hist"], d["today"]
     days = sorted(hist["DATE"].unique())
     prev = days[-2] if len(days) > 1 else None
-    lines = _game_lines(df)
+    lines = _game_lines(prev, today)
     ab = pd.read_parquet(A.AWARD_ABSENCES) if A.AWARD_ABSENCES.exists() else pd.DataFrame(columns=["DATE", "Player", "GAMES"])
     ab_now = dict(zip(ab.loc[ab["DATE"] == today, "Player"], ab.loc[ab["DATE"] == today, "GAMES"]))
     ab_prev = dict(zip(ab.loc[ab["DATE"] == prev, "Player"], ab.loc[ab["DATE"] == prev, "GAMES"])) if prev is not None else {}
@@ -1608,7 +1611,9 @@ def what_changed(df, d):
         for r in w.itertuples():
             n = r.Player
             why = lines.get(n)
-            if why is None:
+            if why is not None:
+                why = why[1] if r.AWARD in ("Defensive Player of the Year", "All-Defensive") else why[0]
+            else:
                 why = (f"out, {int(ab_now[n])} more game{'s' if int(ab_now[n]) != 1 else ''}" if n in ab_now else "didn't play")
             awards.append(dict(name=show(n), team=team.get(n, ""), race=CHANGE_RACES[r.AWARD],
                                before=float(w.loc[r.Index, prev]),
