@@ -1727,11 +1727,26 @@ def trade_data(model, df, proj, d):
                         round(float(r.at[n, "R"]), 2) if on else 0.0, round(float(r.at[n, "MPG"]), 1) if on else 0.0,
                         int(r.at[n, "OUT"]) if on else 0])
     h = hold[(hold["WHICH"] >= 0) & hold["OWNER"].isin(st.index)].sort_values(["OWNER", "YEAR", "ROUND", "WHICH"])
-    picks = {t: [[f"{int(x.YEAR)} {'1st' if x.ROUND == 1 else '2nd'}: {x.READ_AS}", round(float(x.VALUE_M), 1)]
-                 for x in g.itertuples()] for t, g in h.groupby("OWNER")}
+    # For protections in the browser: where each pick lands (pick number -> chance, the misses left out), drawn the way
+    # pick_ownership.value_expr draws it, and what each pick number is worth in each draft. A top-N protection keeps
+    # the slots after N; a fallback pick counts for the chance it doesn't convey.
+    from pick_ownership import _draws, _eval, _teams_in, _dollars
+    from draft_picks import carry_over
+    carry = carry_over(proj)
+    def where(x):
+        if x.EXPR is None:
+            return []
+        rng = np.random.default_rng(7 + int(x.YEAR) * 10 + int(x.ROUND))
+        sl = _eval(x.EXPR, _draws(sorted(_teams_in(x.EXPR)), int(x.YEAR), int(x.ROUND), odds, carry, rng, 4000))
+        sl = sl[~np.isnan(sl)].astype(int)
+        n, c = np.unique(sl, return_counts=True)
+        return [[int(k), round(v / 4000, 4)] for k, v in zip(n, c) if v >= 2]
+    picks = {t: [[f"{int(x.YEAR)} {'1st' if x.ROUND == 1 else '2nd'}: {x.READ_AS}", round(float(x.VALUE_M), 1),
+                  int(x.YEAR), int(x.ROUND), where(x)] for x in g.itertuples()] for t, g in h.groupby("OWNER")}
+    slot_m = {int(y): [round(float(v), 2) for v in _dollars(curve, int(y))] for y in sorted(h["YEAR"].unique())}
     teams = {t: dict(name=team_name(t), w=int(st.at[t, "W"]), l=int(st.at[t, "L"]), proj=round(float(st.at[t, "PROJ_W"]), 1),
                      left=int(left[t]), bench=round(bench.get(t, 0.0), 2)) for t in st.index}
-    return dict(players=players, picks=picks, teams=teams, k=TRADE_K, match=SALARY_MATCH, cushion=SALARY_CUSHION_M)
+    return dict(players=players, picks=picks, slot=slot_m, teams=teams, k=TRADE_K, match=SALARY_MATCH, cushion=SALARY_CUSHION_M)
 
 
 def trade_page(d):
@@ -1764,6 +1779,8 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .opt input{{margin:0;accent-color:#6EA8FF}}
 .opt .nm{{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .opt .r{{text-align:right}}
+.prot{{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 2px 10px 28px;border-bottom:1px solid {LINE};font-size:12px;color:{MUTED}}}
+.prot select{{padding:3px 6px;font-size:12px;max-width:230px}}
 .grp{{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:{DIM};padding:12px 2px 4px}}
 .res{{display:grid;grid-template-columns:1fr 1fr;gap:16px}}
 .res .card{{gap:8px}}
@@ -1796,7 +1813,10 @@ minutes to his old team's bench; one who arrives takes them from his new team's 
 <a href="standings.html" style="text-decoration: underline">standings</a> projection, and lands within about a win of it.</p>
 <p><span style="color: {INK}">Salary.</span> A rough test: a team taking in more salary than it sends can take up to
 {t['match']:.0%} of what it sends plus ${t['cushion']:.2f}M. The real rules depend on cap room and the aprons, which this doesn't check.
-Pick protections and the Stepien rule aren't checked either; pick lists follow public ownership data and can lag a new trade.</p>
+The Stepien rule isn't checked either; pick lists follow public ownership data and can lag a new trade.</p>
+<p><span style="color: {INK}">Protections.</span> Check a pick to set a protection: top-16 protected means it conveys only if it
+lands 17th or later, so it's worth only those outcomes. If it doesn't convey, pick what goes instead (often a pair of 2nds);
+those count for the chance it doesn't. The value updates as you set them.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Salaries and contract years from public contract data; pick ownership from RealGM; ratings from this site's player model. Updated {day(d['today'])}.</footer>
@@ -1815,13 +1835,58 @@ function draw(s) {{
   let h = `<div class="grp" style="display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px"><span></span><span>Players</span><span style="text-align:right">Salary</span><span style="text-align:right">Value</span></div>`;
   h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM};font-size:12px">· deal ends 20${{p.thru}}</span>`, fmt(p.sal), fmt(p.val, 1), p.val >= 0 ? "#6EA8FF" : "#F6AD55")).join("");
   h += `<div class="grp">Picks</div>`;
-  h += (D.picks[t] || []).map((k, j) => row(`k${{t}}|${{j}}`, k[0], "", fmt(k[1], 1), "#6EA8FF")).join("");
+  h += (D.picks[t] || []).map((k, j) => {{
+    const key = `k${{t}}|${{j}}`, v = pickVal(key);
+    return row(key, pickName(key), "", fmt(v, 1), "#6EA8FF") + (sel[s].has(key) ? protectRow(key, t) : "");
+  }}).join("");
   $("list" + s).innerHTML = h;
-  $("list" + s).querySelectorAll("input").forEach(el => el.onchange = () => {{ el.checked ? sel[s].add(el.dataset.k) : sel[s].delete(el.dataset.k); calc(); }});
+  $("list" + s).querySelectorAll("select[data-p]").forEach(el => el.onchange = () => {{
+    const o = PR[el.dataset.p] = PR[el.dataset.p] || {{n: 0, f: ["", ""]}};
+    if (el.dataset.w === "n") o.n = +el.value; else o.f[+el.dataset.w] = el.value;
+    draw(s); calc();
+  }});
+  $("list" + s).querySelectorAll("input").forEach(el => el.onchange = () => {{
+    el.checked ? sel[s].add(el.dataset.k) : sel[s].delete(el.dataset.k);
+    if (el.dataset.k[0] === "k") draw(s);
+    calc();
+  }});
+}}
+// Protections: PR[key] = {{n: top-N protected (0 = none), f: [fallback pick keys]}}. A protected pick keeps the
+// slots after N; when it doesn't convey, the fallback picks go instead (counted at that chance).
+const PR = {{}};
+const pick = key => {{ const [t, j] = key.slice(1).split("|"); return D.picks[t][+j]; }};
+function conveys(key) {{
+  const k = pick(key), o = PR[key], n = o ? o.n : 0, base = k[3] === 2 ? 30 : 0;
+  let v = 0, c = 0;
+  for (const [slot, pr] of k[4]) if (slot - base > n) {{ v += pr * D.slot[k[2]][slot]; c += pr; }}
+  return {{v, c}};
+}}
+function pickVal(key) {{
+  const o = PR[key];
+  if (!o || (!o.n && !o.f[0] && !o.f[1])) return pick(key)[1];
+  const {{v, c}} = conveys(key);
+  const fb = o.f.filter(Boolean).reduce((a, f) => a + pick(f)[1], 0);
+  return v + (1 - c) * fb;
+}}
+function pickName(key) {{
+  const k = pick(key), o = PR[key];
+  if (!o || (!o.n && !o.f[0] && !o.f[1])) return k[0];
+  const {{c}} = conveys(key), fb = o.f.filter(Boolean).map(f => pick(f)[0]);
+  return k[0] + (o.n ? ` (top-${{o.n}} protected, conveys ${{Math.round(c * 100)}}%` : " (") + (fb.length ? `${{o.n ? "; " : ""}}else ${{fb.join(" + ")}}` : "") + ")";
+}}
+function protectRow(key, t) {{
+  const o = PR[key] || {{n: 0, f: ["", ""]}}, k = pick(key);
+  const nOpts = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 25, 30].map(n => `<option value="${{n}}"${{n === o.n ? " selected" : ""}}>${{n ? "top-" + n : "none"}}</option>`).join("");
+  const others = (D.picks[t] || []).map((q, j) => [`k${{t}}|${{j}}`, q]).filter(([kk]) => kk !== key);
+  const fOpts = w => `<option value="">nothing</option>` + others.map(([kk, q]) => `<option value="${{kk}}"${{o.f[w] === kk ? " selected" : ""}}>${{q[0]}}</option>`).join("");
+  return `<div class="prot"><label>Protected <select data-p="${{key}}" data-w="n">${{nOpts}}</select></label>
+<label>If it doesn't convey, then <select data-p="${{key}}" data-w="0">${{fOpts(0)}}</select></label>
+<label>and <select data-p="${{key}}" data-w="1">${{fOpts(1)}}</select></label></div>`;
 }}
 function asset(key) {{
   if (key[0] === "p") {{ const p = P[+key.slice(1)]; return {{name: p.name, val: p.val, sal: p.sal, p}}; }}
-  const [t, j] = key.slice(1).split("|"), k = D.picks[t][+j]; return {{name: k[0].replace(":", ` (${{D.teams[t].name}}):`), val: k[1], sal: 0}};
+  const t = key.slice(1).split("|")[0];
+  return {{name: pickName(key).replace(":", ` (${{D.teams[t].name}}):`), val: pickVal(key), sal: 0}};
 }}
 function delta(team, moves) {{
   let s = 0;
