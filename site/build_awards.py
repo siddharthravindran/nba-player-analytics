@@ -175,6 +175,10 @@ def gather():
         d["trade"] = trade_data(model, df, proj, d)
     except Exception as ex:
         print(f"⚠️ trade machine left out ({type(ex).__name__}: {ex})")
+    try:                                          # what changed today: same rule
+        d["changes"] = what_changed(df, d)
+    except Exception as ex:
+        print(f"⚠️ what-changed panel left out ({type(ex).__name__}: {ex})")
     print(f"gathered in {time.time() - started:.0f}s")
     return d
 
@@ -1383,6 +1387,7 @@ def standings_page(d):
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 </header>
+{changes_card(d, "standings")}
 <section class="grid2">{"".join(blocks)}</section>
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
@@ -1535,6 +1540,150 @@ document.getElementById("team").addEventListener("change", ev => {{
 </html>
 """
 
+
+# ---------------------------------------------------------------- what changed today
+
+STANDINGS_HISTORY = ROOT / "data" / "standings_history.parquet"
+CHANGE_RACES = {"MVP": "MVP", "Defensive Player of the Year": "DPOY", "Rookie of the Year": "Rookie of the Year",
+                "Most Improved (win)": "Most Improved", "Sixth Man of the Year": "Sixth Man", "Clutch Player of the Year": "Clutch",
+                "All-NBA": "All-NBA", "All-Defensive": "All-Defensive", "All-Star": "All-Star", "All-Rookie": "All-Rookie"}
+CHANGE_MIN_PTS = 0.03       # an award move under 3 points isn't news
+CHANGE_MIN_WINS = 0.5       # nor a projection move under half a win
+CHANGE_TOP = 6
+
+
+def _yesterday_master(df):
+    """The master before the last refresh that added games: the newest backup whose games played differ from today's."""
+    cols = ["SEASON", "PLAYER_NAME", "GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M"]
+    gp_now = df.loc[df["SEASON"] == SEASON, "GP"].sum()
+    for b in sorted((ROOT / "data").glob("df_master_current_backup_2*.parquet"), reverse=True)[:6]:
+        m = pd.read_parquet(b, columns=cols)
+        m = m[m["SEASON"] == SEASON]
+        if m["GP"].sum() != gp_now:
+            return m
+    return None
+
+
+def _game_lines(df):
+    """{player: "34 pts, 9 reb, 6 ast" for the games added since the last refresh}; totals today minus totals then."""
+    old = _yesterday_master(df)
+    if old is None:
+        return {}
+    stats = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M"]
+    cur = df[df["SEASON"] == SEASON].set_index("PLAYER_NAME")
+    old = old.set_index("PLAYER_NAME")
+    out = {}
+    for n, r in cur.iterrows():
+        g0 = old["GP"].get(n, 0)
+        g = int(r["GP"] - (0 if pd.isna(g0) else g0))
+        if g <= 0:
+            continue
+        tot = {c: r[c] * r["GP"] - (old.at[n, c] * old.at[n, "GP"] if n in old.index else 0) for c in stats}
+        parts = [f"{tot['PTS']:.0f} pts", f"{tot['REB']:.0f} reb", f"{tot['AST']:.0f} ast"]
+        for c, lab in (("STL", "stl"), ("BLK", "blk")):
+            if round(tot[c]) >= 3:
+                parts.append(f"{tot[c]:.0f} {lab}")
+        out[n] = ", ".join(parts) + (f" in {g} games" if g > 1 else "")
+    return out
+
+
+def what_changed(df, d):
+    """Since the previous day: the biggest award moves (with last night's line) and projection moves (with why)."""
+    hist, today = d["hist"], d["today"]
+    days = sorted(hist["DATE"].unique())
+    prev = days[-2] if len(days) > 1 else None
+    lines = _game_lines(df)
+    ab = pd.read_parquet(A.AWARD_ABSENCES) if A.AWARD_ABSENCES.exists() else pd.DataFrame(columns=["DATE", "Player", "GAMES"])
+    ab_now = dict(zip(ab.loc[ab["DATE"] == today, "Player"], ab.loc[ab["DATE"] == today, "GAMES"]))
+    ab_prev = dict(zip(ab.loc[ab["DATE"] == prev, "Player"], ab.loc[ab["DATE"] == prev, "GAMES"])) if prev is not None else {}
+
+    awards = []
+    if prev is not None:
+        h = hist[hist["AWARD"].isin(CHANGE_RACES) & hist["DATE"].isin([prev, today])]
+        w = h.pivot_table(index=["AWARD", "Player"], columns="DATE", values="CHANCE").fillna(0.0)
+        w["DELTA"] = w[today] - w[prev]
+        w = w[w["DELTA"].abs() >= CHANGE_MIN_PTS].reset_index()
+        w = w.reindex(w["DELTA"].abs().sort_values(ascending=False).index).drop_duplicates("Player").head(CHANGE_TOP)
+        team = h[h["DATE"] == today].drop_duplicates("Player").set_index("Player")["TEAM"]
+        for r in w.itertuples():
+            n = r.Player
+            why = lines.get(n)
+            if why is None:
+                why = (f"out, {int(ab_now[n])} more game{'s' if int(ab_now[n]) != 1 else ''}" if n in ab_now else "didn't play")
+            awards.append(dict(name=show(n), team=team.get(n, ""), race=CHANGE_RACES[r.AWARD],
+                               before=float(w.loc[r.Index, prev]),
+                               after=float(w.loc[r.Index, today]), why=why))
+
+    standings = []
+    st = d.get("standings")
+    if st is not None:
+        import team_projection as TP
+        snap = st[["TEAM", "W", "L", "PROJ_W", "PLAYOFFS"]].assign(DATE=today, MOVES=json.dumps(TP.KNOWN_MOVES, sort_keys=True))
+        sh = pd.read_parquet(STANDINGS_HISTORY) if STANDINGS_HISTORY.exists() else snap.iloc[:0]
+        sh = pd.concat([sh[sh["DATE"] != today], snap], ignore_index=True)
+        sh.to_parquet(STANDINGS_HISTORY, index=False)
+        before = sh[sh["DATE"] < today]
+        if len(before):
+            p_day = before["DATE"].max()
+            a, b = before[before["DATE"] == p_day].set_index("TEAM"), snap.set_index("TEAM")
+            moves_then, moves_now = json.loads(a["MOVES"].iloc[0]), TP.KNOWN_MOVES
+            ro = d.get("roster")
+            where = dict(zip(ro["NAME"], ro["TEAM"])) if ro is not None else {}             # after trades
+            home = dict(zip(ro["NAME"], ro["HOME_TEAM"])) if ro is not None else {}        # before them
+            dw = (b["PROJ_W"] - a["PROJ_W"].reindex(b.index)).dropna()
+            for t in dw.abs().sort_values(ascending=False).index[:CHANGE_TOP]:
+                if abs(dw[t]) < CHANGE_MIN_WINS:
+                    break
+                why = []
+                gw, gl = int(b.at[t, "W"] - a.at[t, "W"]), int(b.at[t, "L"] - a.at[t, "L"])
+                if gw or gl:
+                    why.append("won" if (gw, gl) == (1, 0) else "lost" if (gw, gl) == (0, 1) else f"went {gw}–{gl}")
+                ins = [last_name(show(n)) for n, to in moves_now.items() if moves_then.get(n) != to and to == t]
+                outs = [last_name(show(n)) for n, to in moves_now.items() if moves_then.get(n) != to and to != t and home.get(n) == t]
+                if ins or outs:
+                    why.append(f"traded {', '.join(outs) or 'nothing'} for {', '.join(ins) or 'nothing'}")
+                ab_then = dict(zip(ab.loc[ab["DATE"] == p_day, "Player"], ab.loc[ab["DATE"] == p_day, "GAMES"]))
+                if (ab["DATE"] == p_day).any():                       # injuries only when that day's list was saved
+                    for n, g in ab_now.items():
+                        if where.get(n) == t and n not in ab_then:
+                            why.append(f"{show(n)} out {int(g)} game{'s' if int(g) != 1 else ''}")
+                    for n in ab_then:
+                        if where.get(n) == t and n not in ab_now:
+                            why.append(f"{show(n)} back")
+                standings.append(dict(team=t, name=team_name(t), before=float(a.at[t, "PROJ_W"]), after=float(b.at[t, "PROJ_W"]),
+                                      record=f'{int(b.at[t, "W"])}–{int(b.at[t, "L"])}',
+                                      why=", ".join(why) or "results around the league"))
+    return dict(since=prev, awards=awards, standings=standings)
+
+
+def changes_card(d, which):
+    """The panel: which = "awards" or "standings". Empty string when there's nothing to say."""
+    c = d.get("changes") or {}
+    items = c.get(which) or []
+    if not items:
+        return ""
+    def arrow(up):
+        return f'<span style="color: {"#34D399" if up else "#F6AD55"}">{"▲" if up else "▼"}</span>'
+    rows = []
+    for it in items:
+        up = it["after"] >= it["before"]
+        if which == "awards":
+            head = (f'{arrow(up)} <b style="color: {INK}; font-weight: 600">{e(it["name"])}</b> '
+                    f'<span style="color: {DIM}; font-size: 12px">{e(it["team"])}</span>')
+            num = f'{e(it["race"])} <span class="num">{pct(it["before"])[0]} → {pct(it["after"])[0]}</span>'
+        else:
+            head = (f'{arrow(up)} <b style="color: {INK}; font-weight: 600">{e(it["name"])}</b> '
+                    f'<span style="color: {DIM}; font-size: 12px">{it["record"]}</span>')
+            num = f'<span class="num">{it["before"]:.1f} → {it["after"]:.1f} wins</span>'
+        rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px"><div>{head}</div>'
+                    f'<div style="text-align: right; color: {MUTED}; font-size: 13px; white-space: nowrap">{num}</div></div>'
+                    f'<div class="sub" style="margin-top: 4px; line-height: 1.45">{e(it["why"])}</div></div>')
+    since = day(pd.Timestamp(c["since"])) if c.get("since") is not None else ""
+    title = "Award moves" if which == "awards" else "Projection moves"
+    sub = (f"Biggest changes since {since}, with last night’s line" if which == "awards"
+           else f"Biggest changes in projected wins since the day before, and why")
+    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>{section_head("What changed today · " + title, sub)}'
+            f'<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 32px">{"".join(rows)}</div></section>')
 
 # The trade machine's wins estimate, run in the browser: a player who leaves hands his minutes to his old team's
 # bench, one who arrives takes them from his new team's bench, so a team's change in strength is
@@ -1903,6 +2052,7 @@ def page(d):
 <div id="movers" style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #23262D; padding-top: 16px; margin-top: 6px"></div>
 </div>
 </section>
+{changes_card(d, "awards")}
 
 <section class="pair view" data-view="mvp" id="mvp-views">
 <div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it', ACCENT['mvp'])}{mvp_t}</div>
