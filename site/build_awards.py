@@ -2461,6 +2461,16 @@ def main():
         path.write_text(with_counter(text))
         print(f"wrote {path}")
     if args.publish:
+        # hold the publish when today's numbers are broken (the site keeps yesterday's); warnings still go out
+        sys.path.insert(0, str(ROOT / "pipeline"))
+        import health
+        e1, w1 = health.check_snapshot(pd.read_parquet(A.AWARD_HISTORY))
+        e2, w2 = health.check_standings(d.get("standings"))
+        if w1 + w2:
+            health.notify("Awards site: check these", "; ".join(w1 + w2))
+        if e1 + e2:
+            health.notify("Awards site NOT published", "; ".join(e1 + e2))
+            sys.exit(1)
         publish(out)
 
 

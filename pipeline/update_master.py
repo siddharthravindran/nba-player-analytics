@@ -168,6 +168,7 @@ def extras():
     }
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
+    jobs["copy data/ to iCloud"] = backup_data      # last, so it carries today's snapshot
     failed = set()
     for name, job in jobs.items():
         if name == "awards site" and "award snapshot" in failed:
@@ -178,6 +179,14 @@ def extras():
         except Exception as e:
             failed.add(name)
             print(f"⚠️ {name} failed: {type(e).__name__}: {e}")
+    if failed:
+        from health import notify
+        notify("Morning job: some steps failed", ", ".join(sorted(failed)) + " (see logs/update_master.log)")
+
+
+def backup_data():
+    from health import backup_data as copy
+    copy()
 
 
 def award_snapshot():
@@ -228,6 +237,8 @@ def main():
         print("❌ NOT SAVED — the refreshed master failed its checks:")
         for line in found:
             print(f"   - {line}")
+        from health import notify
+        notify("Morning job: master NOT saved", "; ".join(found))
         return 1
 
     was = get_active_slice(before, ACTIVE_SEASON, ACTIVE_SEASON_TYPE)
@@ -251,4 +262,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as e:                                       # anything unexpected: say so, don't fail silently
+        from health import notify
+        notify("Morning job crashed", f"{type(e).__name__}: {e}")
+        raise
