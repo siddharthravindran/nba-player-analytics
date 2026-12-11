@@ -1976,26 +1976,30 @@ def main():
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     d = gather()
-    text = accent_names(page(d))
-    out.write_text(text)
-    print(f"wrote {out}")
-    method = out.with_name("method.html")
-    method.write_text(accent_names(method_page(d)))
-    print(f"wrote {method}")
+    pages = [(out, accent_names(page(d))), (out.with_name("method.html"), accent_names(method_page(d)))]
     if d.get("contracts") is not None:
-        ct = out.with_name("contracts.html")
-        ct.write_text(accent_names(contracts_page(d)))
-        print(f"wrote {ct}")
+        pages.append((out.with_name("contracts.html"), accent_names(contracts_page(d))))
     if d.get("standings") is not None:
-        st = out.with_name("standings.html")
-        st.write_text(standings_page(d))
-        print(f"wrote {st}")
+        pages.append((out.with_name("standings.html"), standings_page(d)))
     if d.get("trade") is not None:
-        tm = out.with_name("trade.html")
-        tm.write_text(trade_page(d))
-        print(f"wrote {tm}")
+        pages.append((out.with_name("trade.html"), trade_page(d)))
+    for path, text in pages:
+        path.write_text(with_counter(text))
+        print(f"wrote {path}")
     if args.publish:
         publish(out)
+
+
+# GoatCounter (goatcounter.com): free, no cookies, no consent banner needed. The site's code is the part before
+# .goatcounter.com in its dashboard address; empty means no counter on the pages.
+GOATCOUNTER = ""
+
+
+def with_counter(text):
+    if not GOATCOUNTER:
+        return text
+    tag = f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>'
+    return text.replace("</head>", tag + "\n</head>", 1)
 
 
 def accent_names(text):
