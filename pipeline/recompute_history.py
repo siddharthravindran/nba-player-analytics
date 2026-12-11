@@ -74,6 +74,32 @@ def _init():
     _CLUTCH = _q(A.fit_clutch_model, verbose=False)
 
 
+def past_absences(D, df):
+    """For a day before injury reports were saved: the long absences that were public by then, from your overrides
+    (absence_overrides.py). Each counts from the date you set it, less the team's games played before D, so a day sees
+    only what was known on it, never the games he went on to miss. Short absences have no record and stay out."""
+    import awards as A
+    from team_projection import load_games
+    from player_ranking import _regular_season
+    games = load_games(SEASON)
+    games = games[games["DATE"] < D]
+    cur = _regular_season(df)
+    cur = cur[cur["SEASON"] == SEASON].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last")
+    team = dict(zip(cur["PLAYER_NAME"].map(A.norm_name), cur["TEAM_ABBREVIATION"]))
+    out = {}
+    for name, (n, since) in A.load_overrides().items():
+        since = pd.Timestamp(since)
+        if since > D:
+            continue
+        t = team.get(A.norm_name(name)) or A._contract_team(name)
+        if t is None:
+            continue
+        left = n - int((((games["HOME"] == t) | (games["AWAY"] == t)) & (games["DATE"] >= since)).sum())
+        if left > 0:
+            out[name] = left
+    return out
+
+
 def one_day(day, today):
     """Recompute one day and save it to PARTS. Returns a line for the log."""
     import awards as A
@@ -85,8 +111,11 @@ def one_day(day, today):
     if live:
         ab = pd.read_parquet(A.AWARD_ABSENCES)
         A.KNOWN_ABSENCES.update(dict(zip(ab.loc[ab.DATE == D, "Player"], ab.loc[ab.DATE == D, "GAMES"])))
+    else:
+        A.KNOWN_ABSENCES.update(past_absences(D, df))
+    # injuries=True with nothing known would read today's injury report: never for a past day
     model = _q(fit_rating_model, df, verbose=False)
-    snap = _q(A.award_snapshot, df, model, SEASON, injuries=live, bbref=live)
+    snap = _q(A.award_snapshot, df, model, SEASON, injuries=bool(A.KNOWN_ABSENCES), bbref=live)
     drop = ["Clutch Player of the Year", "Coach of the Year"] + ([] if live else ["MVP (B-Ref tracker)"])
     snap = snap[~snap["AWARD"].isin(drop)]
     hist = pd.read_parquet(A.AWARD_HISTORY)
