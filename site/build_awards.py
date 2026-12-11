@@ -234,6 +234,17 @@ def name_cell(name, team):
     return (f'<span role="cell" class="who">{e(show(name))} {team_tag(team)}</span>')
 
 
+def _lift(hex_color, floor=0.45):
+    """A dark team color lightened (mixed toward white) until it reads on the dark page; light ones unchanged."""
+    h = hex_color.lstrip("#")
+    rgb = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    k = 0.0
+    while lum([x + (1 - x) * k for x in rgb]) < floor and k < 0.8:
+        k += 0.05
+    return "#" + "".join(f"{round((x + (1 - x) * k) * 255):02X}" for x in rgb)
+
+
 def _rgba(hex_color, a):
     h = hex_color.lstrip("#")
     return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{a:.2f})"
@@ -1431,15 +1442,18 @@ def team_file(t):
     return team_name(t).lower().replace(" ", "-") + ".html"
 
 
-# One color per team for the stripe on its page: the main team color, or its brightest official one where the main
-# color is too dark to see on this background (navy, black, deep purple). Colors only, no logos (NBA trademarks).
+# Two colors per team for its page (the stripe, the swatch and the glow behind the title): the main team color, or its
+# brightest official one where the main color is too dark to see on this background (navy, black, deep purple). Colors only, no logos (NBA trademarks).
 # From memory of the teams' palettes: a fan who knows better should correct them.
-TEAM_COLORS = {
-    "ATL": "#E03A3E", "BOS": "#007A33", "BKN": "#E5E5E5", "CHA": "#00788C", "CHI": "#CE1141", "CLE": "#FDBB30",
-    "DAL": "#0064B1", "DEN": "#FEC524", "DET": "#C8102E", "GSW": "#FFC72C", "HOU": "#CE1141", "IND": "#FDBB30",
-    "LAC": "#C8102E", "LAL": "#FDB927", "MEM": "#5D76A9", "MIA": "#98002E", "MIL": "#EEE1C6", "MIN": "#78BE20",
-    "NOP": "#B4975A", "NYK": "#F58426", "OKC": "#007AC1", "ORL": "#0077C0", "PHI": "#006BB6", "PHX": "#E56020",
-    "POR": "#E03A3E", "SAC": "#5A2D81", "SAS": "#C4CED4", "TOR": "#CE1141", "UTA": "#753BBD", "WAS": "#E31837",
+TEAM_COLORS = {          # (main, accent); where a main color is too dark to see here it's the accent's partner
+    "ATL": ("#E03A3E", "#C1D32F"), "BOS": ("#007A33", "#BA9653"), "BKN": ("#E5E5E5", "#707271"), "CHA": ("#00788C", "#A1A1A4"),
+    "CHI": ("#CE1141", "#E5E5E5"), "CLE": ("#FDBB30", "#860038"), "DAL": ("#0064B1", "#B8C4CA"), "DEN": ("#FEC524", "#8B2131"),
+    "DET": ("#C8102E", "#1D42BA"), "GSW": ("#FFC72C", "#1D428A"), "HOU": ("#CE1141", "#C4CED4"), "IND": ("#FDBB30", "#1D4F91"),
+    "LAC": ("#C8102E", "#1D428A"), "LAL": ("#FDB927", "#552583"), "MEM": ("#5D76A9", "#F5B112"), "MIA": ("#98002E", "#F9A01B"),
+    "MIL": ("#EEE1C6", "#00471B"), "MIN": ("#78BE20", "#236192"), "NOP": ("#B4975A", "#C8102E"), "NYK": ("#F58426", "#006BB6"),
+    "OKC": ("#007AC1", "#EF3B24"), "ORL": ("#0077C0", "#C4CED4"), "PHI": ("#006BB6", "#ED174C"), "PHX": ("#E56020", "#5B3A9E"),
+    "POR": ("#E03A3E", "#E5E5E5"), "SAC": ("#7A4CB0", "#63727A"), "SAS": ("#C4CED4", "#707271"), "TOR": ("#CE1141", "#A1A1A4"),
+    "UTA": ("#753BBD", "#E5E5E5"), "WAS": ("#E31837", "#1D4F91"),
 }
 
 
@@ -1474,6 +1488,8 @@ def team_page(d, t):
     _ALL_TEAMS[:] = list(st["TEAM"])
     st["PW"] = np.floor(st["PROJ_W"] + 0.5).astype(int)
     r = st.set_index("TEAM").loc[t]
+    c1, c2 = TEAM_COLORS.get(t, (LINE, LINE))
+    c2 = _lift(c2)                                   # navy and purple vanish on this background: lighten them
     conf = st[st["CONF"] == r["CONF"]].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
     seed = int(conf.index[conf["TEAM"] == t][0]) + 1
     name = team_name(t)
@@ -1498,6 +1514,12 @@ def team_page(d, t):
                & (hist["CHANCE"] >= TEAM_AWARD_MIN)]
     if len(now):
         rows = ""
+        # one row per player even where races spell him differently (the clutch data drops accents: "Luka Doncic")
+        import unicodedata
+        fold = lambda x: unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower()
+        now = now.assign(K=now["Player"].map(fold))
+        best = now.assign(A=now["Player"].map(lambda x: sum(ord(ch) > 127 for ch in x))).sort_values("A", ascending=False)
+        now = now.assign(Player=now["K"].map(best.drop_duplicates("K").set_index("K")["Player"]))
         order = now.groupby("Player")["CHANCE"].max().sort_values(ascending=False).index
         for n in order:
             g = now[now["Player"] == n].assign(O=lambda x: x["AWARD"].map(TEAM_RACES.index)).sort_values("O")
@@ -1600,15 +1622,16 @@ def team_page(d, t):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
+.hero::before{{background:radial-gradient(closest-side at 30% 48%,{_rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{_rgba(c2, 0.26)},transparent)}}
 @media (max-width:600px){{.tcand{{grid-template-columns:1fr !important;gap:2px !important}}
 .tteam .trow{{grid-template-columns:minmax(0,1fr) 40px 48px 62px !important}}
 .tteam .trow>:nth-child(2),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(6){{display:none}}}}</style>
 </head>
 <body>
-<div class="page"><div style="height: 4px; margin: -40px -24px 36px; background: {TEAM_COLORS.get(t, LINE)}"></div><div class="wrap">
+<div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
 {nav("standings")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: {TEAM_COLORS.get(t, LINE)}; margin-right: 6px; vertical-align: 0"></span>{e(name)} · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · updated {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div>{team_jump(t, "Another team")}</div>
@@ -2248,17 +2271,31 @@ document.querySelectorAll(".pw").forEach(b => b.onclick = () => {{
   document.querySelectorAll(".pw").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
   draw("a"); draw("b"); calc();
 }});
+// "2027 1st: GSW" -> "Warriors' 2027 1st"; "2032 2nd: GSW 31-50" -> "Warriors' 2032 2nd (if 31–50)";
+// anything else keeps its description, with team names: "2027 1st (worst of Bucks, Pelicans)"
+const tnm = a => (D.teams[a] ? D.teams[a].name : a);
+const poss = a => tnm(a) + (tnm(a).endsWith("s") ? "’" : "’s");
+function nicePick(raw) {{
+  const m = raw.match(/^(\d{{4}}) (1st|2nd): (.*)$/);
+  if (!m) return raw;
+  const [, yr, rd, desc] = m;
+  let r;
+  if ((r = desc.match(/^([A-Z]{{3}})$/))) return `${{poss(r[1])}} ${{yr}} ${{rd}}`;
+  if ((r = desc.match(/^([A-Z]{{3}}) (\d+)-(\d+)$/))) return `${{poss(r[1])}} ${{yr}} ${{rd}} (if ${{r[2]}}–${{r[3]}})`;
+  return `${{yr}} ${{rd}} (${{desc.replace(/\\b[A-Z]{{3}}\\b/g, tnm).replace(/[()]/g, "")}})`;
+}}
 function pickName(key) {{
-  const k = pick(key), o = PR[key];
-  if (!o || (!o.n && !o.f[0] && !o.f[1])) return k[0];
-  const {{c}} = conveys(key), fb = o.f.filter(Boolean).map(f => pick(f)[0]);
-  return k[0] + (o.n ? ` (top-${{o.n}} protected, conveys ${{Math.round(c * 100)}}%` : " (") + (fb.length ? `${{o.n ? "; " : ""}}else ${{fb.join(" + ")}}` : "") + ")";
+  const k = pick(key), o = PR[key], base = nicePick(k[0]);
+  if (!o || (!o.n && !o.f[0] && !o.f[1])) return base;
+  const {{c}} = conveys(key), fb = o.f.filter(Boolean).map(f => nicePick(pick(f)[0]).replace(/ \(if [^)]*\)/, ""));
+  const other = fb.length ? `otherwise ${{fb.length === 2 && fb.every(x => x.includes(" 2nd")) && fb[0].split(" ")[0] === fb[1].split(" ")[0] ? `two ${{fb[0].split(" ")[0]}} 2nds` : fb.join(" and ")}}` : "otherwise nothing";
+  return o.n ? `${{base}}, top-${{o.n}} protected (${{Math.round(c * 100)}}% it conveys; ${{other}})` : `${{base}} (${{other}})`;
 }}
 function protectRow(key, t) {{
   const o = PR[key] || {{n: 0, f: ["", ""]}}, k = pick(key);
   const nOpts = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 25, 30].map(n => `<option value="${{n}}"${{n === o.n ? " selected" : ""}}>${{n ? "top-" + n : "none"}}</option>`).join("");
   const others = (D.picks[t] || []).map((q, j) => [`k${{t}}|${{j}}`, q]).filter(([kk]) => kk !== key);
-  const fOpts = w => `<option value="">nothing</option>` + others.map(([kk, q]) => `<option value="${{kk}}"${{o.f[w] === kk ? " selected" : ""}}>${{q[0]}}</option>`).join("");
+  const fOpts = w => `<option value="">nothing</option>` + others.map(([kk, q]) => `<option value="${{kk}}"${{o.f[w] === kk ? " selected" : ""}}>${{nicePick(q[0])}}</option>`).join("");
   return `<div class="prot"><label>Protected <select data-p="${{key}}" data-w="n">${{nOpts}}</select></label>
 <label>If it doesn't convey, then <select data-p="${{key}}" data-w="0">${{fOpts(0)}}</select></label>
 <label>and <select data-p="${{key}}" data-w="1">${{fOpts(1)}}</select></label></div>`;
@@ -2266,7 +2303,7 @@ function protectRow(key, t) {{
 function asset(key) {{
   if (key[0] === "p") {{ const p = P[+key.slice(1)]; return {{name: p.name, val: p.val, sal: p.sal, p}}; }}
   const t = key.slice(1).split("|")[0];
-  return {{name: pickName(key).replace(":", ` (${{D.teams[t].name}}):`), val: pickVal(key), sal: 0}};
+  return {{name: pickName(key), val: pickVal(key), sal: 0}};
 }}
 function delta(team, moves) {{
   let s = 0;
