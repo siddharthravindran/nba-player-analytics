@@ -1735,6 +1735,10 @@ def changes_card(d, which):
 # -8.6 / +8.3 estimated). Refit if the projection changes: scratchpad tm_cal.py / tm_fit.py did it.
 TRADE_K = 0.0259
 TRADE_BENCH_AFTER = 7
+# How teams have actually priced picks against prime-age players: trade_calibration.calibration_fit over 222 two-team
+# trades (Jul 2020 - Jun 2026), refit Dec 11, 2026: picks 0.08 of model value (90% interval -0.06 to 0.19). The trade
+# machine's "as teams trade them" view multiplies every pick by this. Refit when the pick model or the trade data change.
+PICK_MARKET_WEIGHT = 0.08
 
 
 def trade_data(model, df, proj, d):
@@ -1783,7 +1787,8 @@ def trade_data(model, df, proj, d):
     slot_m = {int(y): [round(float(v), 2) for v in _dollars(curve, int(y))] for y in sorted(h["YEAR"].unique())}
     teams = {t: dict(name=team_name(t), w=int(st.at[t, "W"]), l=int(st.at[t, "L"]), proj=round(float(st.at[t, "PROJ_W"]), 1),
                      left=int(left[t]), bench=round(bench.get(t, 0.0), 2)) for t in st.index}
-    return dict(players=players, picks=picks, slot=slot_m, teams=teams, k=TRADE_K, match=SALARY_MATCH, cushion=SALARY_CUSHION_M)
+    return dict(players=players, picks=picks, slot=slot_m, teams=teams, k=TRADE_K, match=SALARY_MATCH, cushion=SALARY_CUSHION_M,
+                pick_w=PICK_MARKET_WEIGHT)
 
 
 def trade_page(d):
@@ -1816,6 +1821,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .opt input{{margin:0;accent-color:#6EA8FF}}
 .opt .nm{{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .opt .r{{text-align:right}}
+.pw[aria-pressed="true"]{{color:{INK};border-color:#6EA8FF;background:rgba(110,168,255,.12)}}
 .prot{{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 2px 10px 28px;border-bottom:1px solid {LINE};font-size:12px;color:{MUTED}}}
 .prot select{{padding:3px 6px;font-size:12px;max-width:230px}}
 .grp{{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:{DIM};padding:12px 2px 4px}}
@@ -1837,6 +1843,10 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <section class="grid2" style="border-top: 0; padding-top: 0">{side("a")}{side("b")}</section>
 <section style="display: flex; flex-direction: column; gap: 16px">
 {section_head("The verdict", "Value is surplus over the contract: worth minus what he's owed")}
+<div class="seg" role="group" aria-label="How picks are valued" style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
+<span class="sub">Value picks</span>
+<button class="pill pw" data-w="market" aria-pressed="true">as teams trade them</button>
+<button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check a player or pick on either side.</p>
 <div class="res" id="res"></div>
 </section>
@@ -1851,6 +1861,12 @@ minutes to his old team's bench; one who arrives takes them from his new team's 
 <p><span style="color: {INK}">Salary.</span> A rough test: a team taking in more salary than it sends can take up to
 {t['match']:.0%} of what it sends plus ${t['cushion']:.2f}M. The real rules depend on cap room and the aprons, which this doesn't check.
 The Stepien rule isn't checked either; pick lists follow public ownership data and can lag a new trade.</p>
+<p><span style="color: {INK}">Two ways to value picks.</span> The model values a pick by what that slot has produced over a rookie
+deal. But in real trades teams have given picks far less weight than that: across 222 two-team trades since 2020, a dollar of
+pick value traded like about {t['pick_w']:.0%} of a dollar of a prime-age player's value. “As teams trade them” (the default)
+uses that rate, so the verdict says which side real front offices would likely see as winning; “as the model does” shows
+the model's own view. Why teams discount picks so much isn't settled: unrecorded protections, risk, and paying a premium for
+good players on fair contracts are all candidates.</p>
 <p><span style="color: {INK}">Protections.</span> Check a pick to set a protection: top-16 protected means it conveys only if it
 lands 17th or later, so it's worth only those outcomes. If it doesn't convey, pick what goes instead (often a pair of 2nds);
 those count for the chance it doesn't. The value updates as you set them.</p>
@@ -1898,13 +1914,19 @@ function conveys(key) {{
   for (const [slot, pr] of k[4]) if (slot - base > n) {{ v += pr * D.slot[k[2]][slot]; c += pr; }}
   return {{v, c}};
 }}
+let PW = D.pick_w;          // "as teams trade them" (default) or 1, "as the model does"
 function pickVal(key) {{
   const o = PR[key];
-  if (!o || (!o.n && !o.f[0] && !o.f[1])) return pick(key)[1];
+  if (!o || (!o.n && !o.f[0] && !o.f[1])) return PW * pick(key)[1];
   const {{v, c}} = conveys(key);
   const fb = o.f.filter(Boolean).reduce((a, f) => a + pick(f)[1], 0);
-  return v + (1 - c) * fb;
+  return PW * (v + (1 - c) * fb);
 }}
+document.querySelectorAll(".pw").forEach(b => b.onclick = () => {{
+  PW = b.dataset.w === "model" ? 1 : D.pick_w;
+  document.querySelectorAll(".pw").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  draw("a"); draw("b"); calc();
+}});
 function pickName(key) {{
   const k = pick(key), o = PR[key];
   if (!o || (!o.n && !o.f[0] && !o.f[1])) return k[0];
