@@ -1169,7 +1169,7 @@ def clutch_table(d):
                  rows, sortable=True, accent=ACCENT["clutch"]), notes(paras, "Deserves: rank by points above average shooting "
                  "minus turnovers (each worth the league's clutch points per possession); it ignores voters and volume. "
                  "vs avg: clutch points minus what the league's clutch true shooting would score on his shots "
-                 "and free throws. The 65-game rule applies: a player's chance can't exceed his chance of reaching 65 games. The award "
+                 "and free throws. There's no 65-game minimum for this award. The award "
                  "started in 2023-24, so the model learns from three votes.")
 
 

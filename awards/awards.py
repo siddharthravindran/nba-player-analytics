@@ -603,6 +603,64 @@ def _allstar_chance(pool, in_progress, at):
     return out
 
 
+# Which games count toward 65: the 2023 CBA counts a game when he plays 20 minutes or more, and up to two games of
+# 15 to 20 minutes. Raw games played overcounted short nights (Stephen Curry's 6 minutes on Nov 11, 2026, when he
+# was hurt). Per-game minutes come from the league's player game logs (exact, fractional minutes).
+RULE_MINUTES, RULE_NEAR_MINUTES, RULE_NEAR_MAX = 20, 15, 2
+RULE_SHARE_PRIOR = 3          # pseudo-games at 100% when guessing what share of his future games will count
+RULE_REGULAR_MIN = 24         # a player averaging this many minutes is taken to clear 20 in every future game he plays:
+                              # his short nights are injury exits or blowouts, and missed time is already in the
+                              # availability model. Counting them again cut Curry's All-NBA odds from 48% to 19% for
+                              # one 6-minute night (Dec 11, 2026). Below it the share comes from his own games.
+
+
+def _game_minutes(season):
+    """{PLAYER_ID: minutes in each game, in date order} for a season from GAMES_RULE_FROM on; {} if it can't be fetched.
+    The season in progress is fetched once a day."""
+    from nba_viz_utils import cached_fetch
+    from nba_api.stats.endpoints import playergamelogs
+    key = f"player_game_minutes_{season}" + (f"_{pd.Timestamp.today():%Y%m%d}" if season == max(SEASONS) else "")
+    try:
+        g = cached_fetch(key, lambda: playergamelogs.PlayerGameLogs(season_nullable=season, season_type_nullable="Regular Season",
+                                                                    timeout=90).get_data_frames()[0])
+    except Exception as e:
+        print(f"⚠️ game minutes for {season} not read; counting every game ({type(e).__name__}: {e})")
+        return {}
+    g = g.sort_values(["GAME_DATE", "GAME_ID"])
+    return {int(k): v.to_numpy(float) for k, v in g.groupby("PLAYER_ID")["MIN"]}
+
+
+_MINUTES = {}
+
+
+def _rule_games(pool):
+    """(games that count toward 65 so far, the share of his games that count) per row. The games are his first GP in
+    date order, so a master from an earlier day lines up with the logs fetched today. Without PLAYER_ID, or before
+    the rule, every game counts."""
+    gp = pool["GP"].astype(float)
+    counted, share = gp.copy(), pd.Series(1.0, index=pool.index)
+    if "PLAYER_ID" not in pool:
+        return counted, share
+    for season, idx in pool.groupby("SEASON").groups.items():
+        if season < GAMES_RULE_FROM:
+            continue
+        if season not in _MINUTES:
+            _MINUTES[season] = _game_minutes(season)
+        logs = _MINUTES[season]
+        if not logs:
+            continue
+        for i in idx:
+            m = logs.get(int(pool.at[i, "PLAYER_ID"]))
+            if m is None:
+                continue
+            m = m[:int(gp[i])]
+            c = (m >= RULE_MINUTES).sum() + min(RULE_NEAR_MAX, ((m >= RULE_NEAR_MINUTES) & (m < RULE_MINUTES)).sum())
+            counted[i] = c
+            if len(m) and m.mean() < RULE_REGULAR_MIN:
+                share[i] = (c + RULE_SHARE_PRIOR) / (len(m) + RULE_SHARE_PRIOR)
+    return counted, share
+
+
 def _reach_chance(pool, in_progress):
     """Chance he finishes with 65 games (less one of slack), 1.0 before the rule.
 
@@ -619,7 +677,10 @@ def _reach_chance(pool, in_progress):
     a, b = _availability(pool, in_progress)
     cur = pool[now]
     can_play = ((SEASON_GAMES - cur["TEAM_GAMES"]).clip(lower=0) - cur.get("OUT", 0)).clip(lower=0)
-    out.loc[cur.index] = _chance_to_play(GAMES_RULE - GAMES_SLACK - cur["GP"], can_play, a, b)
+    counted, share = _rule_games(cur)
+    need = np.ceil((GAMES_RULE - GAMES_SLACK - counted).clip(lower=0) / share)     # games he must play, at his share that count
+    out.loc[cur.index] = _chance_to_play(need, can_play, a, b)
+    out.loc[cur.index[_injury_route(cur, counted).to_numpy()]] = 1.0        # qualified through the injury route
     return out
 
 
@@ -673,10 +734,30 @@ def _project_teams(teams, eligible, names):
     return out, points
 
 
+# The season-ending injury route: eligible with 62 counted games if he then suffers a season-ending injury, provided
+# those games were at least 85% of his team's games before it. "Season-ending" here is an absence (KNOWN_ABSENCES,
+# the injury report plus your overrides) that covers every game left. The team's games before the injury are taken
+# as its games so far, which errs strict for a player hurt a while ago. Finished seasons (the models' training) don't
+# use it: there's no record of past season-ending injuries, and players who got votes are kept anyway.
+INJURY_RULE_GAMES, INJURY_RULE_SHARE = 62, 0.85
+
+
+def _injury_route(pool, counted=None):
+    """True where he's out for the season and already qualifies through the 62-game injury route."""
+    if "OUT" not in pool:
+        return pd.Series(False, index=pool.index)
+    counted = _rule_games(pool)[0] if counted is None else counted
+    left = (SEASON_GAMES - pool["TEAM_GAMES"]).clip(lower=0)
+    return ((pool["SEASON"] >= GAMES_RULE_FROM) & (left > 0) & (pool["OUT"] >= left)
+            & (counted >= INJURY_RULE_GAMES - GAMES_SLACK) & (counted >= INJURY_RULE_SHARE * pool["TEAM_GAMES"]))
+
+
 def _can_reach(pool):
-    """From 2023-24: could he still finish with 65 games (less one of slack)? Earlier seasons had no minimum."""
+    """From 2023-24: could he still finish with 65 games (less one of slack), or has he qualified through the 62-game
+    season-ending injury route? Earlier seasons had no minimum."""
     left = (SEASON_GAMES - pool["TEAM_GAMES"]).clip(lower=0) - pool.get("OUT", 0)
-    return (pool["SEASON"] < GAMES_RULE_FROM) | (pool["GP"] + left >= GAMES_RULE - GAMES_SLACK)
+    counted = _rule_games(pool)[0]
+    return (pool["SEASON"] < GAMES_RULE_FROM) | (counted + left >= GAMES_RULE - GAMES_SLACK) | _injury_route(pool, counted)
 
 
 def _teams(chance, eligible, names=TEAM_NAMES):
@@ -1882,26 +1963,20 @@ def _season_games(season, day=None):
 
 
 def _clutch_reach(d, season, day, avail):
-    """Chance each player in a clutch pool ends the season with 65 games (less GAMES_SLACK): 1 or 0 once it's over.
-    For the latest day of the season in progress, games in KNOWN_ABSENCES (the injury report, plus your overrides)
-    come off the games he can still play, as for the other awards. A past day (day given) has none: there are no old
-    injury reports. Returns (reach, season games, games out)."""
+    """Kept for its other outputs (season games, games out): Clutch Player has no 65-game rule, so reach is always 1. Returns (reach, season games, games out)."""
     from team_projection import load_games
     g = load_games(season)
     if day is not None:
         g = g[pd.to_datetime(g["DATE"]) < pd.Timestamp(day).normalize()]
     team_games = pd.concat([g["HOME"], g["AWAY"]]).value_counts()
-    pool = pd.DataFrame({"SEASON": season, "GP": d["PLAYER_ID"].map(_season_games(season, day)).fillna(d["GP"]).to_numpy(),
+    pool = pd.DataFrame({"SEASON": season, "PLAYER_ID": d["PLAYER_ID"].to_numpy(),
+                         "GP": d["PLAYER_ID"].map(_season_games(season, day)).fillna(d["GP"]).to_numpy(),
                          "TEAM_GAMES": d["TEAM_ABBREVIATION"].map(team_games).fillna(0).to_numpy()}, index=d.index)
     pool["OUT"] = 0.0
     if day is None and season == max(SEASONS) and KNOWN_ABSENCES:
         out = {norm_name(k): v for k, v in KNOWN_ABSENCES.items()}
         pool["OUT"] = d["key"].map(out).fillna(0).astype(float).to_numpy()
-    reach = _can_reach(pool).astype(float)
-    left = ((SEASON_GAMES - pool["TEAM_GAMES"]).clip(lower=0) - pool["OUT"]).clip(lower=0)
-    live = (left > 0) & (pool["SEASON"] >= GAMES_RULE_FROM) & (reach > 0)
-    if live.any():
-        reach[live] = _chance_to_play(GAMES_RULE - GAMES_SLACK - pool.loc[live, "GP"], left[live], *avail)
+    reach = pd.Series(1.0, index=pool.index)                 # Clutch Player has no 65-game rule
     return reach.to_numpy(), pool["GP"].to_numpy(), pool["OUT"].to_numpy()
 
 
@@ -1918,8 +1993,6 @@ def fit_clutch_model(penalty=CLUTCH_PENALTY, verbose=True):
         d["SEASON_GP"] = d["PLAYER_ID"].map(_season_games(s)).fillna(d["GP"]).to_numpy()
         d["SHARE"] = d["key"].map(votes[votes["SEASON"] == s].set_index("key")["SHARE"]).fillna(0.0).to_numpy()
         shares.append((d["SEASON_GP"] / SEASON_GAMES).clip(0.005, 0.995))
-        # the 65-game rule: voters can only pick the eligible (anyone who got a vote is kept, in case of an exception)
-        d = d[(d["SEASON_GP"] >= GAMES_RULE - GAMES_SLACK) | (d["SHARE"] > 0)]
         X = d[list(CLUTCH_FEATURES)].astype(float)
         pools[s] = (d, ((X - X.mean()) / X.std()).fillna(0).to_numpy())
     share = pd.concat(shares)
@@ -2943,14 +3016,20 @@ def dpoy_history(df_master, rating_model, bpm_model=None, seasons=None, by="valu
 # Rookie of the Year, Sixth Man, Most Improved and All-Defensive, built like deserving_mvp: no voters, wins added from
 # the two ratings (or per 100 possessions), AGREE against an outside yardstick, the 65-game rule from 2023-24.
 
-def _eligible_now(d, season, df_master):
-    """The 65-game rule (from 2023-24), as for the other awards: can he still get there?"""
+# The 65-game rule covers MVP, DPOY, Most Improved, All-NBA and All-Defensive only; Rookie of the Year, All-Rookie,
+# Sixth Man and Clutch Player have no minimum (the CBA text as reported, confirmed Dec 11, 2026). Before that date the
+# code applied it to Clutch and to the ROY / Sixth Man "who deserves it" lists too.
+
+
+def _eligible_now(d, season, df_master, rule=True):
+    """The 65-game rule (from 2023-24), as for the other awards: can he still get there? rule=False (awards it
+    doesn't cover) keeps everyone, but still adds TEAM_GAMES and OUT."""
     current = season == _regular_season(df_master)["SEASON"].max()
     d = d.copy()
     d["TEAM_GAMES"] = d.groupby("TEAM_ABBREVIATION")["GP"].transform("max")
     d["SEASON"] = season
     d["OUT"] = d["PLAYER_NAME"].map(KNOWN_ABSENCES).fillna(0).astype(float) if current else 0.0
-    return d[_can_reach(d)], current
+    return (d[_can_reach(d)] if rule else d), current
 
 
 def _rank_by(d, key, ranks, first=1):
@@ -2971,7 +3050,7 @@ def deserving_roy(df_master, rating_model, bpm_model=None, season="2026-27", top
     pool = pool[pool["SEASON"] == season]
     d = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
     d = d[d.index.astype(str).isin(pool["PID"])]
-    d, current = _eligible_now(d, season, df_master)
+    d, current = _eligible_now(d, season, df_master, rule=False)
     if by == "value":
         key, ranks = "VALUE", {"LEBRON_RANK": "LEBRON_W", "BPM_RANK": "BPM_W", "WS_RANK": "BBR_WS"}
     else:
@@ -2998,7 +3077,7 @@ def deserving_smoy(df_master, rating_model, bpm_model=None, season="2026-27", to
     pool = pool[pool["SEASON"] == season]
     d = _wins_added(df_master, rating_model, bpm_model, season, min_min=10)
     d = d[d.index.astype(str).isin(pool["PID"])]
-    d, current = _eligible_now(d, season, df_master)
+    d, current = _eligible_now(d, season, df_master, rule=False)
     bench = _bench_split(season).reindex(d.index.astype(str))
     share = (bench["GP"].to_numpy(float) * bench["MIN"].to_numpy(float)) / (d["GP"] * d["MIN"]).to_numpy(float)
     d = d.assign(BENCH_SHARE=np.clip(np.nan_to_num(share), 0, 1), BENCH_GP=bench["GP"].to_numpy(), BENCH_MIN=bench["MIN"].to_numpy())
