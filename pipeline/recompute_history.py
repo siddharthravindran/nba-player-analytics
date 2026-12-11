@@ -1,0 +1,152 @@
+"""Recompute award snapshots for past days with today's models, from the daily master backups.
+
+    /usr/bin/python3 pipeline/recompute_history.py 2026-11-09 2026-11-15      # these days
+    /usr/bin/python3 pipeline/recompute_history.py --from 2026-11-02            # every saved day from then on
+    /usr/bin/python3 pipeline/recompute_history.py --from 2026-11-02 --workers 6
+
+Each day is measured the way the morning job measured it then: the master as it stood after the last refresh before
+6pm that day (games through the day before), from data/df_master_current_backup_*.parquet. Days from
+awards.INJURIES_FROM on count that day's saved absences (data/award_absences.parquet) and this season's B-Ref stats
+(today's: there's no old copy, so those days are off by whatever B-Ref changed since); days before count neither, as
+they always have. Coach of the Year rows are kept as they are (no games rule; it has its own backfill).
+
+The history is copied to data/award_history_backup_<stamp>.parquet before anything is written, and each finished day
+goes to data/recompute_parts/ first, so a run that dies partway loses nothing: run it again with --merge-only to fold
+in what finished. Days run in parallel (one process each, ~2 GB and ~5 minutes a day).
+"""
+import argparse
+import contextlib
+import io
+import re
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import nba_paths  # noqa: E402,F401  (puts awards/, team/, ratings/ on the path)
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+SEASON = "2026-27"
+PARTS = ROOT / "data" / "recompute_parts"
+_CLUTCH = None
+
+
+def _q(f, *a, **k):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return f(*a, **k)
+
+
+def _backups():
+    from nba_viz_utils import DATA_DIR
+    out = {}
+    for p in DATA_DIR.glob("df_master_current_backup_*.parquet"):
+        m = re.search(r"_(\d{8}_\d{4})\.parquet$", p.name)
+        if m:
+            out[pd.to_datetime(m.group(1), format="%Y%m%d_%H%M")] = p
+    return out
+
+
+def _master_for(D, backups):
+    """The master after the last refresh before 6pm on D: each backup is the master as it stood before the next refresh,
+    so the first backup after that refresh. The current master when there's no later backup (today)."""
+    from nba_viz_utils import DATA_DIR, INDEX_COLS
+    R = max(t for t in backups if t < D + pd.Timedelta(hours=18))
+    later = [t for t in backups if t > R]
+    t = min(later) if later else None
+    cur = pd.read_parquet(DATA_DIR / "df_master_current.parquet").set_index(INDEX_COLS).sort_index()
+    if t is None:
+        return cur, "current"
+    df = pd.read_parquet(backups[t]).set_index(INDEX_COLS).sort_index()
+    missing = [c for c in cur.columns if c not in df.columns]          # columns added since: blank for this season
+    if missing:
+        fill = cur[missing].copy()
+        fill.loc[fill.index.get_level_values("SEASON") == SEASON, :] = np.nan
+        df = df.join(fill, how="left")
+    return df, f"{t:%m-%d %H:%M}"
+
+
+def _init():
+    global _CLUTCH
+    import awards as A
+    _CLUTCH = _q(A.fit_clutch_model, verbose=False)
+
+
+def one_day(day, today):
+    """Recompute one day and save it to PARTS. Returns a line for the log."""
+    import awards as A
+    from player_ranking import fit_rating_model
+    D, t0 = pd.Timestamp(day), time.time()
+    df, src = _master_for(D, _backups())
+    live = D >= pd.Timestamp(A.INJURIES_FROM)
+    A.KNOWN_ABSENCES.clear()
+    if live:
+        ab = pd.read_parquet(A.AWARD_ABSENCES)
+        A.KNOWN_ABSENCES.update(dict(zip(ab.loc[ab.DATE == D, "Player"], ab.loc[ab.DATE == D, "GAMES"])))
+    model = _q(fit_rating_model, df, verbose=False)
+    snap = _q(A.award_snapshot, df, model, SEASON, injuries=live, bbref=live)
+    drop = ["Clutch Player of the Year", "Coach of the Year"] + ([] if live else ["MVP (B-Ref tracker)"])
+    snap = snap[~snap["AWARD"].isin(drop)]
+    hist = pd.read_parquet(A.AWARD_HISTORY)
+    coy = hist[(hist.DATE == D) & (hist.AWARD == "Coach of the Year")].drop(columns="DATE")
+    cl, _ = _q(A.clutch_snapshot, day=(None if D == today else D), model=_CLUTCH)
+    snap = pd.concat([snap, coy, cl], ignore_index=True).assign(DATE=D)
+    PARTS.mkdir(parents=True, exist_ok=True)
+    snap.to_parquet(PARTS / f"{D:%Y%m%d}.parquet", index=False)
+    mvp = snap[snap.AWARD == "MVP"].sort_values("CHANCE", ascending=False).head(2)
+    return f"{D.date()} from {src} ({time.time() - t0:.0f}s): MVP " + ", ".join(f"{p} {c:.0%}" for p, c in zip(mvp.Player, mvp.CHANCE))
+
+
+def merge():
+    """Fold every finished day in PARTS into the history (backed up first), then clear PARTS."""
+    import awards as A
+    parts = sorted(PARTS.glob("*.parquet")) if PARTS.exists() else []
+    if not parts:
+        print("nothing to merge")
+        return
+    h = pd.read_parquet(A.AWARD_HISTORY)
+    stamp = pd.Timestamp.now().strftime("%Y%m%d_%H%M")
+    h.to_parquet(ROOT / "data" / f"award_history_backup_{stamp}.parquet", index=False)
+    new = pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True)
+    out = pd.concat([h[~h.DATE.isin(set(new.DATE))], new], ignore_index=True).sort_values(["DATE", "AWARD", "RANK"])
+    out.to_parquet(A.AWARD_HISTORY, index=False)
+    for p in parts:
+        p.unlink()
+    print(f"merged {new.DATE.nunique()} days ({new.DATE.min().date()} to {new.DATE.max().date()}); "
+          f"the history before is data/award_history_backup_{stamp}.parquet")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("days", nargs="*", help="days to recompute, YYYY-MM-DD")
+    ap.add_argument("--from", dest="start", help="every day already in the history from this one on")
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--merge-only", action="store_true", help="just fold finished days into the history")
+    args = ap.parse_args()
+    if args.merge_only:
+        merge()
+        return
+    import awards as A
+    have = sorted(pd.to_datetime(pd.read_parquet(A.AWARD_HISTORY)["DATE"]).dt.normalize().unique())
+    days = [pd.Timestamp(x) for x in args.days]
+    if args.start:
+        days += [d for d in have if d >= pd.Timestamp(args.start)]
+    days = sorted(set(days))
+    if not days:
+        ap.error("give days or --from")
+    today = pd.Timestamp.today().normalize()
+    print(f"recomputing {len(days)} days with {min(args.workers, len(days))} workers", flush=True)
+    with ProcessPoolExecutor(max_workers=min(args.workers, len(days)), initializer=_init) as ex:
+        futs = {ex.submit(one_day, str(d.date()), today): d for d in days}
+        for f in as_completed(futs):
+            try:
+                print(f.result(), flush=True)
+            except Exception as e:
+                print(f"{futs[f].date()} FAILED: {type(e).__name__}: {e}", flush=True)
+    merge()
+
+
+if __name__ == "__main__":
+    main()
