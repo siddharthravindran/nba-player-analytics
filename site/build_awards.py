@@ -1351,7 +1351,7 @@ def standings_page(d):
             tag = ('<span class="sub" style="margin-left: 6px">play-in</span>' if seed == 7 else "")
             rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}; border-bottom-color: {line}">'
                      f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{seed}</span>'
-                     f'<span role="cell" class="who">{e(team_name(r["TEAM"]))}{tag}</span>'
+                     f'<span role="cell" class="who"><a href="{team_file(r["TEAM"])}" style="color: {INK}">{e(team_name(r["TEAM"]))}</a>{tag}</span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{r["W"]}–{r["L"]}</span>'
                      f'<span role="cell" class="num r" style="font-weight: 600">{r["PW"]}–{r["PL"]}</span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{r["LOW_80"]}–{r["HIGH_80"]}</span>'
@@ -1401,11 +1401,152 @@ def standings_page(d):
 pulled toward its roster (last season's player ratings at this season's minutes). Every remaining game is then played out
 10,000 times, with known injuries and each player's history of missing games moving a team's strength game by game.
 Projected is the average finish, wins rounded and the losses to 82; Range is the wins it lands between eight times out of ten.
-Playoffs counts the top six and the play-in winners.</p>
+Playoffs counts the top six and the play-in winners. Click a team for its own page: roster, contracts, picks and award candidates.</p>
 {check_p}
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Games from NBA.com; injuries from Basketball-Reference's injury report. Updated {day(d['today'])}.</footer>
+</div></div>
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------- team pages
+
+TEAM_AWARD_MIN = 0.05       # award chances under 5% aren't listed on a team page
+TEAM_RACES = ["MVP", "Defensive Player of the Year", "Rookie of the Year", "Most Improved (win)", "Sixth Man of the Year",
+              "Clutch Player of the Year", "All-NBA", "All-Defensive", "All-Star", "All-Rookie"]
+
+
+def team_file(t):
+    return f"team-{t.lower()}.html"
+
+
+def team_page(d, t):
+    """One team: projection and today's move, award candidates, roster with contracts, picks held, style change."""
+    st = d["standings"].copy()
+    st["PW"] = np.floor(st["PROJ_W"] + 0.5).astype(int)
+    r = st.set_index("TEAM").loc[t]
+    conf = st[st["CONF"] == r["CONF"]].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
+    seed = int(conf.index[conf["TEAM"] == t][0]) + 1
+    name = team_name(t)
+    pw, pl = int(r["PW"]), 82 - int(r["PW"])
+    h = f"The {name} are projected {pw}–{pl}"
+    sub = (f"{int(r['W'])}–{int(r['L'])} now, {ordinal(seed)[0]} in the {r['CONF']} by projected record "
+           f"(range {int(r['LOW_80'])}–{int(r['HIGH_80'])} wins). {pct(r['PLAYOFFS'])[0]} to make the playoffs, "
+           f"{pct(r['TITLE'])[0]} to win the title.")
+    blocks = []
+
+    # today's move
+    mv = ((d.get("changes") or {}).get("teams") or {}).get(t)
+    if mv:
+        dw = mv["after"] - mv["before"]
+        blocks.append(f'<section class="card" style="gap: 8px">{section_head("Since yesterday", "Projected wins, and why they moved")}'
+                      f'<p style="font-size: 15px; color: {INK}"><span class="num">{mv["before"]:.1f} → {mv["after"]:.1f}</span> wins '
+                      f'<span style="color: {MUTED}">({"+" if dw >= 0 else "−"}{abs(dw):.1f}): {e(mv["why"])}</span></p></section>')
+
+    # award candidates (today's snapshot)
+    hist = d["hist"]
+    now = hist[(hist["DATE"] == hist["DATE"].max()) & (hist["TEAM"] == t) & hist["AWARD"].isin(TEAM_RACES)
+               & (hist["CHANCE"] >= TEAM_AWARD_MIN)]
+    if len(now):
+        rows = ""
+        order = now.groupby("Player")["CHANCE"].max().sort_values(ascending=False).index
+        for n in order:
+            g = now[now["Player"] == n].assign(O=lambda x: x["AWARD"].map(TEAM_RACES.index)).sort_values("O")
+            chips = " · ".join(f'{e(CHANGE_RACES[a])} <span class="num" style="color: {INK}">{pct(c)[0]}</span>'
+                               for a, c in zip(g["AWARD"], g["CHANCE"]))
+            rows += (f'<div class="trow body tcand" style="grid-template-columns: minmax(140px, 220px) minmax(0, 1fr)">'
+                     f'<span class="who" style="font-weight: 500">{e(show(n))}</span><span style="color: {MUTED}; font-size: 13px">{chips}</span></div>')
+        blocks.append(f'<section class="card">{section_head("Award candidates", "Each player’s chance in every race where it’s 5% or more, as of today. The awards page has the details")}'
+                      f'<div class="tbl">{rows}</div></section>')
+
+    # roster: the projection's roster (after known trades), joined to contracts
+    ro = d["roster"]
+    ro = ro[ro["TEAM"] == t].sort_values("MPG", ascending=False)
+    tv = d.get("contracts")
+    con = tv.drop_duplicates("Player").set_index("Player") if tv is not None else pd.DataFrame()
+    cols = "minmax(0, 1fr) 40px 52px 56px 72px 56px 80px"
+    head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">Player</span>'
+            + "".join(f'<span role="columnheader" class="r">{x}</span>' for x in ("Age", "Min", "Rating", "Paid", "Ends", "Value")) + "</div>")
+    rows = ""
+    for x in ro.itertuples():
+        c = con.loc[x.NAME] if x.NAME in con.index else None
+        val = None if c is None else (round(c["WORTH_FULL_M"] + c["RESIGN_M"]) if abs(c["WORTH_FULL_M"] + c["RESIGN_M"]) >= 9.95 else round(c["WORTH_FULL_M"] + c["RESIGN_M"], 1)) - \
+            (round(c["OWED_FULL_M"]) if abs(c["OWED_FULL_M"]) >= 9.95 else round(c["OWED_FULL_M"], 1))
+        out = f' <span class="sub">out {int(x.OUT)}</span>' if getattr(x, "OUT", 0) else ""
+        rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}">'
+                 f'<span role="cell" class="who">{e(show(x.NAME))}{out}</span>'
+                 f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if c is not None and pd.notna(c["AGE"]) else "—"}</span>'
+                 f'<span role="cell" class="num r" style="color: {MUTED}">{x.MPG:.0f}</span>'
+                 f'<span role="cell" class="num r">{x.R:+.1f}</span>'
+                 f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"]) if c is not None else "—"}</span>'
+                 f'<span role="cell" class="num r" style="color: {MUTED}">{c["THROUGH"] if c is not None else "—"}</span>'
+                 + (f'<span role="cell" class="num r" style="font-weight: 600; color: {"#6EA8FF" if val >= 0 else "#F6AD55"}">{money(val, sign=True)}</span>'
+                    if val is not None else f'<span role="cell" class="num r" style="color: {DIM}">—</span>') + "</div>")
+    tot = None
+    if tv is not None:
+        tvt = tv.assign(V=tv["WORTH_FULL_M"] + tv["RESIGN_M"] - tv["OWED_FULL_M"])
+        where = dict(zip(d["roster"]["NAME"], d["roster"]["TEAM"]))
+        tvt["T"] = [where.get(n, tm) for n, tm in zip(tvt["Player"], tvt["TEAM"])]
+        sums = tvt.groupby("T")["V"].sum().sort_values(ascending=False)
+        if t in sums.index:
+            tot = f"Contracts add up to {money(sums[t], sign=True)}, {ordinal(list(sums.index).index(t) + 1)[0]} of 30."
+    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game. Rating: the player model’s, the number the projection uses; 0 is average, and five players at +2 make a team about 10 points a game better. Value: his contract, as on the contracts page")}'
+                  f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
+                  + (f'<p class="foot">{e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.</p>' if tot else "") + "</section>")
+
+    # picks
+    pk = ((d.get("trade") or {}).get("picks") or {}).get(t) or []
+    if pk:
+        w = PICK_MARKET_WEIGHT
+        rows = "".join(f'<div class="trow body" style="grid-template-columns: minmax(0, 1fr) 90px 90px"><span class="who">{e(k[0])}</span>'
+                       f'<span class="num r">{money(k[1] * w) if k[1] * w >= 0.05 else "<$0.1M"}</span><span class="num r" style="color: {MUTED}">{money(k[1])}</span></div>' for k in pk)
+        head = (f'<div class="trow thead" style="grid-template-columns: minmax(0, 1fr) 90px 90px"><span>Pick</span>'
+                f'<span class="r">As traded</span><span class="r">Model</span></div>')
+        blocks.append(f'<section class="card">{section_head("Draft picks it holds", "Its own and others’, by year. “As traded” is what teams have paid for picks in past trades; “Model” is what the pick is projected to produce")}'
+                      f'<div class="tbl">{head}{rows}</div>'
+                      f'<p class="foot"><a href="trade.html?a={t}" style="text-decoration: underline">Build a trade with the {e(name)}</a>.</p></section>')
+
+    # style
+    sty = d.get("style")
+    if sty is not None and t in sty.index:
+        lab = sty.attrs.get("labels", {})
+        z = sty.loc[t].drop(["CHANGE", "BIGGEST"]).dropna().astype(float)
+        top = z.reindex(z.abs().sort_values(ascending=False).index[:5])
+        rank = list(sty.index).index(t) + 1
+        items = "".join(f'<div class="barline"><span>{e(lab.get(k, k).replace(" (lower is better)", "")[0].upper() + lab.get(k, k).replace(" (lower is better)", "")[1:])}</span>'
+                        f'<span class="num" style="color: {INK}">{"▲" if v > 0 else "▼"} {abs(v):.1f}</span></div>' for k, v in top.items())
+        blocks.append(f'<section class="card">{section_head("How its style changed", f"Since last season, in standard deviations against the league. {ordinal(rank)[0]} of 30 in how much it changed overall")}'
+                      f'<div style="display: flex; flex-direction: column; gap: 8px; max-width: 520px">{items}</div></section>')
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta(h, sub, team_file(t))}
+<title>{e(name)} · {SEASON} · Nothing But Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{CSS}
+@media (max-width:600px){{.tcand{{grid-template-columns:1fr !important;gap:2px !important}}
+.tteam .trow{{grid-template-columns:minmax(0,1fr) 40px 48px 62px !important}}
+.tteam .trow>:nth-child(2),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(6){{display:none}}}}</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+{nav("standings")}
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · {e(name)} · {SEASON} · updated {day(d['today'])}</div>
+<h1>{e(h)}</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+</header>
+{"".join(blocks)}
+<footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
+Games and stats from NBA.com; injuries from Basketball-Reference's injury report; contracts from public contract data.
+<a href="method.html" style="color: {DIM}; text-decoration: underline">How the models work</a>. Updated {day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>
@@ -1643,9 +1784,7 @@ def what_changed(df, d):
             where = dict(zip(ro["NAME"], ro["TEAM"])) if ro is not None else {}             # after trades
             home = dict(zip(ro["NAME"], ro["HOME_TEAM"])) if ro is not None else {}        # before them
             dw = (b["PROJ_W"] - a["PROJ_W"].reindex(b.index)).dropna()
-            for t in dw.abs().sort_values(ascending=False).index[:CHANGE_TOP]:
-                if abs(dw[t]) < CHANGE_MIN_WINS:
-                    break
+            for t in dw.abs().sort_values(ascending=False).index:
                 why = []
                 gw, gl = int(b.at[t, "W"] - a.at[t, "W"]), int(b.at[t, "L"] - a.at[t, "L"])
                 if gw or gl:
@@ -1665,7 +1804,9 @@ def what_changed(df, d):
                 standings.append(dict(team=t, name=team_name(t), before=float(a.at[t, "PROJ_W"]), after=float(b.at[t, "PROJ_W"]),
                                       record=f'{int(b.at[t, "W"])}–{int(b.at[t, "L"])}',
                                       why=", ".join(why) or "results around the league"))
-    return dict(since=prev, awards=awards, standings=standings)
+    every = {x["team"]: x for x in standings}                                    # each team's own move, for its page
+    standings = [x for x in standings if abs(x["after"] - x["before"]) >= CHANGE_MIN_WINS][:CHANGE_TOP]
+    return dict(since=prev, awards=awards, standings=standings, teams=every)
 
 
 STYLE_SHOW = 8              # teams in the "plays differently" section
@@ -1767,7 +1908,8 @@ def trade_data(model, df, proj, d):
                         round(float(p["SALARY_NOW_M"]), 1), str(p["THROUGH"])[-2:],
                         round(float(r.at[n, "R"]), 2) if on else 0.0, round(float(r.at[n, "MPG"]), 1) if on else 0.0,
                         int(r.at[n, "OUT"]) if on else 0])
-    h = hold[(hold["WHICH"] >= 0) & hold["OWNER"].isin(st.index)].sort_values(["OWNER", "YEAR", "ROUND", "WHICH"])
+    h = hold[(hold["WHICH"] >= 0) & hold["OWNER"].isin(st.index) & hold["VALUE_M"].notna()       # no value: terms unknown
+             ].sort_values(["OWNER", "YEAR", "ROUND", "WHICH"])
     # For protections in the browser: where each pick lands (pick number -> chance, the misses left out), drawn the way
     # pick_ownership.value_expr draws it, and what each pick number is worth in each draft. A top-N protection keeps
     # the slots after N; a fallback pick counts for the chance it doesn't convey.
@@ -2263,6 +2405,12 @@ def main():
         pages.append((out.with_name("standings.html"), standings_page(d)))
     if d.get("trade") is not None:
         pages.append((out.with_name("trade.html"), trade_page(d)))
+    if d.get("standings") is not None and d.get("roster") is not None:
+        for t in d["standings"]["TEAM"]:
+            try:
+                pages.append((out.with_name(team_file(t)), accent_names(team_page(d, t))))
+            except Exception as ex:
+                print(f"⚠️ {t} page left out ({type(ex).__name__}: {ex})")
     for path, text in pages:
         path.write_text(with_counter(text))
         print(f"wrote {path}")
@@ -2317,7 +2465,8 @@ def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"),
-                                                       out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"))
+                                                       out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
+                                                       *sorted(out.parent.glob("team-*.html")))
            if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
