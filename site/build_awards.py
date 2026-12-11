@@ -157,6 +157,8 @@ def gather():
         from team_projection import load_or_fit_projection, project_season
         proj = _quiet(load_or_fit_projection, df, model)
         d["standings"] = _quiet(project_season, proj, df, absences=dict(A.KNOWN_ABSENCES))
+        import team_projection as TP
+        d["roster"] = TP._LAST["roster"].copy()   # who plays where and how much, as that projection saw it (trade machine)
         ck = proj.check
         d["standings_check"] = ({**ck.drop(columns="IN_80_RANGE").mean().to_dict(), "IN_80": float(ck["IN_80_RANGE"].mean()),
                                  "SEASONS": len(ck)} if isinstance(ck, pd.DataFrame) and "IN_80_RANGE" in ck else {})
@@ -167,6 +169,10 @@ def gather():
         d["contracts"] = _quiet(trade_value, model, df, absences=dict(A.KNOWN_ABSENCES), verbose=False)
     except Exception as ex:
         print(f"⚠️ contracts left out ({type(ex).__name__}: {ex})")
+    try:                                          # the trade machine: same rule
+        d["trade"] = trade_data(model, df, proj, d)
+    except Exception as ex:
+        print(f"⚠️ trade machine left out ({type(ex).__name__}: {ex})")
     print(f"gathered in {time.time() - started:.0f}s")
     return d
 
@@ -1495,6 +1501,185 @@ document.getElementById("team").addEventListener("change", ev => {{
 """
 
 
+# The trade machine's wins estimate, run in the browser: a player who leaves hands his minutes to his old team's
+# bench, one who arrives takes them from his new team's bench, so a team's change in strength is
+# 5 x minutes x (rating - bench rating) / 240, and wins = TRADE_K x that x games left. "Bench" is the minutes-weighted
+# rating of everyone past a team's top 7 in minutes. TRADE_K was fit (Dec 10, 2026) to team_projection's full answer for
+# 28 random trades (r 0.92, typical miss 0.5 wins) and held up on star trades (Jokic to BKN: -9.4 / +8.0 actual,
+# -8.6 / +8.3 estimated). Refit if the projection changes: scratchpad tm_cal.py / tm_fit.py did it.
+TRADE_K = 0.0259
+TRADE_BENCH_AFTER = 7
+
+
+def trade_data(model, df, proj, d):
+    """Everything trade.html needs, small enough to embed: players under contract, each team's picks, games left."""
+    from draft_picks import slot_values, pick_odds
+    from pick_ownership import holdings_for
+    from trade_machine import SALARY_MATCH, SALARY_CUSHION_M
+    ro, st, tv = d["roster"], d["standings"].set_index("TEAM"), d["contracts"]
+    curve = _quiet(slot_values, model, df, verbose=False)
+    odds = _quiet(pick_odds, proj, df, absences=dict(A.KNOWN_ABSENCES))
+    hold = _quiet(holdings_for, curve, odds, proj)
+    left = (82 - st["W"] - st["L"]).clip(lower=0)
+    bench = {}
+    for t, g in ro.groupby("TEAM"):
+        b = g.sort_values("MPG", ascending=False).iloc[TRADE_BENCH_AFTER:]
+        bench[t] = float(np.average(b["R"], weights=b["MPG"].clip(lower=0.1))) if len(b) else float(g["R"].min())
+    r = ro.drop_duplicates("NAME").set_index("NAME")
+    players = []
+    for _, p in tv.iterrows():
+        n = p["Player"]
+        on = n in r.index
+        team = r.at[n, "TEAM"] if on else p["TEAM"]                 # after KNOWN_MOVES: a traded player is on his new team
+        if team not in st.index:
+            continue
+        players.append([show(n), team, int(p["AGE"]) if pd.notna(p["AGE"]) else None, round(float(p["TRADE_VALUE_M"]), 1),
+                        round(float(p["SALARY_NOW_M"]), 1), str(p["THROUGH"])[-2:],
+                        round(float(r.at[n, "R"]), 2) if on else 0.0, round(float(r.at[n, "MPG"]), 1) if on else 0.0,
+                        int(r.at[n, "OUT"]) if on else 0])
+    h = hold[(hold["WHICH"] >= 0) & hold["OWNER"].isin(st.index)].sort_values(["OWNER", "YEAR", "ROUND", "WHICH"])
+    picks = {t: [[f"{int(x.YEAR)} {'1st' if x.ROUND == 1 else '2nd'}: {x.READ_AS}", round(float(x.VALUE_M), 1)]
+                 for x in g.itertuples()] for t, g in h.groupby("OWNER")}
+    teams = {t: dict(name=team_name(t), w=int(st.at[t, "W"]), l=int(st.at[t, "L"]), proj=round(float(st.at[t, "PROJ_W"]), 1),
+                     left=int(left[t]), bench=round(bench.get(t, 0.0), 2)) for t in st.index}
+    return dict(players=players, picks=picks, teams=teams, k=TRADE_K, match=SALARY_MATCH, cushion=SALARY_CUSHION_M)
+
+
+def trade_page(d):
+    """Pick two teams and what each sends: contract value, salary matching and this season's wins, all in the browser."""
+    t = d["trade"]
+    data = json.dumps(t, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    h = "Build a trade"
+    sub = ("Pick two teams and what each sends. Every contract and pick is valued the way the contracts page values it, "
+           "and the wins move with the players.")
+    order = sorted(t["teams"], key=lambda x: t["teams"][x]["name"])
+    opts = "".join(f'<option value="{x}">{e(t["teams"][x]["name"])}</option>' for x in order)
+    side = lambda s: f"""<div class="card tside" style="gap: 12px">
+<label class="sub" style="display: flex; gap: 8px; align-items: center">Team {s.upper()} <select id="t{s}">{opts}</select></label>
+<p class="foot" id="rec{s}" style="margin: 0"></p>
+<div class="pick" id="list{s}"></div></div>"""
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta(h, sub, "trade.html")}
+<title>Trade machine · {SEASON} · Nothing But Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{CSS}
+select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px}}
+.pick{{display:flex;flex-direction:column;max-height:460px;overflow-y:auto;border-top:1px solid {LINE}}}
+.opt{{display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid {LINE};font-size:13px;cursor:pointer}}
+.opt:hover{{background:#15171C}}
+.opt input{{margin:0;accent-color:#6EA8FF}}
+.opt .nm{{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.opt .r{{text-align:right}}
+.grp{{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:{DIM};padding:12px 2px 4px}}
+.res{{display:grid;grid-template-columns:1fr 1fr;gap:16px}}
+.res .card{{gap:8px}}
+.kv{{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:{MUTED}}}
+.kv b{{color:{INK};font-weight:600}}
+.big{{font-size:32px;font-weight:700;letter-spacing:-0.02em}}
+@media (max-width:700px){{.res{{grid-template-columns:1fr}}.opt{{grid-template-columns:18px minmax(0,1fr) 54px 54px}}}}</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+{nav("trade")}
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Trade machine · {SEASON} · updated {day(d['today'])}</div>
+<h1>{e(h)}</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+</header>
+<section class="grid2" style="border-top: 0; padding-top: 0">{side("a")}{side("b")}</section>
+<section style="display: flex; flex-direction: column; gap: 16px">
+{section_head("The verdict", "Value is surplus over the contract: worth minus what he's owed")}
+<p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check a player or pick on either side.</p>
+<div class="res" id="res"></div>
+</section>
+<section class="side" style="max-width: 760px">
+<p><span style="color: {INK}">Value.</span> The same number as the <a href="contracts.html" style="text-decoration: underline">contracts page</a>:
+what a player is projected to be worth over the rest of his deal minus what he's owed. A pick is what that slot has been worth,
+at the odds of where it lands. A team gains when what it gets is worth more than what it gives. This is an average team's view:
+it doesn't know that a rebuilding team cares more about picks, or that a contender needs a wing.</p>
+<p><span style="color: {INK}">Wins.</span> This season's projected wins with the players moved. A player who leaves hands his
+minutes to his old team's bench; one who arrives takes them from his new team's bench. It's a quick version of the
+<a href="standings.html" style="text-decoration: underline">standings</a> projection, and lands within about a win of it.</p>
+<p><span style="color: {INK}">Salary.</span> A rough test: a team taking in more salary than it sends can take up to
+{t['match']:.0%} of what it sends plus ${t['cushion']:.2f}M. The real rules depend on cap room and the aprons, which this doesn't check.
+Pick protections and the Stepien rule aren't checked either; pick lists follow public ownership data and can lag a new trade.</p>
+</section>
+<footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
+Salaries and contract years from public contract data; pick ownership from RealGM; ratings from this site's player model. Updated {day(d['today'])}.</footer>
+</div></div>
+<script>
+const D = {data};
+const $ = id => document.getElementById(id);
+const fmt = (v, s) => (s ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "")) + "$" + Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 1) + "M";
+const sel = {{a: new Set(), b: new Set()}};
+const P = D.players.map((p, i) => ({{i, name: p[0], team: p[1], age: p[2], val: p[3], sal: p[4], thru: p[5], r: p[6], mpg: p[7], out: p[8]}}));
+function draw(s) {{
+  const t = $("t" + s).value, T = D.teams[t];
+  $("rec" + s).textContent = `${{T.w}}–${{T.l}} now · projected ${{Math.floor(T.proj + 0.5)}} wins`;
+  const ps = P.filter(p => p.team === t).sort((x, y) => y.sal - x.sal);
+  const row = (key, nm, a, b, c) => `<label class="opt"><input type="checkbox" data-k="${{key}}"${{sel[s].has(key) ? " checked" : ""}}><span class="nm">${{nm}}</span><span class="num r" style="color:{MUTED}">${{a}}</span><span class="num r" style="color:${{c}}">${{b}}</span></label>`;
+  let h = `<div class="grp" style="display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px"><span></span><span>Players</span><span style="text-align:right">Salary</span><span style="text-align:right">Value</span></div>`;
+  h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM}">’${{p.thru}}</span>`, fmt(p.sal), fmt(p.val, 1), p.val >= 0 ? "#6EA8FF" : "#F6AD55")).join("");
+  h += `<div class="grp">Picks</div>`;
+  h += (D.picks[t] || []).map((k, j) => row(`k${{t}}|${{j}}`, k[0], "", fmt(k[1], 1), "#6EA8FF")).join("");
+  $("list" + s).innerHTML = h;
+  $("list" + s).querySelectorAll("input").forEach(el => el.onchange = () => {{ el.checked ? sel[s].add(el.dataset.k) : sel[s].delete(el.dataset.k); calc(); }});
+}}
+function asset(key) {{
+  if (key[0] === "p") {{ const p = P[+key.slice(1)]; return {{name: p.name, val: p.val, sal: p.sal, p}}; }}
+  const [t, j] = key.slice(1).split("|"), k = D.picks[t][+j]; return {{name: k[0].replace(":", ` (${{D.teams[t].name}}):`), val: k[1], sal: 0}};
+}}
+function delta(team, moves) {{
+  let s = 0;
+  for (const [p, src, dst] of moves) {{
+    const left = D.teams[src].left, eff = left ? Math.max(left - p.out, 0) / left : 0;
+    if (team === src) s += 5 * p.mpg * (D.teams[src].bench - p.r) / 240 * left * eff;
+    if (team === dst) s += 5 * p.mpg * (p.r - D.teams[dst].bench) / 240 * D.teams[dst].left * eff;
+  }}
+  return D.k * s;
+}}
+function calc() {{
+  const ta = $("ta").value, tb = $("tb").value, res = $("res");
+  if (ta === tb) {{ $("verdict").textContent = "Pick two different teams."; res.innerHTML = ""; return; }}
+  const A = [...sel.a].map(asset), B = [...sel.b].map(asset);
+  if (!A.length && !B.length) {{ $("verdict").textContent = "Check a player or pick on either side."; res.innerHTML = ""; return; }}
+  const moves = [...A.filter(x => x.p).map(x => [x.p, ta, tb]), ...B.filter(x => x.p).map(x => [x.p, tb, ta])];
+  const sum = (xs, f) => xs.reduce((a, x) => a + x[f], 0);
+  const side = (t, give, get) => {{
+    const out = sum(give, "sal"), inn = sum(get, "sal"), room = D.match * out + D.cushion;
+    const ok = inn <= out || inn <= room;
+    const net = sum(get, "val") - sum(give, "val"), T = D.teams[t], dw = delta(t, moves), after = T.proj + dw;
+    return {{t, net, ok, inn, out, room, T, dw, after, give, get}};
+  }};
+  const a = side(ta, A, B), b = side(tb, B, A);
+  const win = a.net >= b.net ? a : b, by = Math.abs(a.net);
+  $("verdict").innerHTML = by < 5 ? `About even: within ${{fmt(by)}} either way.`
+    : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
+  const card = x => `<div class="card"><div class="sub">${{x.T.name}}</div>
+<div class="big num" style="color:${{x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
+<div class="kv"><span>Gets</span><b>${{x.get.map(g => g.name).join(", ") || "nothing"}}</b></div>
+<div class="kv"><span>Gives</span><b>${{x.give.map(g => g.name).join(", ") || "nothing"}}</b></div>
+<div class="kv"><span>Value in / out</span><b class="num">${{fmt(sum(x.get, "val"), 1)}} / ${{fmt(sum(x.give, "val"), 1)}}</b></div>
+<div class="kv"><span>Salary in / out</span><b class="num">${{fmt(x.inn)}} / ${{fmt(x.out)}}</b></div>
+<div class="kv"><span>Salary check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "takes in " + fmt(x.inn - x.room) + " too much"}}</b></div>
+<div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div></div>`;
+  res.innerHTML = card(a) + card(b);
+}}
+for (const s of ["a", "b"]) $("t" + s).onchange = () => {{ sel[s].clear(); draw(s); calc(); }};
+const q = new URLSearchParams(location.search);
+$("ta").value = D.teams[q.get("a")] ? q.get("a") : "BKN"; $("tb").value = D.teams[q.get("b")] ? q.get("b") : "NOP";
+draw("a"); draw("b"); calc();
+</script>
+</body>
+</html>
+"""
+
+
 def share_meta(title, desc, path=""):
     """Share tags, so a posted link shows as a card (title, the day's headline, og.png) instead of a bare URL."""
     url = SITE_URL + path
@@ -1522,7 +1707,7 @@ def nav(here):
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div style="display: flex; gap: 24px; flex-wrap: wrap">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
-            f'{link("contracts.html", "Contracts", "contracts")}'
+            f'{link("contracts.html", "Contracts", "contracts")}{link("trade.html", "Trade machine", "trade")}'
             f'{link("method.html", "How it works", "method")}</div></nav>')
 
 
@@ -1770,6 +1955,10 @@ def main():
         st = out.with_name("standings.html")
         st.write_text(standings_page(d))
         print(f"wrote {st}")
+    if d.get("trade") is not None:
+        tm = out.with_name("trade.html")
+        tm.write_text(trade_page(d))
+        print(f"wrote {tm}")
     if args.publish:
         publish(out)
 
@@ -1784,7 +1973,8 @@ def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"),
-                                                       out.with_name("contracts.html"), out.with_name("og.png")) if f.exists()]
+                                                       out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"))
+           if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return

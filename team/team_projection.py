@@ -94,7 +94,9 @@ POSITION_GROUP = {"PG": "G", "SG": "G", "SF": "F", "PF": "F", "C": "C"}
 RETURNING = {"Jimmy Butler III": ("GSW", "2027-01-15")}     # torn ACL; reported as January or February (Nov 22, 2026)
 # Traded players who haven't played for their new team yet: the master keeps them on the old one until they do, so
 # every projection moves them here (a moves= argument overrides). An entry is harmless once he has played there.
-KNOWN_MOVES = {"Jalen Green": "NOP", "Dejounte Murray": "PHX"}
+KNOWN_MOVES = {"Jalen Green": "NOP", "Dejounte Murray": "PHX",
+               # Dec 10, 2026 (ESPN): MPJ, Mann, 2027 NYK 1st (top-16), 2029 worst of DAL/PHX/HOU 1st, two 2nds for Murphy, Poole
+               "Michael Porter Jr.": "NOP", "Terance Mann": "NOP", "Trey Murphy III": "BKN", "Jordan Poole": "BKN"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 
