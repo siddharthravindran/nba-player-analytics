@@ -4,7 +4,7 @@
     python3 site/build_awards.py --publish          # ... then commits and pushes it: live in a minute or two
     python3 site/build_awards.py --out /tmp/a.html  # somewhere else, to look at first
 
-Live at https://siddharthravindran.github.io/nothing-but-numbers/ (Pages serves that repo's main branch).
+Live at https://nothingbutnumbers.net/ (Pages serves that repo's main branch).
 docs/ in this repo only redirects there now.
 
 Everything on the page comes from here: the MVP chart and the voters' MVP and
@@ -29,7 +29,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT.parent / "nothing-but-numbers"                          # the site's own repo, beside this one
-SITE_URL = "https://siddharthravindran.github.io/nothing-but-numbers/"
+SITE_URL = "https://nothingbutnumbers.net/"
 sys.path.insert(0, str(ROOT))
 import nba_paths  # noqa: E402,F401  (awards, ratings and pipeline folders)
 import awards as A  # noqa: E402
