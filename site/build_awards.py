@@ -1492,7 +1492,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 </section>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every contract", f"All {len(t)} players under contract, by value")}
+{section_head("Every contract", f"All {len(t)} players under contract, by value. Per-year columns are full-season rates; Worth, Owed and Value count from today, so this season is only the games left")}
 <label class="sub" style="display: flex; gap: 8px; align-items: center">Team <select id="team"><option value="">All teams</option>{opts}</select></label>
 </div>
 <p class="foot" id="teamsum"></p>
