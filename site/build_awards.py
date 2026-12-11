@@ -165,6 +165,7 @@ def gather():
         d["standings"] = _quiet(project_season, proj, df, absences=dict(A.KNOWN_ABSENCES))
         import team_projection as TP
         d["roster"] = TP._LAST["roster"].copy()   # who plays where and how much, as that projection saw it (trade machine)
+        _ALL_TEAMS[:] = list(d["standings"]["TEAM"])
         ck = proj.check
         d["standings_check"] = ({**ck.drop(columns="IN_80_RANGE").mean().to_dict(), "IN_80": float(ck["IN_80_RANGE"].mean()),
                                  "SEASONS": len(ck)} if isinstance(ck, pd.DataFrame) and "IN_80_RANGE" in ck else {})
@@ -225,8 +226,7 @@ def last_name(name):
 # ---------------------------------------------------------------- pieces
 
 def name_cell(name, team):
-    return (f'<span role="cell" class="who">{e(show(name))} '
-            f'<span style="color: {DIM}; font-size: 12px">{e(team)}</span></span>')
+    return (f'<span role="cell" class="who">{e(show(name))} {team_tag(team)}</span>')
 
 
 def _rgba(hex_color, a):
@@ -268,7 +268,7 @@ def bars(rows, top):
     out = ""
     for name, team, v in rows:
         w = max(1, round(v / top * 100))
-        out += (f'<div class="bar"><div class="barline"><span>{e(show(name))} <span style="color: {DIM}; font-size: 12px">{e(team)}</span></span>'
+        out += (f'<div class="bar"><div class="barline"><span>{e(show(name))} {team_tag(team)}</span>'
                 f'<span class="num" style="font-size: 13px">{pct(v)[0]}</span></div>'
                 f'<div style="height: 2px; background: {LINE}" aria-hidden="true"><div style="height: 2px; background: #6EA8FF; width: {w}%"></div></div></div>')
     return out
@@ -1422,7 +1422,28 @@ TEAM_RACES = ["MVP", "Defensive Player of the Year", "Rookie of the Year", "Most
 
 
 def team_file(t):
-    return f"team-{t.lower()}.html"
+    """grizzlies.html, trail-blazers.html, 76ers.html: easy to say in a video and put in a caption."""
+    return team_name(t).lower().replace(" ", "-") + ".html"
+
+
+# One color per team for the stripe on its page: the main team color, or its brightest official one where the main
+# color is too dark to see on this background (navy, black, deep purple). Colors only, no logos (NBA trademarks).
+# From memory of the teams' palettes: a fan who knows better should correct them.
+TEAM_COLORS = {
+    "ATL": "#E03A3E", "BOS": "#007A33", "BKN": "#E5E5E5", "CHA": "#00788C", "CHI": "#CE1141", "CLE": "#FDBB30",
+    "DAL": "#0064B1", "DEN": "#FEC524", "DET": "#C8102E", "GSW": "#FFC72C", "HOU": "#CE1141", "IND": "#FDBB30",
+    "LAC": "#C8102E", "LAL": "#FDB927", "MEM": "#5D76A9", "MIA": "#98002E", "MIL": "#EEE1C6", "MIN": "#78BE20",
+    "NOP": "#B4975A", "NYK": "#F58426", "OKC": "#007AC1", "ORL": "#0077C0", "PHI": "#006BB6", "PHX": "#E56020",
+    "POR": "#E03A3E", "SAC": "#5A2D81", "SAS": "#C4CED4", "TOR": "#CE1141", "UTA": "#753BBD", "WAS": "#E31837",
+}
+
+
+def team_tag(abbr, style=None):
+    """A team abbreviation beside a player's name, linked to the team's page when it's one of the 30."""
+    st = style or f"color: {DIM}; font-size: 12px"
+    if abbr in _ALL_TEAMS:
+        return f'<a href="{team_file(abbr)}" class="ttag" style="{st}">{e(abbr)}</a>'
+    return f'<span style="{st}">{e(abbr)}</span>'
 
 
 def team_jump(current=None, label="Team page"):
@@ -1558,10 +1579,10 @@ def team_page(d, t):
 .tteam .trow>:nth-child(2),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(6){{display:none}}}}</style>
 </head>
 <body>
-<div class="page"><div class="wrap">
+<div class="page"><div style="height: 4px; margin: -40px -24px 36px; background: {TEAM_COLORS.get(t, LINE)}"></div><div class="wrap">
 {nav("standings")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · {e(name)} · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: {TEAM_COLORS.get(t, LINE)}; margin-right: 6px; vertical-align: 0"></span>{e(name)} · {SEASON} · updated {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div>{team_jump(t, "Another team")}</div>
@@ -1852,7 +1873,7 @@ def style_card(d):
         z = r.drop(["CHANGE", "BIGGEST"]).dropna().astype(float)
         top = z.reindex(z.abs().sort_values(ascending=False).index[:3])
         rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px">'
-                    f'<b style="color: {INK}; font-weight: 600">{e(team_name(t))}</b>'
+                    f'<a href="{team_file(t)}" class="tlink" style="font-weight: 600">{e(team_name(t))}</a>'
                     f'<span class="sub">{r["CHANGE"]:.1f} change</span></div>'
                     f'<div class="sub" style="margin-top: 4px; line-height: 1.6">{"<br>".join(word(k, v) for k, v in top.items())}</div></div>')
     return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>'
@@ -1874,11 +1895,11 @@ def changes_card(d, which):
     for it in items:
         up = it["after"] >= it["before"]
         if which == "awards":
-            head = (f'{arrow(up)} <b style="color: {INK}; font-weight: 600">{e(it["name"])}</b> '
-                    f'<span style="color: {DIM}; font-size: 12px">{e(it["team"])}</span>')
+            head = (f'{arrow(up)} <a href="{team_file(it["team"])}" class="tlink" style="font-weight: 600">{e(it["name"])}</a> '
+                    f'{team_tag(it["team"])}')
             num = f'{e(it["race"])} <span class="num">{pct(it["before"])[0]} → {pct(it["after"])[0]}</span>'
         else:
-            head = (f'{arrow(up)} <b style="color: {INK}; font-weight: 600">{e(it["name"])}</b> '
+            head = (f'{arrow(up)} <a href="{team_file(it["team"])}" class="tlink" style="font-weight: 600">{e(it["name"])}</a> '
                     f'<span style="color: {DIM}; font-size: 12px">{it["record"]}</span>')
             num = f'<span class="num">{it["before"]:.1f} → {it["after"]:.1f} wins</span>'
         rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px"><div>{head}</div>'
@@ -1951,7 +1972,7 @@ def trade_data(model, df, proj, d):
                   int(x.YEAR), int(x.ROUND), where(x)] for x in g.itertuples()] for t, g in h.groupby("OWNER")}
     slot_m = {int(y): [round(float(v), 2) for v in _dollars(curve, int(y))] for y in sorted(h["YEAR"].unique())}
     teams = {t: dict(name=team_name(t), w=int(st.at[t, "W"]), l=int(st.at[t, "L"]), proj=round(float(st.at[t, "PROJ_W"]), 1),
-                     left=int(left[t]), bench=round(bench.get(t, 0.0), 2)) for t in st.index}
+                     left=int(left[t]), bench=round(bench.get(t, 0.0), 2), page=team_file(t)) for t in st.index}
     return dict(players=players, picks=picks, slot=slot_m, teams=teams, k=TRADE_K, match=SALARY_MATCH, cushion=SALARY_CUSHION_M,
                 pick_w=PICK_MARKET_WEIGHT)
 
@@ -2047,7 +2068,7 @@ const sel = {{a: new Set(), b: new Set()}};
 const P = D.players.map((p, i) => ({{i, name: p[0], team: p[1], age: p[2], val: p[3], sal: p[4], thru: p[5], r: p[6], mpg: p[7], out: p[8]}}));
 function draw(s) {{
   const t = $("t" + s).value, T = D.teams[t];
-  $("rec" + s).textContent = `${{T.w}}–${{T.l}} now · projected ${{Math.floor(T.proj + 0.5)}} wins`;
+  $("rec" + s).innerHTML = `${{T.w}}–${{T.l}} now · projected ${{Math.floor(T.proj + 0.5)}} wins · <a href="${{T.page}}" style="text-decoration: underline">${{T.name}} page</a>`;
   const ps = P.filter(p => p.team === t).sort((x, y) => y.sal - x.sal);
   const row = (key, nm, a, b, c) => `<label class="opt"><input type="checkbox" data-k="${{key}}"${{sel[s].has(key) ? " checked" : ""}}><span class="nm">${{nm}}</span><span class="num r" style="color:{MUTED}">${{a}}</span><span class="num r" style="color:${{c}}">${{b}}</span></label>`;
   let h = `<div class="grp" style="display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px"><span></span><span>Players</span><span style="text-align:right">Salary</span><span style="text-align:right">Value</span></div>`;
@@ -2211,6 +2232,7 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .trow{display:grid;gap:8px;align-items:baseline;font-size:14px;padding:9px 0;border-bottom:1px solid #1A1C21;color:#EEF0F3}
 .thead{font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#7C828D;padding:0 0 8px;border-bottom:1px solid #23262D !important}
 .trow .num{font-size:13px}.r{text-align:right}
+.ttag:hover{color:#EEF0F3 !important;text-decoration:underline}
 .tlink{color:#EEF0F3;text-decoration:underline dotted #4A505B;text-underline-offset:3px}.tlink:hover{text-decoration-color:#EEF0F3}
 .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{display:flex;flex-direction:column;gap:5px}
@@ -2490,7 +2512,7 @@ def publish(out):
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
-                                                       *sorted(out.parent.glob("team-*.html")))
+                                                       *[out.with_name(team_file(t)) for t in _ALL_TEAMS])
            if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
