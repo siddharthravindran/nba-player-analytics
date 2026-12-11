@@ -120,6 +120,12 @@ def gather():
     import coaches as C
     co, votes = _quiet(C.fetch_coaches), _quiet(C.fetch_coy_votes)
     tstats = _quiet(C.team_coaching_stats, current=True)
+    try:                                          # the standings page's "plays differently" section
+        style = C.style_changes(tstats, SEASON)
+        style.attrs["labels"] = {k: v[0] for k, v in C.COACH_STATS.items()}
+    except Exception as ex:
+        style = None
+        print(f"⚠️ style changes left out ({type(ex).__name__}: {ex})")
     expect = _quiet(C.fetch_win_totals)                                # preseason betting lines: what voters judge against
     coy_v = _quiet(C.fit_coy_model, tstats, co, votes, verbose=False, expectations=expect)
     asof = C.stats_asof(tstats, SEASON, today)                          # the same records the chart's last day used
@@ -129,7 +135,7 @@ def gather():
                   mip=mip_w, dpoy=dpoy_v, smoy=_quiet(A.fit_smoy_model, df, model, verbose=False), allstar=star_v, allnba=nba_v, alldef=def_v,
                   allrookie=rook_v, coy=coy_v, clutch=_quiet(A.fit_clutch_model, verbose=False))
     d = dict(
-        today=today, hist=hist, now=now,
+        today=today, hist=hist, now=now, style=style,
         mip=_quiet(A.predict_mip, mip_v, df, model, SEASON, top=None, winner=mip_w),
         mip_des=_quiet(A.deserving_mip, df, model, bpm, SEASON, top=1000, market=False),
         dpoy=_quiet(A.predict_dpoy, dpoy_v, df, model, SEASON, top=None),
@@ -1389,6 +1395,7 @@ def standings_page(d):
 </header>
 {changes_card(d, "standings")}
 <section class="grid2">{"".join(blocks)}</section>
+{style_card(d)}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
 pulled toward its roster (last season's player ratings at this season's minutes). Every remaining game is then played out
@@ -1659,6 +1666,36 @@ def what_changed(df, d):
                                       record=f'{int(b.at[t, "W"])}–{int(b.at[t, "L"])}',
                                       why=", ".join(why) or "results around the league"))
     return dict(since=prev, awards=awards, standings=standings)
+
+
+STYLE_SHOW = 8              # teams in the "plays differently" section
+
+
+def style_card(d):
+    """Which teams play most differently from last season: style only (shot diet, pace, play types, rebounding,
+    turnovers), each stat in standard deviations within its season (coaches.style_changes). Results are left out:
+    they mostly follow the players."""
+    st = d.get("style")
+    if st is None or not len(st):
+        return ""
+    lab = st.attrs.get("labels", {})
+    def word(k, z):
+        name = lab.get(k, k).replace(" (lower is better)", "")
+        size = "way " if abs(z) >= 2.5 else "" if abs(z) >= 1.5 else "a bit "
+        return f'{e(name[0].upper() + name[1:])} <span style="color: {INK}">{"▲" if z > 0 else "▼"} {size}{"up" if z > 0 else "down"}</span>'
+    rows = []
+    for t, r in st.head(STYLE_SHOW).iterrows():
+        z = r.drop(["CHANGE", "BIGGEST"]).dropna().astype(float)
+        top = z.reindex(z.abs().sort_values(ascending=False).index[:3])
+        rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px">'
+                    f'<b style="color: {INK}; font-weight: 600">{e(team_name(t))}</b>'
+                    f'<span class="sub">{r["CHANGE"]:.1f} change</span></div>'
+                    f'<div class="sub" style="margin-top: 4px; line-height: 1.6">{"<br>".join(word(k, v) for k, v in top.items())}</div></div>')
+    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>'
+            f'{section_head("Who plays differently this year", f"The {STYLE_SHOW} biggest changes in style since last season: shot diet, pace, play types, rebounding, turnovers. Not results, which mostly follow the players")}'
+            f'<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 28px">{"".join(rows)}</div>'
+            f'<p class="foot" style="margin: 0">Each stat is compared with the rest of the league in the same season, so a league-wide trend '
+            f'doesn’t count as a change. “Way” is a move of 2.5 standard deviations or more. Early in a season a few games move these a lot.</p></section>')
 
 
 def changes_card(d, which):
