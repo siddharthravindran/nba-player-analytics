@@ -1406,13 +1406,17 @@ def money(v, sign=False):
 
 
 def contracts_page(d):
-    """Every contract by trade value: what a player is projected to be worth over the rest of his deal, minus what
-    he's owed, plus the edge of holding his rights when it ends. Best and worst, then all of them by team."""
-    t = d["contracts"].sort_values("TRADE_VALUE_M", ascending=False).reset_index(drop=True)
+    """Every contract as it's talked about: from the start of this season to the end of the deal, in each season's
+    dollars, what he's worth (plus the edge of holding his rights when it ends) minus what he's paid. Best and worst,
+    then all of them by team. The trade machine keeps trade_value's from-today number: a trade only moves what's left."""
+    t = d["contracts"].copy()
+    t["SEASON_VALUE_M"] = t["WORTH_FULL_M"] + t["RESIGN_M"] - t["OWED_FULL_M"]
+    t = t.sort_values("SEASON_VALUE_M", ascending=False).reset_index(drop=True)
     t["N"] = range(1, len(t) + 1)
-    # Totals over the rest of the deal, so the row adds up: Worth - Owed = Value. Worth includes the edge of holding
-    # his rights when the deal ends (RESIGN_M); the hover splits it. Value is computed from the rounded Worth and
-    # Owed as shown, so a reader's subtraction always matches.
+    # Totals from the start of this season (every season whole), so the row adds up: Worth - Owed = Value, and the
+    # per-year columns too: Paid now + after x (years - 1) = Owed. Worth includes the edge of holding his rights when
+    # the deal ends (RESIGN_M); the hover splits it. Value is computed from the rounded Worth and Owed as shown, so a
+    # reader's subtraction always matches.
     cols = "30px minmax(0, 1fr) 40px 40px 108px 108px 80px 80px 80px"
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
             f'<span role="columnheader">Player</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
@@ -1429,14 +1433,14 @@ def contracts_page(d):
         return f'{money(now)} <span style="color: {DIM}">→</span> {money(after / (years - 1))}'
 
     def row(r, extra=""):
-        w, o = rnd(r["WORTH_M"] + r["RESIGN_M"]), rnd(r["OWED_M"])
+        w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
         v = w - o
         yrs = int(r["YEARS"])
-        tip = f'On the court {money(r["WORTH_M"])}, rights after the deal {money(r["RESIGN_M"])}.'
+        tip = f'On the court {money(r["WORTH_FULL_M"])}, rights after the deal {money(r["RESIGN_M"])}.'
         g = pay.get(r["Player"])
         owed_tip = ("Salary by season: " + ", ".join(f"’{x.SEASON[-2:]} {money(x.Salary / 1e6)}" + (f" ({x.OPTION} option)" if x.OPTION else "")
-                                                     for x in g.itertuples()) + ". This season counts only the games left."
-                    if g is not None and len(g) else "This season counts only the games left.")
+                                                     for x in g.itertuples()) + "."
+                    if g is not None and len(g) else "")
         return (f'<div role="row" class="trow body"{extra} style="grid-template-columns: {cols}">'
                 f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r["N"]}</span>'
                 + name_cell(r["Player"], r["TEAM"]) +
@@ -1457,9 +1461,9 @@ def contracts_page(d):
     top, bot = t.iloc[0], t.iloc[-1]
     teams = sorted(t["TEAM"].unique(), key=team_name)
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams)
-    team_tot = t.groupby("TEAM")["TRADE_VALUE_M"].sum().sort_values(ascending=False)
+    team_tot = t.groupby("TEAM")["SEASON_VALUE_M"].sum().sort_values(ascending=False)
     h = f"{last_name(top['Player'])} has the best contract in the league"
-    shown = lambda r: rnd(r["WORTH_M"] + r["RESIGN_M"]) - rnd(r["OWED_M"])      # the Value his row shows
+    shown = lambda r: rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]) - rnd(r["OWED_FULL_M"])      # the Value his row shows
     sub = (f"{show(top['Player'])} is worth {money(shown(top))} more than he's paid over his deal. "
            f"At the other end, {show(bot['Player'])} is {money(shown(bot))} under water.")
     return f"""<!doctype html>
@@ -1492,25 +1496,26 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 </section>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every contract", f"All {len(t)} players under contract, by value. Per-year columns are full-season rates; Worth, Owed and Value count from today, so this season is only the games left")}
+{section_head("Every contract", f"All {len(t)} players under contract, by value. Totals run from the start of this season to the end of the deal")}
 <label class="sub" style="display: flex; gap: 8px; align-items: center">Team <select id="team"><option value="">All teams</option>{opts}</select></label>
 </div>
 <p class="foot" id="teamsum"></p>
 {tbl(t, "Every contract", lambda r: f' data-team="{r["TEAM"]}"')}
 </section>
 <section class="side" style="max-width: 760px">
-<p><span style="color: {INK}">What Value means.</span> A player's projected worth over the rest of his contract minus what he's owed,
-plus the edge of holding his rights when it ends. Worth prices the wins his rating and minutes add at what wins cost on the market,
-with extra for moving a team's title odds, since concentrated talent matters more than the same wins spread around. The projection
-ages him and counts how often he misses games; this season counts only the games left, and known injuries come off.</p>
-<p><span style="color: {INK}">Reading a row.</span> Worth, Owed and Value are totals over the rest of the deal, so Worth − Owed =
-Value. Years is how many seasons are left, this one included; this season counts only the games still to play. Paid / yr and
-Worth / yr are for context: this season's full rate, then the average per season after it, kept apart so a rookie deal and the
-extension that follows aren't blended into one number. Worth includes the edge of holding his rights when the deal ends, which is
-why young stars on rookie deals run so high; Worth / yr leaves it out. Hover over Worth to see that piece, and over Owed for the
-salary in each season. A rookie deal or a bargain contract runs high; a max deal for a player past his peak
-runs negative. Value is a trade asset's worth to a team, not a verdict on the player: a negative contract can still belong to a
-very good player.</p>
+<p><span style="color: {INK}">What Value means.</span> A player's projected worth over his contract, from the start of this
+season to the end of the deal, minus what he's paid over the same seasons, plus the edge of holding his rights when it ends.
+Worth prices the wins his rating and minutes add at what wins cost on the market, with extra for moving a team's title odds,
+since concentrated talent matters more than the same wins spread around. The projection ages him and counts how often he misses
+games; known injuries come off this season. Each season is in its own dollars, the way contracts are quoted.</p>
+<p><span style="color: {INK}">Reading a row.</span> Worth − Owed = Value. Years is how many seasons the deal covers, this one
+included. Paid / yr and Worth / yr show this season, then the average per season after it, so a rookie deal and the extension
+that follows aren't blended into one number: this season plus the later average times the later years gives the total. Worth
+includes the edge of holding his rights when the deal ends, which is why young stars on rookie deals run so high; Worth / yr
+leaves it out. Hover over Worth to see that piece, and over Owed for the salary in each season. A rookie deal or a bargain
+contract runs high; a max deal for a player past his peak runs negative. Value isn't a verdict on the player: a negative contract
+can still belong to a very good player. The <a href="trade.html" style="text-decoration: underline">trade machine</a> counts only
+from today on, since a trade moves only what's left of a deal.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Salaries and contract years from public contract data; ratings from this site's player model. Updated {day(d['today'])}.</footer>
@@ -1654,7 +1659,7 @@ function draw(s) {{
   const ps = P.filter(p => p.team === t).sort((x, y) => y.sal - x.sal);
   const row = (key, nm, a, b, c) => `<label class="opt"><input type="checkbox" data-k="${{key}}"${{sel[s].has(key) ? " checked" : ""}}><span class="nm">${{nm}}</span><span class="num r" style="color:{MUTED}">${{a}}</span><span class="num r" style="color:${{c}}">${{b}}</span></label>`;
   let h = `<div class="grp" style="display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px"><span></span><span>Players</span><span style="text-align:right">Salary</span><span style="text-align:right">Value</span></div>`;
-  h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM}">’${{p.thru}}</span>`, fmt(p.sal), fmt(p.val, 1), p.val >= 0 ? "#6EA8FF" : "#F6AD55")).join("");
+  h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM};font-size:12px">· deal ends 20${{p.thru}}</span>`, fmt(p.sal), fmt(p.val, 1), p.val >= 0 ? "#6EA8FF" : "#F6AD55")).join("");
   h += `<div class="grp">Picks</div>`;
   h += (D.picks[t] || []).map((k, j) => row(`k${{t}}|${{j}}`, k[0], "", fmt(k[1], 1), "#6EA8FF")).join("");
   $("list" + s).innerHTML = h;
