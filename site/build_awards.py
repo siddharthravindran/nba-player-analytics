@@ -1336,6 +1336,7 @@ def standings_page(d):
     """Each conference in projected order: record now, projected final record (wins rounded, losses to 82), the 80%
     range of wins, and the chance of the playoffs (top six or through the play-in) and the title."""
     s = d["standings"].copy()
+    _ALL_TEAMS[:] = list(s["TEAM"])
     s["PW"] = np.floor(s["PROJ_W"] + 0.5).astype(int)                 # halves round up (60.5 -> 61; Python's round gives 60)
     s["PL"] = 82 - s["PW"]
     gp_max = int((s["W"] + s["L"]).max())
@@ -1351,7 +1352,7 @@ def standings_page(d):
             tag = ('<span class="sub" style="margin-left: 6px">play-in</span>' if seed == 7 else "")
             rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}; border-bottom-color: {line}">'
                      f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{seed}</span>'
-                     f'<span role="cell" class="who"><a href="{team_file(r["TEAM"])}" style="color: {INK}">{e(team_name(r["TEAM"]))}</a>{tag}</span>'
+                     f'<span role="cell" class="who"><a href="{team_file(r["TEAM"])}" class="tlink">{e(team_name(r["TEAM"]))}</a>{tag}</span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{r["W"]}–{r["L"]}</span>'
                      f'<span role="cell" class="num r" style="font-weight: 600">{r["PW"]}–{r["PL"]}</span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{r["LOW_80"]}–{r["HIGH_80"]}</span>'
@@ -1392,6 +1393,7 @@ def standings_page(d):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Standings projection · {SEASON} · updated {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+<div>{team_jump()}</div>
 </header>
 {changes_card(d, "standings")}
 <section class="grid2">{"".join(blocks)}</section>
@@ -1423,9 +1425,27 @@ def team_file(t):
     return f"team-{t.lower()}.html"
 
 
+def team_jump(current=None, label="Team page"):
+    """A select that opens a team's page: on the standings and on every team page."""
+    st = sorted(TEAM_NAMES_ALL(), key=team_name)
+    opts = "".join(f'<option value="{team_file(x)}"{" selected" if x == current else ""}>{e(team_name(x))}</option>' for x in st)
+    return (f'<label class="sub" style="display: inline-flex; gap: 8px; align-items: center">{label} '
+            f'<select onchange="if(this.value)location.href=this.value" style="background:#15171C;color:#EEF0F3;border:1px solid #23262D;'
+            f'border-radius:6px;padding:6px 10px;font:inherit;font-size:13px">'
+            + ("" if current else '<option value="">Pick a team</option>') + f'{opts}</select></label>')
+
+
+_ALL_TEAMS = []
+
+
+def TEAM_NAMES_ALL():
+    return _ALL_TEAMS
+
+
 def team_page(d, t):
     """One team: projection and today's move, award candidates, roster with contracts, picks held, style change."""
     st = d["standings"].copy()
+    _ALL_TEAMS[:] = list(st["TEAM"])
     st["PW"] = np.floor(st["PROJ_W"] + 0.5).astype(int)
     r = st.set_index("TEAM").loc[t]
     conf = st[st["CONF"] == r["CONF"]].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
@@ -1475,7 +1495,9 @@ def team_page(d, t):
         c = con.loc[x.NAME] if x.NAME in con.index else None
         val = None if c is None else (round(c["WORTH_FULL_M"] + c["RESIGN_M"]) if abs(c["WORTH_FULL_M"] + c["RESIGN_M"]) >= 9.95 else round(c["WORTH_FULL_M"] + c["RESIGN_M"], 1)) - \
             (round(c["OWED_FULL_M"]) if abs(c["OWED_FULL_M"]) >= 9.95 else round(c["OWED_FULL_M"], 1))
-        out = f' <span class="sub">out {int(x.OUT)}</span>' if getattr(x, "OUT", 0) else ""
+        g = int(getattr(x, "OUT", 0) or 0)
+        out = (f' <span class="sub" title="Expected to miss the next {g} game{"s" if g != 1 else ""} (injury report)">'
+               f'injured · out {g} more game{"s" if g != 1 else ""}</span>') if g else ""
         rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}">'
                  f'<span role="cell" class="who">{e(show(x.NAME))}{out}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if c is not None and pd.notna(c["AGE"]) else "—"}</span>'
@@ -1542,6 +1564,7 @@ def team_page(d, t):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · {e(name)} · {SEASON} · updated {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+<div>{team_jump(t, "Another team")}</div>
 </header>
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
@@ -2188,6 +2211,7 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .trow{display:grid;gap:8px;align-items:baseline;font-size:14px;padding:9px 0;border-bottom:1px solid #1A1C21;color:#EEF0F3}
 .thead{font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#7C828D;padding:0 0 8px;border-bottom:1px solid #23262D !important}
 .trow .num{font-size:13px}.r{text-align:right}
+.tlink{color:#EEF0F3;text-decoration:underline dotted #4A505B;text-underline-offset:3px}.tlink:hover{text-decoration-color:#EEF0F3}
 .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{display:flex;flex-direction:column;gap:5px}
 .barline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
