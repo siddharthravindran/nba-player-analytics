@@ -1478,6 +1478,97 @@ def team_tag(abbr, style=None):
     return f'<span style="{st}">{e(abbr)}</span>'
 
 
+FOLLOW_KEY = "nbn_team"     # the browser's local storage key for the followed team (no account: this device only)
+
+
+def follow_data(d):
+    """What the homepage's "Your team" card needs for every team, small enough to embed."""
+    st = d["standings"].set_index("TEAM")
+    moves = (d.get("changes") or {}).get("teams") or {}
+    hist = d["hist"]
+    now = hist[(hist["DATE"] == hist["DATE"].max()) & hist["AWARD"].isin(TEAM_RACES) & (hist["CHANCE"] >= TEAM_AWARD_MIN)]
+    now = now.assign(K=now["Player"].map(_fold))
+    best = now.assign(A=now["Player"].map(lambda x: sum(ord(c) > 127 for c in x))).sort_values("A", ascending=False)
+    now = now.assign(Player=now["K"].map(best.drop_duplicates("K").set_index("K")["Player"]))
+    out = {}
+    for t in st.index:
+        r = st.loc[t]
+        mine = now[now["TEAM"] == t]
+        players = []
+        for n in mine.groupby("Player")["CHANCE"].max().sort_values(ascending=False).index[:3]:
+            g = mine[mine["Player"] == n].sort_values("CHANCE", ascending=False).head(2)
+            players.append([show(n), [[CHANGE_RACES[a], round(float(c), 3)] for a, c in zip(g["AWARD"], g["CHANCE"])]])
+        mv = moves.get(t)
+        c1, c2 = TEAM_COLORS.get(t, (LINE, LINE))
+        out[t] = dict(name=team_name(t), page=team_file(t), w=int(r["W"]), l=int(r["L"]), pw=int(np.floor(r["PROJ_W"] + 0.5)),
+                      po=round(float(r["PLAYOFFS"]), 3), title=round(float(r["TITLE"]), 3),
+                      mv=None if not mv else [round(mv["before"], 1), round(mv["after"], 1), mv["why"]],
+                      c=[_lift(c1), _lift(c2)], players=players)
+    return out
+
+
+def your_team(d):
+    """The homepage's "Your team" card, filled in the browser from the followed team; when none is followed, a
+    one-line picker that follows a team right there."""
+    if d.get("standings") is None:
+        return ""
+    data = json.dumps(follow_data(d), separators=(",", ":"), ensure_ascii=False)
+    opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in sorted(d["standings"]["TEAM"], key=team_name))
+    return f"""<section id="yourteam" class="card" style="display: none; flex-direction: column; gap: 8px"></section>
+<div id="pickteam" class="sub" style="display: none; align-items: center; gap: 10px; flex-wrap: wrap">
+<span>Follow your team to see it here first</span>
+<select id="followpick" aria-label="Follow a team" style="background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px"><option value="">Pick a team</option>{opts}</select></div>
+<script>
+(function () {{
+  const T = {data}, KEY = "{FOLLOW_KEY}";
+  const pc = v => v < 0.01 ? "<1%" : Math.round(v * 100) + "%";          // as pct() rounds everywhere else
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}})[c]);
+  function ev(p) {{ if (window.goatcounter && goatcounter.count) goatcounter.count({{path: p, title: p, event: true}}); }}
+  function draw() {{
+    let t = null; try {{ t = localStorage.getItem(KEY); }} catch (e) {{}}
+    const box = document.getElementById("yourteam"), pick = document.getElementById("pickteam");
+    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; return; }}
+    const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
+    const mv = x.mv ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw >= 0;
+      return `<span style="color:${{up ? "#34D399" : "#F6AD55"}}">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}}</span> since yesterday: ${{esc(x.mv[2])}}`; }})() : "";
+    const pl = x.players.map(p => `<span style="white-space:nowrap"><span style="color:#EEF0F3">${{esc(p[0])}}</span> ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</span>`).join('<span style="color:#5B616B"> / </span>');
+    box.innerHTML = `<div style="height:4px;background:linear-gradient(90deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%);border-radius:2px"></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+<div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D">Your team</div>
+<button id="unfollow" class="sub" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Change team</button></div>
+<a href="${{x.page}}" class="tlink" style="font-size:22px;font-weight:700;color:#EEF0F3">${{esc(x.name)}} <span class="num" style="font-size:16px;color:#A3A8B2">${{x.w}}–${{x.l}}</span></a>
+<div style="font-size:15px;color:#A3A8B2;line-height:1.6">Projected <span class="num" style="color:#EEF0F3">${{x.pw}}–${{82 - x.pw}}</span> ·
+<span class="num" style="color:#EEF0F3">${{pc(x.po)}}</span> to make the playoffs · <span class="num" style="color:#EEF0F3">${{pc(x.title)}}</span> to win the title</div>
+${{mv ? `<div class="sub" style="line-height:1.5">${{mv}}</div>` : ""}}
+${{pl ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.7">${{pl}}</div>` : ""}}
+<a href="${{x.page}}" style="font-size:13px;color:#7C828D;text-decoration:underline">The ${{esc(x.name)}} page</a>`;
+    document.getElementById("unfollow").onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }};
+  }}
+  document.getElementById("followpick").onchange = function () {{
+    if (!this.value) return; try {{ localStorage.setItem(KEY, this.value); }} catch (e) {{}} ev("follow/" + this.value); draw(); }};
+  draw();
+}})();
+</script>"""
+
+
+def follow_button(t):
+    """The ★ Follow button on a team page: saves the team in this browser; the homepage then leads with it."""
+    nm = e(team_name(t))
+    return f"""<button id="follow" class="pill" style="cursor:pointer;font-size:13px">★ Follow the {nm}</button>
+<script>
+(function () {{
+  const b = document.getElementById("follow"), KEY = "{FOLLOW_KEY}", T = "{t}";
+  function ev(p) {{ if (window.goatcounter && goatcounter.count) goatcounter.count({{path: p, title: p, event: true}}); }}
+  const on = () => {{ try {{ return localStorage.getItem(KEY) === T; }} catch (e) {{ return false; }} }};
+  const draw = () => {{ b.textContent = on() ? "★ Following the {nm} · on your homepage" : "☆ Follow the {nm}";
+    b.style.borderColor = on() ? "#FEC524" : ""; }};
+  b.onclick = () => {{ try {{ if (on()) localStorage.removeItem(KEY); else localStorage.setItem(KEY, T); }} catch (e) {{}}
+    ev((on() ? "follow/" : "unfollow/") + T); draw(); }};
+  draw();
+}})();
+</script>"""
+
+
 def team_jump(current=None, label="Team page"):
     """A select that opens a team's page: on the standings and on every team page."""
     st = sorted(TEAM_NAMES_ALL(), key=team_name)
@@ -1647,7 +1738,7 @@ def team_page(d, t):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · updated {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<div>{team_jump(t, "Another team")}</div>
+<div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{team_jump(t, "Another team")}</div>
 </header>
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
@@ -2565,6 +2656,8 @@ def page(d):
 <div class="page"><div class="wrap">
 
 {nav("awards")}
+
+{your_team(d)}
 
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · updated {day(d['today'])}</div>
