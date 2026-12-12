@@ -2061,6 +2061,35 @@ def style_card(d):
             f'doesn’t count as a change. “Way” is a move of 2.5 standard deviations or more. Early in a season a few games move these a lot.</p></section>')
 
 
+CHANGE_STRIP = 3            # lines in the "Today" summary at the top of the homepage
+
+
+def changes_strip(d):
+    """The day's biggest moves in a few plain lines under the homepage headline: two award moves and the biggest
+    projection move (or three award moves). The full panels (changes_card) have the reasons."""
+    c = d.get("changes") or {}
+    aw, st = list(c.get("awards") or []), list(c.get("standings") or [])
+    pick = aw[:CHANGE_STRIP - 1] + st[:1] if st else aw[:CHANGE_STRIP]
+    pick = (pick + aw[len(pick):])[:CHANGE_STRIP] if len(pick) < CHANGE_STRIP else pick
+    if not pick:
+        return ""
+    lines = []
+    for it in pick:
+        up = it["after"] >= it["before"]
+        a = f'<span style="color: {"#34D399" if up else "#F6AD55"}">{"▲" if up else "▼"}</span>'
+        who = f'<a href="{team_file(it["team"])}" class="tlink" style="color: {INK}; font-weight: 600">{e(it["name"])}</a>'
+        if "race" in it:
+            what = f'{e(it["race"])} <span class="num" style="color: {INK}">{pct(it["before"])[0]} → {pct(it["after"])[0]}</span>'
+        else:
+            what = f'projected <span class="num" style="color: {INK}">{it["before"]:.1f} → {it["after"]:.1f}</span> wins'
+        lines.append(f'<li>{a} {who} {what}</li>')
+    since = day(pd.Timestamp(c["since"])) if c.get("since") is not None else "yesterday"
+    return (f'<div style="display: flex; flex-direction: column; gap: 6px; border-left: 2px solid {LINE}; padding-left: 14px">'
+            f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Today · since {e(since)}</div>'
+            f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
+            f'<a href="#changes" style="font-size: 13px; color: {DIM}; text-decoration: underline">Why they moved</a></div>')
+
+
 def changes_card(d, which):
     """The panel: which = "awards" or "standings". Empty string when there's nothing to say."""
     c = d.get("changes") or {}
@@ -2541,6 +2570,7 @@ def page(d):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · updated {day(d['today'])}</div>
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+{changes_strip(d)}
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">
 {tab_groups()}
 </div>
@@ -2562,7 +2592,7 @@ def page(d):
 <div id="movers" style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #23262D; padding-top: 16px; margin-top: 6px"></div>
 </div>
 </section>
-{changes_card(d, "awards")}
+<div id="changes">{changes_card(d, "awards")}</div>
 
 <section class="pair view" data-view="mvp" id="mvp-views">
 <div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it', ACCENT['mvp'])}{mvp_t}</div>

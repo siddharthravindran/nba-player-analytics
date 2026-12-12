@@ -2267,7 +2267,7 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
     played_names = {norm_name(p): p for p in team}
     back = {norm_name(p): (p, v[0]) for p, v in RETURNING.items() if norm_name(p) not in played_names}
     rows = []
-    for name, (n, since) in overrides.items():
+    for name, (n, since, *_) in overrides.items():       # an optional third date: when the length was public
         key = norm_name(name)
         returning = name not in team and key in back
         if name not in team and key in played_names and any(norm_name(p) == key for p in RETURNING):
