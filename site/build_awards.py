@@ -230,6 +230,12 @@ def last_name(name):
 
 # ---------------------------------------------------------------- pieces
 
+def _fold(x):
+    """Lowercase without accents, for search: "jokic" finds Jokić."""
+    import unicodedata
+    return unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower()
+
+
 def name_cell(name, team):
     return (f'<span role="cell" class="who">{e(show(name))} {team_tag(team)}</span>')
 
@@ -640,7 +646,9 @@ function draw(key) {
   document.getElementById('today-sub').textContent = r.what[0].toUpperCase() + r.what.slice(1);
   document.getElementById('today-bars').innerHTML = r.today.map((p) =>
     `<div class="bar"><div class="barline"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${pc(p.v)}</span></div>`
-    + `<div style="height:2px;background:#23262D" aria-hidden="true"><div style="height:2px;background:${r.accent};width:${Math.max(1, Math.round(p.v / barTop * 100))}%"></div></div></div>`).join('');
+    + `<div style="height:2px;background:#23262D" aria-hidden="true"><div style="height:2px;background:${r.accent};width:${Math.max(1, Math.round(p.v / barTop * 100))}%"></div></div></div>`).join('')
+    + ((() => { const rest = 1 - r.today.reduce((a, p) => a + p.v, 0);      // winner races: the rest of the field
+        return r.what === 'chance of winning' && rest >= 0.005 ? `<div class="barline" style="font-size:13px;color:#7C828D"><span>Everyone else</span><span class="num" style="font-size:13px">${pc(rest)}</span></div>` : ''; })());
   document.getElementById('track').innerHTML = r.track ? `Track record: <a href="method.html#${key}">${esc(r.track)}</a>` : '';
   const m = r.moves, mrow = (p, c) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span>`
     + `<span class="num" style="font-size:12px;color:#A3A8B2">${pc(p.was)} → <span style="color:${c}">${pc(p.now)}</span></span></div>`;
@@ -1028,7 +1036,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
     firsts_v = set(vote.loc[vote["PROJECTED"] == "1st", "Player"])
     paras = []
     if firsts_d == firsts_v:
-        paras.append(("The First Team is settled.", _join(by_rank(firsts_d)) + " make it on both lists."))
+        paras.append(("Both lists agree on the First Team.", _join(by_rank(firsts_d)) + " make it on both, for now."))
     else:
         paras.append(("The First Team is up for grabs.", f"The two lists share {len(firsts_d & firsts_v)} of five: voters pick "
                       f"{_join(by_rank(firsts_v - firsts_d))}, the numbers {_join(by_rank(firsts_d - firsts_v))}."))
@@ -1676,7 +1684,7 @@ def players_page(d):
         vals = [(f"{r.GP}", MUTED, r.GP), (f"{r.MIN:.0f}", MUTED, round(r.MIN, 1)), (sg(r.RATING), INK, round(r.RATING, 2)),
                 (sg(r.O_RATING), MUTED, round(r.O_RATING, 2)), (sg(r.D_RATING), MUTED, round(r.D_RATING, 2)),
                 (f"{r.WINS:.1f}", INK, round(r.WINS, 2)), (f"{r.WINS_82:.1f}", MUTED, round(r.WINS_82, 2))]
-        rows += (f'<div role="row" class="trow body" data-team="{team}" data-name="{e(show(r.Player).lower())}" style="grid-template-columns: {cols}">'
+        rows += (f'<div role="row" class="trow body" data-team="{team}" data-name="{e(_fold(show(r.Player)))}" style="grid-template-columns: {cols}">'
                  f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r.N}</span>'
                  + name_cell(r.Player, team) + "".join(cell(v) for v in vals) + "</div>")
     teams = sorted(t["TEAM"].unique(), key=team_name)
@@ -1716,6 +1724,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 <select id="team" aria-label="Team"><option value="">All teams</option>{opts}</select></div>
 </div>
 <div role="table" class="tbl tpl" aria-label="Player rankings">{head}{rows}</div>
+<p id="none" class="hide" style="margin: 0; color: {MUTED}; font-size: 14px">No players match. Players need {int(gp_max * PLAYERS_MIN_GP_SHARE)} games and 10 minutes a game to be ranked.</p>
 </section>
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">Rating.</span> Points per 100 possessions the player adds over an average player, from a model
@@ -1734,8 +1743,9 @@ Stats from NBA.com. Updated {day(d['today'])}.</footer>
 <script>
 const rowsAll = [...document.querySelectorAll('.tpl .trow.body')], q = document.getElementById('q'), tm = document.getElementById('team');
 function filt() {{
-  const s = q.value.trim().toLowerCase(), v = tm.value;
+  const s = q.value.trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), v = tm.value;
   rowsAll.forEach(r => r.classList.toggle('hide', (v && r.dataset.team !== v) || (s && !r.dataset.name.includes(s))));
+  document.getElementById('none').classList.toggle('hide', rowsAll.some(r => !r.classList.contains('hide')));
 }}
 q.addEventListener('input', filt); tm.addEventListener('change', filt);
 const tb = document.querySelector('.tpl'), btns = tb.querySelectorAll('button.sort');
@@ -1771,7 +1781,9 @@ def contracts_page(d):
     then all of them by team. The trade machine keeps trade_value's from-today number: a trade only moves what's left."""
     t = d["contracts"].copy()
     t["SEASON_VALUE_M"] = t["WORTH_FULL_M"] + t["RESIGN_M"] - t["OWED_FULL_M"]
-    t = t.sort_values("SEASON_VALUE_M", ascending=False).reset_index(drop=True)
+    _r = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)
+    t["SHOWN_M"] = (t["WORTH_FULL_M"] + t["RESIGN_M"]).map(_r) - t["OWED_FULL_M"].map(_r)     # the Value his row shows
+    t = t.sort_values(["SHOWN_M", "SEASON_VALUE_M"], ascending=False).reset_index(drop=True)
     t["N"] = range(1, len(t) + 1)
     # Totals from the start of this season (every season whole), so the row adds up: Worth - Owed = Value, and the
     # per-year columns too: Paid now + after x (years - 1) = Owed. Worth includes the edge of holding his rights when
@@ -1801,11 +1813,13 @@ def contracts_page(d):
         owed_tip = ("Salary by season: " + ", ".join(f"’{x.SEASON[-2:]} {money(x.Salary / 1e6)}" + (f" ({x.OPTION} option)" if x.OPTION else "")
                                                      for x in g.itertuples()) + "."
                     if g is not None and len(g) else "")
+        extra_yrs = 0 if g is None else max(len(g) - yrs, 0)          # option years past the deal's end aren't counted
+        years_tip = f"Through {r['THROUGH']}" + (f", plus {extra_yrs} option year{'s' if extra_yrs > 1 else ''} not counted here" if extra_yrs else "")
         return (f'<div role="row" class="trow body"{extra} style="grid-template-columns: {cols}">'
                 f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r["N"]}</span>'
                 + name_cell(r["Player"], r["TEAM"]) +
                 f'<span role="cell" class="num r" style="color: {MUTED}">{int(r["AGE"]) if pd.notna(r["AGE"]) else "—"}</span>'
-                f'<span role="cell" class="num r" style="color: {MUTED}" title="Through {r["THROUGH"]}">{yrs}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}; cursor: help" title="{e(years_tip)}">{yrs}</span>'
                 f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["SALARY_NOW_M"], r.get("OWED_AFTER_M"), yrs)}</span>'
                 f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["WORTH_THIS_M"] if pd.notna(r.get("WORTH_THIS_M")) else r["WORTH_NOW_M"], r.get("WORTH_AFTER_M"), yrs)}</span>'
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(tip)}">{money(w)}</span>'
@@ -1824,7 +1838,8 @@ def contracts_page(d):
     team_tot = t.groupby("TEAM")["SEASON_VALUE_M"].sum().sort_values(ascending=False)
     h = f"{last_name(top['Player'])} has the best contract in the league"
     shown = lambda r: rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]) - rnd(r["OWED_FULL_M"])      # the Value his row shows
-    sub = (f"{show(top['Player'])} is worth {money(shown(top))} more than he's paid over his deal. "
+    rights = f", {money(top['RESIGN_M'])} of it the edge of holding his rights when it ends" if top["RESIGN_M"] >= 1 else ""
+    sub = (f"{show(top['Player'])} is worth {money(shown(top))} more than he's paid over his deal{rights}. "
            f"At the other end, {show(bot['Player'])} is {money(shown(bot))} under water.")
     return f"""<!doctype html>
 <html lang="en">
@@ -2164,7 +2179,7 @@ def trade_page(d):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
 select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px}}
-.pick{{display:flex;flex-direction:column;max-height:460px;overflow-y:auto;border-top:1px solid {LINE}}}
+.pick{{display:flex;flex-direction:column;max-height:460px;overflow-y:auto;border-top:1px solid {LINE};padding-right:12px;scrollbar-gutter:stable}}
 .opt{{display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid {LINE};font-size:13px;cursor:pointer}}
 .opt:hover{{background:#15171C}}
 .opt input{{margin:0;accent-color:#6EA8FF}}
@@ -2523,7 +2538,7 @@ def page(d):
 {nav("awards")}
 
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Awards race · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · updated {day(d['today'])}</div>
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">
