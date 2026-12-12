@@ -35,13 +35,22 @@
     <!-- 4:05am: five minutes after the sentiment pipeline's start, inside the
          same 3:55am scheduled wake. If the Mac is asleep at that time launchd
          runs the job when it next wakes. -->
+    <!-- 11:30pm: the night's games (waits until they're final). 4:05am: a backup that does nothing if the night run finished. -->
     <key>StartCalendarInterval</key>
-    <dict>
-        <key>Hour</key>
-        <integer>4</integer>
-        <key>Minute</key>
-        <integer>5</integer>
-    </dict>
+    <array>
+        <dict>
+            <key>Hour</key>
+            <integer>23</integer>
+            <key>Minute</key>
+            <integer>30</integer>
+        </dict>
+        <dict>
+            <key>Hour</key>
+            <integer>4</integer>
+            <key>Minute</key>
+            <integer>5</integer>
+        </dict>
+    </array>
 
     <key>KeepAlive</key>
     <false/>

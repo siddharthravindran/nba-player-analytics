@@ -49,13 +49,20 @@ def _backups():
     return out
 
 
+NIGHT_FROM = pd.Timestamp("2026-12-11")   # from here a day's snapshot is that night's (update_master.GAME_DAY)
+
+
 def _master_for(D, backups):
     """The master after the last refresh before 6pm on D: each backup is the master as it stood before the next refresh,
     so the first backup after that refresh. The current master when there's no later backup (today)."""
     from nba_viz_utils import DATA_DIR, INDEX_COLS
-    R = max(t for t in backups if t < D + pd.Timedelta(hours=18))
-    later = [t for t in backups if t > R]
-    t = min(later) if later else None
+    if D >= NIGHT_FROM:            # the nightly job (11:30pm, or the 4am backup): the master saved after that night's games
+        night = [t for t in backups if D + pd.Timedelta(hours=20) <= t < D + pd.Timedelta(hours=36)]
+        t = max(night) if night else None
+    else:
+        R = max(t for t in backups if t < D + pd.Timedelta(hours=18))
+        later = [t for t in backups if t > R]
+        t = min(later) if later else None
     cur = pd.read_parquet(DATA_DIR / "df_master_current.parquet").set_index(INDEX_COLS).sort_index()
     if t is None:
         return cur, "current"

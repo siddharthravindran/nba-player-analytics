@@ -181,7 +181,7 @@ def extras():
             print(f"⚠️ {name} failed: {type(e).__name__}: {e}")
     if failed:
         from health import notify
-        notify("Morning job: some steps failed", ", ".join(sorted(failed)) + " (see logs/update_master.log)")
+        notify("Nightly job: some steps failed", ", ".join(sorted(failed)) + " (see logs/update_master.log)")
 
 
 def backup_data():
@@ -192,8 +192,8 @@ def backup_data():
 def award_snapshot():
     """Today's chances in every award race, added to data/award_history.parquet (awards.save_award_snapshot), counting
     the injury report read fresh plus your overrides (awards/absence_overrides.py), as the notebook's absences cell
-    does. Dated the day it runs: the morning run holds the night before's games, as a snapshot saved that day in the
-    notebook would."""
+    does. Dated the game night it covers (GAME_DAY): the 11:30pm run tonight's, the 4am backup last night's. Until
+    Dec 11, 2026 the job ran at 4am and dated each snapshot the morning after."""
     sys.path.insert(0, str(MASTER.parent.parent))
     import nba_paths  # noqa: F401  (the awards and ratings folders)
     from awards import KNOWN_ABSENCES, add_absences, load_overrides, save_award_snapshot, use_injury_report
@@ -207,7 +207,7 @@ def award_snapshot():
         print(f"⚠️ injury report not read ({type(e).__name__}: {e}); overrides only")
     add_absences(df, load_overrides())
     print(f"🩹 {len(KNOWN_ABSENCES)} absences counted")
-    snap = save_award_snapshot(df, fit_rating_model(df, verbose=False))
+    snap = save_award_snapshot(df, fit_rating_model(df, verbose=False), date=GAME_DAY)
     print(f"🏆 award snapshot saved: {len(snap):,} rows, {snap['AWARD'].nunique()} races ({time.time() - started:.0f}s)")
 
 
@@ -218,13 +218,68 @@ def publish_site():
     subprocess.run([sys.executable, "-W", "ignore", str(root / "site" / "build_awards.py"), "--publish"], cwd=root, check=True)
 
 
+# Runs at 11:30pm (the night's games) and 4:05am (a backup: only if the night run didn't finish). Either way the day's
+# snapshot is saved under the game night's date: tonight's at 11:30pm, last night's at 4am.
+LAST_RUN = MASTER.parent / "last_game_night.txt"    # the game night the last finished run covered
+LOCK = MASTER.parent / "update_master.lock"         # the running job's process id
+FINAL_WAIT_MIN, FINAL_TRIES = 15, 6                 # games still going at 11:30: check every 15 minutes, for 90 at most
+GAME_DAY = None
+
+
+def game_night(now=None):
+    """The game night a run covers: tonight from noon on, last night before noon."""
+    now = now or pd.Timestamp.now(tz="America/Los_Angeles").tz_localize(None)
+    return (now - pd.Timedelta(days=1 if now.hour < 12 else 0)).normalize()
+
+
+def games_left(day):
+    """That night's regular-season games not yet final (schedule gameStatus 3 = final)."""
+    sys.path.insert(0, str(MASTER.parent.parent))
+    import nba_paths  # noqa: F401
+    from team_projection import _schedule, CURRENT
+    sch = _schedule(CURRENT)
+    sch = sch[sch["gameId"].astype(str).str.startswith("002")]
+    on = sch[pd.to_datetime(sch["gameDate"]).dt.normalize() == day]
+    return int((on["gameStatus"] != 3).sum())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true", help="refresh and check, write nothing")
     parser.add_argument("--extras", action="store_true", help="also refresh team tables and monthly splits")
     parser.add_argument("--keep-backups", type=int, default=None, metavar="N",
                         help="delete all but the newest N backups (default: keep every one)")
+    parser.add_argument("--day", help="the game night to cover, YYYY-MM-DD (default: tonight after noon, else last night)")
     args = parser.parse_args()
+
+    global GAME_DAY
+    GAME_DAY = pd.Timestamp(args.day) if args.day else game_night()
+    done = LAST_RUN.read_text().strip() if LAST_RUN.exists() else ""
+    if not args.day and done == f"{GAME_DAY.date()}":
+        print(f"\n===== {pd.Timestamp.now():%Y-%m-%d %H:%M} — {GAME_DAY.date()} already covered; nothing to do =====")
+        return 0
+    if LOCK.exists():                                   # another run still going (a long one, or one started by hand)
+        try:
+            os.kill(int(LOCK.read_text().strip()), 0)
+            print(f"\n===== {pd.Timestamp.now():%Y-%m-%d %H:%M} — another run is still going; nothing to do =====")
+            return 0
+        except (ValueError, ProcessLookupError, PermissionError):
+            pass                                        # a stale lock from a run that died
+    LOCK.write_text(str(os.getpid()))
+    for _ in range(FINAL_TRIES):
+        try:
+            left = games_left(GAME_DAY)
+        except Exception as e:
+            print(f"⚠️ schedule not read ({type(e).__name__}: {e}); going ahead")
+            break
+        if not left:
+            break
+        print(f"⏳ {left} game(s) on {GAME_DAY.date()} not final; checking again in {FINAL_WAIT_MIN} minutes", flush=True)
+        time.sleep(FINAL_WAIT_MIN * 60)
+    else:
+        from health import notify
+        notify("Nightly job: games still not final", f"{GAME_DAY.date()}: left for the 4am run")
+        return 0
 
     started = time.time()
     print(f"\n===== {pd.Timestamp.now(tz='America/Los_Angeles'):%Y-%m-%d %H:%M %Z} — "
@@ -238,7 +293,7 @@ def main():
         for line in found:
             print(f"   - {line}")
         from health import notify
-        notify("Morning job: master NOT saved", "; ".join(found))
+        notify("Nightly job: master NOT saved", "; ".join(found))
         return 1
 
     was = get_active_slice(before, ACTIVE_SEASON, ACTIVE_SEASON_TYPE)
@@ -257,14 +312,18 @@ def main():
 
     if args.extras and not args.dry_run:
         extras()
+        LAST_RUN.write_text(f"{GAME_DAY.date()}\n")
     print(f"done in {time.time() - started:.0f}s")
     return 0
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        code = main()
+        if LOCK.exists() and LOCK.read_text().strip() == str(os.getpid()):
+            LOCK.unlink()
+        sys.exit(code)
     except Exception as e:                                       # anything unexpected: say so, don't fail silently
         from health import notify
-        notify("Morning job crashed", f"{type(e).__name__}: {e}")
+        notify("Nightly job crashed", f"{type(e).__name__}: {e}")
         raise
