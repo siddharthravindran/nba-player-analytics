@@ -1411,6 +1411,73 @@ Votes since 2015-16 from Basketball-Reference (Coach of the Year since 2005-06).
 """
 
 
+def about_page(d):
+    """Who's behind the site, in brand terms only: what it is, what's on it, where the numbers come from, what it isn't."""
+    link = lambda href, t: f'<a href="{href}" style="color: {INK}; text-decoration: underline">{t}</a>'
+    pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
+             ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
+             ("players.html", "Players", "every rotation player, ranked by the wins he has added this season"),
+             ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
+             ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
+             ("method.html", "How it works", "how each award model is built, and how often it has been right in seasons it never saw")]
+    items = "".join(f'<li>{link(h, t)}: {e(w)}.</li>' for h, t, w in pages)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta("About · Nothing But Numbers", "An independent NBA stats site: the awards race, standings, contracts and trades, updated every night.", "about.html")}
+<title>About · Nothing But Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{CSS}
+.mcard ul{{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:#C9CDD4;font-size:15px}}</style>
+</head>
+<body>
+<div class="page"><div class="wrap" style="max-width: 760px">
+{nav("about")}
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">About</div>
+<h1>The NBA season, in numbers</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; color: {MUTED}">Nothing But Numbers is an independent NBA stats site.
+Every night after the games, it works out who is winning each award race, where every team is headed, and what every
+contract is worth.</p>
+</header>
+<section class="mcard">
+<h2>What's here</h2>
+<ul>{items}</ul>
+<p class="prose">Every player under contract has his own page too: find him with the search box at the top of any page.</p>
+</section>
+<section class="mcard">
+<h2>How it stays current</h2>
+<p class="prose">Everything updates at 11:30pm Pacific, once the night's games are final, with a backup run early the next
+morning. Each page says which night's games it counts. The award chances come from models trained on every vote since
+2015-16. They estimate what voters will do, which isn't always who has played best, so the awards page shows both.</p>
+</section>
+<section class="mcard">
+<h2>Where the numbers come from</h2>
+<p class="prose">Games and stats from NBA.com. Past award votes, the injury report and advanced stats from
+Basketball-Reference. Contracts from public contract data, draft pick ownership from RealGM, and betting market prices
+from Polymarket. The models, projections and contract values are this site's own.</p>
+</section>
+<section class="mcard">
+<h2>What it isn't</h2>
+<p class="prose">Nothing But Numbers is not affiliated with the NBA, its teams or its players. Team and player names are
+used only to say who the numbers are about. Nothing here is betting advice: a 30% chance means it fails seven times in ten.</p>
+</section>
+<section class="mcard">
+<h2>Get in touch</h2>
+<p class="prose">The easiest way is the weekly email: sign up below, and reply to any issue. Found a number that looks wrong?
+That's the most useful thing you can send.</p>
+</section>
+<footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
+Games through {day(d['today'])}.</footer>
+</div></div>
+</body>
+</html>
+"""
+
+
 TEAM_NAMES = None
 
 
@@ -3023,7 +3090,8 @@ def main():
         NAV_ON[0] = True
         for k, who in PP.roster(d, me).items():
             PLAYER_FILES[k] = PP.page_path(show(who["name"]))
-    pages = [(out, accent_names(page(d))), (out.with_name("method.html"), accent_names(method_page(d)))]
+    pages = [(out, accent_names(page(d))), (out.with_name("method.html"), accent_names(method_page(d))),
+             (out.with_name("about.html"), about_page(d))]
     if d.get("contracts") is not None:
         pages.append((out.with_name("contracts.html"), accent_names(contracts_page(d))))
     if d.get("standings") is not None:
@@ -3051,6 +3119,9 @@ def main():
         foot = text.rfind("<footer")
         if foot >= 0 and "method.html" not in text[foot:]:            # "How it works" lives in the footer now
             text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
+        foot = text.rfind("<footer")
+        if foot >= 0 and "about.html" not in text[foot:]:
+            text = text[:foot] + text[foot:].replace("</footer>", f' <a href="about.html" style="color: {MUTED}; text-decoration: underline">About</a>.</footer>', 1)
         foot = text.rfind("<footer")
         if foot >= 0 and 'id="signup"' not in text:                   # the homepage has its own signup card
             text = text[:foot] + signup() + "\n" + text[foot:]
@@ -3147,7 +3218,7 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"),
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("search.json"),
                                                        *sorted((out.parent / "players").glob("*.html")),
