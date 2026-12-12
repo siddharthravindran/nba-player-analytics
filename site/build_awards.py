@@ -191,8 +191,36 @@ def gather():
         d["changes"] = what_changed(df, d)
     except Exception as ex:
         print(f"⚠️ what-changed panel left out ({type(ex).__name__}: {ex})")
+    _apply_moves(d)
     print(f"gathered in {time.time() - started:.0f}s")
     return d
+
+
+def _apply_moves(d):
+    """Traded players who haven't played for their new team yet are still on the old one in the stats. Put them on
+    the new one on every page (team_projection.KNOWN_MOVES, the list the projections and the trade machine use), so
+    Players, Contracts, the award tables and the trade machine agree. Past days of the award history keep the team
+    he was on then."""
+    try:
+        import team_projection as TP
+    except Exception:
+        return
+    moves = {A.norm_name(n): t for n, t in TP.KNOWN_MOVES.items()}
+    if not moves:
+        return
+    for k, v in list(d.items()):
+        if not isinstance(v, pd.DataFrame) or "TEAM" not in v.columns:
+            continue
+        col = "Player" if "Player" in v.columns else "NAME" if "NAME" in v.columns else None
+        if col is None:
+            continue
+        new = v[col].map(lambda n: moves.get(A.norm_name(n)) if isinstance(n, str) else None)
+        if k == "hist":
+            new = new.where(v["DATE"] == v["DATE"].max())
+        if new.notna().any():
+            v = v.copy()
+            v.loc[new.notna(), "TEAM"] = new[new.notna()]
+            d[k] = v
 
 
 # ---------------------------------------------------------------- formatting
@@ -230,14 +258,32 @@ def last_name(name):
 
 # ---------------------------------------------------------------- pieces
 
+def signed(v, nd=1):
+    """+1.2 / −0.4, and 0.0 for anything that rounds to zero (never "-0.0")."""
+    t = f"{v:+.{nd}f}"
+    return f"{0:.{nd}f}" if float(t) == 0 else t
+
+
 def _fold(x):
     """Lowercase without accents, for search: "jokic" finds Jokić."""
     import unicodedata
     return unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower()
 
 
+# Player pages, the name links to them and the nav's search: off until they're reviewed (--players builds them anyway)
+PLAYER_PAGES = False
+PLAYER_FILES = {}           # norm_name -> players/<name>.html, filled in main() before any page is written
+
+
+def plink(name, style=""):
+    """A player's name, linked to his page when he has one."""
+    f = PLAYER_FILES.get(A.norm_name(name))
+    st = f' style="{style}"' if style else ""
+    return f'<a href="{f}" class="plink"{st}>{e(show(name))}</a>' if f else f'<span{st}>{e(show(name))}</span>'
+
+
 def name_cell(name, team):
-    return (f'<span role="cell" class="who">{e(show(name))} {team_tag(team)}</span>')
+    return (f'<span role="cell" class="who">{plink(name)} {team_tag(team)}</span>')
 
 
 def _lift(hex_color, floor=0.30):
@@ -295,7 +341,7 @@ def bars(rows, top):
     out = ""
     for name, team, v in rows:
         w = max(1, round(v / top * 100))
-        out += (f'<div class="bar"><div class="barline"><span>{e(show(name))} {team_tag(team)}</span>'
+        out += (f'<div class="bar"><div class="barline"><span>{plink(name)} {team_tag(team)}</span>'
                 f'<span class="num" style="font-size: 13px">{pct(v)[0]}</span></div>'
                 f'<div style="height: 2px; background: {LINE}" aria-hidden="true"><div style="height: 2px; background: #6EA8FF; width: {w}%"></div></div></div>')
     return out
@@ -629,7 +675,7 @@ function draw(key) {
   if (inj > 0 && inj <= r.days[r.days.length - 1]) {           // from here on the chances count the injury report
     const xi = x(inj).toFixed(1), right = inj > span / 2;
     g += `<line x1="${xi}" x2="${xi}" y1="20" y2="260" stroke="#7C828D" stroke-width="1" stroke-dasharray="1 3"/>`
-      + `<text x="${right ? +xi - 5 : +xi + 5}" y="16" fill="#7C828D" font-size="11" text-anchor="${right ? 'end' : 'start'}" font-family="JetBrains Mono, monospace">injuries and B-Ref stats counted from here</text>`; }
+      + `<text x="${right ? +xi - 5 : +xi + 5}" y="16" fill="#7C828D" font-size="11" text-anchor="${right ? 'end' : 'start'}" font-family="JetBrains Mono, monospace">model adds injury reports</text>`; }
   g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   document.getElementById('chart-svg').innerHTML = g;
@@ -1516,7 +1562,7 @@ def your_team(d):
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in sorted(d["standings"]["TEAM"], key=team_name))
     return f"""<section id="yourteam" class="card" style="display: none; flex-direction: column; gap: 8px"></section>
 <div id="pickteam" class="sub" style="display: none; align-items: center; gap: 10px; flex-wrap: wrap">
-<span>Follow your team to see it here first</span>
+<span id="picklabel">Follow your team to see it here first</span>
 <select id="followpick" aria-label="Follow a team" style="background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px"><option value="">Pick a team</option>{opts}</select></div>
 <script>
 (function () {{
@@ -1527,7 +1573,7 @@ def your_team(d):
   function draw() {{
     let t = null; try {{ t = localStorage.getItem(KEY); }} catch (e) {{}}
     const box = document.getElementById("yourteam"), pick = document.getElementById("pickteam");
-    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; return; }}
+    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; document.getElementById("picklabel").textContent = "Follow your team to see it here first"; return; }}
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
     const mv = x.mv ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw >= 0;
       return `<span style="color:${{up ? "#34D399" : "#F6AD55"}}">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}}</span> since yesterday: ${{esc(x.mv[2])}}`; }})() : "";
@@ -1535,13 +1581,16 @@ def your_team(d):
     box.innerHTML = `<div style="height:4px;background:linear-gradient(90deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%);border-radius:2px"></div>
 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
 <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D">Your team</div>
-<button id="unfollow" class="sub" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Change team</button></div>
+<span style="display:flex;gap:14px"><button id="changeteam" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Change team</button>
+<button id="unfollow" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Unfollow</button></span></div>
 <a href="${{x.page}}" class="tlink" style="font-size:22px;font-weight:700;color:#EEF0F3">${{esc(x.name)}} <span class="num" style="font-size:16px;color:#A3A8B2">${{x.w}}–${{x.l}}</span></a>
 <div style="font-size:15px;color:#A3A8B2;line-height:1.6">Projected <span class="num" style="color:#EEF0F3">${{x.pw}}–${{82 - x.pw}}</span> ·
 <span class="num" style="color:#EEF0F3">${{pc(x.po)}}</span> to make the playoffs · <span class="num" style="color:#EEF0F3">${{pc(x.title)}}</span> to win the title</div>
 ${{mv ? `<div class="sub" style="line-height:1.5">${{mv}}</div>` : ""}}
 ${{pl ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.7">${{pl}}</div>` : ""}}
 <a href="${{x.page}}" style="font-size:13px;color:#7C828D;text-decoration:underline">The ${{esc(x.name)}} page</a>`;
+    document.getElementById("changeteam").onclick = () => {{ pick.style.display = "flex"; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
+      document.getElementById("followpick").focus(); }};
     document.getElementById("unfollow").onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }};
   }}
   document.getElementById("followpick").onchange = function () {{
@@ -1627,10 +1676,10 @@ def team_page(d, t):
         order = now.groupby("Player")["CHANCE"].max().sort_values(ascending=False).index
         for n in order:
             g = now[now["Player"] == n].assign(O=lambda x: x["AWARD"].map(TEAM_RACES.index)).sort_values("O")
-            chips = " · ".join(f'{e(CHANGE_RACES[a])} <span class="num" style="color: {INK}">{pct(c)[0]}</span>'
+            chips = " · ".join(f'{e(CHANGE_RACES[a])}{" (any team)" if a in ("All-NBA", "All-Defensive", "All-Rookie") else ""} <span class="num" style="color: {INK}">{pct(c)[0]}</span>'
                                for a, c in zip(g["AWARD"], g["CHANCE"]))
             rows += (f'<div class="trow body tcand" style="grid-template-columns: minmax(140px, 220px) minmax(0, 1fr)">'
-                     f'<span class="who" style="font-weight: 500">{e(show(n))}</span><span style="color: {MUTED}; font-size: 13px">{chips}</span></div>')
+                     f'<span class="who" style="font-weight: 500">{plink(n)}</span><span style="color: {MUTED}; font-size: 13px">{chips}</span></div>')
         blocks.append(f'<section class="card">{section_head("Award candidates", "Each player’s chance in every race where it’s 5% or more, as of today. The awards page has the details")}'
                       f'<div class="tbl">{rows}</div></section>')
 
@@ -1651,10 +1700,10 @@ def team_page(d, t):
         out = (f' <span class="sub" title="Expected to miss the next {g} game{"s" if g != 1 else ""} (injury report)">'
                f'injured · out {g} more game{"s" if g != 1 else ""}</span>') if g else ""
         rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}">'
-                 f'<span role="cell" class="who">{e(show(x.NAME))}{out}</span>'
+                 f'<span role="cell" class="who">{plink(x.NAME)}{out}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if c is not None and pd.notna(c["AGE"]) else "—"}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{x.MPG:.0f}</span>'
-                 f'<span role="cell" class="num r">{x.R:+.1f}</span>'
+                 f'<span role="cell" class="num r">{signed(x.R)}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"]) if c is not None else "—"}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{c["THROUGH"] if c is not None else "—"}</span>'
                  + (f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if val >= 0 else "#F6AD55"}" '
@@ -1673,7 +1722,7 @@ def team_page(d, t):
             val = (round(c["WORTH_FULL_M"] + c["RESIGN_M"]) if abs(c["WORTH_FULL_M"] + c["RESIGN_M"]) >= 9.95 else round(c["WORTH_FULL_M"] + c["RESIGN_M"], 1)) - \
                 (round(c["OWED_FULL_M"]) if abs(c["OWED_FULL_M"]) >= 9.95 else round(c["OWED_FULL_M"], 1))
             rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}">'
-                     f'<span role="cell" class="who">{e(show(n))} <span class="sub">{note}</span></span>'
+                     f'<span role="cell" class="who">{plink(n)} <span class="sub">{note}</span></span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if pd.notna(c["AGE"]) else "—"}</span>'
                      f'<span role="cell" class="num r" style="color: {DIM}">—</span><span role="cell" class="num r" style="color: {DIM}">—</span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"])}</span>'
@@ -1757,18 +1806,18 @@ def players_page(d):
     """Every rotation player by the rating model: sortable by rating, offense, defense, wins so far and wins pace;
     a team filter and a name search."""
     t = d["players"].copy()
-    t = t.sort_values("RATING", ascending=False).reset_index(drop=True)
+    t = t.sort_values(["WINS", "RATING"], ascending=False).reset_index(drop=True)     # wins added: impact times minutes
     t["N"] = range(1, len(t) + 1)
     gp_max = int(t["GP"].max())
     cols = "34px minmax(0, 1fr) 40px 44px 64px 56px 56px 64px 64px"
     heads = ["GP", "Min", "Rating", "Off", "Def", "Wins", "Pace 82"]
     def hd(i, x):
-        on = " on" if x == "Rating" else ""
+        on = " on" if x == "Wins" else ""
         return (f'<span role="columnheader" class="r"><button class="sort{on}" data-col="{i}" style="--accent: #6EA8FF">'
                 f'{x}<span class="arrow" aria-hidden="true"></span></button></span>')
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
             f'<span role="columnheader">Player</span>' + "".join(hd(i, x) for i, x in enumerate(heads)) + "</div>")
-    sg = lambda v: f"{v:+.1f}"
+    sg = signed
     rows = ""
     for r in t.itertuples():
         team = r.TEAM
@@ -1781,7 +1830,7 @@ def players_page(d):
     teams = sorted(t["TEAM"].unique(), key=team_name)
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams if x in _ALL_TEAMS)
     top = t.iloc[0]
-    h = f"{last_name(show(top['Player']))} has been the best player this season"
+    h = f"{last_name(show(top['Player']))} has added the most wins this season"
     sub = (f"{show(top['Player'])} rates {top['RATING']:+.1f} points per 100 possessions better than an average player, "
            f"and has added {top['WINS']:.1f} wins so far. All {len(t)} rotation players, ranked.")
     return f"""<!doctype html>
@@ -1809,7 +1858,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 </header>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every rotation player", f"By rating; click a column to sort. Players with at least {int(gp_max * PLAYERS_MIN_GP_SHARE)} games (half the most anyone has played) and 10 minutes a game")}
+{section_head("Every rotation player", f"By wins added so far: rating times minutes played. Rating is per 100 possessions, so a player in a small role can rate high without adding many wins; click a column to sort. Players with at least {int(gp_max * PLAYERS_MIN_GP_SHARE)} games (half the most anyone has played) and 10 minutes a game")}
 <div style="display: flex; gap: 10px; flex-wrap: wrap">
 <input id="q" type="search" placeholder="Find a player" aria-label="Find a player">
 <select id="team" aria-label="Team"><option value="">All teams</option>{opts}</select></div>
@@ -1840,7 +1889,10 @@ function filt() {{
 }}
 q.addEventListener('input', filt); tm.addEventListener('change', filt);
 const tb = document.querySelector('.tpl'), btns = tb.querySelectorAll('button.sort');
+const cap = tb.closest('section').querySelector('.sub'), capRest = cap.textContent.replace(/^By wins added so far/, '');
+const capName = {{GP: 'games played', Min: 'minutes a game', Rating: 'rating', Off: 'offense', Def: 'defense', Wins: 'wins added so far', 'Pace 82': 'wins at his pace over 82'}};
 btns.forEach(b => b.addEventListener('click', () => {{
+  setTimeout(() => {{ cap.textContent = 'By ' + capName[b.textContent.trim()] + (b.classList.contains('up') ? ', lowest first' : '') + capRest; }});
   const col = +b.dataset.col, rows = [...tb.querySelectorAll('.trow.body')];
   const flip = b.classList.contains('on') && !b.classList.contains('up');
   btns.forEach(o => o.classList.remove('on', 'up')); b.classList.add('on'); if (flip) b.classList.add('up');
@@ -2051,6 +2103,33 @@ def _game_lines(since, today):
     return out
 
 
+CLUTCH_DAILY = ROOT / "data" / "clutch_daily.parquet"
+
+
+def _clutch_nights(d, prev, today):
+    """{player: what changed in his clutch numbers since prev}: last night's clutch points, minutes and points added,
+    from the season totals saved each day (data/clutch_daily.parquet); "no clutch minutes last night" when they
+    didn't move. Empty until two days are saved."""
+    c = d.get("clutch")
+    if c is None or not len(c):
+        return {}
+    now = c[["Player", "GP", "MIN", "PTS", "PTS_ADDED"]].assign(DATE=pd.Timestamp(today))
+    old = pd.read_parquet(CLUTCH_DAILY) if CLUTCH_DAILY.exists() else now.iloc[:0]
+    pd.concat([old[old["DATE"] != pd.Timestamp(today)], now], ignore_index=True).to_parquet(CLUTCH_DAILY, index=False)
+    was = old[old["DATE"] == pd.Timestamp(prev)].set_index("Player") if prev is not None else old.iloc[:0]
+    if was.empty:
+        return {}
+    out = {}
+    for r in now.itertuples():
+        if r.Player not in was.index:
+            continue
+        b = was.loc[r.Player]
+        dm, dp, da = r.MIN - b["MIN"], int(r.PTS - b["PTS"]), r.PTS_ADDED - b["PTS_ADDED"]
+        out[r.Player] = ("no clutch minutes last night" if dm < 0.05 else
+                         f"clutch last night: {dp} point{'s' if dp != 1 else ''} in {dm:.0f} min, {da:+.1f} added")
+    return out
+
+
 def what_changed(df, d):
     """Since the previous day: the biggest award moves (with last night's line) and projection moves (with why)."""
     hist, today = d["hist"], d["today"]
@@ -2066,16 +2145,32 @@ def what_changed(df, d):
         h = hist[hist["AWARD"].isin(CHANGE_RACES) & hist["DATE"].isin([prev, today])]
         w = h.pivot_table(index=["AWARD", "Player"], columns="DATE", values="CHANCE").fillna(0.0)
         w["DELTA"] = w[today] - w[prev]
+        full = w.copy()
+        clutch = _clutch_nights(d, prev, today)
+        conf = d["standings"].set_index("TEAM")["CONF"].to_dict() if d.get("standings") is not None else {}
         w = w[w["DELTA"].abs() >= CHANGE_MIN_PTS].reset_index()
         w = w.reindex(w["DELTA"].abs().sort_values(ascending=False).index).drop_duplicates("Player").head(CHANGE_TOP)
         team = h[h["DATE"] == today].drop_duplicates("Player").set_index("Player")["TEAM"]
         for r in w.itertuples():
             n = r.Player
             why = lines.get(n)
-            if why is not None:
+            if r.AWARD == "Clutch Player of the Year" and n in clutch:
+                why = clutch[n]                      # the clutch race moves on clutch minutes, not the whole game
+            elif why is not None:
                 why = why[1] if r.AWARD in ("Defensive Player of the Year", "All-Defensive") else why[0]
             else:
-                why = (f"out, {int(ab_now[n])} more game{'s' if int(ab_now[n]) != 1 else ''}" if n in ab_now else "didn't play")
+                why = (f"didn’t play (out {int(ab_now[n])} more game{'s' if int(ab_now[n]) != 1 else ''})" if n in ab_now else "didn’t play")
+                # he sat, so the move came from the others in his race (his conference, for All-Star)
+                rr = full.loc[r.AWARD].assign(TEAM=lambda x: x.index.map(team))
+                if r.AWARD == "All-Star" and conf:
+                    rr = rr[rr["TEAM"].map(conf) == conf.get(team.get(n))]
+                rr = rr.drop(n, errors="ignore")
+                other = rr[rr["DELTA"] < -0.005].sort_values("DELTA") if r.DELTA > 0 else rr[rr["DELTA"] > 0.005].sort_values("DELTA", ascending=False)
+                if len(other):
+                    o = other.index[0]
+                    mate = ", his teammate," if team.get(o) == team.get(n) else ""
+                    why += (f"; up as others slipped, {last_name(show(o))}{mate} the most" if r.DELTA > 0
+                            else f"; down as others gained, {last_name(show(o))}{mate} the most")
             awards.append(dict(name=show(n), team=team.get(n, ""), race=CHANGE_RACES[r.AWARD],
                                before=float(w.loc[r.Index, prev]),
                                after=float(w.loc[r.Index, today]), why=why))
@@ -2224,6 +2319,20 @@ TRADE_BENCH_AFTER = 7
 PICK_MARKET_WEIGHT = 0.08
 
 
+def cba_data():
+    """The 2023 CBA's trade rules for the trade machine, from trade_fit (2026-27 cap, tax and aprons as the league set
+    them; the matching band grows with the cap; HARD_CAPS: teams that triggered one can't go above that apron this
+    season). Payroll: everyone a team pays this season in the contract data (trade_fit's PAYROLL_M). Left out: roster
+    size (some teams' lists carry two-way and waived deals) and when a player signed (not in the data)."""
+    import trade_fit as F
+    import trade_value as T
+    c = pd.read_parquet(ROOT / "data" / "bbref_contracts_current.parquet")
+    c = c[c["SEASON"] == SEASON].assign(TEAM=lambda x: x["Tm"].replace(T.BBR_TEAM))
+    pay = (c.groupby("TEAM")["Salary"].sum() / 1e6).round(2).to_dict()
+    return dict(cap=round(F.CAP_M, 3), tax=F.TAX_M, apron1=F.FIRST_APRON_M, apron2=F.SECOND_APRON_M, band=round(F.BAND_M, 3),
+                pay=pay, hard=F.HARD_CAPS)
+
+
 def trade_data(model, df, proj, d):
     """Everything trade.html needs, small enough to embed: players under contract, each team's picks, games left."""
     from draft_picks import slot_values, pick_odds
@@ -2272,7 +2381,7 @@ def trade_data(model, df, proj, d):
     teams = {t: dict(name=team_name(t), w=int(st.at[t, "W"]), l=int(st.at[t, "L"]), proj=round(float(st.at[t, "PROJ_W"]), 1),
                      left=int(left[t]), bench=round(bench.get(t, 0.0), 2), page=team_file(t)) for t in st.index}
     return dict(players=players, picks=picks, slot=slot_m, teams=teams, k=TRADE_K, match=SALARY_MATCH, cushion=SALARY_CUSHION_M,
-                pick_w=PICK_MARKET_WEIGHT)
+                pick_w=PICK_MARKET_WEIGHT, cba=cba_data())
 
 
 def trade_page(d):
@@ -2333,6 +2442,9 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check a player or pick on either side.</p>
 <div><button id="share" class="pill" style="display: none">Copy link to this trade</button></div>
+<div id="sticky" style="display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(13,14,17,.96); border-top: 1px solid {LINE};
+padding: 12px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 15px">
+<span id="sticky-text"></span><a href="#verdict" style="font-size: 13px; color: {MUTED}; text-decoration: underline; white-space: nowrap">Details ↑</a></div>
 <div class="res" id="res"></div>
 </section>
 <section class="side" style="max-width: 760px">
@@ -2444,7 +2556,7 @@ function protectRow(key, t) {{
 function asset(key) {{
   if (key[0] === "p") {{ const p = P[+key.slice(1)]; return {{name: p.name, val: p.val, sal: p.sal, p}}; }}
   const t = key.slice(1).split("|")[0];
-  return {{name: pickName(key), val: pickVal(key), sal: 0}};
+  return {{name: pickName(key), val: pickVal(key), sal: 0, key}};
 }}
 function delta(team, moves) {{
   let s = 0;
@@ -2455,22 +2567,63 @@ function delta(team, moves) {{
   }}
   return D.k * s;
 }}
+// CBA checks, one team's side. Salary matching by where the team's payroll lands after the trade: under the cap,
+// anything fits; under the first apron, the 2023 CBA's brackets; over the first apron, no more salary in than out;
+// over the second, also no combining salaries to bring in one bigger one, and no trading the 1st seven drafts out.
+// Stepien: no trade that leaves a team without a 1st in two straight future drafts. Returns the reasons it fails.
+const C = D.cba, payroll = t => C.pay[t] != null ? C.pay[t] : P.filter(p => p.team === t).reduce((a, p) => a + p.sal, 0);
+const tier = x => x > C.apron2 ? "over the 2nd apron" : x > C.apron1 ? "over the 1st apron" : x > C.tax ? "over the tax" : x > C.cap ? "over the cap" : "under the cap";
+function cbaCheck(t, give, get, out, inn) {{
+  const why = [], after = payroll(t) - out + inn, ps = xs => xs.filter(x => x.p).map(x => x.p.sal);
+  if (after > C.cap && inn > out + 1e-6) {{
+    let room;
+    if (after > C.apron1) room = out;
+    else room = Math.max(Math.min(2 * out + 0.25, out + C.band), 1.25 * out + 0.25);   // trade_fit.max_incoming
+    if (inn > room + 1e-6) why.push(after > C.apron1
+      ? `would end ${{tier(after)}}, where a team can’t take back more salary than it sends (${{fmt(inn)}} in, ${{fmt(out)}} out).`
+      : out < 0.05 ? `are over the cap after this, so they can’t take on salary (${{fmt(inn)}}) without sending some back.`
+      : `can take back at most ${{fmt(room)}} for ${{fmt(out)}} sent, and this brings in ${{fmt(inn)}}.`);
+  }}
+  const hc = C.hard[t];
+  if (hc && after > (hc === "second" ? C.apron2 : C.apron1) + 1e-6)
+    why.push(`are hard-capped at the ${{hc}} apron this season (they used an exception that triggers it), and this would put them at ${{fmt(after)}}.`);
+  if (after > C.apron2 && ps(give).length > 1 && Math.max(0, ...ps(get)) > Math.max(0, ...ps(give)) + 1e-6)
+    why.push(`would end over the 2nd apron, where a team can’t combine players’ salaries to bring in a bigger one.`);
+  const yrs = [...new Set(Object.values(D.picks).flat().map(q => q[2]))].sort(), last = yrs[yrs.length - 1];
+  if (after > C.apron2 && give.some(x => x.key && pick(x.key)[3] === 1 && pick(x.key)[2] === last))
+    why.push(`would end over the 2nd apron, which freezes its ${{last}} 1st: it can’t be traded.`);
+  const firsts = (keys) => new Set(keys.filter(k => pick(k)[3] === 1).map(k => pick(k)[2]));
+  const mine = (D.picks[t] || []).map((q, j) => `k${{t}}|${{j}}`);
+  const gave = new Set(give.filter(x => x.key).map(x => x.key)), got = get.filter(x => x.key).map(x => x.key);
+  const before = firsts(mine), now = firsts([...mine.filter(k => !gave.has(k)), ...got]);
+  for (let i = 0; i + 1 < yrs.length; i++) {{
+    const [y1, y2] = [yrs[i], yrs[i + 1]];
+    if (!now.has(y1) && !now.has(y2) && (before.has(y1) || before.has(y2))) {{
+      why.push(`would have no 1st-round pick in ${{y1}} or ${{y2}}, which the Stepien rule doesn’t allow.`); break; }}
+  }}
+  return why;
+}}
 function calc() {{
   const ta = $("ta").value, tb = $("tb").value, res = $("res");
   if (ta === tb) {{ $("verdict").textContent = "Pick two different teams."; res.innerHTML = ""; return; }}
   const A = [...sel.a].map(asset), B = [...sel.b].map(asset);
-  if (!A.length && !B.length) {{ $("verdict").textContent = "Check a player or pick on either side."; res.innerHTML = ""; return; }}
+  if (!A.length && !B.length) {{ $("verdict").textContent = "Check a player or pick on either side."; res.innerHTML = ""; saveLink(); return; }}
+  if (!A.length || !B.length) {{ $("verdict").textContent = "Now add what the " + D.teams[A.length ? tb : ta].name + " send back: a trade needs something going each way.";
+    res.innerHTML = ""; saveLink(); return; }}
   const moves = [...A.filter(x => x.p).map(x => [x.p, ta, tb]), ...B.filter(x => x.p).map(x => [x.p, tb, ta])];
   const sum = (xs, f) => xs.reduce((a, x) => a + x[f], 0);
   const side = (t, give, get) => {{
-    const out = sum(give, "sal"), inn = sum(get, "sal"), room = D.match * out + D.cushion;
-    const ok = inn <= out || inn <= room;
+    const out = sum(give, "sal"), inn = sum(get, "sal");
     const net = sum(get, "val") - sum(give, "val"), T = D.teams[t], dw = delta(t, moves), after = T.proj + dw;
-    return {{t, net, ok, inn, out, room, T, dw, after, give, get}};
+    const why = cbaCheck(t, give, get, out, inn);
+    return {{t, net, ok: !why.length, why, inn, out, T, dw, after, give, get}};
   }};
   const a = side(ta, A, B), b = side(tb, B, A);
-  const win = a.net >= b.net ? a : b, by = Math.abs(a.net);
-  $("verdict").innerHTML = by < 5 ? `About even: within ${{fmt(by)}} either way.`
+  const win = a.net >= b.net ? a : b, by = Math.abs(a.net), bad = [...a.why.map(w => [a, w]), ...b.why.map(w => [b, w])];
+  $("verdict").innerHTML = bad.length
+    ? `<span style="color:#F6AD55">This trade doesn’t work under the CBA.</span> <span style="font-size:16px;color:{MUTED}">`
+      + bad.map(([x, w]) => `The ${{x.T.name}} ${{w}}`).join(" ") + ` The values below are as if it were allowed.</span>`
+    : by < 5 ? `About even: within ${{fmt(by)}} either way.`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
   const card = x => `<div class="card"><div class="sub">${{x.T.name}}</div>
 <div class="big num" style="color:${{x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
@@ -2478,9 +2631,11 @@ function calc() {{
 <div class="kv"><span>Gives</span><b>${{x.give.map(g => g.name).join(", ") || "nothing"}}</b></div>
 <div class="kv"><span>Value in / out</span><b class="num">${{fmt(sum(x.get, "val"), 1)}} / ${{fmt(sum(x.give, "val"), 1)}}</b></div>
 <div class="kv"><span>Salary in / out</span><b class="num">${{fmt(x.inn)}} / ${{fmt(x.out)}}</b></div>
-<div class="kv"><span>Salary check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "takes in " + fmt(x.inn - x.room) + " too much"}}</b></div>
+<div class="kv"><span>CBA check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "doesn’t work"}}</b></div>
+<div class="kv"><span>Payroll after</span><b class="num">${{fmt(payroll(x.t) - x.out + x.inn)}} <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn)}}</span></b></div>
 <div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div></div>`;
   res.innerHTML = card(a) + card(b);
+  $("sticky-text").innerHTML = $("verdict").innerHTML;
   saveLink();
   if (window.trackVerdict) trackVerdict();
 }}
@@ -2514,6 +2669,8 @@ function loadLink(q) {{
   }}
   if (q.get("picks") === "model") {{ PW = 1; document.querySelectorAll(".pw").forEach(x => x.setAttribute("aria-pressed", x.dataset.w === "model" ? "true" : "false")); }}
 }}
+// the verdict pinned to the bottom of the screen while it's scrolled out of view (picking players happens below it)
+new IntersectionObserver(([en]) => {{ $("sticky").style.display = en.isIntersecting || !$("res").innerHTML ? "none" : "flex"; }}).observe($("verdict"));
 $("share").onclick = () => {{
   const done = () => {{ $("share").textContent = "Link copied"; setTimeout(() => $("share").textContent = "Copy link to this trade", 2000); }};
   (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(done, () => prompt("Copy this link", location.href));
@@ -2552,13 +2709,52 @@ def _md(t):
     return re.sub(r"\[(.+?)\]\((.+?)\)", r'<a href="\2" style="color: #EEF0F3; text-decoration: underline">\1</a>', t)
 
 
+def search_index(d):
+    """Every player with a page and every team, for the nav's search box: [[label, file, team]]."""
+    names = {}
+    for src, col in ((d.get("contracts"), "Player"), (d.get("players"), "Player")):
+        if src is not None:
+            for r in src.itertuples():
+                k = A.norm_name(getattr(r, col))
+                if k in PLAYER_FILES and k not in names:
+                    names[k] = [accent_names(show(getattr(r, col))), PLAYER_FILES[k], r.TEAM]
+    rows = list(names.values()) + [[team_name(t), team_file(t), "team"] for t in _ALL_TEAMS]
+    return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+
+
+NAV_SEARCH = """<div class="navs" style="position: relative"><input id="navq" type="search" placeholder="Search players, teams" autocomplete="off"
+aria-label="Search players and teams" style="width: 190px; background: #14161B; border: 1px solid #23262D; border-radius: 8px; color: #EEF0F3;
+font: inherit; font-size: 13px; padding: 6px 10px"><div id="navr" hidden style="position: absolute; right: 0; top: 36px; z-index: 30; min-width: 260px;
+background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px; display: flex; flex-direction: column"></div></div>
+<script>(function () {
+  var q = document.getElementById("navq"), box = document.getElementById("navr"), all = null, hits = [];
+  var fold = function (x) { return x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); };
+  function load() { if (!all) { all = []; fetch("search.json").then(function (r) { return r.json(); }).then(function (j) { all = j; show(); }); } }
+  function show() {
+    var v = fold(q.value.trim());
+    if (!v) { box.hidden = true; return; }
+    hits = all.filter(function (x) { return fold(x[0]).split(/[ .'-]+/).some(function (w) { return w.indexOf(v) === 0; }) || fold(x[0]).indexOf(v) === 0; }).slice(0, 8);
+    box.innerHTML = hits.length ? hits.map(function (x, i) { return '<a href="' + x[1] + '" style="padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px"' + (i ? '' : ' class="navhit"') + '><span style="color: #EEF0F3">' + x[0].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</span><span style="color: #7C828D; font-size: 12px">' + (x[2] === "team" ? "team" : x[2]) + '</span></a>'; }).join("")
+      : '<span style="padding: 7px 10px; color: #7C828D">No player or team by that name</span>';
+    box.hidden = false;
+  }
+  q.addEventListener("focus", load);
+  q.addEventListener("input", function () { load(); show(); });
+  q.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && hits.length) location.href = hits[0][1]; if (ev.key === "Escape") { q.value = ""; box.hidden = true; } });
+  document.addEventListener("click", function (ev) { if (!ev.target.closest(".navs")) box.hidden = true; });
+})();</script>"""
+
+
+NAV_ON = [False]            # the search box, with the player pages
+
+
 def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div style="display: flex; gap: 24px; flex-wrap: wrap">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
+            f'<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: center">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
             f'{link("players.html", "Players", "players")}{link("contracts.html", "Contracts", "contracts")}'
-            f'{link("trade.html", "Trade machine", "trade")}</div></nav>')
+            f'{link("trade.html", "Trade machine", "trade")}{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>')
 
 
 # ---------------------------------------------------------------- page
@@ -2566,6 +2762,7 @@ def nav(here):
 CSS = """
 body{margin:0;background:#0C0D10}
 a{color:#A3A8B2;text-decoration:none}a:hover{color:#EEF0F3}
+a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,168,178,.35);text-underline-offset:3px}a.plink:hover{text-decoration-color:currentColor}
 .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .page{font-family:Inter,system-ui,sans-serif;color:#EEF0F3;background:#0C0D10;padding:40px 24px 64px;box-sizing:border-box}
 .wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
@@ -2715,6 +2912,9 @@ def page(d):
 </div>
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
+<p class="sub" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The dotted line is Dec 9, when the model started counting
+the injury report and Basketball-Reference's stats. There are no saved reports from before, so earlier days run without them,
+and part of the move at that line is the model knowing more, not only the games.</p>
 </div>
 <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-direction: column; gap: 3px"><h2 id="today-title">Today</h2><div class="sub" id="today-sub"></div></div>
@@ -2792,11 +2992,19 @@ Early in the season a hot or cold week moves these a lot. <a href="method.html" 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=str(SITE / "index.html"))
+    ap.add_argument("--players", action="store_true", help="build the player pages, links and search even while PLAYER_PAGES is off")
     ap.add_argument("--publish", action="store_true", help="commit and push the page (only with the default --out)")
     args = ap.parse_args()
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     d = gather()
+    import player_pages as PP
+    me = sys.modules[__name__]
+    players_on = PLAYER_PAGES or args.players
+    if players_on:
+        NAV_ON[0] = True
+        for k, who in PP.roster(d, me).items():
+            PLAYER_FILES[k] = PP.page_path(show(who["name"]))
     pages = [(out, accent_names(page(d))), (out.with_name("method.html"), accent_names(method_page(d)))]
     if d.get("contracts") is not None:
         pages.append((out.with_name("contracts.html"), accent_names(contracts_page(d))))
@@ -2812,12 +3020,23 @@ def main():
                 pages.append((out.with_name(team_file(t)), accent_names(team_page(d, t))))
             except Exception as ex:
                 print(f"⚠️ {t} page left out ({type(ex).__name__}: {ex})")
+    if players_on:
+        try:
+            master = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
+            for rel, text in PP.build(d, me, master):
+                pages.append((out.parent / rel, accent_names(text)))
+        except Exception as ex:
+            print(f"⚠️ player pages left out ({type(ex).__name__}: {ex})")
+        (out.parent / "search.json").write_text(search_index(d))
     for path, text in pages:
+        path.parent.mkdir(parents=True, exist_ok=True)
         foot = text.rfind("<footer")
         if foot >= 0 and "method.html" not in text[foot:]:            # "How it works" lives in the footer now
             text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
         path.write_text(with_counter(text))
-        print(f"wrote {path}")
+        if path.parent == out.parent:
+            print(f"wrote {path}")
+    print(f"wrote {sum(1 for x, _ in pages if x.parent != out.parent)} player pages")
     if args.publish:
         # hold the publish when today's numbers are broken (the site keeps yesterday's); warnings still go out
         sys.path.insert(0, str(ROOT / "pipeline"))
@@ -2880,7 +3099,8 @@ def publish(out):
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
-                                                       out.with_name("players.html"),
+                                                       out.with_name("players.html"), out.with_name("search.json"),
+                                                       *sorted((out.parent / "players").glob("*.html")),
                                                        *[out.with_name(team_file(t)) for t in _ALL_TEAMS])
            if f.exists()]
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
