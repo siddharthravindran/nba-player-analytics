@@ -2930,6 +2930,7 @@ and part of the move at that line is the model knowing more, not only the games.
 </div>
 </section>
 <div id="changes">{changes_card(d, "awards")}</div>
+{signup(big=True)}
 
 <section class="pair view" data-view="mvp" id="mvp-views">
 <div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it', ACCENT['mvp'])}{mvp_t}</div>
@@ -3039,6 +3040,9 @@ def main():
         foot = text.rfind("<footer")
         if foot >= 0 and "method.html" not in text[foot:]:            # "How it works" lives in the footer now
             text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
+        foot = text.rfind("<footer")
+        if foot >= 0 and 'id="signup"' not in text:                   # the homepage has its own signup card
+            text = text[:foot] + signup() + "\n" + text[foot:]
         path.write_text(with_counter(text))
         if path.parent == out.parent:
             print(f"wrote {path}")
@@ -3085,6 +3089,35 @@ COUNTER_EVENTS = """<script>
   window.trackVerdict = function () { if (!window._tv) { window._tv = 1; ev("trade/verdict"); } };
 })();
 </script>"""
+
+
+# Buttondown (buttondown.com): the newsletter. Its username is the part after buttondown.com/ in the newsletter's
+# address; empty means no signup form on the pages.
+BUTTONDOWN = ""
+SIGNUP_PITCH = "The awards race in your inbox, once a week: the biggest moves, who's rising and why. Free."
+
+
+def signup(big=False):
+    """The email signup form: a card on the homepage (big), a line above the footer everywhere else."""
+    if not BUTTONDOWN:
+        return ""
+    form = (f'<form action="https://buttondown.com/api/emails/embed-subscribe/{BUTTONDOWN}" method="post" target="_blank" '
+            f'style="display: flex; gap: 8px; flex-wrap: wrap; margin: 0">'
+            f'<input type="email" name="email" required placeholder="you@example.com" aria-label="Email address" autocomplete="email" '
+            f'style="flex: 1 1 220px; min-width: 0; background: #0C0D10; border: 1px solid {LINE}; border-radius: 6px; color: {INK}; '
+            f'padding: 10px 12px; font: inherit; font-size: 14px">'
+            f'<input type="hidden" name="embed" value="1">'
+            f'<button type="submit" style="background: {INK}; color: #0C0D10; border: 0; border-radius: 6px; padding: 10px 16px; '
+            f'font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Get the email</button></form>')
+    if big:
+        return (f'<section id="signup" style="border: 1px solid {LINE}; border-radius: 10px; padding: 20px 22px; display: flex; '
+                f'flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between">'
+                f'<div style="flex: 1 1 300px"><h2 style="margin: 0 0 4px">Follow the race by email</h2>'
+                f'<div class="sub" style="line-height: 1.5">{SIGNUP_PITCH}</div></div>'
+                f'<div style="flex: 1 1 340px">{form}</div></section>')
+    return (f'<div class="signup" style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; '
+            f'border-top: 1px solid {LINE}; padding: 20px 0 4px; font-size: 14px; color: {MUTED}">'
+            f'<span style="flex: 1 1 280px">{SIGNUP_PITCH}</span><div style="flex: 1 1 340px">{form}</div></div>')
 
 
 def with_counter(text):
