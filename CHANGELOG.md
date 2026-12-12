@@ -1,0 +1,47 @@
+# Changelog: Nothing But Numbers
+
+What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
+Code-level detail is in the git history; this is the readable version.
+
+## Not live yet
+- **Player pages.** One page for every player under contract (430): his award chances and how they moved, his rating,
+  his contract year by year and what it's worth, a link to build a trade with him, and stats by season. Every
+  player's name across the site links to his page, and a search box in the menu finds any player or team.
+
+## Dec 11, 2026
+- **The trade machine follows the CBA.** Trades that break salary matching, the apron rules, a team's hard cap or the
+  Stepien rule are flagged with the reason. Each team's card shows its payroll after the trade and where it lands
+  (over the cap, over the first apron and so on).
+- **The trade machine needs two sides.** A trade with nothing going one way asks for the other side instead of naming
+  a winner. On a phone, the verdict stays pinned at the bottom while you pick players.
+- **Rosters agree across pages.** Players traded but not yet playing for their new team (Poole, Murphy, Porter Jr.,
+  Mann) show on their new team everywhere, not only in the trade machine.
+- **Players page ranks by wins added** (impact times minutes played), not impact per possession alone, so a
+  role player in 20 minutes a game doesn't rank as a top-20 player.
+- **What changed today explains itself better.** A player who didn't play but moved gets the real reason (others in
+  the race slipped or gained). Clutch Player of the Year moves show last night's clutch numbers, not the whole game.
+- **All-Defensive model rebuilt.** It reads steals, blocks and other defensive counts per 36 minutes, so heavy minutes
+  don't pass for defense, and uses our own defensive score. It now gets 36 of 55 past First Team spots right, up
+  from 31.
+- **Follow your team.** A Follow button on each team page; the homepage then leads with that team. No account needed.
+- **Shareable trades.** Every trade has its own link, with a Copy link button.
+- **A "Today" summary** of the day's biggest moves under the homepage headline.
+- **Team colors** for every team page, in both of each team's colors.
+- **Players page:** every rotation player, sortable and searchable.
+- **New address:** nothingbutnumbers.net (old links still work).
+- **Past award chances recomputed** to count long injuries that were public at the time, so the history doesn't
+  overreact (Cade Cunningham's December).
+- **Updates now run at 11:30pm Pacific,** after the night's games finish, with a 4am backup.
+- **Contracts page:** totals that add up (worth minus owed equals value), salary by season on hover.
+
+## Dec 9–10, 2026
+- **Trade machine** (first version): pick two teams, see who wins on contract value and projected wins.
+- **Team pages** for all 30 teams: projection, award candidates, roster with contracts, draft picks, style changes.
+- **Contracts page:** every contract ranked by value, best and worst.
+- **Standings page:** projected records, playoff and title odds.
+- **Award chances count the injury report** from Dec 9 on.
+
+## Dec 7–8, 2026
+- **Launch:** the awards race page, with every major award (MVP, Defensive Player, Rookie, Most Improved, Sixth Man,
+  Clutch, Coach of the Year, All-NBA, All-Defensive, All-Star, All-Rookie), a chart of how each race moved, and a
+  How it works page.
