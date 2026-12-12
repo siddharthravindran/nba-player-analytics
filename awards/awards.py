@@ -52,7 +52,7 @@ VOTER_STATS = ["PTS", "REB", "AST", "STL", "BLK", "TS_PCT", "USG_PCT", "MIN", "W
 LABELS = {"PTS": "scoring", "REB": "rebounds", "AST": "assists", "STL": "steals", "BLK": "blocks",
           "TS_PCT": "efficiency", "USG_PCT": "usage", "MIN": "minutes", "W_PCT": "team record", "PIE": "all-round production",
           "BBR_BPM": "BPM", "GP_SHARE": "games played", "RATING": "impact rating", "WINS_PACE": "wins added",
-          "PRIOR": "past selections"}
+          "PRIOR": "past selections", "MU_DIFFICULTY_PER_100": "who he guards", "MU_TOP_SHARE_PCT": "time on top scorers"}
 # Defensive win shares are Basketball-Reference's season total (BBR_DWS), not the master's DEF_WS: that is the NBA's
 # per-game figure (short samples top it) and is empty for 2023-24. All-Defensive picks 2015-16 to 2025-26: 74 of 110
 # (DEF_WS: 75; one spot, 2020-21, is noise), and voters' weight on it doubles.
@@ -66,7 +66,14 @@ DEFENSE_STATS = ["STL", "BLK", "DEFLECTIONS", "CONTESTED_SHOTS", "CHARGES_DRAWN"
 # seasons flatters it a little. Tried and dropped: "a veteran never named to a team" (6 of the last 23 first-timers had
 # 5+ seasons without one; +2 spots, likely luck).
 ALLDEF_PER36 = ["STL", "BLK", "DEFLECTIONS", "CONTESTED_SHOTS", "CHARGES_DRAWN"]
-ALLDEF_STATS = [f"{c}_36" if c in ALLDEF_PER36 else c for c in DEFENSE_STATS] + ["DSCORE"]
+# Then who he guards (Dec 11 test, same way): matchup difficulty and time on opponents' top scorers (2017-18 on; earlier
+# seasons read as average), with steals and deflections per 36 left to DSCORE's activity part. Spots 76 of 110 (from 74),
+# First Team 34 of 55 (from 36): the same within luck, 2015-16 and 2016-17 unchanged at 11 of 20. Kept because it is what
+# voters reward (the hard assignment) and it stops gambling for steals from passing as defense: Doncic 2026-27 10.7%,
+# 18th -> 6.4%, 26th (he guards the 141st-hardest assignment). With steals per 36 kept: 77 spots, 33 First Team, 9.0%.
+ALLDEF_MATCHUPS = ["MU_DIFFICULTY_PER_100", "MU_TOP_SHARE_PCT"]
+ALLDEF_STATS = ([f"{c}_36" if c in ALLDEF_PER36 else c for c in DEFENSE_STATS if c not in ("STL", "DEFLECTIONS")]
+                + ["DSCORE"] + ALLDEF_MATCHUPS)
 DSCORE_CACHE = Path(__file__).resolve().parents[1] / "data" / "alldef_dscore.parquet"   # finished seasons: computed once
 LABELS.update({"DSCORE": "our defensive score", "STL_36": "steals per 36", "BLK_36": "blocks per 36",
                "DEFLECTIONS_36": "deflections per 36", "CONTESTED_SHOTS_36": "shots contested per 36",
