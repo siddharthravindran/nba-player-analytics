@@ -3280,10 +3280,13 @@ def main():
         foot = text.rfind("<footer")
         if foot >= 0:                                                 # the homepage's card is two screens down; one more at the end
             text = text[:foot] + signup() + "\n" + text[foot:]
-        path.write_text(with_counter(text))
+        path.write_text(with_counter(with_icons(text)))
         if path.parent == out.parent:
             print(f"wrote {path}")
     print(f"wrote {sum(1 for x, _ in pages if x.parent != out.parent)} player pages")
+    import shutil
+    for f in (ROOT / "site" / "icons").glob("*"):                 # the site icon, at the site's root
+        shutil.copy(f, out.parent / f.name)
     if CARDS[0] is not None:
         label = "Games through " + day(d["today"])
         print(f"drew {CARDS[0].write(label)} share cards")
@@ -3361,6 +3364,15 @@ def signup(big=False):
             f'<span style="flex: 1 1 280px">{SIGNUP_PITCH}</span><div style="flex: 1 1 340px">{form}</div></div>')
 
 
+ICON_TAGS = ('<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">\n'
+             '<link rel="apple-touch-icon" href="/apple-touch-icon.png">')
+
+
+def with_icons(text):
+    """The site icon (site/icons, a placeholder until a designed logo) on every page."""
+    return text if 'rel="icon"' in text else text.replace("</head>", ICON_TAGS + "\n</head>", 1)
+
+
 def with_counter(text):
     if not GOATCOUNTER:
         return text
@@ -3381,6 +3393,7 @@ def publish(out):
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("search.json"),
                                                        *sorted((out.parent / "cards").glob("*")),
+                                                       *[out.parent / f.name for f in (ROOT / "site" / "icons").glob("*")],
                                                        *sorted((out.parent / "players").glob("*.html")),
                                                        *[out.with_name(team_file(t)) for t in _ALL_TEAMS])
            if f.exists()]
