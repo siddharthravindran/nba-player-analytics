@@ -2332,6 +2332,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <button class="pill pw" data-w="market" aria-pressed="true">as teams trade them</button>
 <button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check a player or pick on either side.</p>
+<div><button id="share" class="pill" style="display: none">Copy link to this trade</button></div>
 <div class="res" id="res"></div>
 </section>
 <section class="side" style="max-width: 760px">
@@ -2480,11 +2481,48 @@ function calc() {{
 <div class="kv"><span>Salary check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "takes in " + fmt(x.inn - x.room) + " too much"}}</b></div>
 <div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div></div>`;
   res.innerHTML = card(a) + card(b);
+  saveLink();
   if (window.trackVerdict) trackVerdict();
 }}
+// The trade lives in the address (?a=GSW&b=ORL&ga=...&gb=...), so a link reopens it. Players by name and picks by
+// their label, not by position in today's lists, so a link still works after the lists change; anything no longer
+// on that team is dropped. A pick: "K:label~protected~fallback~fallback".
+function token(key) {{
+  if (key[0] === "p") return "P:" + P[+key.slice(1)].name;
+  const o = PR[key], lab = k => pick(k)[0];
+  return "K:" + lab(key) + (o && (o.n || o.f[0] || o.f[1]) ? "~" + o.n + "~" + (o.f[0] ? lab(o.f[0]) : "") + "~" + (o.f[1] ? lab(o.f[1]) : "") : "");
+}}
+function saveLink() {{
+  const u = new URLSearchParams({{a: $("ta").value, b: $("tb").value}});
+  if (sel.a.size) u.set("ga", [...sel.a].map(token).join("|"));
+  if (sel.b.size) u.set("gb", [...sel.b].map(token).join("|"));
+  if (PW === 1) u.set("picks", "model");
+  history.replaceState(null, "", "?" + u.toString());
+  $("share").style.display = sel.a.size || sel.b.size ? "" : "none";
+}}
+function loadLink(q) {{
+  const pk = (t, lab) => {{ const j = (D.picks[t] || []).findIndex(x => x[0] === lab); return j < 0 ? null : `k${{t}}|${{j}}`; }};
+  for (const s of ["a", "b"]) {{
+    const t = $("t" + s).value;
+    for (const tok of (q.get("g" + s) || "").split("|").filter(Boolean)) {{
+      if (tok.startsWith("P:")) {{ const p = P.find(x => x.team === t && x.name === tok.slice(2)); if (p) sel[s].add("p" + p.i); continue; }}
+      const [lab, n, f0, f1] = tok.slice(2).split("~"), key = pk(t, lab);
+      if (!key) continue;
+      sel[s].add(key);
+      if (n !== undefined) PR[key] = {{n: +n || 0, f: [f0 ? pk(t, f0) || "" : "", f1 ? pk(t, f1) || "" : ""]}};
+    }}
+  }}
+  if (q.get("picks") === "model") {{ PW = 1; document.querySelectorAll(".pw").forEach(x => x.setAttribute("aria-pressed", x.dataset.w === "model" ? "true" : "false")); }}
+}}
+$("share").onclick = () => {{
+  const done = () => {{ $("share").textContent = "Link copied"; setTimeout(() => $("share").textContent = "Copy link to this trade", 2000); }};
+  (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(done, () => prompt("Copy this link", location.href));
+  if (window.goatcounter && goatcounter.count) goatcounter.count({{path: "share/trade", title: "share/trade", event: true}});
+}};
 for (const s of ["a", "b"]) $("t" + s).onchange = () => {{ sel[s].clear(); draw(s); calc(); }};
 const q = new URLSearchParams(location.search);
 $("ta").value = D.teams[q.get("a")] ? q.get("a") : "BKN"; $("tb").value = D.teams[q.get("b")] ? q.get("b") : "NOP";
+loadLink(q);
 draw("a"); draw("b"); calc();
 </script>
 </body>
