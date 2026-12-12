@@ -271,8 +271,13 @@ def _fold(x):
 
 
 # Player pages, the name links to them and the nav's search: off until they're reviewed (--players builds them anyway)
-PLAYER_PAGES = False
+PLAYER_PAGES = True
 PLAYER_FILES = {}           # norm_name -> players/<name>.html, filled in main() before any page is written
+
+
+def player_href(name, team):
+    """His page when player pages are on, else his team's page."""
+    return PLAYER_FILES.get(A.norm_name(name)) or team_file(team)
 
 
 def plink(name, style=""):
@@ -1543,7 +1548,8 @@ def follow_data(d):
         players = []
         for n in mine.groupby("Player")["CHANCE"].max().sort_values(ascending=False).index[:3]:
             g = mine[mine["Player"] == n].sort_values("CHANCE", ascending=False).head(2)
-            players.append([show(n), [[CHANGE_RACES[a], round(float(c), 3)] for a, c in zip(g["AWARD"], g["CHANCE"])]])
+            players.append([show(n), [[CHANGE_RACES[a], round(float(c), 3)] for a, c in zip(g["AWARD"], g["CHANCE"])],
+                            PLAYER_FILES.get(A.norm_name(n), "")])
         mv = moves.get(t)
         c1, c2 = TEAM_COLORS.get(t, (LINE, LINE))
         out[t] = dict(name=team_name(t), page=team_file(t), w=int(r["W"]), l=int(r["L"]), pw=int(np.floor(r["PROJ_W"] + 0.5)),
@@ -1577,7 +1583,7 @@ def your_team(d):
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
     const mv = x.mv ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw >= 0;
       return `<span style="color:${{up ? "#34D399" : "#F6AD55"}}">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}}</span> since yesterday: ${{esc(x.mv[2])}}`; }})() : "";
-    const pl = x.players.map(p => `<span style="white-space:nowrap"><span style="color:#EEF0F3">${{esc(p[0])}}</span> ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</span>`).join('<span style="color:#5B616B"> / </span>');
+    const pl = x.players.map(p => `<span style="white-space:nowrap">${{p[2] ? `<a href="${{p[2]}}" class="plink" style="color:#EEF0F3">${{esc(p[0])}}</a>` : `<span style="color:#EEF0F3">${{esc(p[0])}}</span>`}} ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</span>`).join('<span style="color:#5B616B"> / </span>');
     box.innerHTML = `<div style="height:4px;background:linear-gradient(90deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%);border-radius:2px"></div>
 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
 <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D">Your team</div>
@@ -2263,7 +2269,7 @@ def changes_strip(d):
     for it in pick:
         up = it["after"] >= it["before"]
         a = f'<span style="color: {"#34D399" if up else "#F6AD55"}">{"▲" if up else "▼"}</span>'
-        who = f'<a href="{team_file(it["team"])}" class="tlink" style="color: {INK}; font-weight: 600">{e(it["name"])}</a>'
+        who = f'<a href="{player_href(it["name"], it["team"])}" class="tlink" style="color: {INK}; font-weight: 600">{e(it["name"])}</a>'
         if "race" in it:
             what = f'{e(it["race"])} <span class="num" style="color: {INK}">{pct(it["before"])[0]} → {pct(it["after"])[0]}</span>'
         else:
@@ -2288,7 +2294,7 @@ def changes_card(d, which):
     for it in items:
         up = it["after"] >= it["before"]
         if which == "awards":
-            head = (f'{arrow(up)} <a href="{team_file(it["team"])}" class="tlink" style="font-weight: 600">{e(it["name"])}</a> '
+            head = (f'{arrow(up)} <a href="{player_href(it["name"], it["team"])}" class="tlink" style="font-weight: 600">{e(it["name"])}</a> '
                     f'{team_tag(it["team"])}')
             num = f'{e(it["race"])} <span class="num">{pct(it["before"])[0]} → {pct(it["after"])[0]}</span>'
         else:
@@ -2724,24 +2730,24 @@ def search_index(d):
 
 NAV_SEARCH = """<div class="navs" style="position: relative"><input id="navq" type="search" placeholder="Search players, teams" autocomplete="off"
 aria-label="Search players and teams" style="width: 190px; background: #14161B; border: 1px solid #23262D; border-radius: 8px; color: #EEF0F3;
-font: inherit; font-size: 13px; padding: 6px 10px"><div id="navr" hidden style="position: absolute; right: 0; top: 36px; z-index: 30; min-width: 260px;
-background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px; display: flex; flex-direction: column"></div></div>
+font: inherit; font-size: 13px; padding: 6px 10px"><div id="navr" style="display: none; position: absolute; right: 0; top: 36px; z-index: 30; min-width: 260px;
+background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px; flex-direction: column"></div></div>
 <script>(function () {
   var q = document.getElementById("navq"), box = document.getElementById("navr"), all = null, hits = [];
   var fold = function (x) { return x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); };
   function load() { if (!all) { all = []; fetch("search.json").then(function (r) { return r.json(); }).then(function (j) { all = j; show(); }); } }
   function show() {
     var v = fold(q.value.trim());
-    if (!v) { box.hidden = true; return; }
+    if (!v) { box.style.display = "none"; return; }
     hits = all.filter(function (x) { return fold(x[0]).split(/[ .'-]+/).some(function (w) { return w.indexOf(v) === 0; }) || fold(x[0]).indexOf(v) === 0; }).slice(0, 8);
     box.innerHTML = hits.length ? hits.map(function (x, i) { return '<a href="' + x[1] + '" style="padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px"' + (i ? '' : ' class="navhit"') + '><span style="color: #EEF0F3">' + x[0].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</span><span style="color: #7C828D; font-size: 12px">' + (x[2] === "team" ? "team" : x[2]) + '</span></a>'; }).join("")
       : '<span style="padding: 7px 10px; color: #7C828D">No player or team by that name</span>';
-    box.hidden = false;
+    box.style.display = "flex";
   }
   q.addEventListener("focus", load);
   q.addEventListener("input", function () { load(); show(); });
-  q.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && hits.length) location.href = hits[0][1]; if (ev.key === "Escape") { q.value = ""; box.hidden = true; } });
-  document.addEventListener("click", function (ev) { if (!ev.target.closest(".navs")) box.hidden = true; });
+  q.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && hits.length) location.href = hits[0][1]; if (ev.key === "Escape") { q.value = ""; box.style.display = "none"; } });
+  document.addEventListener("click", function (ev) { if (!ev.target.closest(".navs")) box.style.display = "none"; });
 })();</script>"""
 
 

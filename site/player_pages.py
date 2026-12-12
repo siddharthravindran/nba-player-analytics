@@ -159,7 +159,9 @@ def player_page(d, B, key, who, ctx):
             if len(row) and row["CHANCE"].iloc[0] >= SHOW_RACE_MIN:
                 races_now.append((a, float(row["CHANCE"].iloc[0]), int(row["RANK"].iloc[0]) if pd.notna(row["RANK"].iloc[0]) else None))
         peak = h.groupby("AWARD")["CHANCE"].max()
-        chart_races = [a for a in peak[peak >= CHART_RACE_MIN].sort_values(ascending=False).index if a in ctx["accent"]][:CHART_MAX]
+        order = WINNER_RACES + TEAM_RACES_
+        chart_races = sorted([a for a in peak[peak >= CHART_RACE_MIN].index if a in ctx["accent"] and a in order],
+                             key=lambda a: (a not in WINNER_RACES, order.index(a)))[:CHART_MAX]
         for a in chart_races:
             g = h[h["AWARD"] == a].sort_values("DATE")
             series.append((B.CHANGE_RACES.get(a, a), ctx["accent"][a], list(zip(g["DATE"], g["CHANCE"].astype(float)))))
@@ -230,7 +232,7 @@ def player_page(d, B, key, who, ctx):
     if races_now or series:
         rows = "".join(f'<div class="barline"><span>{B.e(labt(a))}</span><span class="num" style="color: {B.INK}">{B.pct(ch)[0]}'
                        f'<span style="color: {B.DIM}; font-weight: 400">{" · " + B.ordinal(rk)[0] if rk else ""}</span></span></div>'
-                       for a, ch, rk in sorted(races_now, key=lambda x: -x[1]))
+                       for a, ch, rk in sorted(races_now, key=lambda x: (x[0] not in WINNER_RACES, -x[1])))
         blocks.append(f'<section class="card">{B.section_head("Award races", "His chance in each race today, and where he ranks in it; the chart shows how it moved")}'
                       + (f'<div style="display: flex; flex-direction: column; gap: 8px; max-width: 520px">{rows}</div>' if rows else "")
                       + _chart(series, B) + f'<p class="foot"><a href="./" style="text-decoration: underline">Every award race</a>.</p></section>')
@@ -241,7 +243,9 @@ def player_page(d, B, key, who, ctx):
         trs = ""
         if yrs is not None and len(yrs):
             for y in yrs.itertuples():
-                opt = {"P": "player option", "T": "team option", "E": "early termination"}.get(str(getattr(y, "OPTION", "") or ""), "")
+                opt = {"player": "player option", "team": "team option", "non-guaranteed": "not guaranteed"}.get(str(getattr(y, "OPTION", "") or ""), "")
+                if opt == "team option" and str(y.SEASON) == str(yrs["SEASON"].min()):
+                    opt = ""                                  # this season's team option was already picked up
                 trs += (f'<div class="trow body" style="grid-template-columns: 90px 100px minmax(0, 1fr)"><span class="num">{y.SEASON}</span>'
                         f'<span class="num r">{B.money(y.Salary / 1e6)}</span><span class="sub" style="padding-left: 16px">{opt}</span></div>')
             trs = (f'<div class="tbl" style="max-width: 520px"><div class="trow thead" style="grid-template-columns: 90px 100px minmax(0, 1fr)">'
@@ -287,7 +291,8 @@ def player_page(d, B, key, who, ctx):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{B._rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{B._rgba(c2, 0.26)},transparent)}}
-.pstats{{overflow-x:auto}}.pstats .trow{{min-width:560px}}</style>
+.pstats{{overflow-x:auto}}.pstats .trow{{min-width:560px}}
+.kv{{display:flex;justify-content:space-between;gap:24px;font-size:14px;color:{B.MUTED}}}.kv b{{color:{B.INK};font-weight:600}}</style>
 </head>
 <body>
 <div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
