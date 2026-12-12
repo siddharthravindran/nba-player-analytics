@@ -4,6 +4,11 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **Dates say what they mean.** Pages read "games through Dec 11" instead of "updated", and the homepage strip and
+  panel say "since" and "last night" instead of "today".
+- **Small fixes:** no more "-0.0" for wins added; when two All-NBA picks tie, the headline names both; the Rookie chart
+  legend says "Acuff Jr.", not "Jr."; the trade verdict bar at the bottom is bigger and easier to spot.
+- **Phones:** the player chart scrolls instead of shrinking, and table headers no longer run together.
 - **Player pages.** One page for every player under contract (430): his award chances and how they moved, his rating,
   his contract year by year and what it's worth, a link to build a trade with him, and stats by season. Every
   player's name across the site links to his page, and a search box in the menu finds any player or team.

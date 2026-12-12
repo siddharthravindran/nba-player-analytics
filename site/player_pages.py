@@ -139,9 +139,9 @@ def _chart(series, B):
     legend = "".join(f'<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 2px; '
                      f'background: {col}"></span>{B.e(lab)}</span>' for lab, col, _ in series)
     return (f'<div class="legend" style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: {B.MUTED}">{legend}</div>'
-            f'<div style="position: relative"><svg id="pchart" viewBox="0 0 {W} {H}" style="width: 100%; height: auto" role="img" '
+            f'<div class="pscroll"><div class="pwrap" style="position: relative"><svg id="pchart" viewBox="0 0 {W} {H}" style="width: 100%; height: auto" role="img" '
             f'aria-label="Award chances over the season">{g}<line id="pcross" y1="{Y0}" y2="{Y1}" stroke="{B.DIM}" stroke-dasharray="3 3" visibility="hidden"/></svg>'
-            f'<div id="ptip" class="tip" hidden></div></div>'
+            f'<div id="ptip" class="tip" hidden></div></div></div>'
             f"""<script>(function () {{
 const D = {json.dumps(data)}, svg = document.getElementById("pchart"), tip = document.getElementById("ptip"), cr = document.getElementById("pcross");
 const pct = v => v < 0.01 ? "<1%" : Math.round(v * 100) + "%";
@@ -193,12 +193,12 @@ def player_page(d, B, key, who, ctx):
         order = WINNER_RACES + TEAM_RACES_
         chart_races = sorted([a for a in peak[peak >= CHART_RACE_MIN].index if a in ctx["accent"] and a in order],
                              key=lambda a: (a not in WINNER_RACES, order.index(a)))[:CHART_MAX]
-        used = []
+        used, own = [], [ctx["accent"][a] for a in chart_races]
         for a in chart_races:
             g = h[h["AWARD"] == a].sort_values("DATE")
             col = ctx["accent"][a]
             if any(_close(col, u) for u in used):    # two blues (MVP, Clutch) or two pinks: take a free color
-                col = max(SPARE, key=lambda f: min(_dist(f, u) for u in used))   # the spare least like the rest
+                col = max(SPARE, key=lambda f: min(_dist(f, u) for u in used + own))   # the spare least like the rest
             used.append(col)
             series.append((B.CHANGE_RACES.get(a, a), col, list(zip(g["DATE"], g["CHANCE"].astype(float)))))
 
@@ -258,7 +258,7 @@ def player_page(d, B, key, who, ctx):
     if r is not None:
         tiles.append(_tile("Rating", B.signed(r["RATING"]), f"{B.ordinal(ctx['rating_rank'][key])[0]} of {ctx['n_rated']}", B=B))
         tiles.append(_tile("Offense / defense", f"{B.signed(r['O_RATING'])} / {B.signed(r['D_RATING'])}", "points per 100 vs average", B=B))
-        tiles.append(_tile("Wins added", f"{r['WINS']:.1f}", f"{r['WINS_82']:.1f} at his pace over 82", B=B))
+        tiles.append(_tile("Wins added", B.one(r['WINS']), f"{B.one(r['WINS_82'])} at his pace over 82", B=B))
     if c is not None:
         tiles.append(_tile("Contract value", B.money(shown, sign=True), f"{B.ordinal(crank)[0]} of {ctx['n_contracts']}" if crank else "",
                            "#6EA8FF" if shown >= 0 else "#F6AD55", B=B))
@@ -329,13 +329,14 @@ def player_page(d, B, key, who, ctx):
 <style>{B.CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{B._rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{B._rgba(c2, 0.26)},transparent)}}
 .pstats{{overflow-x:auto}}.pstats .trow{{min-width:560px}}
+@media (max-width:600px){{.pscroll{{overflow-x:auto;direction:rtl}}.pscroll .pwrap{{min-width:620px;direction:ltr}}}}
 .kv{{display:flex;justify-content:space-between;gap:24px;font-size:14px;color:{B.MUTED}}}.kv b{{color:{B.INK};font-weight:600}}</style>
 </head>
 <body>
 <div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
 {B.nav("players")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}"><a href="players.html" style="color: {B.DIM}">Players</a> · {B.team_tag(t, f"color: {B.DIM}") if team_ok else B.e(t)} · {B.SEASON} · updated {B.day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}"><a href="players.html" style="color: {B.DIM}">Players</a> · {B.team_tag(t, f"color: {B.DIM}") if team_ok else B.e(t)} · {B.SEASON} · games through {B.day(d['today'])}</div>
 <h1>{B.e(head)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
 <div style="display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px">{" ".join(links)}</div>
@@ -343,7 +344,7 @@ def player_page(d, B, key, who, ctx):
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {B.DIM}; line-height: 1.6; border-top: 1px solid {B.LINE}; padding-top: 20px">
 Games and stats from NBA.com; injuries from Basketball-Reference's injury report; contracts from public contract data.
-Updated {B.day(d['today'])}.</footer>
+Games through {B.day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>

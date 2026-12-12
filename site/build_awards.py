@@ -258,6 +258,12 @@ def last_name(name):
 
 # ---------------------------------------------------------------- pieces
 
+def one(v, nd=1):
+    """1.2 / -0.4, and 0.0 for anything that rounds to zero (never "-0.0")."""
+    t = f"{v:.{nd}f}"
+    return f"{0:.{nd}f}" if float(t) == 0 else t
+
+
 def signed(v, nd=1):
     """+1.2 / −0.4, and 0.0 for anything that rounds to zero (never "-0.0")."""
     t = f"{v:+.{nd}f}"
@@ -513,10 +519,13 @@ def team_headline(label, word, members, now, placed, ago=(None, None)):
     h = spot_headline(f"the {label} {word} Team", f"the last {label} {word} Team spot", mem, nxt, now, ago)
     other = placed.get(nxt, "")
     who = f"{show(nxt)} ({'projected ' + TEAM_WORD[other] + ' Team' if other else 'on no team yet'})"
-    sub = (f"{show(mem[0])} is the surest pick at {short(now[mem[0]])}. {show(weak)} is the shakiest at {short(now[weak])}; "
+    tied = [p for p in mem[1:] if short(now[p]) == short(now[weak])]    # picks that show the same number share it
+    shaky = (f"{show(weak)} is the shakiest at {short(now[weak])}" if len(tied) < 2 else
+             f"{', '.join(show(p) for p in tied[:-1])} and {show(tied[-1])} are the shakiest, each at {short(now[weak])}")
+    sub = (f"{show(mem[0])} is the surest pick at {short(now[mem[0]])}. {shaky}; "
            + (f"{who} is next at {short(now[nxt])}." if gap >= 0 else
-              f"{who} is ahead of him at {short(now[nxt])}, but more likely to land somewhere else."
-              if other else f"{who} is ahead of him at {short(now[nxt])}, but less likely to make any team."))
+              f"{who} is ahead of {'him' if len(tied) < 2 else 'them'} at {short(now[nxt])}, but more likely to land somewhere else."
+              if other else f"{who} is ahead of {'him' if len(tied) < 2 else 'them'} at {short(now[nxt])}, but less likely to make any team."))
     return (h, sub, nxt)
 
 
@@ -632,6 +641,7 @@ const TIERC = __TIERC__;
 const INJ = __INJ__;                               // first day the chances count the injury report
 const pc = (v) => (v < .01 ? '<1' : Math.round(v * 100)) + '%';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const lastName = (n) => { const p = n.split(' '); return ['Jr.', 'Sr.', 'II', 'III', 'IV'].includes(p[p.length - 1]) && p.length > 2 ? p[p.length - 2] + ' ' + p[p.length - 1] : p[p.length - 1]; };
 const pick = {};                                   // team shown in a team award's chart
 let view = null;
 function draw(key) {
@@ -689,7 +699,7 @@ function draw(key) {
   document.getElementById('chart-title').textContent = `${r.label} · ${r.what}, day by day`;
   const gaps = r.days.some((t, i) => i && t - r.days[i - 1] > 2);
   document.getElementById('chart-legend').innerHTML = r.series.slice(0, 2).map((s, j) =>
-      `<span><span class="key" style="background:${colors[j]}"></span>${esc(s.name.split(' ').slice(-1)[0])}</span>`).join('')
+      `<span><span class="key" style="background:${colors[j]}"></span>${esc(lastName(s.name))}</span>`).join('')
     + (r.series.length > 2 ? `<span><span class="key" style="background:#5B616B;height:1px"></span>${r.series.length > 7 ? 'Everyone else' : 'Next ' + ['', 'one', 'two', 'three', 'four', 'five'][r.series.length - 2]}</span>` : '')
     + (gaps ? '<span><svg width="16" height="4" style="vertical-align:middle;margin-right:6px" aria-hidden="true"><line x1="0" y1="2" x2="16" y2="2" stroke="#A3A8B2" stroke-width="2" stroke-dasharray="3 3"/></svg>No update those days</span>' : '');
   const barTop = Math.max(.5, r.today[0] ? r.today[0].v : .5);
@@ -1394,7 +1404,7 @@ Lit squares are winners picked, or seasons where it beat the best simple rule.</
 </section>
 {"".join(cards)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
-Votes since 2015-16 from Basketball-Reference (Coach of the Year since 2005-06). Updated {day(d['today'])}.</footer>
+Votes since 2015-16 from Basketball-Reference (Coach of the Year since 2005-06). Games through {day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>
@@ -1470,7 +1480,7 @@ def standings_page(d):
 <div class="page"><div class="wrap">
 {nav("standings")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Standings projection · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Standings projection · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div>{team_jump()}</div>
@@ -1487,7 +1497,7 @@ Playoffs counts the top six and the play-in winners. Click a team for its own pa
 {check_p}
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
-Games from NBA.com; injuries from Basketball-Reference's injury report. Updated {day(d['today'])}.</footer>
+Games from NBA.com; injuries from Basketball-Reference's injury report. Games through {day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>
@@ -1790,7 +1800,7 @@ def team_page(d, t):
 <div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
 {nav("standings")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{team_jump(t, "Another team")}</div>
@@ -1798,7 +1808,7 @@ def team_page(d, t):
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Games and stats from NBA.com; injuries from Basketball-Reference's injury report; contracts from public contract data.
-<a href="method.html" style="color: {DIM}; text-decoration: underline">How the models work</a>. Updated {day(d['today'])}.</footer>
+<a href="method.html" style="color: {DIM}; text-decoration: underline">How the models work</a>. Games through {day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>
@@ -1829,7 +1839,7 @@ def players_page(d):
         team = r.TEAM
         vals = [(f"{r.GP}", MUTED, r.GP), (f"{r.MIN:.0f}", MUTED, round(r.MIN, 1)), (sg(r.RATING), INK, round(r.RATING, 2)),
                 (sg(r.O_RATING), MUTED, round(r.O_RATING, 2)), (sg(r.D_RATING), MUTED, round(r.D_RATING, 2)),
-                (f"{r.WINS:.1f}", INK, round(r.WINS, 2)), (f"{r.WINS_82:.1f}", MUTED, round(r.WINS_82, 2))]
+                (one(r.WINS), INK, round(r.WINS, 2)), (one(r.WINS_82), MUTED, round(r.WINS_82, 2))]
         rows += (f'<div role="row" class="trow body" data-team="{team}" data-name="{e(_fold(show(r.Player)))}" style="grid-template-columns: {cols}">'
                  f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r.N}</span>'
                  + name_cell(r.Player, team) + "".join(cell(v) for v in vals) + "</div>")
@@ -1858,7 +1868,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 <div class="page"><div class="wrap">
 {nav("players")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Player rankings · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Player rankings · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 </header>
@@ -1884,7 +1894,7 @@ time isn't buried.</p>
 <a href="method.html" style="text-decoration: underline">How the models work</a>.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
-Stats from NBA.com. Updated {day(d['today'])}.</footer>
+Stats from NBA.com. Games through {day(d['today'])}.</footer>
 </div></div>
 <script>
 const rowsAll = [...document.querySelectorAll('.tpl .trow.body')], q = document.getElementById('q'), tm = document.getElementById('team');
@@ -2010,7 +2020,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <div class="page"><div class="wrap">
 {nav("contracts")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Contract value · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Contract value · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 </header>
@@ -2042,7 +2052,7 @@ can still belong to a very good player. The <a href="trade.html" style="text-dec
 from today on, since a trade moves only what's left of a deal.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
-Salaries and contract years from public contract data; ratings from this site's player model. Updated {day(d['today'])}.</footer>
+Salaries and contract years from public contract data; ratings from this site's player model. Games through {day(d['today'])}.</footer>
 </div></div>
 <script>
 const TOT = {{{",".join(f'"{k}":{v:.0f}' for k, v in team_tot.items())}}};
@@ -2277,7 +2287,7 @@ def changes_strip(d):
         lines.append(f'<li>{a} {who} {what}</li>')
     since = day(pd.Timestamp(c["since"])) if c.get("since") is not None else "yesterday"
     return (f'<div style="display: flex; flex-direction: column; gap: 6px; border-left: 2px solid {LINE}; padding-left: 14px">'
-            f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Today · since {e(since)}</div>'
+            f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Moves since {e(since)}</div>'
             f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
             f'<a href="#changes" style="font-size: 13px; color: {DIM}; text-decoration: underline">Why they moved</a></div>')
 
@@ -2308,7 +2318,7 @@ def changes_card(d, which):
     title = "Award moves" if which == "awards" else "Projection moves"
     sub = (f"Biggest changes since {since}, with last night’s line" if which == "awards"
            else f"Biggest changes in projected wins since the day before, and why")
-    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>{section_head("What changed today · " + title, sub)}'
+    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>{section_head("What changed last night · " + title, sub)}'
             f'<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 32px">{"".join(rows)}</div></section>')
 
 # The trade machine's wins estimate, run in the browser: a player who leaves hands his minutes to his old team's
@@ -2435,7 +2445,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <div class="page"><div class="wrap">
 {nav("trade")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Trade machine · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Trade machine · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 </header>
@@ -2448,9 +2458,9 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check a player or pick on either side.</p>
 <div><button id="share" class="pill" style="display: none">Copy link to this trade</button></div>
-<div id="sticky" style="display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(13,14,17,.96); border-top: 1px solid {LINE};
-padding: 12px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 15px">
-<span id="sticky-text"></span><a href="#verdict" style="font-size: 13px; color: {MUTED}; text-decoration: underline; white-space: nowrap">Details ↑</a></div>
+<div id="sticky" style="display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #1A1D24; border-top: 2px solid {INK};
+box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; font-weight: 500">
+<span id="sticky-text"></span><a href="#verdict" style="font-size: 14px; color: {INK}; background: #2A2E37; border-radius: 6px; padding: 8px 12px; text-decoration: none; white-space: nowrap">See the full verdict ↑</a></div>
 <div class="res" id="res"></div>
 </section>
 <section class="side" style="max-width: 760px">
@@ -2475,7 +2485,7 @@ lands 17th or later, so it's worth only those outcomes. If it doesn't convey, pi
 those count for the chance it doesn't. The value updates as you set them.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
-Salaries and contract years from public contract data; pick ownership from RealGM; ratings from this site's player model. Updated {day(d['today'])}.</footer>
+Salaries and contract years from public contract data; pick ownership from RealGM; ratings from this site's player model. Games through {day(d['today'])}.</footer>
 </div></div>
 <script>
 const D = {data};
@@ -2854,6 +2864,7 @@ h1{font-size:40px}
 .tbl .trow{gap:6px;font-size:13px}
 .tbl .who{white-space:normal;overflow:visible}
 .tbl .thead{font-size:9.5px;letter-spacing:.02em}
+.tbl .thead .arrow{display:none}
 .t3 .trow{grid-template-columns:minmax(0,1fr) 48px 48px 64px !important}
 .t4 .trow{grid-template-columns:minmax(0,1fr) 42px 44px 58px 64px !important}
 .tan .trow{grid-template-columns:20px minmax(0,1fr) 54px 54px 40px !important}
@@ -2901,7 +2912,7 @@ def page(d):
 {your_team(d)}
 
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · updated {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · games through {day(d['today'])}</div>
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 {changes_strip(d)}
