@@ -71,10 +71,14 @@ def _season_stats(master, name, B):
 SPARE = ["#E4E7EC", "#B794F6", "#F6AD55", "#FCA5A5"]   # stand-ins when two races' colors look alike
 
 
+def _dist(a, b):
+    ra, rb = [[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in (a, b)]
+    return sum((x - y) ** 2 for x, y in zip(ra, rb)) ** 0.5
+
+
 def _close(a, b):
     """Two hex colors near enough to be mistaken for each other on the chart."""
-    ra, rb = [[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in (a, b)]
-    return sum((x - y) ** 2 for x, y in zip(ra, rb)) ** 0.5 < 90
+    return _dist(a, b) < 90
 
 
 def _chart(series, B):
@@ -194,7 +198,7 @@ def player_page(d, B, key, who, ctx):
             g = h[h["AWARD"] == a].sort_values("DATE")
             col = ctx["accent"][a]
             if any(_close(col, u) for u in used):    # two blues (MVP, Clutch) or two pinks: take a free color
-                col = next(f for f in SPARE if not any(_close(f, u) for u in used))
+                col = max(SPARE, key=lambda f: min(_dist(f, u) for u in used))   # the spare least like the rest
             used.append(col)
             series.append((B.CHANGE_RACES.get(a, a), col, list(zip(g["DATE"], g["CHANCE"].astype(float)))))
 
