@@ -111,6 +111,9 @@ def one_day(day, today):
     if live:
         ab = pd.read_parquet(A.AWARD_ABSENCES)
         A.KNOWN_ABSENCES.update(dict(zip(ab.loc[ab.DATE == D, "Player"], ab.loc[ab.DATE == D, "GAMES"])))
+        for n, g in past_absences(D, df).items():    # long injuries public by then but entered later (Cunningham, Dec 9)
+            if A.norm_name(n) not in {A.norm_name(k) for k in A.KNOWN_ABSENCES}:
+                A.KNOWN_ABSENCES[n] = g
     else:
         A.KNOWN_ABSENCES.update(past_absences(D, df))
     # injuries=True with nothing known would read today's injury report: never for a past day
