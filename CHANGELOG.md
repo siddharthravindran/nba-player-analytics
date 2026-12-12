@@ -3,10 +3,13 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
-## Not live yet
+## Dec 12, 2026
 - **Player pages.** One page for every player under contract (430): his award chances and how they moved, his rating,
   his contract year by year and what it's worth, a link to build a trade with him, and stats by season. Every
   player's name across the site links to his page, and a search box in the menu finds any player or team.
+- **All-Defensive model reads matchups.** It now counts who a player guards and how much time he spends on top
+  scorers, and drops steals and deflections (gamble stats). It gets 76 of 110 past All-Defensive spots right, up
+  from 74. The whole season's history was recomputed with it.
 
 ## Dec 11, 2026
 - **The trade machine follows the CBA.** Trades that break salary matching, the apron rules, a team's hard cap or the
