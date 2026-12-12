@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **How it works covers the whole site:** player ratings, the standings projection, contract values and the trade
+  machine, each with how it was tested. Every page's "How it works" link goes to its own section.
 - **Share cards.** A link to any page now shows its own picture when posted: the homepage's MVP race, a team's record
   and odds, a player's headline with his rating, wins added, best award chance and contract value.
 - **Weekly email.** Sign up on any page: the homepage has a box under "What changed last night", a link in the Today

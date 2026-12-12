@@ -1355,6 +1355,66 @@ def read_method(path=ROOT / "site" / "method.md"):
     return out
 
 
+# The rest of the site, on the How it works page. Numbers are from each model's own test (team/README.md,
+# player_ranking.fit_rating_model's held-out season); keep them in step when a model changes.
+OTHER_METHODS = """
+<section class="mcard" id="m-players">
+<h2>Player ratings</h2>
+<p class="prose">A player's <b>rating</b> is how many points per 100 possessions his team is better with him than with an
+average player, split into offense and defense. It's built to match LEBRON, a published impact metric that needs
+lineup data and only comes out after the season, using hundreds of box-score and tracking stats that update every
+night. Stats are taken per 36 minutes and against each season's league, so playing time doesn't inflate a rating and
+the three-point boom doesn't skew the scale.</p>
+<p class="prose"><b>Wins added</b> turns that into a total: rating above a replacement-level player, times the minutes he has
+actually played. It's how the Players page ranks, because a great 15 minutes a night adds less than a good 35.</p>
+<p><span style="color: #EEF0F3">On 2025-26, a season it never saw, the rating matched LEBRON with a correlation of 0.93</span>
+(Basketball-Reference's BPM manages 0.86), and 17 of its top 20 were LEBRON's top 20. It learns to imitate LEBRON, so it
+shares LEBRON's blind spots, most of all defense that doesn't show up in the numbers.</p>
+</section>
+<section class="mcard" id="m-standings">
+<h2>Standings projection</h2>
+<p class="prose">Each team's strength starts from its point margins, adjusted for opponents and home court. Early in the
+season that is pulled toward what the roster says: every player's rating, weighted by his minutes. How hard to pull
+was set by freezing past seasons at the same point and checking which setting best predicted the final records.</p>
+<p class="prose">Then the rest of the schedule is played out 10,000 times. Each player is expected to play his usual
+minutes times how often he has been available in recent seasons, and players on the injury report sit out the games
+they're expected to miss. Each run draws the ratings a little differently, because they're estimates, which is where
+the win range and the playoff and title odds come from.</p>
+<p><span style="color: #EEF0F3">About 20 games in, it misses teams' final win totals by 5.0 wins on average, against 6.3 for
+"they'll keep their current pace" and 5.9 for point differential alone</span>, tested on past seasons frozen at that
+point. The injury part can't be tested the same way: there are no saved injury reports from past seasons. It can't see
+injuries nobody has reported, or trades before they happen.</p>
+</section>
+<section class="mcard" id="m-contracts">
+<h2>Contract value</h2>
+<p class="prose"><b>Worth</b> is what the player should produce over the rest of his deal, in dollars: his projected wins each
+season (his rating, aged by how players at his age have changed, times expected minutes and games) at the price
+teams pay veterans for a win, about 3.8% of the cap per win. Wins that make a contender more likely to win a title
+count extra, and a player worth more than the most he can be paid adds the value of holding his rights when the deal
+ends. <b>Value</b> is worth minus what he's owed. Options count only when they'd be used: a player option when it
+overpays him, a team option when it's a bargain.</p>
+<p><span style="color: #EEF0F3">Tested on six past seasons (2,405 contract forecasts), its values tracked what players went on
+to produce with a correlation of 0.67, against 0.57 for "he'll repeat last season", and it beat that baseline in every
+one of the six years.</span> It undersells breakouts and stars, because it expects average growth, and its biggest
+misses are players who then barely played.</p>
+</section>
+<section class="mcard" id="m-trades">
+<h2>Trade machine</h2>
+<p class="prose">Every player is valued as on the contracts page, from today to the end of his deal. Picks are valued by
+what each draft slot has historically produced, with each team's chance of landing each slot simulated from the
+standings projection, protections and swaps included. The verdict adds up what each side gets, and the projected
+wins move with the players.</p>
+<p class="prose">It checks the main CBA rules: salary matching (teams under the cap can absorb salary; teams over the first
+apron can't take back more than they send), the hard cap a team takes on by using certain exceptions, the second apron's limits (no combining salaries,
+and its future first frozen), and the Stepien rule (no team without a first-round pick in two drafts in a row). It
+doesn't model trade exceptions, cap holds, sign-and-trades or no-trade clauses.</p>
+<p><span style="color: #EEF0F3">Priced the way it would have been at the time, 348 real trades from 2020 to 2026 came out even
+on average: no lean toward either side.</span> But a single verdict is typically off by about $20M, so read close
+calls as close. It values picks above what teams pay for them, by about $9M in a pick-heavy deal.</p>
+</section>
+"""
+
+
 def method_page(d):
     mine = read_method()
     say = lambda k: "".join(f'<p class="prose">{_md(p)}</p>' for p in mine.get(k, []))
@@ -1377,7 +1437,7 @@ def method_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta("How it works · Nothing But Numbers", "Two questions for every NBA award: who will voters pick, and who has actually earned it. Every model is checked against seasons it never saw.", "method.html", eyebrow="How it works", card={"head": "Two questions, every award: who will voters pick, and who has earned it?"})}
+{share_meta("How it works · Nothing But Numbers", "Two questions for every NBA award: who will voters pick, and who has actually earned it. Every model is checked against seasons it never saw.", "method.html", eyebrow="How it works", card={"head": "How the numbers work, and how often they've been right"})}
 <title>How it works · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1388,14 +1448,20 @@ def method_page(d):
 {nav("method")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">How it works</div>
-<h1>Two questions, every award</h1>
-<p style="margin: 0; font-size: 19px; line-height: 1.5; color: {MUTED}">Who will voters pick, and who has actually earned it.
-Every model here is checked against the seasons it never saw.</p>
+<h1>How the numbers work</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; color: {MUTED}">Who voters will pick for each award and who has earned
+it, how good every player is, where every team finishes, and what every contract is worth. Every model here is checked
+against seasons it never saw.</p>
+<p style="margin: 0; font-size: 14px; color: {DIM}">Jump to: <a href="method.html#awards" style="color: {MUTED}; text-decoration: underline">awards</a> ·
+<a href="method.html#m-players" style="color: {MUTED}; text-decoration: underline">player ratings</a> ·
+<a href="method.html#m-standings" style="color: {MUTED}; text-decoration: underline">standings</a> ·
+<a href="method.html#m-contracts" style="color: {MUTED}; text-decoration: underline">contracts</a> ·
+<a href="method.html#m-trades" style="color: {MUTED}; text-decoration: underline">trades</a></p>
 </header>
 {('<section class="mcard">' + say("intro") + "</section>") if mine.get("intro") else ""}
 {('<section class="mcard"><h2>What voters will do</h2>' + say("voters") + "</section>") if mine.get("voters") else ""}
 {('<section class="mcard"><h2>Who has earned it</h2>' + say("deserving") + "</section>") if mine.get("deserving") else ""}
-<section class="mcard" style="gap: 8px">
+<section class="mcard" style="gap: 8px" id="awards">
 <h2>The track record</h2>
 <p>Each past season is predicted by a model trained on every <em>other</em> season’s votes, so it never sees the answer.
 It does see that season’s final stats, so this is how well it reads a finished season, not what it said in March.
@@ -1403,6 +1469,7 @@ Each square is a season: the real winner’s rank by the model, or how many real
 Lit squares are winners picked, or seasons where it beat the best simple rule.</p>
 </section>
 {"".join(cards)}
+{OTHER_METHODS}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Votes since 2015-16 from Basketball-Reference (Coach of the Year since 2005-06). Games through {day(d['today'])}.</footer>
 </div></div>
@@ -1875,7 +1942,7 @@ def team_page(d, t):
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Games and stats from NBA.com; injuries from Basketball-Reference's injury report; contracts from public contract data.
-<a href="method.html" style="color: {DIM}; text-decoration: underline">How the models work</a>. Games through {day(d['today'])}.</footer>
+<a href="method.html#m-standings" style="color: {DIM}; text-decoration: underline">How the models work</a>. Games through {day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>
@@ -1958,7 +2025,7 @@ start from it.</p>
 he's played. Pace 82 is the same at his current minutes over a full season of his team's games, so a player who has missed
 time isn't buried.</p>
 <p>Early in a season a few games move these a lot, especially for players new to their role.
-<a href="method.html" style="text-decoration: underline">How the models work</a>.</p>
+<a href="method.html#m-players" style="text-decoration: underline">How the models work</a>.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Stats from NBA.com. Games through {day(d['today'])}.</footer>
@@ -3137,8 +3204,11 @@ def main():
     for path, text in pages:
         path.parent.mkdir(parents=True, exist_ok=True)
         foot = text.rfind("<footer")
+        sect = {"standings.html": "m-standings", "players.html": "m-players", "contracts.html": "m-contracts",
+                "trade.html": "m-trades"}.get(path.name, "m-players" if path.parent.name == "players" else
+                                               "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
         if foot >= 0 and "method.html" not in text[foot:]:            # "How it works" lives in the footer now
-            text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
+            text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html{"#" + sect if sect else ""}" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
         foot = text.rfind("<footer")
         if foot >= 0 and "about.html" not in text[foot:]:
             text = text[:foot] + text[foot:].replace("</footer>", f' <a href="about.html" style="color: {MUTED}; text-decoration: underline">About</a>.</footer>', 1)
