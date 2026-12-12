@@ -100,8 +100,9 @@ def past_absences(D, df):
     return out
 
 
-def one_day(day, today):
-    """Recompute one day and save it to PARTS. Returns a line for the log."""
+def one_day(day, today, race=None):
+    """Recompute one day and save it to PARTS. Returns a line for the log. race: only that race (awards.race_snapshot),
+    for a change to its model alone; the merge then replaces only its rows."""
     import awards as A
     from player_ranking import fit_rating_model
     D, t0 = pd.Timestamp(day), time.time()
@@ -121,6 +122,12 @@ def one_day(day, today):
         A.KNOWN_ABSENCES.update(past_absences(D, df))
     # injuries=True with nothing known would read today's injury report: never for a past day
     model = _q(fit_rating_model, df, verbose=False)
+    if race:
+        snap = _q(A.race_snapshot, race, df, model, SEASON, injuries=bool(A.KNOWN_ABSENCES), bbref=live).assign(DATE=D)
+        PARTS.mkdir(parents=True, exist_ok=True)
+        snap.to_parquet(PARTS / f"{D:%Y%m%d}.parquet", index=False)
+        top = snap[snap.AWARD == race].head(3)
+        return f"{D.date()} from {src} ({time.time() - t0:.0f}s): {race} " + ", ".join(f"{p} {c:.0%}" for p, c in zip(top.Player, top.CHANCE))
     snap = _q(A.award_snapshot, df, model, SEASON, injuries=bool(A.KNOWN_ABSENCES), bbref=live)
     drop = ["Clutch Player of the Year", "Coach of the Year"] + ([] if live else ["MVP (B-Ref tracker)"])
     snap = snap[~snap["AWARD"].isin(drop)]
@@ -134,8 +141,9 @@ def one_day(day, today):
     return f"{D.date()} from {src} ({time.time() - t0:.0f}s): MVP " + ", ".join(f"{p} {c:.0%}" for p, c in zip(mvp.Player, mvp.CHANCE))
 
 
-def merge():
-    """Fold every finished day in PARTS into the history (backed up first), then clear PARTS."""
+def merge(one_race=False):
+    """Fold every finished day in PARTS into the history (backed up first), then clear PARTS. A full recompute
+    replaces whole days; one_race (--race) replaces only the races it redid."""
     import awards as A
     parts = sorted(PARTS.glob("*.parquet")) if PARTS.exists() else []
     if not parts:
@@ -145,7 +153,11 @@ def merge():
     stamp = pd.Timestamp.now().strftime("%Y%m%d_%H%M")
     h.to_parquet(ROOT / "data" / f"award_history_backup_{stamp}.parquet", index=False)
     new = pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True)
-    out = pd.concat([h[~h.DATE.isin(set(new.DATE))], new], ignore_index=True).sort_values(["DATE", "AWARD", "RANK"])
+    # replace what was recomputed: every race of a day, or only the races a --race run redid
+    redone = set(zip(new.DATE, new.AWARD))
+    keep = (~pd.Series([(d, a) in redone for d, a in zip(h.DATE, h.AWARD)], index=h.index) if one_race
+            else ~h.DATE.isin(set(new.DATE)))
+    out = pd.concat([h[keep], new], ignore_index=True).sort_values(["DATE", "AWARD", "RANK"])
     out.to_parquet(A.AWARD_HISTORY, index=False)
     for p in parts:
         p.unlink()
@@ -159,9 +171,10 @@ def main():
     ap.add_argument("--from", dest="start", help="every day already in the history from this one on")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--merge-only", action="store_true", help="just fold finished days into the history")
+    ap.add_argument("--race", help='recompute one race only, after a change to its model alone (e.g. "All-Defensive")')
     args = ap.parse_args()
     if args.merge_only:
-        merge()
+        merge(one_race=bool(args.race))
         return
     import awards as A
     have = sorted(pd.to_datetime(pd.read_parquet(A.AWARD_HISTORY)["DATE"]).dt.normalize().unique())
@@ -174,13 +187,13 @@ def main():
     today = pd.Timestamp.today().normalize()
     print(f"recomputing {len(days)} days with {min(args.workers, len(days))} workers", flush=True)
     with ProcessPoolExecutor(max_workers=min(args.workers, len(days)), initializer=_init) as ex:
-        futs = {ex.submit(one_day, str(d.date()), today): d for d in days}
+        futs = {ex.submit(one_day, str(d.date()), today, args.race): d for d in days}
         for f in as_completed(futs):
             try:
                 print(f.result(), flush=True)
             except Exception as e:
                 print(f"{futs[f].date()} FAILED: {type(e).__name__}: {e}", flush=True)
-    merge()
+    merge(one_race=bool(args.race))
 
 
 if __name__ == "__main__":

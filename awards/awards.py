@@ -59,9 +59,18 @@ LABELS = {"PTS": "scoring", "REB": "rebounds", "AST": "assists", "STL": "steals"
 DEFENSE_STATS = ["STL", "BLK", "DEFLECTIONS", "CONTESTED_SHOTS", "CHARGES_DRAWN", "DREB_PCT", "PCT_PLUSMINUS", "D_FG_PCT",
                  "DEF_RIM_FGA", "DEF_RIM_FG_PCT", "DEF_RATING", "ONOFF_DEF_RATING", "BBR_DWS", "MIN", "GP_SHARE", "W_PCT",
                  "BBR_DBPM", "D_RATING", "PRIOR"]
-ALLDEF_STATS = DEFENSE_STATS + ["NEVER_ALLDEF"]   # All-Defensive only: a reputation fact, so not in DPOY or "no reputation"
-NEVER_ALLDEF_SEASONS = 3
-LABELS.update({"NEVER_ALLDEF": "a veteran never named All-Defensive", "DEFLECTIONS": "deflections", "CONTESTED_SHOTS": "shots contested", "CHARGES_DRAWN": "charges drawn",
+# All-Defensive voters (Dec 2026 test, each season predicted without seeing it): the counting stats per 36 minutes, so
+# heavy minutes don't pass for defense, plus DSCORE, the "who deserves it" defensive score (deserving_alldefense), the
+# strongest input (+1.20). First Team 36 of 55 right, from 31; spots 74 of 110, unchanged. Dončić 2026-27: 20th -> 19th by
+# voter score, which fell 5.0% -> 3.2%. Caveat: some DSCORE choices were made by matching past teams, so the gain on past
+# seasons flatters it a little. Tried and dropped: "a veteran never named to a team" (6 of the last 23 first-timers had
+# 5+ seasons without one; +2 spots, likely luck).
+ALLDEF_PER36 = ["STL", "BLK", "DEFLECTIONS", "CONTESTED_SHOTS", "CHARGES_DRAWN"]
+ALLDEF_STATS = [f"{c}_36" if c in ALLDEF_PER36 else c for c in DEFENSE_STATS] + ["DSCORE"]
+DSCORE_CACHE = Path(__file__).resolve().parents[1] / "data" / "alldef_dscore.parquet"   # finished seasons: computed once
+LABELS.update({"DSCORE": "our defensive score", "STL_36": "steals per 36", "BLK_36": "blocks per 36",
+               "DEFLECTIONS_36": "deflections per 36", "CONTESTED_SHOTS_36": "shots contested per 36",
+               "CHARGES_DRAWN_36": "charges drawn per 36", "DEFLECTIONS": "deflections", "CONTESTED_SHOTS": "shots contested", "CHARGES_DRAWN": "charges drawn",
                "DREB_PCT": "defensive rebounding", "PCT_PLUSMINUS": "opponents shooting below their norm",
                "D_FG_PCT": "opponent FG%", "DEF_RIM_FGA": "rim shots defended", "DEF_RIM_FG_PCT": "opponent FG% at the rim",
                "DEF_RATING": "team defense with him on", "ONOFF_DEF_RATING": "defense on vs off court",
@@ -395,6 +404,31 @@ def _peak_climbs(df_master, rating_model, min_minutes_before=1000):
     return _PEAK_CLIMBS[key]
 
 
+def _dscores(df_master, rating_model, table):
+    """DSCORE (deserving_alldefense's defensive score) for every row of a voter table, keyed by name and season.
+    Finished seasons come from DSCORE_CACHE, computed once; the season in progress is computed fresh. Players outside
+    the deserving pool get their season's lowest score."""
+    seasons = sorted(table["SEASON"].unique())
+    now = _regular_season(df_master)["SEASON"].max()
+    cache = pd.read_parquet(DSCORE_CACHE) if DSCORE_CACHE.exists() else pd.DataFrame(columns=["SEASON", "name_key", "DSCORE"])
+    todo = [x for x in seasons if x == now or x not in set(cache["SEASON"])]
+    if todo:
+        from player_ranking import fit_rating_model
+        bpm = fit_rating_model(df_master, target="bpm", verbose=False)
+        fresh = []
+        for x in todo:
+            d = deserving_alldefense(df_master, rating_model, bpm, x, next_up=1000)
+            fresh.append(pd.DataFrame({"SEASON": x, "name_key": d["Player"].map(norm_name), "DSCORE": d["DSCORE"].astype(float)}))
+        fresh = pd.concat(fresh, ignore_index=True)
+        done = fresh[fresh["SEASON"] != now]
+        if len(done):
+            pd.concat([cache[~cache["SEASON"].isin(set(done["SEASON"]))], done], ignore_index=True).to_parquet(DSCORE_CACHE, index=False)
+        cache = pd.concat([cache[~cache["SEASON"].isin(todo)], fresh], ignore_index=True)
+    look = cache.drop_duplicates(["SEASON", "name_key"]).set_index(["SEASON", "name_key"])["DSCORE"]
+    out = pd.Series([look.get((x, k), np.nan) for x, k in zip(table["SEASON"], table["name_key"])], index=table.index, dtype=float)
+    return out.groupby(table["SEASON"]).transform(lambda v: v.fillna(v.min()))
+
+
 def _voter_table(df_master, rating_model, award="nba"):
     """One row per rotation player per season with the stats voters see, and what the voters did."""
     selections, stats, pool_min, _ = _AWARDS[award]
@@ -423,16 +457,11 @@ def _voter_table(df_master, rating_model, award="nba"):
     table = table.sort_values("GP").drop_duplicates(["PLAYER_ID", "SEASON"], keep="last").sort_index().reset_index(drop=True)
     table["name_key"] = table["PLAYER_NAME"].map(norm_name)
     table["yr"] = table["SEASON"].str[:4].astype(int)
-    if "NEVER_ALLDEF" in stats:
-        # a veteran (3+ seasons before this one) never named to an All-Defensive team: voters hold it against him
-        # (weight -0.28; 76 of 110 spots right with it, 74 without; Dončić 2026-27). 3 seasons beat 5 and 7.
-        got = {}
-        for k, y in zip(*_alldefense_selections()[["name_key", "yr"]].T.values):
-            got.setdefault(k, []).append(y)
-        first = df.assign(K=df["PLAYER_NAME"].map(norm_name), Y=df["SEASON"].str[:4].astype(int)).groupby("K")["Y"].min()
-        vet = (table["yr"] - table["name_key"].map(first)) >= NEVER_ALLDEF_SEASONS
-        never = [not any(x < y for x in got.get(k, ())) for k, y in zip(table["name_key"], table["yr"])]
-        table["NEVER_ALLDEF"] = (vet & pd.Series(never, index=table.index)).astype(float)
+    for c in ALLDEF_PER36:
+        if f"{c}_36" in stats:
+            table[f"{c}_36"] = table[c] * 36 / table["MIN"].clip(lower=8)
+    if "DSCORE" in stats:
+        table["DSCORE"] = _dscores(df_master, rating_model, table)
 
     # this season against his last real season (20+ games): last season, or the one before if he barely played
     # (Ty Jerome 2026-27: 15 games in 2025-26, so 2024-25 is the baseline). UP_PTS and so on.
@@ -2185,6 +2214,30 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, in
                               **({"Coach of the Year": coy_pen} if coy_pen is not None else {})}
     out.attrs["absences"] = used
     return out
+
+
+def race_snapshot(race, df_master, rating_model, season="2026-27", penalty=None, injuries=True, bbref=True):
+    """One race of award_snapshot, same rows and the same way, for recomputing the history after a change to that
+    race's model alone (pipeline/recompute_history.py --race). Only "All-Defensive" so far (with its 1st and 2nd)."""
+    if race != "All-Defensive":
+        raise NotImplementedError(f"race_snapshot: {race!r} not supported yet; recompute every race instead")
+    saved = dict(KNOWN_ABSENCES)
+    if not injuries:
+        KNOWN_ABSENCES.clear()
+    try:
+        dm = df_master if bbref else _for_history(df_master, season)
+        dfn = fit_alldefense_model(dm, rating_model, penalty=penalty, verbose=False)
+        t = pick_all_defense(rating_model, dm, season, top=None, voters=dfn)
+    finally:
+        KNOWN_ABSENCES.clear()
+        KNOWN_ABSENCES.update(saved)
+    out = []
+    for award, col in (("All-Defensive", "CHANCE"), ("All-Defensive (1st)", "CHANCE_1ST"), ("All-Defensive (2nd)", "CHANCE_2ND")):
+        x = t.assign(CHANCE=t[col]).sort_values("CHANCE", ascending=False).reset_index(drop=True)
+        out.append(pd.DataFrame({"AWARD": award, "Player": x["Player"], "TEAM": x["TEAM"],
+                                 "GP": x["GP"] if "GP" in x.columns else np.nan, "CHANCE": x["CHANCE"].astype(float),
+                                 "RANK": np.arange(1, len(x) + 1)}))
+    return pd.concat(out, ignore_index=True)
 
 
 def save_award_snapshot(df_master, rating_model, date=None, season="2026-27", penalties=None, path=AWARD_HISTORY):
