@@ -3104,7 +3104,7 @@ COUNTER_EVENTS = """<script>
 
 # Buttondown (buttondown.com): the newsletter. Its username is the part after buttondown.com/ in the newsletter's
 # address; empty means no signup form on the pages.
-BUTTONDOWN = ""
+BUTTONDOWN = "nothingbutnumbers"
 SIGNUP_PITCH = "The awards race in your inbox, once a week: the biggest moves, who's rising and why. Free."
 
 
