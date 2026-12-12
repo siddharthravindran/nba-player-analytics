@@ -4,6 +4,12 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **Weekly email.** Sign up on any page: the homepage has a box under "What changed last night", a link in the Today
+  strip and a second form at the bottom; every other page has one above the footer. One email a week, unsubscribe
+  anytime.
+- **About page,** linked from every footer.
+- **Award history before Dec 9 recomputed with Basketball-Reference's stats** as they stood each day (saved copies
+  from the Wayback Machine), so the early season is measured like the rest.
 - **Dates say what they mean.** Pages read "games through Dec 11" instead of "updated", and the homepage strip and
   panel say "since" and "last night" instead of "today".
 - **Small fixes:** no more "-0.0" for wins added; when two All-NBA picks tie, the headline names both; the Rookie chart

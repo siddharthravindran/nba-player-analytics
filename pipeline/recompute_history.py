@@ -7,8 +7,9 @@
 Each day is measured the way the morning job measured it then: the master as it stood after the last refresh before
 6pm that day (games through the day before), from data/df_master_current_backup_*.parquet. Days from
 awards.INJURIES_FROM on count that day's saved absences (data/award_absences.parquet) and this season's B-Ref stats
-(today's: there's no old copy, so those days are off by whatever B-Ref changed since); days before count neither, as
-they always have. Coach of the Year rows are kept as they are (no games rule; it has its own backfill).
+(today's: there's no old copy, so those days are off by whatever B-Ref changed since). Days before count this
+season's B-Ref stats from the Wayback Machine's copy saved that morning (bbref_wayback.py), and the long injuries
+public by then (past_absences); short injuries before INJURIES_FROM have no record. Coach of the Year rows are kept as they are (no games rule; it has its own backfill).
 
 The history is copied to data/award_history_backup_<stamp>.parquet before anything is written, and each finished day
 goes to data/recompute_parts/ first, so a run that dies partway loses nothing: run it again with --merge-only to fold
@@ -107,6 +108,26 @@ def past_absences(D, df):
     return out
 
 
+def with_wayback(D, df):
+    """For a day before INJURIES_FROM: this season's B-Ref stats as the saved copy from that morning had them
+    (bbref_wayback.py), in place of none. Returns (df, copy time) or (df, None) when there's no copy."""
+    import bbref_wayback as W
+    from bbref_stats import add_bbref_advanced
+    got = W.asof(D)
+    if got is None:
+        return df, None
+    snap, t = got
+    new = _q(add_bbref_advanced, df, snap)
+    now = df.index.get_level_values("SEASON") == SEASON
+    out = df.copy()
+    for c in [c for c in new.columns if c.startswith("BBR_")]:
+        if c not in out.columns:
+            out[c] = np.nan
+        out[c] = out[c].astype(object) if new[c].dtype == object else out[c]
+        out.loc[now, c] = new.loc[now, c].to_numpy()
+    return out, t
+
+
 def one_day(day, today, race=None):
     """Recompute one day and save it to PARTS. Returns a line for the log. race: only that race (awards.race_snapshot),
     for a change to its model alone; the merge then replaces only its rows."""
@@ -127,15 +148,19 @@ def one_day(day, today, race=None):
                 A.KNOWN_ABSENCES[same[0]] = g
     else:
         A.KNOWN_ABSENCES.update(past_absences(D, df))
+    wb = None
+    if not live:                                     # B-Ref stats from the saved copy of that morning
+        df, wb = with_wayback(D, df)
+    bb = live or wb is not None
     # injuries=True with nothing known would read today's injury report: never for a past day
     model = _q(fit_rating_model, df, verbose=False)
     if race:
-        snap = _q(A.race_snapshot, race, df, model, SEASON, injuries=bool(A.KNOWN_ABSENCES), bbref=live).assign(DATE=D)
+        snap = _q(A.race_snapshot, race, df, model, SEASON, injuries=bool(A.KNOWN_ABSENCES), bbref=bb).assign(DATE=D)
         PARTS.mkdir(parents=True, exist_ok=True)
         snap.to_parquet(PARTS / f"{D:%Y%m%d}.parquet", index=False)
         top = snap[snap.AWARD == race].head(3)
-        return f"{D.date()} from {src} ({time.time() - t0:.0f}s): {race} " + ", ".join(f"{p} {c:.0%}" for p, c in zip(top.Player, top.CHANCE))
-    snap = _q(A.award_snapshot, df, model, SEASON, injuries=bool(A.KNOWN_ABSENCES), bbref=live)
+        return f"{D.date()} from {src}{f', B-Ref {wb:%m-%d}' if wb is not None else ''} ({time.time() - t0:.0f}s): {race} " + ", ".join(f"{p} {c:.0%}" for p, c in zip(top.Player, top.CHANCE))
+    snap = _q(A.award_snapshot, df, model, SEASON, injuries=bool(A.KNOWN_ABSENCES), bbref=bb)
     drop = ["Clutch Player of the Year", "Coach of the Year"] + ([] if live else ["MVP (B-Ref tracker)"])
     snap = snap[~snap["AWARD"].isin(drop)]
     hist = pd.read_parquet(A.AWARD_HISTORY)
@@ -145,7 +170,7 @@ def one_day(day, today, race=None):
     PARTS.mkdir(parents=True, exist_ok=True)
     snap.to_parquet(PARTS / f"{D:%Y%m%d}.parquet", index=False)
     mvp = snap[snap.AWARD == "MVP"].sort_values("CHANCE", ascending=False).head(2)
-    return f"{D.date()} from {src} ({time.time() - t0:.0f}s): MVP " + ", ".join(f"{p} {c:.0%}" for p, c in zip(mvp.Player, mvp.CHANCE))
+    return f"{D.date()} from {src}{f', B-Ref {wb:%m-%d}' if wb is not None else ''} ({time.time() - t0:.0f}s): MVP " + ", ".join(f"{p} {c:.0%}" for p, c in zip(mvp.Player, mvp.CHANCE))
 
 
 def merge(one_race=False):

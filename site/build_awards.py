@@ -2356,7 +2356,9 @@ def changes_strip(d):
     return (f'<div style="display: flex; flex-direction: column; gap: 6px; border-left: 2px solid {LINE}; padding-left: 14px">'
             f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Moves since {e(since)}</div>'
             f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
-            f'<a href="#changes" style="font-size: 13px; color: {DIM}; text-decoration: underline">Why they moved</a></div>')
+            f'<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px"><a href="#changes" style="color: {DIM}; text-decoration: underline">Why they moved</a>'
+            + (f'<a href="#signup" style="color: {MUTED}; text-decoration: underline">Get the week\'s moves by email</a>' if BUTTONDOWN else "")
+            + '</div></div>')
 
 
 def changes_card(d, which):
@@ -3123,7 +3125,7 @@ def main():
         if foot >= 0 and "about.html" not in text[foot:]:
             text = text[:foot] + text[foot:].replace("</footer>", f' <a href="about.html" style="color: {MUTED}; text-decoration: underline">About</a>.</footer>', 1)
         foot = text.rfind("<footer")
-        if foot >= 0 and 'id="signup"' not in text:                   # the homepage has its own signup card
+        if foot >= 0:                                                 # the homepage's card is two screens down; one more at the end
             text = text[:foot] + signup() + "\n" + text[foot:]
         path.write_text(with_counter(text))
         if path.parent == out.parent:
@@ -3190,7 +3192,8 @@ def signup(big=False):
             f'padding: 10px 12px; font: inherit; font-size: 14px">'
             f'<input type="hidden" name="embed" value="1">'
             f'<button type="submit" style="background: {INK}; color: #0C0D10; border: 0; border-radius: 6px; padding: 10px 16px; '
-            f'font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Get the email</button></form>')
+            f'font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Get the email</button></form>'
+            f'<div style="font-size: 12px; color: {DIM}; margin-top: 6px">One email a week. Unsubscribe anytime; your address is used for nothing else.</div>')
     if big:
         return (f'<section id="signup" style="border: 1px solid {LINE}; border-radius: 10px; padding: 20px 22px; display: flex; '
                 f'flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between">'
