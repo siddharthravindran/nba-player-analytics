@@ -59,7 +59,9 @@ LABELS = {"PTS": "scoring", "REB": "rebounds", "AST": "assists", "STL": "steals"
 DEFENSE_STATS = ["STL", "BLK", "DEFLECTIONS", "CONTESTED_SHOTS", "CHARGES_DRAWN", "DREB_PCT", "PCT_PLUSMINUS", "D_FG_PCT",
                  "DEF_RIM_FGA", "DEF_RIM_FG_PCT", "DEF_RATING", "ONOFF_DEF_RATING", "BBR_DWS", "MIN", "GP_SHARE", "W_PCT",
                  "BBR_DBPM", "D_RATING", "PRIOR"]
-LABELS.update({"DEFLECTIONS": "deflections", "CONTESTED_SHOTS": "shots contested", "CHARGES_DRAWN": "charges drawn",
+ALLDEF_STATS = DEFENSE_STATS + ["NEVER_ALLDEF"]   # All-Defensive only: a reputation fact, so not in DPOY or "no reputation"
+NEVER_ALLDEF_SEASONS = 3
+LABELS.update({"NEVER_ALLDEF": "a veteran never named All-Defensive", "DEFLECTIONS": "deflections", "CONTESTED_SHOTS": "shots contested", "CHARGES_DRAWN": "charges drawn",
                "DREB_PCT": "defensive rebounding", "PCT_PLUSMINUS": "opponents shooting below their norm",
                "D_FG_PCT": "opponent FG%", "DEF_RIM_FGA": "rim shots defended", "DEF_RIM_FG_PCT": "opponent FG% at the rim",
                "DEF_RATING": "team defense with him on", "ONOFF_DEF_RATING": "defense on vs off court",
@@ -359,7 +361,7 @@ def _allstar_selections(refresh=False):
 
 _AWARDS = {   # award -> (selections, stats, minimum minutes, team labels)
     "nba": (_allnba_selections, VOTER_STATS, POOL_MIN, TEAM_NAMES),
-    "defense": (_alldefense_selections, DEFENSE_STATS, DEFENSE_POOL_MIN, DEFENSE_TEAM_NAMES),
+    "defense": (_alldefense_selections, ALLDEF_STATS, DEFENSE_POOL_MIN, DEFENSE_TEAM_NAMES),
     "defense_norep": (_alldefense_selections, [s for s in DEFENSE_STATS if s != "PRIOR"], DEFENSE_POOL_MIN, DEFENSE_TEAM_NAMES),
     "mip": (_mip_selections, MIP_STATS, MIP_POOL_MIN, {1: "top 5"}),
     "mvp": (_mvp_votes, VOTER_STATS, POOL_MIN, {1: "MVP"}),
@@ -421,6 +423,16 @@ def _voter_table(df_master, rating_model, award="nba"):
     table = table.sort_values("GP").drop_duplicates(["PLAYER_ID", "SEASON"], keep="last").sort_index().reset_index(drop=True)
     table["name_key"] = table["PLAYER_NAME"].map(norm_name)
     table["yr"] = table["SEASON"].str[:4].astype(int)
+    if "NEVER_ALLDEF" in stats:
+        # a veteran (3+ seasons before this one) never named to an All-Defensive team: voters hold it against him
+        # (weight -0.28; 76 of 110 spots right with it, 74 without; Dončić 2026-27). 3 seasons beat 5 and 7.
+        got = {}
+        for k, y in zip(*_alldefense_selections()[["name_key", "yr"]].T.values):
+            got.setdefault(k, []).append(y)
+        first = df.assign(K=df["PLAYER_NAME"].map(norm_name), Y=df["SEASON"].str[:4].astype(int)).groupby("K")["Y"].min()
+        vet = (table["yr"] - table["name_key"].map(first)) >= NEVER_ALLDEF_SEASONS
+        never = [not any(x < y for x in got.get(k, ())) for k, y in zip(table["name_key"], table["yr"])]
+        table["NEVER_ALLDEF"] = (vet & pd.Series(never, index=table.index)).astype(float)
 
     # this season against his last real season (20+ games): last season, or the one before if he barely played
     # (Ty Jerome 2026-27: 15 games in 2025-26, so 2024-25 is the baseline). UP_PTS and so on.
