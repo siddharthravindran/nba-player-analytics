@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **Share cards.** A link to any page now shows its own picture when posted: the homepage's MVP race, a team's record
+  and odds, a player's headline with his rating, wins added, best award chance and contract value.
 - **Weekly email.** Sign up on any page: the homepage has a box under "What changed last night", a link in the Today
   strip and a second form at the bottom; every other page has one above the footer. One email a week, unsubscribe
   anytime.

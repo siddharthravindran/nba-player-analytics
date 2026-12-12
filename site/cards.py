@@ -1,0 +1,126 @@
+"""Share cards: the 1200x630 picture a link shows when it's posted (og:image), one per page.
+
+A page asks for its card through build_awards.share_meta(..., card=spec); the build renders every card asked for
+into cards/ in the site repo. spec: dict(eyebrow, head, tiles=[(label, value, color or None)], colors=(c1, c2)).
+
+To keep the site repo from growing by hundreds of pictures a night, a card is redrawn only when what it says has
+changed, and a player's card at most once a week (FRESH_DAYS); its date line says which night it counts. The image address carries
+a hash of what's drawn, so sites that cache link previews fetch the new one.
+"""
+import hashlib
+import json
+from pathlib import Path
+
+import pandas as pd
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+FONTS = Path(__file__).parent / "fonts"
+W, H, PAD = 1200, 630, 72
+BG, INK, MUTED, DIM, LINE = "#0C0D10", "#EEF0F3", "#A3A8B2", "#7C828D", "#23262D"
+FRESH_DAYS = 7
+
+
+def _font(name, size):
+    return ImageFont.truetype(str(FONTS / name), size)
+
+
+def _wrap(draw, text, font, width):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = f"{cur} {w}".strip()
+        if draw.textlength(t, font=font) <= width or not cur:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = w
+    return lines + ([cur] if cur else [])
+
+
+def _rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def render(spec, path, site="nothingbutnumbers.net", day=""):
+    img = Image.new("RGB", (W, H), BG)
+    c1, c2 = spec.get("colors") or ("#6EA8FF", "#6EA8FF")
+    # a soft glow in the team's (or race's) colors, as the pages have
+    k = 10                                           # drawn small and blurred, then scaled up: fast and smooth
+    glow = Image.new("RGB", (W // k, H // k), BG)
+    gd = ImageDraw.Draw(glow)
+    for (cx, cy, col) in ((330, 250, c1), (840, 210, c2)):
+        r, g, b = _rgb(col)
+        gd.ellipse([(cx - 380) / k, (cy - 210) / k, (cx + 380) / k, (cy + 210) / k],
+                   fill=tuple(int(12 + (v - 12) * 0.22) for v in (r, g, b)))
+    img = glow.filter(ImageFilter.GaussianBlur(11)).resize((W, H), Image.BICUBIC)
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W // 2, 10], fill=c1)
+    d.rectangle([W // 2, 0, W, 10], fill=c2)
+
+    d.text((PAD, 56), "Nothing But Numbers", font=_font("Inter-Bold.ttf", 26), fill=INK)
+    if spec.get("eyebrow"):
+        eb = spec["eyebrow"].upper()
+        f = _font("Inter-SemiBold.ttf", 22)
+        d.text((W - PAD - d.textlength(eb, font=f), 60), eb, font=f, fill=DIM)
+
+    tiles = spec.get("tiles") or []
+    bottom = H - 70 - (150 if tiles else 0)
+    for size in (76, 68, 60, 54, 48):                  # the biggest headline that fits in three lines
+        f = _font("Inter-Bold.ttf", size)
+        lines = _wrap(d, spec["head"], f, W - 2 * PAD)
+        if len(lines) <= 3 and 130 + len(lines) * size * 1.12 <= bottom:
+            break
+    y = 130
+    for ln in lines[:3]:
+        d.text((PAD, y), ln, font=f, fill=INK)
+        y += int(size * 1.12)
+
+    if tiles:
+        n = min(len(tiles), 4)
+        tw = (W - 2 * PAD - 24 * (n - 1)) / n
+        ty = H - 70 - 130
+        for i, (label, value, col) in enumerate(tiles[:4]):
+            x = PAD + i * (tw + 24)
+            d.rounded_rectangle([x, ty, x + tw, ty + 118], radius=12, fill="#15171C", outline=LINE, width=2)
+            d.text((x + 22, ty + 18), label, font=_font("Inter-Regular.ttf", 22), fill=MUTED)
+            vf = _font("JetBrainsMono-Bold.ttf", 44)
+            while d.textlength(value, font=vf) > tw - 44 and vf.size > 26:
+                vf = _font("JetBrainsMono-Bold.ttf", vf.size - 2)
+            d.text((x + 22, ty + 54), value, font=vf, fill=col or INK)
+
+    f = _font("Inter-Regular.ttf", 22)
+    d.text((PAD, H - 50), site, font=f, fill=MUTED)
+    if day:
+        d.text((W - PAD - d.textlength(day, font=f), H - 50), day, font=f, fill=DIM)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, quality=80, optimize=True, progressive=True)
+
+
+class Cards:
+    """The cards one build asks for. url() decides each card's address (and whether it's redrawn); write() draws them."""
+
+    def __init__(self, site_dir, today):
+        self.dir = Path(site_dir) / "cards"
+        self.index_path = self.dir / "index.json"
+        self.index = json.loads(self.index_path.read_text()) if self.index_path.exists() else {}
+        self.today = today
+        self.todo = {}
+
+    def url(self, name, spec, weekly=False):
+        """name: the card's file name without .jpg. weekly: a player's card, redrawn at most every FRESH_DAYS days
+        ."""
+        h = hashlib.sha1(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:10]
+        old = self.index.get(name)
+        keep = old is not None and (old["hash"] == h or (weekly and (self.today - pd.Timestamp(old["day"])).days < FRESH_DAYS))
+        if keep and (self.dir / f"{name}.jpg").exists():
+            return f"cards/{name}.jpg?v={old['hash']}"
+        self.todo[name] = (spec, h)
+        return f"cards/{name}.jpg?v={h}"
+
+    def write(self, day_label):
+        for name, (spec, h) in self.todo.items():
+            render(spec, self.dir / f"{name}.jpg", day=day_label)
+            self.index[name] = {"hash": h, "head": spec["head"], "day": f"{self.today:%Y-%m-%d}"}
+        self.index_path.parent.mkdir(parents=True, exist_ok=True)
+        self.index_path.write_text(json.dumps(self.index, indent=0, sort_keys=True))
+        return len(self.todo)

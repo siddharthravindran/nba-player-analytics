@@ -1377,7 +1377,7 @@ def method_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta("How it works · Nothing But Numbers", "Two questions for every NBA award: who will voters pick, and who has actually earned it. Every model is checked against seasons it never saw.", "method.html")}
+{share_meta("How it works · Nothing But Numbers", "Two questions for every NBA award: who will voters pick, and who has actually earned it. Every model is checked against seasons it never saw.", "method.html", eyebrow="How it works", card={"head": "Two questions, every award: who will voters pick, and who has earned it?"})}
 <title>How it works · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1426,7 +1426,7 @@ def about_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta("About · Nothing But Numbers", "An independent NBA stats site: the awards race, standings, contracts and trades, updated every night.", "about.html")}
+{share_meta("About · Nothing But Numbers", "An independent NBA stats site: the awards race, standings, contracts and trades, updated every night.", "about.html", eyebrow="About", card={"head": "The NBA season, in numbers"})}
 <title>About · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1537,7 +1537,7 @@ def standings_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub, "standings.html")}
+{share_meta(h, sub, "standings.html", eyebrow="Standings projection")}
 <title>Standings projection · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1853,7 +1853,7 @@ def team_page(d, t):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub, team_file(t))}
+{share_meta(h, sub, team_file(t), eyebrow=f"{name} · {SEASON}", card={"colors": [c1, c2], "tiles": [["Record now", f"{int(r['W'])}–{int(r['L'])}", None], ["Projected", f"{pw}–{pl}", None], ["Playoffs", pct(r['PLAYOFFS'])[0], None], ["Title", pct(r['TITLE'])[0], None]]})}
 <title>{e(name)} · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1921,7 +1921,7 @@ def players_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub, "players.html")}
+{share_meta(h, sub, "players.html", eyebrow="Player rankings")}
 <title>Player rankings · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -2072,7 +2072,7 @@ def contracts_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub, "contracts.html")}
+{share_meta(h, sub, "contracts.html", eyebrow="Contract value")}
 <title>Contract value · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -2487,7 +2487,7 @@ def trade_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub, "trade.html")}
+{share_meta(h, sub, "trade.html", eyebrow="Trade machine", card={"head": "Build any trade. See who wins it."})}
 <title>Trade machine · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -2772,17 +2772,33 @@ draw("a"); draw("b"); calc();
 """
 
 
-def share_meta(title, desc, path=""):
-    """Share tags, so a posted link shows as a card (title, the day's headline, og.png) instead of a bare URL."""
+CARDS = [None]               # the build's share cards (cards.Cards), set in main(); None: every page shares og.png
+
+
+def _card_name(path):
+    return (path or "index.html").replace("/", "-").removesuffix(".html")
+
+
+def share_meta(title, desc, path="", card=None, eyebrow="", weekly=False):
+    """Share tags, so a posted link shows as a card (title, the day's headline, its picture) instead of a bare URL.
+    card: the picture's spec (cards.py) beyond the headline: tiles, colors. Without one the picture is the headline
+    alone, under the eyebrow."""
     url = SITE_URL + path
     t, dsc = e(title), e(desc)
+    img = f"{SITE_URL}og.png"
+    if CARDS[0] is not None:
+        spec = {"eyebrow": eyebrow, "head": title, "tiles": [], "colors": ["#6EA8FF", "#6EA8FF"], **(card or {})}
+        spec["head"] = accent_names(spec["head"])
+        spec["tiles"] = [[accent_names(a), accent_names(b), c] for a, b, c in spec["tiles"]]
+        spec["colors"] = list(spec["colors"])
+        img = SITE_URL + CARDS[0].url(_card_name(path), spec, weekly)
     return (f'<meta name="description" content="{dsc}">\n<meta property="og:type" content="website">\n'
             f'<meta property="og:site_name" content="Nothing But Numbers">\n<meta property="og:title" content="{t}">\n'
             f'<meta property="og:description" content="{dsc}">\n<meta property="og:url" content="{url}">\n'
-            f'<meta property="og:image" content="{SITE_URL}og.png">\n<meta property="og:image:width" content="1200">\n'
+            f'<meta property="og:image" content="{img}">\n<meta property="og:image:width" content="1200">\n'
             f'<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n'
             f'<meta name="twitter:title" content="{t}">\n<meta name="twitter:description" content="{dsc}">\n'
-            f'<meta name="twitter:image" content="{SITE_URL}og.png">')
+            f'<meta name="twitter:image" content="{img}">')
 
 
 def _md(t):
@@ -2967,7 +2983,7 @@ def page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub)}
+{share_meta(h, sub, eyebrow="NBA awards race · " + SEASON, card={"colors": [ACCENT["mvp"], ACCENT["mvp"]], "tiles": [[("MVP · " if i == 0 else "") + last_name(show(p)), short(v), ACCENT["mvp"] if i == 0 else None] for i, (p, v) in enumerate(wide.iloc[-1].sort_values(ascending=False).head(3).items())]})}
 <title>Awards race · {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -3085,6 +3101,8 @@ def main():
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     d = gather()
+    import cards as CARD_LIB
+    CARDS[0] = CARD_LIB.Cards(out.parent, pd.Timestamp(d["today"]))
     import player_pages as PP
     me = sys.modules[__name__]
     players_on = PLAYER_PAGES or args.players
@@ -3131,6 +3149,9 @@ def main():
         if path.parent == out.parent:
             print(f"wrote {path}")
     print(f"wrote {sum(1 for x, _ in pages if x.parent != out.parent)} player pages")
+    if CARDS[0] is not None:
+        label = "Games through " + day(d["today"])
+        print(f"drew {CARDS[0].write(label)} share cards")
     if args.publish:
         # hold the publish when today's numbers are broken (the site keeps yesterday's); warnings still go out
         sys.path.insert(0, str(ROOT / "pipeline"))
@@ -3224,6 +3245,7 @@ def publish(out):
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("search.json"),
+                                                       *sorted((out.parent / "cards").glob("*")),
                                                        *sorted((out.parent / "players").glob("*.html")),
                                                        *[out.with_name(team_file(t)) for t in _ALL_TEAMS])
            if f.exists()]

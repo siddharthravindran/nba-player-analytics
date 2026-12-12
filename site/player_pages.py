@@ -315,6 +315,15 @@ def player_page(d, B, key, who, ctx):
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')
     links.append('<a href="players.html" style="text-decoration: underline">Every player</a>')
+    # the share card: rating, wins added, his best award chance, contract value
+    card_tiles = []
+    if r is not None:
+        card_tiles += [["Rating", B.signed(r["RATING"]), None], ["Wins added", B.one(r["WINS"]), None]]
+    if races_now:
+        a, ch, _ = max(races_now, key=lambda x: (round(x[1] * 100), x[0] in WINNER_RACES))
+        card_tiles.append([B.CHANGE_RACES.get(a, a), B.pct(ch)[0], None])
+    if c is not None:
+        card_tiles.append(["Contract value", B.money(shown, sign=True), "#6EA8FF" if shown >= 0 else "#F6AD55"])
     file = page_path(disp)
     return file, f"""<!doctype html>
 <html lang="en">
@@ -322,7 +331,7 @@ def player_page(d, B, key, who, ctx):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base href="../">
-{B.share_meta(head, sub, file)}
+{B.share_meta(head, sub, file, eyebrow=f"{t} · {B.SEASON}", weekly=True, card={"colors": [c1, c2], "tiles": card_tiles})}
 <title>{B.e(disp)} · {B.SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
