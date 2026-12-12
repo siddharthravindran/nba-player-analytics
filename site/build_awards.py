@@ -234,15 +234,20 @@ def name_cell(name, team):
     return (f'<span role="cell" class="who">{e(show(name))} {team_tag(team)}</span>')
 
 
-def _lift(hex_color, floor=0.45):
-    """A dark team color lightened (mixed toward white) until it reads on the dark page; light ones unchanged."""
+def _lift(hex_color, floor=0.30):
+    """A dark team color brightened until it reads on the dark page, keeping its hue and saturation (navy turns a
+    clear blue, not gray); light ones unchanged."""
+    import colorsys
     h = hex_color.lstrip("#")
-    rgb = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hh, ll, ss = colorsys.rgb_to_hls(r, g, b)
     lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-    k = 0.0
-    while lum([x + (1 - x) * k for x in rgb]) < floor and k < 0.8:
-        k += 0.05
-    return "#" + "".join(f"{round((x + (1 - x) * k) * 255):02X}" for x in rgb)
+    if hh < 0.04 or hh > 0.9:                         # reds and wines turn pink when brightened: keep them
+        return hex_color
+    top = min(ll + 0.15, 0.55)
+    while lum(colorsys.hls_to_rgb(hh, ll, ss)) < floor and ll < top:
+        ll += 0.02
+    return "#" + "".join(f"{round(x * 255):02X}" for x in colorsys.hls_to_rgb(hh, ll, ss))
 
 
 def _rgba(hex_color, a):
@@ -1447,10 +1452,10 @@ def team_file(t):
 # From memory of the teams' palettes: a fan who knows better should correct them.
 TEAM_COLORS = {          # (main, accent); where a main color is too dark to see here it's the accent's partner
     "ATL": ("#E03A3E", "#C1D32F"), "BOS": ("#007A33", "#BA9653"), "BKN": ("#E5E5E5", "#707271"), "CHA": ("#00788C", "#A1A1A4"),
-    "CHI": ("#CE1141", "#E5E5E5"), "CLE": ("#FDBB30", "#860038"), "DAL": ("#0064B1", "#B8C4CA"), "DEN": ("#FEC524", "#8B2131"),
+    "CHI": ("#CE1141", "#E5E5E5"), "CLE": ("#FDBB30", "#860038"), "DAL": ("#0064B1", "#B8C4CA"), "DEN": ("#FEC524", "#1D428A"),
     "DET": ("#C8102E", "#1D42BA"), "GSW": ("#FFC72C", "#1D428A"), "HOU": ("#CE1141", "#C4CED4"), "IND": ("#FDBB30", "#1D4F91"),
     "LAC": ("#C8102E", "#1D428A"), "LAL": ("#FDB927", "#552583"), "MEM": ("#5D76A9", "#F5B112"), "MIA": ("#98002E", "#F9A01B"),
-    "MIL": ("#EEE1C6", "#00471B"), "MIN": ("#78BE20", "#236192"), "NOP": ("#B4975A", "#C8102E"), "NYK": ("#F58426", "#006BB6"),
+    "MIL": ("#EEE1C6", "#00471B"), "MIN": ("#78BE20", "#236192"), "NOP": ("#0C2340", "#B4975A"), "NYK": ("#F58426", "#006BB6"),
     "OKC": ("#007AC1", "#EF3B24"), "ORL": ("#0077C0", "#C4CED4"), "PHI": ("#006BB6", "#ED174C"), "PHX": ("#E56020", "#5B3A9E"),
     "POR": ("#E03A3E", "#E5E5E5"), "SAC": ("#7A4CB0", "#63727A"), "SAS": ("#C4CED4", "#707271"), "TOR": ("#CE1141", "#A1A1A4"),
     "UTA": ("#753BBD", "#E5E5E5"), "WAS": ("#E31837", "#1D4F91"),
@@ -1489,7 +1494,7 @@ def team_page(d, t):
     st["PW"] = np.floor(st["PROJ_W"] + 0.5).astype(int)
     r = st.set_index("TEAM").loc[t]
     c1, c2 = TEAM_COLORS.get(t, (LINE, LINE))
-    c2 = _lift(c2)                                   # navy and purple vanish on this background: lighten them
+    c1, c2 = _lift(c1), _lift(c2)                    # navy and purple vanish on this background: lighten them
     conf = st[st["CONF"] == r["CONF"]].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
     seed = int(conf.index[conf["TEAM"] == t][0]) + 1
     name = team_name(t)
