@@ -68,6 +68,15 @@ def _season_stats(master, name, B):
     return me[["SEASON", "TEAM_ABBREVIATION", "GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TS_PCT"]]
 
 
+SPARE = ["#E4E7EC", "#B794F6", "#F6AD55", "#FCA5A5"]   # stand-ins when two races' colors look alike
+
+
+def _close(a, b):
+    """Two hex colors near enough to be mistaken for each other on the chart."""
+    ra, rb = [[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in (a, b)]
+    return sum((x - y) ** 2 for x, y in zip(ra, rb)) ** 0.5 < 90
+
+
 def _chart(series, B):
     """Award chances over the season, one line per race in that race's color, labeled at the right end; a hover
     line shows every race's chance on that day. series: [(label, color, [(date, chance)])]."""
@@ -97,10 +106,28 @@ def _chart(series, B):
         g += f'<circle cx="{x(dt):.1f}" cy="{y(c):.1f}" r="4" fill="{col}" stroke="#0C0D10" stroke-width="2"/>'
         ends.append([y(c), lab, c, x(dt)])
     ends.sort()
-    for i in range(1, len(ends)):                   # end labels at least 15px apart
-        ends[i][0] = max(ends[i][0], ends[i - 1][0] + 15)
-    for yy, lab, c, xx in ends:
-        g += (f'<text x="{xx + 10:.1f}" y="{yy + 4:.1f}" fill="{B.INK}" font-size="12" font-family="Inter, sans-serif">'
+    for e in ends:
+        e.append(e[0])                               # where the dot is
+    # end labels at least 15px apart: crowded labels spread around their dots' middle, not all pushed down
+    groups = [[e] for e in ends]
+    moved = True
+    while moved:
+        moved = False
+        for gi in range(len(groups)):
+            gr = groups[gi]
+            mid = sum(e[4] for e in gr) / len(gr)
+            start = min(max(mid - 15 * (len(gr) - 1) / 2, Y0), Y1 + 12 - 15 * (len(gr) - 1))
+            for k, e in enumerate(gr):
+                e[0] = start + 15 * k
+        for gi in range(1, len(groups)):
+            if groups[gi][0][0] < groups[gi - 1][-1][0] + 15:
+                groups[gi - 1] += groups.pop(gi)
+                moved = True
+                break
+    for yy, lab, c, xx, dot in ends:
+        if abs(yy - dot) > 3:                        # a short leader from the dot to a label that moved
+            g += (f'<path d="M{xx + 5:.1f} {dot:.1f} L{xx + 12:.1f} {yy:.1f}" stroke="{B.DIM}" stroke-width="1" fill="none"/>')
+        g += (f'<text x="{xx + (16 if abs(yy - dot) > 3 else 10):.1f}" y="{yy + 4:.1f}" fill="{B.INK}" font-size="12" font-family="Inter, sans-serif">'
               f'{B.e(lab)} <tspan fill="{B.MUTED}" font-family="JetBrains Mono, monospace">{B.pct(c)[0]}</tspan></text>')
     data = {"x0": X0, "x1": X1, "days": [f"{dt:%b} {dt.day}" for dt in days],
             "xs": [round(x(dt), 1) for dt in days],
@@ -162,9 +189,14 @@ def player_page(d, B, key, who, ctx):
         order = WINNER_RACES + TEAM_RACES_
         chart_races = sorted([a for a in peak[peak >= CHART_RACE_MIN].index if a in ctx["accent"] and a in order],
                              key=lambda a: (a not in WINNER_RACES, order.index(a)))[:CHART_MAX]
+        used = []
         for a in chart_races:
             g = h[h["AWARD"] == a].sort_values("DATE")
-            series.append((B.CHANGE_RACES.get(a, a), ctx["accent"][a], list(zip(g["DATE"], g["CHANCE"].astype(float)))))
+            col = ctx["accent"][a]
+            if any(_close(col, u) for u in used):    # two blues (MVP, Clutch) or two pinks: take a free color
+                col = next(f for f in SPARE if not any(_close(f, u) for u in used))
+            used.append(col)
+            series.append((B.CHANGE_RACES.get(a, a), col, list(zip(g["DATE"], g["CHANCE"].astype(float)))))
 
     # contract numbers, as the contracts page shows them
     rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)
@@ -181,7 +213,8 @@ def player_page(d, B, key, who, ctx):
     labt = lambda a: lab(a) + (" (any team)" if a in ("All-NBA", "All-Defensive", "All-Rookie") else "")
     an = lambda ch: "an" if B.short(ch)[:2] in ("8%", "11", "18") or B.short(ch)[:1] == "8" else "a"
     if win and max(w[1] for w in win) >= 0.10:
-        a, ch, rk = max(win, key=lambda w: w[1])
+        # ties at the shown percent go to the bigger award (MVP over Clutch)
+        a, ch, rk = max(win, key=lambda w: (round(w[1] * 100), -WINNER_RACES.index(w[0])))
         head = (f"{disp} is the {lab(a)} favorite at {B.short(ch)}" if rk == 1
                 else f"{disp} has {an(ch)} {B.short(ch)} chance at {lab(a)}, {B.ordinal(rk)[0]} in the race")
     elif team and max(w[1] for w in team) >= 0.30:
