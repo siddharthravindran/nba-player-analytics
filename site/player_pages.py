@@ -65,7 +65,8 @@ def _season_stats(master, name, B):
         return None
     pid = me.sort_values("SEASON")["PLAYER_ID"].iloc[-1]
     me = m[m["PLAYER_ID"] == pid].sort_values("SEASON", ascending=False).head(STAT_SEASONS)
-    return me[["SEASON", "TEAM_ABBREVIATION", "GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TS_PCT"]]
+    return me[["SEASON", "TEAM_ABBREVIATION", "GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "FGM", "FGA", "FG_PCT",
+               "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "EFG_PCT", "TS_PCT"]]
 
 
 SPARE = ["#E4E7EC", "#B794F6", "#F6AD55", "#FCA5A5"]   # stand-ins when two races' colors look alike
@@ -301,15 +302,25 @@ def player_page(d, B, key, who, ctx):
     # stats
     st = _season_stats(ctx["master"], name, B)
     if st is not None and len(st):
-        cols = "80px 50px 44px 50px 56px 56px 56px 50px 50px 60px"
-        hd = "".join(f'<span class="r">{x}</span>' for x in ("GP", "Min", "Pts", "Reb", "Ast", "Stl", "Blk", "TS%"))
-        rows = "".join(f'<div class="trow body" style="grid-template-columns: {cols}"><span class="num">{s.SEASON}</span>'
-                       f'<span class="num" style="color: {B.DIM}">{B.e(s.TEAM_ABBREVIATION)}</span>'
-                       f'<span class="num r">{int(s.GP)}</span><span class="num r">{s.MIN:.1f}</span><span class="num r">{s.PTS:.1f}</span>'
-                       f'<span class="num r">{s.REB:.1f}</span><span class="num r">{s.AST:.1f}</span><span class="num r">{s.STL:.1f}</span>'
-                       f'<span class="num r">{s.BLK:.1f}</span><span class="num r">{s.TS_PCT * 100:.1f}</span></div>' for s in st.itertuples())
-        blocks.append(f'<section class="card">{B.section_head("By season", "Per game, regular season. TS%: true shooting, points per shot with free throws and threes counted")}'
-                      f'<div class="tbl pstats"><div class="trow thead" style="grid-template-columns: {cols}"><span>Season</span><span>Team</span>{hd}</div>{rows}</div></section>')
+        f1 = lambda v: "—" if pd.isna(v) else f"{v:.1f}"
+        pc = lambda v: "—" if pd.isna(v) else f"{v * 100:.1f}"
+        ma = lambda m_, a_: "—" if pd.isna(m_) else f"{m_:.1f}–{a_:.1f}"
+        def table(title, note, heads, cells, cols):
+            hd = "".join(f'<span class="r">{x}</span>' for x in heads)
+            rows = "".join(f'<div class="trow body" style="grid-template-columns: {cols}"><span class="num">{s_.SEASON}</span>'
+                           f'<span class="num" style="color: {B.DIM}">{B.e(s_.TEAM_ABBREVIATION)}</span>'
+                           + "".join(f'<span class="num r">{v}</span>' for v in cells(s_)) + "</div>" for s_ in st.itertuples())
+            return (f'<section class="card">{B.section_head(title, note)}'
+                    f'<div class="tbl pstats"><div class="trow thead" style="grid-template-columns: {cols}"><span>Season</span><span>Team</span>{hd}</div>{rows}</div></section>')
+        blocks.append(table("By season", "Per game, regular season. TS%: true shooting, points per shot with free throws and threes counted",
+                            ("GP", "Min", "Pts", "Reb", "Ast", "Stl", "Blk", "Tov", "TS%"),
+                            lambda x: (int(x.GP), f1(x.MIN), f1(x.PTS), f1(x.REB), f1(x.AST), f1(x.STL), f1(x.BLK), f1(x.TOV), pc(x.TS_PCT)),
+                            "80px 50px 40px 48px 52px 52px 52px 48px 48px 48px 56px"))
+        blocks.append(table("Shooting by season", "Made–attempted a game, and the percentage. eFG%: field goal percentage with a three counted as one and a half",
+                            ("FG", "FG%", "3P", "3P%", "FT", "FT%", "eFG%", "TS%"),
+                            lambda x: (ma(x.FGM, x.FGA), pc(x.FG_PCT), ma(x.FG3M, x.FG3A), pc(x.FG3_PCT), ma(x.FTM, x.FTA), pc(x.FT_PCT),
+                                       pc(x.EFG_PCT), pc(x.TS_PCT)),
+                            "80px 50px 84px 52px 76px 52px 76px 52px 56px 56px"))
 
     links = []
     if team_ok:
@@ -337,7 +348,7 @@ def player_page(d, B, key, who, ctx):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{B._rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{B._rgba(c2, 0.26)},transparent)}}
-.pstats{{overflow-x:auto}}.pstats .trow{{min-width:560px}}
+.pstats{{overflow-x:auto}}.pstats .trow{{min-width:620px}}
 @media (max-width:600px){{.pscroll{{overflow-x:auto;direction:rtl}}.pscroll .pwrap{{min-width:620px;direction:ltr}}}}
 .kv{{display:flex;justify-content:space-between;gap:24px;font-size:14px;color:{B.MUTED}}}.kv b{{color:{B.INK};font-weight:600}}</style>
 </head>

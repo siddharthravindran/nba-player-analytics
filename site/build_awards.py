@@ -161,7 +161,10 @@ def gather():
     )
     try:                                          # the players page: every rotation player by the rating model
         from player_ranking import rank_players
-        d["players"] = _quiet(rank_players, model, df, SEASON, min_min=10.0)
+        allp = _quiet(rank_players, model, df, SEASON, min_min=10.0, min_gp=1, by="WINS")
+        team_g = allp.groupby("TEAM")["GP"].transform("max")       # a team's games so far: its most-used player's
+        allp = allp[allp["GP"] >= np.ceil(team_g * PLAYERS_MIN_GP_SHARE)].reset_index(drop=True)
+        d["players"] = with_box(allp, df)
     except Exception as ex:
         print(f"⚠️ player ranking left out ({type(ex).__name__}: {ex})")
     try:                                          # the standings page: never let it sink the awards
@@ -1949,7 +1952,23 @@ Games and stats from NBA.com; injuries from Basketball-Reference's injury report
 """
 
 
-PLAYERS_MIN_GP_SHARE = 0.5   # rank_players' default: half the most games anyone has played, so a hot week can't top it
+PLAYERS_MIN_GP_SHARE = 0.5   # half of his own team's games so far, so a hot week can't top it and teams that have played
+                              # fewer games aren't penalized (league-wide max cut Curry at 12 of the Warriors' 23)
+
+
+BOX = ["PTS", "REB", "AST", "STL", "BLK", "TOV", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT",
+       "TS_PCT", "EFG_PCT"]
+
+
+def with_box(players, master):
+    """The players table with this season's per-game box score and shooting from the master, by player id."""
+    m = master.reset_index() if isinstance(master.index, pd.MultiIndex) else master
+    m = m[(m["SEASON"] == SEASON) & (m["SEASON_TYPE"] == "Regular Season")]
+    m = m.sort_values("GP").drop_duplicates("PLAYER_ID", keep="last")[["PLAYER_ID"] + [c for c in BOX if c in m.columns]]
+    out = players.copy()
+    out["_ID"] = out["PLAYER_ID"].astype(str)
+    m = m.assign(_ID=m["PLAYER_ID"].astype(str)).drop(columns="PLAYER_ID")
+    return out.merge(m, on="_ID", how="left").drop(columns="_ID")
 
 
 def players_page(d):
@@ -1959,24 +1978,55 @@ def players_page(d):
     t = t.sort_values(["WINS", "RATING"], ascending=False).reset_index(drop=True)     # wins added: impact times minutes
     t["N"] = range(1, len(t) + 1)
     gp_max = int(t["GP"].max())
-    cols = "34px minmax(0, 1fr) 40px 44px 64px 56px 56px 64px 64px"
-    heads = ["GP", "Min", "Rating", "Off", "Def", "Wins", "Pace 82"]
-    def hd(i, x):
-        on = " on" if x == "Wins" else ""
-        return (f'<span role="columnheader" class="r"><button class="sort{on}" data-col="{i}" style="--accent: #6EA8FF">'
-                f'{x}<span class="arrow" aria-hidden="true"></span></button></span>')
-    head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
-            f'<span role="columnheader">Player</span>' + "".join(hd(i, x) for i, x in enumerate(heads)) + "</div>")
+    # one row per player holds every view's cells; the view (class on the table) decides which show.
+    # (header, view, width, value, color, sort key); view "all" shows everywhere
     sg = signed
+    f1 = lambda v: "—" if pd.isna(v) else f"{v:.1f}"
+    pc = lambda v: "—" if pd.isna(v) else f"{v * 100:.1f}"
+    ma = lambda m_, a_: "—" if pd.isna(m_) else f"{m_:.1f}–{a_:.1f}"
+    key = lambda v: -999 if pd.isna(v) else round(float(v), 4)
+    # percentages rank only with enough attempts a game (a 1-for-1 shooter isn't a 100% shooter): below, gray and last
+    QUAL = {"FG": ("FGA", 5.0), "3P": ("FG3A", 2.0), "FT": ("FTA", 1.5)}
+    def q(r, kind, v, color):
+        col, need = QUAL[kind]
+        ok = pd.notna(getattr(r, col)) and getattr(r, col) >= need
+        return (color if ok else DIM), (key(v) if ok else -998)
+    def spec(r):
+        fgc, fgk = q(r, "FG", r.FG_PCT, INK)
+        tpc, tpk = q(r, "3P", r.FG3_PCT, INK)
+        ftc, ftk = q(r, "FT", r.FT_PCT, INK)
+        efc, efk = q(r, "FG", r.EFG_PCT, MUTED)
+        tsc, tsk = q(r, "FG", r.TS_PCT, INK)
+        return [("GP", "all", "40px", f"{r.GP}", MUTED, r.GP), ("Min", "all", "44px", f"{r.MIN:.0f}", MUTED, round(r.MIN, 1)),
+                ("Rating", "r", "64px", sg(r.RATING), INK, round(r.RATING, 2)), ("Off", "r", "56px", sg(r.O_RATING), MUTED, round(r.O_RATING, 2)),
+                ("Def", "r", "56px", sg(r.D_RATING), MUTED, round(r.D_RATING, 2)), ("Wins", "r", "64px", one(r.WINS), INK, round(r.WINS, 2)),
+                ("Pace 82", "r", "64px", one(r.WINS_82), MUTED, round(r.WINS_82, 2)),
+                ("PTS", "b", "52px", f1(r.PTS), INK, key(r.PTS)), ("REB", "b", "52px", f1(r.REB), MUTED, key(r.REB)),
+                ("AST", "b", "52px", f1(r.AST), MUTED, key(r.AST)), ("STL", "b", "48px", f1(r.STL), MUTED, key(r.STL)),
+                ("BLK", "b", "48px", f1(r.BLK), MUTED, key(r.BLK)), ("TOV", "b", "48px", f1(r.TOV), MUTED, key(r.TOV)),
+                ("TS%", "b", "56px", pc(r.TS_PCT), tsc, tsk),
+                ("FG", "s", "84px", ma(r.FGM, r.FGA), MUTED, key(r.FGM)), ("FG%", "s", "52px", pc(r.FG_PCT), fgc, fgk),
+                ("3P", "s", "76px", ma(r.FG3M, r.FG3A), MUTED, key(r.FG3M)), ("3P%", "s", "52px", pc(r.FG3_PCT), tpc, tpk),
+                ("FT", "s", "76px", ma(r.FTM, r.FTA), MUTED, key(r.FTM)), ("FT%", "s", "52px", pc(r.FT_PCT), ftc, ftk),
+                ("eFG%", "s", "56px", pc(r.EFG_PCT), efc, efk), ("TS% ", "s", "56px", pc(r.TS_PCT), tsc, tsk)]
+    proto = spec(next(t.itertuples()))
+    grid = {v: "34px minmax(0, 1fr) " + " ".join(w for _, vv, w, *_ in proto if vv in ("all", v)) for v in ("r", "b", "s")}
+    def hd(i, x, v):
+        on = " on" if x == "Wins" else ""
+        return (f'<span role="columnheader" class="r v-{v}"><button class="sort{on}" data-col="{i}" style="--accent: #6EA8FF">'
+                f'{x.strip()}<span class="arrow" aria-hidden="true"></span></button></span>')
+    head = (f'<div role="row" class="trow thead"><span role="columnheader">#</span>'
+            f'<span role="columnheader">Player</span>' + "".join(hd(i, x, v) for i, (x, v, *_) in enumerate(proto)) + "</div>")
     rows = ""
     for r in t.itertuples():
         team = r.TEAM
-        vals = [(f"{r.GP}", MUTED, r.GP), (f"{r.MIN:.0f}", MUTED, round(r.MIN, 1)), (sg(r.RATING), INK, round(r.RATING, 2)),
-                (sg(r.O_RATING), MUTED, round(r.O_RATING, 2)), (sg(r.D_RATING), MUTED, round(r.D_RATING, 2)),
-                (one(r.WINS), INK, round(r.WINS, 2)), (one(r.WINS_82), MUTED, round(r.WINS_82, 2))]
-        rows += (f'<div role="row" class="trow body" data-team="{team}" data-name="{e(_fold(show(r.Player)))}" style="grid-template-columns: {cols}">'
+        cells = "".join(f'<span role="cell" class="num r v-{v}" data-v="{k}" style="color: {c}">{e(txt)}</span>'
+                        for _, v, _, txt, c, k in spec(r))
+        rows += (f'<div role="row" class="trow body" data-team="{team}" data-name="{e(_fold(show(r.Player)))}">'
                  f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r.N}</span>'
-                 + name_cell(r.Player, team) + "".join(cell(v) for v in vals) + "</div>")
+                 + name_cell(r.Player, team) + cells + "</div>")
+    view_css = "".join(f".tpl.view-{v} .trow{{grid-template-columns:{grid[v]}}}" for v in grid) + "".join(
+        f".tpl.view-{v} .v-{o}{{display:none}}" for v in grid for o in grid if o != v)
     teams = sorted(t["TEAM"].unique(), key=team_name)
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams if x in _ALL_TEAMS)
     top = t.iloc[0]
@@ -1995,8 +2045,13 @@ def players_page(d):
 <style>{CSS}
 select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px}}
 .hide{{display:none !important}}
-@media (max-width:600px){{.tpl .trow{{grid-template-columns:26px minmax(0,1fr) 50px 50px 50px !important}}
-.tpl .trow>:nth-child(3),.tpl .trow>:nth-child(4),.tpl .trow>:nth-child(6),.tpl .trow>:nth-child(7){{display:none}}}}</style>
+{view_css}
+.views{{display:flex;gap:6px}}
+.views .pill.on{{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}}
+@media (max-width:600px){{.tpl .v-all{{display:none}}
+.tpl.view-r .trow{{grid-template-columns:26px minmax(0,1fr) 54px 54px 54px !important}}.tpl.view-r .trow>:nth-child(6),.tpl.view-r .trow>:nth-child(7){{display:none}}
+.tpl.view-b .trow{{grid-template-columns:26px minmax(0,1fr) 42px 42px 42px 46px !important}}.tpl.view-b .trow>:nth-child(13),.tpl.view-b .trow>:nth-child(14),.tpl.view-b .trow>:nth-child(15){{display:none}}
+.tpl.view-s .trow{{grid-template-columns:26px minmax(0,1fr) 48px 48px 48px 48px !important}}.tpl.view-s .trow>:nth-child(17),.tpl.view-s .trow>:nth-child(19),.tpl.view-s .trow>:nth-child(21),.tpl.view-s .trow>:nth-child(23){{display:none}}}}</style>
 </head>
 <body>
 <div class="page"><div class="wrap">
@@ -2008,13 +2063,15 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 </header>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every rotation player", f"By wins added so far: rating times minutes played. Rating is per 100 possessions, so a player in a small role can rate high without adding many wins; click a column to sort. Players with at least {int(gp_max * PLAYERS_MIN_GP_SHARE)} games (half the most anyone has played) and 10 minutes a game")}
+{section_head("Every rotation player", f"By wins added so far: rating times minutes played. Rating is per 100 possessions, so a player in a small role can rate high without adding many wins; click a column to sort. Players who have played at least half their team's games, 10 minutes a game")}
 <div style="display: flex; gap: 10px; flex-wrap: wrap">
 <input id="q" type="search" placeholder="Find a player" aria-label="Find a player">
 <select id="team" aria-label="Team"><option value="">All teams</option>{opts}</select></div>
 </div>
-<div role="table" class="tbl tpl" aria-label="Player rankings">{head}{rows}</div>
-<p id="none" class="hide" style="margin: 0; color: {MUTED}; font-size: 14px">No players match. Players need {int(gp_max * PLAYERS_MIN_GP_SHARE)} games and 10 minutes a game to be ranked.</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px"><div class="views" role="group" aria-label="Columns"><button class="pill on" data-view="r">Ratings</button><button class="pill" data-view="b">Box score</button><button class="pill" data-view="s">Shooting</button></div>
+<span class="sub" id="qual" style="display: none; font-size: 12px">Per game. Percentages rank players with at least 5 shots, 2 threes or 1.5 free throws a game; the rest are gray and sort last.</span></div>
+<div role="table" class="tbl tpl view-r" aria-label="Player rankings">{head}{rows}</div>
+<p id="none" class="hide" style="margin: 0; color: {MUTED}; font-size: 14px">No players match. Players need half their team's games and 10 minutes a game to be ranked.</p>
 </section>
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">Rating.</span> Points per 100 possessions the player adds over an average player, from a model
@@ -2040,7 +2097,15 @@ function filt() {{
 q.addEventListener('input', filt); tm.addEventListener('change', filt);
 const tb = document.querySelector('.tpl'), btns = tb.querySelectorAll('button.sort');
 const cap = tb.closest('section').querySelector('.sub'), capRest = cap.textContent.replace(/^By wins added so far/, '');
-const capName = {{GP: 'games played', Min: 'minutes a game', Rating: 'rating', Off: 'offense', Def: 'defense', Wins: 'wins added so far', 'Pace 82': 'wins at his pace over 82'}};
+const capName = {{GP: 'games played', Min: 'minutes a game', Rating: 'rating', Off: 'offense', Def: 'defense', Wins: 'wins added so far', 'Pace 82': 'wins at his pace over 82',
+  PTS: 'points a game', REB: 'rebounds a game', AST: 'assists a game', STL: 'steals a game', BLK: 'blocks a game', TOV: 'turnovers a game',
+  'TS%': 'true shooting', FG: 'field goals made a game', 'FG%': 'field goal percentage', '3P': 'threes made a game', '3P%': 'three-point percentage',
+  FT: 'free throws made a game', 'FT%': 'free throw percentage', 'eFG%': 'effective field goal percentage'}};
+document.querySelectorAll('.views .pill').forEach(p => p.addEventListener('click', () => {{
+  document.querySelectorAll('.views .pill').forEach(o => o.classList.toggle('on', o === p));
+  tb.classList.remove('view-r', 'view-b', 'view-s'); tb.classList.add('view-' + p.dataset.view);
+  document.getElementById('qual').style.display = p.dataset.view === 'r' ? 'none' : '';
+}}));
 btns.forEach(b => b.addEventListener('click', () => {{
   setTimeout(() => {{ cap.textContent = 'By ' + capName[b.textContent.trim()] + (b.classList.contains('up') ? ', lowest first' : '') + capRest; }});
   const col = +b.dataset.col, rows = [...tb.querySelectorAll('.trow.body')];

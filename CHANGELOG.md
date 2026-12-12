@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **Players page: Box score and Shooting views** beside Ratings, all sortable. Percentages rank only players with
+  enough attempts (5 shots, 2 threes or 1.5 free throws a game). Player pages add turnovers and a shooting table.
+- **Players qualify on half their own team's games,** not half the league's most, so a team that has played fewer
+  games doesn't lose players to the cut (Stephen Curry, 12 of the Warriors' 23, was left out).
 - **How it works covers the whole site:** player ratings, the standings projection, contract values and the trade
   machine, each with how it was tested. Every page's "How it works" link goes to its own section.
 - **Share cards.** A link to any page now shows its own picture when posted: the homepage's MVP race, a team's record
