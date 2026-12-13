@@ -4,6 +4,11 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **Email signup on the first screen:** a slim form under the homepage's moves, and under the top of every player, team,
+  standings, players and contracts page (no longer footer-only).
+- **Trade verdict right under the title,** above the rosters, so a shared trade opens on who wins it.
+- **Player pages spell out ../ links,** for tools that ignore the base tag. Standings headline drops "N games in";
+  the About page describes every model; unfollowing a team resets the team picker.
 - **Award history before Dec 9 now uses Basketball-Reference stats too,** from archived copies of its pages, so the
   Dec 9 jump is gone: MVP's biggest move that day fell from 12.0 points to 0.9 (a typical day is 1.1), All-Defensive
   from 25.7 to 5.4, Defensive Player of the Year from 9.0 to 0.7. The chart note now names only the injury report.

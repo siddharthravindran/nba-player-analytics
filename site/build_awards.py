@@ -20,6 +20,7 @@ import contextlib
 import html
 import io
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -1440,7 +1441,7 @@ def method_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta("How it works · Nothing But Numbers", "Two questions for every NBA award: who will voters pick, and who has actually earned it. Every model is checked against seasons it never saw.", "method.html", eyebrow="How it works", card={"head": "How the numbers work, and how often they've been right"})}
+{share_meta("How it works · Nothing But Numbers", "How the award models, player ratings, standings projection, contract values and trade machine work, and how each was tested on seasons it never saw.", "method.html", eyebrow="How it works", card={"head": "How the numbers work, and how often they've been right"})}
 <title>How it works · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1489,7 +1490,7 @@ def about_page(d):
              ("players.html", "Players", "every rotation player, ranked by the wins he has added this season"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
-             ("method.html", "How it works", "how each award model is built, and how often it has been right in seasons it never saw")]
+             ("method.html", "How it works", "how the award models, player ratings, standings projection, contract values and trade machine are built, and how each held up on seasons it never saw")]
     items = "".join(f'<li>{link(h, t)}: {e(w)}.</li>' for h, t, w in pages)
     return f"""<!doctype html>
 <html lang="en">
@@ -1566,7 +1567,6 @@ def standings_page(d):
     _ALL_TEAMS[:] = list(s["TEAM"])
     s["PW"] = np.floor(s["PROJ_W"] + 0.5).astype(int)                 # halves round up (60.5 -> 61; Python's round gives 60)
     s["PL"] = 82 - s["PW"]
-    gp_max = int((s["W"] + s["L"]).max())
     blocks, heads = [], {}
     cols = "20px minmax(0, 1fr) 50px 66px 52px 60px 40px"
     for conf in ("East", "West"):
@@ -1599,7 +1599,7 @@ def standings_page(d):
     best = s.sort_values("PROJ_W", ascending=False).iloc[0]
     fav = s.sort_values("TITLE", ascending=False).iloc[0]
     h = f"The {team_name(best['TEAM'])} are headed for the best record"
-    sub = (f"Projected {best['PW']}–{best['PL']}, {gp_max} games in. "
+    sub = (f"Projected {best['PW']}–{best['PL']}. "
            + (f"They're the title favorite too, at {pct(fav['TITLE'])[0]}." if fav["TEAM"] == best["TEAM"]
               else f"The title favorite is the {team_name(fav['TEAM'])}, at {pct(fav['TITLE'])[0]}."))
     return f"""<!doctype html>
@@ -1726,7 +1726,8 @@ def your_team(d):
   function draw() {{
     let t = null; try {{ t = localStorage.getItem(KEY); }} catch (e) {{}}
     const box = document.getElementById("yourteam"), pick = document.getElementById("pickteam");
-    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; document.getElementById("picklabel").textContent = "Follow your team to see it here first"; return; }}
+    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; document.getElementById("picklabel").textContent = "Follow your team to see it here first";
+      document.getElementById("followpick").value = ""; return; }}
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
     const mv = x.mv ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw >= 0;
       return `<span style="color:${{up ? "#34D399" : "#F6AD55"}}">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}}</span> since yesterday: ${{esc(x.mv[2])}}`; }})() : "";
@@ -1977,7 +1978,6 @@ def players_page(d):
     t = d["players"].copy()
     t = t.sort_values(["WINS", "RATING"], ascending=False).reset_index(drop=True)     # wins added: impact times minutes
     t["N"] = range(1, len(t) + 1)
-    gp_max = int(t["GP"].max())
     # one row per player holds every view's cells; the view (class on the table) decides which show.
     # (header, view, width, value, color, sort key); view "all" shows everywhere
     sg = signed
@@ -2489,7 +2489,6 @@ def changes_strip(d):
             f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Moves since {e(since)}</div>'
             f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
             f'<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px"><a href="#changes" style="color: {DIM}; text-decoration: underline">Why they moved</a>'
-            + (f'<a href="#signup" style="color: {MUTED}; text-decoration: underline">Get the week\'s moves by email</a>' if BUTTONDOWN else "")
             + '</div></div>')
 
 
@@ -2650,18 +2649,21 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 </header>
-<section class="grid2" style="border-top: 0; padding-top: 0">{side("a")}{side("b")}</section>
-<section style="display: flex; flex-direction: column; gap: 16px">
+<section id="top-verdict" style="display: flex; flex-direction: column; gap: 12px; border-top: 0; padding-top: 0">
 {section_head("The verdict", "Value is surplus over the contract: worth minus what he's owed")}
 <div class="seg" role="group" aria-label="How picks are valued" style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center">
 <span class="sub">Value picks</span>
 <button class="pill pw" data-w="market" aria-pressed="true">as teams trade them</button>
 <button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
-<p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check a player or pick on either side.</p>
+<p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check players or picks on either side below.</p>
 <div><button id="share" class="pill" style="display: none">Copy link to this trade</button></div>
 <div id="sticky" style="display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #1A1D24; border-top: 2px solid {INK};
 box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; font-weight: 500">
 <span id="sticky-text"></span><a href="#verdict" style="font-size: 14px; color: {INK}; background: #2A2E37; border-radius: 6px; padding: 8px 12px; text-decoration: none; white-space: nowrap">See the full verdict ↑</a></div>
+</section>
+<section class="grid2">{side("a")}{side("b")}</section>
+<section style="display: flex; flex-direction: column; gap: 16px">
+{section_head("Side by side", "What each team gives and gets")}
 <div class="res" id="res"></div>
 </section>
 <section class="side" style="max-width: 760px">
@@ -2824,7 +2826,7 @@ function calc() {{
   const ta = $("ta").value, tb = $("tb").value, res = $("res");
   if (ta === tb) {{ $("verdict").textContent = "Pick two different teams."; res.innerHTML = ""; return; }}
   const A = [...sel.a].map(asset), B = [...sel.b].map(asset);
-  if (!A.length && !B.length) {{ $("verdict").textContent = "Check a player or pick on either side."; res.innerHTML = ""; saveLink(); return; }}
+  if (!A.length && !B.length) {{ $("verdict").textContent = "Check players or picks on either side below."; res.innerHTML = ""; saveLink(); return; }}
   if (!A.length || !B.length) {{ $("verdict").textContent = "Now add what the " + D.teams[A.length ? tb : ta].name + " send back: a trade needs something going each way.";
     res.innerHTML = ""; saveLink(); return; }}
   const moves = [...A.filter(x => x.p).map(x => [x.p, ta, tb]), ...B.filter(x => x.p).map(x => [x.p, tb, ta])];
@@ -3133,6 +3135,7 @@ def page(d):
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 {changes_strip(d)}
+{signup(compact=True)}
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">
 {tab_groups()}
 </div>
@@ -3268,18 +3271,7 @@ def main():
         (out.parent / "search.json").write_text(search_index(d))
     for path, text in pages:
         path.parent.mkdir(parents=True, exist_ok=True)
-        foot = text.rfind("<footer")
-        sect = {"standings.html": "m-standings", "players.html": "m-players", "contracts.html": "m-contracts",
-                "trade.html": "m-trades"}.get(path.name, "m-players" if path.parent.name == "players" else
-                                               "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
-        if foot >= 0 and "method.html" not in text[foot:]:            # "How it works" lives in the footer now
-            text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html{"#" + sect if sect else ""}" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
-        foot = text.rfind("<footer")
-        if foot >= 0 and "about.html" not in text[foot:]:
-            text = text[:foot] + text[foot:].replace("</footer>", f' <a href="about.html" style="color: {MUTED}; text-decoration: underline">About</a>.</footer>', 1)
-        foot = text.rfind("<footer")
-        if foot >= 0:                                                 # the homepage's card is two screens down; one more at the end
-            text = text[:foot] + signup() + "\n" + text[foot:]
+        text = finish_page(path, text, out.parent)
         path.write_text(with_counter(with_icons(text)))
         if path.parent == out.parent:
             print(f"wrote {path}")
@@ -3340,10 +3332,24 @@ BUTTONDOWN = "nothingbutnumbers"
 SIGNUP_PITCH = "The awards race in your inbox, once a week: the biggest moves, who's rising and why. Free."
 
 
-def signup(big=False):
-    """The email signup form: a card on the homepage (big), a line above the footer everywhere else."""
+def signup(big=False, compact=False):
+    """The email signup form: a card on the homepage (big), a slim bar on the first screen (compact), a line above
+    the footer everywhere else."""
     if not BUTTONDOWN:
         return ""
+    if compact:
+        return (f'<form class="signup-bar" action="https://buttondown.com/api/emails/embed-subscribe/{BUTTONDOWN}" method="post" '
+                f'target="_blank" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; '
+                f'border: 1px solid {LINE}; border-radius: 10px; padding: 10px 12px 10px 16px; max-width: 720px">'
+                f'<span style="flex: 1 1 220px; font-size: 14px; color: {MUTED}"><b style="color: {INK}; font-weight: 600">'
+                f'The week\'s biggest moves, by email.</b> Once a week, free, unsubscribe anytime.</span>'
+                f'<span style="display: flex; gap: 8px; flex: 1 1 300px">'
+                f'<input type="email" name="email" required placeholder="you@example.com" aria-label="Email address" autocomplete="email" '
+                f'style="flex: 1 1 auto; min-width: 0; background: #0C0D10; border: 1px solid {LINE}; border-radius: 6px; color: {INK}; '
+                f'padding: 8px 10px; font: inherit; font-size: 14px">'
+                f'<input type="hidden" name="embed" value="1">'
+                f'<button type="submit" style="background: {INK}; color: #0C0D10; border: 0; border-radius: 6px; padding: 8px 14px; '
+                f'font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap">Get the email</button></span></form>')
     form = (f'<form action="https://buttondown.com/api/emails/embed-subscribe/{BUTTONDOWN}" method="post" target="_blank" '
             f'style="display: flex; gap: 8px; flex-wrap: wrap; margin: 0">'
             f'<input type="email" name="email" required placeholder="you@example.com" aria-label="Email address" autocomplete="email" '
@@ -3371,6 +3377,43 @@ ICON_TAGS = ('<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon
 def with_icons(text):
     """The site icon (site/icons, a placeholder until a designed logo) on every page."""
     return text if 'rel="icon"' in text else text.replace("</head>", ICON_TAGS + "\n</head>", 1)
+
+
+_REL = re.compile(r'\b(href|src|action)="(?!https?:|/|#|\.\./|mailto:|data:|javascript:|[\'$+{])(?:\./)?([^"]*)"')
+
+
+def with_parent_links(text):
+    """A page one folder down (players/) spells its links out as ../x rather than leaning on <base href="../">:
+    browsers honor the base tag, but link checkers, crawlers and reader tools often read the raw href."""
+    head, sep, body = text.partition("<body")
+    return head + sep + _REL.sub(lambda m: f'{m[1]}="../{m[2]}"', body)
+
+
+def finish_page(path, text, site_dir):
+    """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
+    foot = text.rfind("<footer")
+    sect = {"standings.html": "m-standings", "players.html": "m-players", "contracts.html": "m-contracts",
+            "trade.html": "m-trades"}.get(path.name, "m-players" if path.parent.name == "players" else
+                                           "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
+    if foot >= 0 and "method.html" not in text[foot:]:            # "How it works" lives in the footer now
+        text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html{"#" + sect if sect else ""}" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
+    foot = text.rfind("<footer")
+    if foot >= 0 and "about.html" not in text[foot:]:
+        text = text[:foot] + text[foot:].replace("</footer>", f' <a href="about.html" style="color: {MUTED}; text-decoration: underline">About</a>.</footer>', 1)
+    foot = text.rfind("<footer")
+    if foot >= 0 and 'id="signup"' not in text:                  # a line above the footer (the homepage has its card)
+        text = text[:foot] + signup() + "\n" + text[foot:]
+    # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
+    # first screen belongs to the verdict)
+    if (path.parent.name == "players" or path.name in {"standings.html", "players.html", "contracts.html"}
+            or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
+        hd = text.find("</header>")
+        if hd >= 0:
+            hd += len("</header>")
+            text = text[:hd] + "\n" + signup(compact=True) + text[hd:]
+    if path.parent != site_dir:
+        text = with_parent_links(text)
+    return text
 
 
 def with_counter(text):
