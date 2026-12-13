@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **Share buttons** on player and team pages and beside the homepage chart ("Share this race"): the phone's share
+  sheet on phones, copy-link on desktop. The link unfurls into the page's share card.
+- **The weekly email adds the standings and roster moves:** the teams whose projections moved most, and the trades.
 - **Email signup on the first screen:** a slim form under the homepage's moves, and under the top of every player, team,
   standings, players and contracts page (no longer footer-only).
 - **Trade verdict right under the title,** above the rosters, so a shared trade opens on who wins it.

@@ -326,6 +326,7 @@ def player_page(d, B, key, who, ctx):
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')
     links.append('<a href="players.html" style="text-decoration: underline">Every player</a>')
+    links.append(B.share_button())
     # the share card: rating, wins added, his best award chance, contract value
     card_tiles = []
     if r is not None:
@@ -359,7 +360,7 @@ def player_page(d, B, key, who, ctx):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}"><a href="players.html" style="color: {B.DIM}">Players</a> · {B.team_tag(t, f"color: {B.DIM}") if team_ok else B.e(t)} · {B.SEASON} · games through {B.day(d['today'])}</div>
 <h1>{B.e(head)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
-<div style="display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px">{" ".join(links)}</div>
+<div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: center; font-size: 14px">{" ".join(links)}</div>
 </header>
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {B.DIM}; line-height: 1.6; border-top: 1px solid {B.LINE}; padding-top: 20px">

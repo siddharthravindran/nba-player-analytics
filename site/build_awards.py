@@ -1941,7 +1941,7 @@ def team_page(d, t):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{team_jump(t, "Another team")}</div>
+<div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{share_button()}{team_jump(t, "Another team")}</div>
 </header>
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
@@ -3145,7 +3145,7 @@ def page(d):
 <div style="flex: 999 1 560px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px"><h2 id="chart-title">MVP · chance of winning, day by day</h2>
-<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div></div><div class="legend" id="chart-legend">{legend}</div>
+<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div>{share_button("#chart-title", "Share this race")}</div><div class="legend" id="chart-legend">{legend}</div>
 </div>
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
@@ -3390,6 +3390,33 @@ def with_parent_links(text):
     return head + sep + _REL.sub(lambda m: f'{m[1]}="../{m[2]}"', body)
 
 
+def share_button(text_from="h1", label="Share"):
+    """A Share button: the phone's share sheet where there is one, else copies the link. The link unfurls into the
+    page's share card. text_from: a CSS selector whose text goes along with the link."""
+    return (f'<button type="button" class="share-btn" data-from="{text_from}" style="cursor: pointer; font: inherit; '
+            f'font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; '
+            f'padding: 5px 12px; white-space: nowrap">↗ {label}</button>')
+
+
+SHARE_JS = """<script>
+document.querySelectorAll('.share-btn').forEach(b => {
+  const label = b.textContent;
+  b.onclick = async () => {
+    const url = location.origin + location.pathname + location.hash;
+    const el = document.querySelector(b.dataset.from), text = el ? el.textContent.trim() : document.title;
+    if (window.goatcounter && goatcounter.count) goatcounter.count({path: 'share' + location.pathname, title: 'share', event: true});
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({title: document.title, text: text, url: url}); } catch (e) {}
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; }
+    catch (e) { prompt('Copy this link', url); }
+    setTimeout(() => b.textContent = label, 2000);
+  };
+});
+</script>"""
+
+
 def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
@@ -3412,6 +3439,8 @@ def finish_page(path, text, site_dir):
         if hd >= 0:
             hd += len("</header>")
             text = text[:hd] + "\n" + signup(compact=True) + text[hd:]
+    if 'class="share-btn"' in text and "querySelectorAll('.share-btn')" not in text:
+        text = text.replace("</body>", SHARE_JS + "\n</body>", 1)
     if path.parent != site_dir:
         text = with_parent_links(text)
     return text
