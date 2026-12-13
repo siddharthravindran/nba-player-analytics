@@ -3329,7 +3329,8 @@ COUNTER_EVENTS = """<script>
 # Buttondown (buttondown.com): the newsletter. Its username is the part after buttondown.com/ in the newsletter's
 # address; empty means no signup form on the pages.
 BUTTONDOWN = "nothingbutnumbers"
-SIGNUP_PITCH = "The awards race in your inbox, once a week: the biggest moves, who's rising and why. Free."
+SIGNUP_PITCH = ("The NBA week in your inbox: who moved in every award race, which teams' projections rose and fell, "
+                "and the trades. Once a week, free.")
 
 
 def signup(big=False, compact=False):
@@ -3362,7 +3363,7 @@ def signup(big=False, compact=False):
     if big:
         return (f'<section id="signup" style="border: 1px solid {LINE}; border-radius: 10px; padding: 20px 22px; display: flex; '
                 f'flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between">'
-                f'<div style="flex: 1 1 300px"><h2 style="margin: 0 0 4px">Follow the race by email</h2>'
+                f'<div style="flex: 1 1 300px"><h2 style="margin: 0 0 4px">The week\'s biggest moves, by email</h2>'
                 f'<div class="sub" style="line-height: 1.5">{SIGNUP_PITCH}</div></div>'
                 f'<div style="flex: 1 1 340px">{form}</div></section>')
     return (f'<div class="signup" style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; '
