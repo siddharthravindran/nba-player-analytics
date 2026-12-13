@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 12, 2026
+- **Award history before Dec 9 now uses Basketball-Reference stats too,** from archived copies of its pages, so the
+  Dec 9 jump is gone: MVP's biggest move that day fell from 12.0 points to 0.9 (a typical day is 1.1), All-Defensive
+  from 25.7 to 5.4, Defensive Player of the Year from 9.0 to 0.7. The chart note now names only the injury report.
+- **Placeholder site icon** (NBN) instead of the browser's gray globe, until a designed logo.
 - **Players page: Box score and Shooting views** beside Ratings, all sortable. Percentages rank only players with
   enough attempts (5 shots, 2 threes or 1.5 free throws a game). Player pages add turnovers and a shooting table.
 - **Players qualify on half their own team's games,** not half the league's most, so a team that has played fewer

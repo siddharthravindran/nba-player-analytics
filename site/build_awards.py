@@ -3147,8 +3147,8 @@ def page(d):
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
 <p class="sub" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The dotted line is Dec 9, when the model started counting
-the injury report and Basketball-Reference's stats. There are no saved reports from before, so earlier days run without them,
-and part of the move at that line is the model knowing more, not only the games.</p>
+the injury report. There are no saved reports from before, so on earlier days a player sitting out a few games still
+counts as available.</p>
 </div>
 <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-direction: column; gap: 3px"><h2 id="today-title">Today</h2><div class="sub" id="today-sub"></div></div>
