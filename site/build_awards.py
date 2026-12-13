@@ -3161,7 +3161,6 @@ counts as available.</p>
 </div>
 </section>
 <div id="changes">{changes_card(d, "awards")}</div>
-{signup(big=True)}
 
 <section class="pair view" data-view="mvp" id="mvp-views">
 <div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it', ACCENT['mvp'])}{mvp_t}</div>
@@ -3333,9 +3332,8 @@ SIGNUP_PITCH = ("The NBA week in your inbox: who moved in every award race, whic
                 "and the trades. Once a week, free.")
 
 
-def signup(big=False, compact=False):
-    """The email signup form: a card on the homepage (big), a slim bar on the first screen (compact), a line above
-    the footer everywhere else."""
+def signup(compact=False):
+    """The email signup form: a slim bar on the first screen (compact), a line above the footer."""
     if not BUTTONDOWN:
         return ""
     if compact:
@@ -3360,12 +3358,6 @@ def signup(big=False, compact=False):
             f'<button type="submit" style="background: {INK}; color: #0C0D10; border: 0; border-radius: 6px; padding: 10px 16px; '
             f'font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Get the email</button></form>'
             f'<div style="font-size: 12px; color: {DIM}; margin-top: 6px">One email a week. Unsubscribe anytime; your address is used for nothing else.</div>')
-    if big:
-        return (f'<section id="signup" style="border: 1px solid {LINE}; border-radius: 10px; padding: 20px 22px; display: flex; '
-                f'flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between">'
-                f'<div style="flex: 1 1 300px"><h2 style="margin: 0 0 4px">The week\'s biggest moves, by email</h2>'
-                f'<div class="sub" style="line-height: 1.5">{SIGNUP_PITCH}</div></div>'
-                f'<div style="flex: 1 1 340px">{form}</div></section>')
     return (f'<div class="signup" style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; '
             f'border-top: 1px solid {LINE}; padding: 20px 0 4px; font-size: 14px; color: {MUTED}">'
             f'<span style="flex: 1 1 280px">{SIGNUP_PITCH}</span><div style="flex: 1 1 340px">{form}</div></div>')
@@ -3429,7 +3421,7 @@ def finish_page(path, text, site_dir):
     if foot >= 0 and "about.html" not in text[foot:]:
         text = text[:foot] + text[foot:].replace("</footer>", f' <a href="about.html" style="color: {MUTED}; text-decoration: underline">About</a>.</footer>', 1)
     foot = text.rfind("<footer")
-    if foot >= 0 and 'id="signup"' not in text:                  # a line above the footer (the homepage has its card)
+    if foot >= 0 and path.name != "index.html":                   # a line above the footer (the homepage has its bar up top)
         text = text[:foot] + signup() + "\n" + text[foot:]
     # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
     # first screen belongs to the verdict)
