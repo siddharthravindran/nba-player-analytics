@@ -203,6 +203,7 @@ def main():
     ap.add_argument("--from", dest="start", help="every day already in the history from this one on")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--merge-only", action="store_true", help="just fold finished days into the history")
+    ap.add_argument("--no-merge", action="store_true", help="leave finished days in PARTS (merge later with --merge-only)")
     ap.add_argument("--race", help='recompute one race only, after a change to its model alone (e.g. "All-Defensive")')
     args = ap.parse_args()
     if args.merge_only:
@@ -225,7 +226,8 @@ def main():
                 print(f.result(), flush=True)
             except Exception as e:
                 print(f"{futs[f].date()} FAILED: {type(e).__name__}: {e}", flush=True)
-    merge(one_race=bool(args.race))
+    if not args.no_merge:
+        merge(one_race=bool(args.race))
 
 
 if __name__ == "__main__":
