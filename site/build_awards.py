@@ -1946,7 +1946,7 @@ def team_page(d, t):
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Games and stats from NBA.com; injuries from Basketball-Reference's injury report; contracts from public contract data.
-<a href="method.html#m-standings" style="color: {DIM}; text-decoration: underline">How the models work</a>. Games through {day(d['today'])}.</footer>
+Games through {day(d['today'])}.</footer>
 </div></div>
 </body>
 </html>
@@ -3216,7 +3216,7 @@ counts as available.</p>
 <span style="color: {MUTED}">How to read this.</span> The chart, the list beside it and every “Voters” column predict how voters
 will vote, from models trained on every vote since 2015-16. “Deserving” ranks who has actually earned it, and the two can disagree.
 “Market” is the Polymarket price on {mday}, with the house margin taken out; a dash means the market doesn’t list him.
-Early in the season a hot or cold week moves these a lot. <a href="method.html" style="color: {MUTED}; text-decoration: underline">How the models work, and how often they’ve been right</a>.
+Early in the season a hot or cold week moves these a lot.
 </footer>
 
 </div></div>
@@ -3332,7 +3332,14 @@ SIGNUP_PITCH = ("The NBA week in your inbox: who moved in every award race, whic
                 "and the trades. Once a week, free.")
 
 
-def signup(compact=False):
+SIGNUP_HOOKS = {  # the bar's lead line, by what the page is about; every one is a section the weekly email always has
+    "awards": "Who moved in every award race, in one weekly email.",
+    "standings": "Which teams rose and fell, in one weekly email.",
+    "trades": "The week's trades and what they changed, in one weekly email.",
+}
+
+
+def signup(compact=False, hook="awards"):
     """The email signup form: a slim bar on the first screen (compact), a line above the footer."""
     if not BUTTONDOWN:
         return ""
@@ -3341,7 +3348,7 @@ def signup(compact=False):
                 f'target="_blank" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; '
                 f'border: 1px solid {LINE}; border-radius: 10px; padding: 10px 12px 10px 16px; max-width: 720px">'
                 f'<span style="flex: 1 1 220px; font-size: 14px; color: {MUTED}"><b style="color: {INK}; font-weight: 600">'
-                f'The week\'s biggest moves, by email.</b> Once a week, free, unsubscribe anytime.</span>'
+                f'{SIGNUP_HOOKS[hook]}</b> Plus the rest of the NBA week. Free, unsubscribe anytime.</span>'
                 f'<span style="display: flex; gap: 8px; flex: 1 1 300px">'
                 f'<input type="email" name="email" required placeholder="you@example.com" aria-label="Email address" autocomplete="email" '
                 f'style="flex: 1 1 auto; min-width: 0; background: #0C0D10; border: 1px solid {LINE}; border-radius: 6px; color: {INK}; '
@@ -3415,11 +3422,13 @@ def finish_page(path, text, site_dir):
     sect = {"standings.html": "m-standings", "players.html": "m-players", "contracts.html": "m-contracts",
             "trade.html": "m-trades"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
-    if foot >= 0 and "method.html" not in text[foot:]:            # "How it works" lives in the footer now
-        text = text[:foot] + text[foot:].replace("</footer>", f' <a href="method.html{"#" + sect if sect else ""}" style="color: {MUTED}; text-decoration: underline">How it works</a>.</footer>', 1)
-    foot = text.rfind("<footer")
-    if foot >= 0 and "about.html" not in text[foot:]:
-        text = text[:foot] + text[foot:].replace("</footer>", f' <a href="about.html" style="color: {MUTED}; text-decoration: underline">About</a>.</footer>', 1)
+    if foot >= 0 and "foot-links" not in text[foot:]:            # the site's own links: a row of their own
+        how = "How the models work, and how often they've been right" if path.name == "index.html" else "How it works"
+        row = (f'<div class="foot-links" style="display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 14px; padding-top: 12px; '
+               f'border-top: 1px solid {LINE}; font-size: 13px">'
+               f'<a href="method.html{"#" + sect if sect else ""}" style="color: {MUTED}; text-decoration: underline">{how}</a>'
+               f'<a href="about.html" style="color: {MUTED}; text-decoration: underline">About this site</a></div>')
+        text = text[:foot] + text[foot:].replace("</footer>", row + "</footer>", 1)
     foot = text.rfind("<footer")
     if foot >= 0 and path.name != "index.html":                   # a line above the footer (the homepage has its bar up top)
         text = text[:foot] + signup() + "\n" + text[foot:]
@@ -3430,7 +3439,9 @@ def finish_page(path, text, site_dir):
         hd = text.find("</header>")
         if hd >= 0:
             hd += len("</header>")
-            text = text[:hd] + "\n" + signup(compact=True) + text[hd:]
+            hook = ("standings" if path.name == "standings.html" or path.name in {team_file(t) for t in _ALL_TEAMS}
+                    else "trades" if path.name == "contracts.html" else "awards")
+            text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]
     if 'class="share-btn"' in text and "querySelectorAll('.share-btn')" not in text:
         text = text.replace("</body>", SHARE_JS + "\n</body>", 1)
     if path.parent != site_dir:
