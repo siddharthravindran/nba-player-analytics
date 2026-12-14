@@ -174,6 +174,12 @@ def gather():
         d["standings"] = _quiet(project_season, proj, df, absences=dict(A.KNOWN_ABSENCES))
         import team_projection as TP
         d["roster"] = TP._LAST["roster"].copy()   # who plays where and how much, as that projection saw it (trade machine)
+        # the projection's MPG is minutes per *team* game (his minutes x how often he's expected to play); pages show
+        # minutes per game he played
+        from player_ranking import _regular_season
+        cur = _regular_season(df)
+        cur = cur[cur["SEASON"] == SEASON].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last")
+        d["roster"]["MIN_PLAYED"] = d["roster"]["NAME"].map(cur.set_index("PLAYER_NAME")["MIN"])
         _ALL_TEAMS[:] = list(d["standings"]["TEAM"])
         ck = proj.check
         d["standings_check"] = ({**ck.drop(columns="IN_80_RANGE").mean().to_dict(), "IN_80": float(ck["IN_80_RANGE"].mean()),
@@ -1657,7 +1663,7 @@ def team_file(t):
 # brightest official one where the main color is too dark to see on this background (navy, black, deep purple). Colors only, no logos (NBA trademarks).
 # From memory of the teams' palettes: a fan who knows better should correct them.
 TEAM_COLORS = {          # (main, accent); where a main color is too dark to see here it's the accent's partner
-    "ATL": ("#E03A3E", "#C1D32F"), "BOS": ("#007A33", "#BA9653"), "BKN": ("#E5E5E5", "#707271"), "CHA": ("#00788C", "#A1A1A4"),
+    "ATL": ("#E03A3E", "#C1D32F"), "BOS": ("#007A33", "#FFFFFF"), "BKN": ("#E5E5E5", "#707271"), "CHA": ("#00788C", "#A1A1A4"),
     "CHI": ("#CE1141", "#E5E5E5"), "CLE": ("#FDBB30", "#860038"), "DAL": ("#0064B1", "#B8C4CA"), "DEN": ("#FEC524", "#1D428A"),
     "DET": ("#C8102E", "#1D42BA"), "GSW": ("#FFC72C", "#1D428A"), "HOU": ("#CE1141", "#C4CED4"), "IND": ("#FDBB30", "#1D4F91"),
     "LAC": ("#C8102E", "#1D428A"), "LAL": ("#FDB927", "#552583"), "MEM": ("#5D76A9", "#F5B112"), "MIA": ("#98002E", "#F9A01B"),
@@ -1839,7 +1845,7 @@ def team_page(d, t):
 
     # roster: the projection's roster (after known trades), joined to contracts
     ro = d["roster"]
-    ro = ro[ro["TEAM"] == t].sort_values("MPG", ascending=False)
+    ro = ro[ro["TEAM"] == t].sort_values(["MIN_PLAYED", "MPG"] if "MIN_PLAYED" in ro else "MPG", ascending=False, na_position="last")
     tv = d.get("contracts")
     con = tv.drop_duplicates("Player").set_index("Player") if tv is not None else pd.DataFrame()
     cols = "minmax(0, 1fr) 40px 52px 56px 72px 56px 80px"
@@ -1856,7 +1862,7 @@ def team_page(d, t):
         rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}">'
                  f'<span role="cell" class="who">{plink(x.NAME)}{out}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if c is not None and pd.notna(c["AGE"]) else "—"}</span>'
-                 f'<span role="cell" class="num r" style="color: {MUTED}">{x.MPG:.0f}</span>'
+                 f'<span role="cell" class="num r" style="color: {MUTED}">{"—" if pd.isna(getattr(x, "MIN_PLAYED", np.nan)) else f"{x.MIN_PLAYED:.0f}"}</span>'
                  f'<span role="cell" class="num r">{signed(x.R)}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"]) if c is not None else "—"}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{c["THROUGH"] if c is not None else "—"}</span>'
@@ -3332,10 +3338,10 @@ SIGNUP_PITCH = ("The NBA week in your inbox: who moved in every award race, whic
                 "and the trades. Once a week, free.")
 
 
-SIGNUP_HOOKS = {  # the bar's lead line, by what the page is about; every one is a section the weekly email always has
-    "awards": "Who moved in every award race, in one weekly email.",
-    "standings": "Which teams rose and fell, in one weekly email.",
-    "trades": "The week's trades and what they changed, in one weekly email.",
+SIGNUP_HOOKS = {  # (lead line, the rest) by what the page is about; every one is a section the weekly email always has
+    "awards": ("Who moved in every award race, in one weekly email.", "Plus the standings and the trades."),
+    "standings": ("Which teams rose and fell, in one weekly email.", "Plus the award races and the trades."),
+    "trades": ("The week's trades and what they changed, in one weekly email.", "Plus the award races and the standings."),
 }
 
 
@@ -3348,7 +3354,7 @@ def signup(compact=False, hook="awards"):
                 f'target="_blank" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; '
                 f'border: 1px solid {LINE}; border-radius: 10px; padding: 10px 12px 10px 16px; max-width: 720px">'
                 f'<span style="flex: 1 1 220px; font-size: 14px; color: {MUTED}"><b style="color: {INK}; font-weight: 600">'
-                f'{SIGNUP_HOOKS[hook]}</b> Plus the rest of the NBA week. Free, unsubscribe anytime.</span>'
+                f'{SIGNUP_HOOKS[hook][0]}</b> {SIGNUP_HOOKS[hook][1]} Free, unsubscribe anytime.</span>'
                 f'<span style="display: flex; gap: 8px; flex: 1 1 300px">'
                 f'<input type="email" name="email" required placeholder="you@example.com" aria-label="Email address" autocomplete="email" '
                 f'style="flex: 1 1 auto; min-width: 0; background: #0C0D10; border: 1px solid {LINE}; border-radius: 6px; color: {INK}; '

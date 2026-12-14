@@ -167,6 +167,25 @@ def _tile(label, value, note="", color=None, B=None):
             + (f'<div class="sub" style="font-size: 12px">{note}</div>' if note else "") + "</div>")
 
 
+# related races that are different votes; when a player is in both, say why his places can differ
+WHY_DIFFER = [
+    ("All-Star", "All-NBA", 3, "All-Star and All-NBA are different votes: All-Star picks 12 per conference in January, with "
+     "fans choosing half the starters, while All-NBA is 15 players from the whole league, picked by media at the season's "
+     "end. Each race has its own model, trained on that award's past picks, so a player can rank higher in one."),
+    ("Rookie of the Year", "All-Rookie", 1, "Rookie of the Year is one winner from a points ballot; All-Rookie is who makes "
+     "either of two five-man teams. Each has its own model, trained on that award's past votes, so the order of the top "
+     "rookies can differ between them, especially when the Rookie of the Year race is close."),
+]
+
+
+def why_differ(races_now, B):
+    have = {a: (ch, rk) for a, ch, rk in races_now}
+    notes = [txt for a, b, gap, txt in WHY_DIFFER        # gap: how many places apart before it's worth a note
+             if a in have and b in have and min(have[a][0], have[b][0]) >= 0.05 and have[a][1] and have[b][1]
+             and abs(have[a][1] - have[b][1]) >= gap]
+    return "".join(f'<p class="sub" style="line-height: 1.5; max-width: 640px; margin: 10px 0 0">{B.e(n)}</p>' for n in notes)
+
+
 def player_page(d, B, key, who, ctx):
     name = who["name"]
     disp = B.show(name)
@@ -241,14 +260,22 @@ def player_page(d, B, key, who, ctx):
     bits = []
     if r is not None:
         bits.append(f"{int(r['GP'])} games, {r['MIN']:.0f} minutes a game this season")
-    elif ro is not None and ro.get("MPG"):
-        bits.append(f"{ro['MPG']:.0f} minutes a game this season")
+    elif ro is not None and pd.notna(ro.get("MIN_PLAYED", np.nan)):
+        bits.append(f"{ro['MIN_PLAYED']:.0f} minutes a game this season")
     else:
         bits.append("hasn’t played enough this season to be rated")
     if c is not None:
         bits.append(f"paid {B.money(c['SALARY_NOW_M'])} this season, through {c['THROUGH']}")
     sub = f"{'The ' + tname if team_ok else tname}{', age ' + str(int(c['AGE'])) if c is not None and pd.notna(c['AGE']) else ''}. " \
           + "; ".join(bits)[0].upper() + "; ".join(bits)[1:] + "."
+    # missed time: say so when it, not his play, is why he ranks lower than his rating would put him
+    tgp = ctx.get("team_gp", {}).get(t)
+    if r is not None and tgp and r["GP"] <= 0.75 * tgp and key in ctx.get("wins_rank", {}):
+        wr, pr = ctx["wins_rank"][key], ctx["wpg_rank"][key]
+        if pr <= wr - 10:
+            poss = tname + ("'" if tname.endswith("s") else "'s")
+            sub += (f" He has played {int(r['GP'])} of the {poss} {tgp} games, which is why he's {B.ordinal(wr)[0]} in wins added:"
+                    f" per game played he's {B.ordinal(pr)[0]}.")
     out = int(ro.get("OUT") or 0) if ro is not None else 0
     if out:
         sub += f" Injured: expected to miss the next {out} game{'s' if out != 1 else ''}."
@@ -273,7 +300,8 @@ def player_page(d, B, key, who, ctx):
                        for a, ch, rk in sorted(races_now, key=lambda x: (x[0] not in WINNER_RACES, -x[1])))
         blocks.append(f'<section class="card">{B.section_head("Award races", "His chance in each race today, and where he ranks in it; the chart shows how it moved")}'
                       + (f'<div style="display: flex; flex-direction: column; gap: 8px; max-width: 520px">{rows}</div>' if rows else "")
-                      + _chart(series, B) + f'<p class="foot"><a href="./" style="text-decoration: underline">Every award race</a>.</p></section>')
+                      + _chart(series, B) + why_differ(races_now, B)
+                      + f'<p class="foot"><a href="./" style="text-decoration: underline">Every award race</a>.</p></section>')
 
     # contract
     if c is not None:
@@ -397,6 +425,12 @@ def context(d, B, master=None):
             ctx["ratings"][nk(row["Player"])] = row
             ctx["rating_rank"][nk(row["Player"])] = i + 1
         ctx["n_rated"] = len(p)
+        # wins added counts games played; per game shows what a player who has missed time gives when he plays
+        for rk_name, col in (("wins_rank", p["WINS"]), ("wpg_rank", p["WINS"] / p["GP"].clip(lower=1))):
+            order = col.rank(ascending=False, method="min").astype(int)
+            ctx[rk_name] = {nk(n): int(o) for n, o in zip(p["Player"], order)}
+    st = d.get("standings")
+    ctx["team_gp"] = {r.TEAM: int(r.W + r.L) for r in st.itertuples()} if st is not None else {}
     ro = d.get("roster")
     if ro is not None:
         for row in ro.to_dict("records"):

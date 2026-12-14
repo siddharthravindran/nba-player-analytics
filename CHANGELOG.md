@@ -3,6 +3,18 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
+## Dec 14, 2026
+- **Team rosters show minutes per game played.** The column was the projection's minutes per *team* game (his minutes
+  times how often he's expected to play), so Stephen Curry read 20 instead of 27. The roster sorts by it too.
+- **Celtics colors are green and white**, not green and gold.
+- **Player pages say when missed games, not his play, are why he ranks low:** "He has played 15 of the Pistons' 23
+  games, which is why he's 43rd in wins added: per game played he's 16th."
+- **Why related races disagree:** a note on player pages in both All-Star and All-NBA, or both Rookie of the Year and
+  All-Rookie, when his places differ.
+- **The signup bar names the email's other sections** ("Plus the standings and the trades").
+- **The nightly update runs an hour after the last game goes final,** checked every 15 minutes from 7pm, instead of at
+  a fixed 11:30pm; 4:05am stays as a backstop.
+
 ## Dec 12, 2026
 - **Share buttons** on player and team pages and beside the homepage chart ("Share this race"): the phone's share
   sheet on phones, copy-link on desktop. The link unfurls into the page's share card.

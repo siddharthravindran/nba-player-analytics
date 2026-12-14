@@ -223,6 +223,7 @@ def publish_site():
 LAST_RUN = MASTER.parent / "last_game_night.txt"    # the game night the last finished run covered
 LOCK = MASTER.parent / "update_master.lock"         # the running job's process id
 FINAL_WAIT_MIN, FINAL_TRIES = 15, 6                 # games still going at 11:30: check every 15 minutes, for 90 at most
+FINAL_SEEN = MASTER.parent / "games_final_seen.txt"  # "<game night> <when every game was first seen final>" (--after-final)
 GAME_DAY = None
 
 
@@ -243,6 +244,29 @@ def games_left(day):
     return int((on["gameStatus"] != 3).sum())
 
 
+def ready_after_final(minutes):
+    """True once every game of GAME_DAY has been final for `minutes` (by when this job first saw them all final);
+    quiet otherwise, since it is asked every 15 minutes."""
+    import contextlib, io
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):        # the cache's fetch notes, every 15 minutes, are noise
+            left = games_left(GAME_DAY)
+    except Exception as e:
+        print(f"⚠️ {pd.Timestamp.now():%H:%M} schedule not read ({type(e).__name__}: {e}); trying again next check")
+        return False
+    if left:
+        return False
+    now = pd.Timestamp.now(tz="America/Los_Angeles").tz_localize(None)
+    if 3 <= now.hour < 12:                              # the morning backstop: last night's games are long over
+        return True
+    seen = FINAL_SEEN.read_text().split() if FINAL_SEEN.exists() else []
+    if len(seen) != 2 or seen[0] != f"{GAME_DAY.date()}":
+        FINAL_SEEN.write_text(f"{GAME_DAY.date()} {now:%Y-%m-%dT%H:%M}\n")
+        print(f"🏁 {now:%H:%M} every game on {GAME_DAY.date()} is final; the update runs from {now + pd.Timedelta(minutes=minutes):%H:%M}")
+        return minutes <= 0
+    return now - pd.Timestamp(seen[1]) >= pd.Timedelta(minutes=minutes)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true", help="refresh and check, write nothing")
@@ -250,13 +274,19 @@ def main():
     parser.add_argument("--keep-backups", type=int, default=None, metavar="N",
                         help="delete all but the newest N backups (default: keep every one)")
     parser.add_argument("--day", help="the game night to cover, YYYY-MM-DD (default: tonight after noon, else last night)")
+    parser.add_argument("--after-final", type=int, default=None, metavar="MIN",
+                        help="run only once every game of the night has been final for MIN minutes; otherwise exit "
+                             "quietly (launchd calls this every 15 minutes through the evening)")
     args = parser.parse_args()
 
     global GAME_DAY
     GAME_DAY = pd.Timestamp(args.day) if args.day else game_night()
     done = LAST_RUN.read_text().strip() if LAST_RUN.exists() else ""
     if not args.day and done == f"{GAME_DAY.date()}":
-        print(f"\n===== {pd.Timestamp.now():%Y-%m-%d %H:%M} — {GAME_DAY.date()} already covered; nothing to do =====")
+        if args.after_final is None:
+            print(f"\n===== {pd.Timestamp.now():%Y-%m-%d %H:%M} — {GAME_DAY.date()} already covered; nothing to do =====")
+        return 0
+    if args.after_final is not None and not ready_after_final(args.after_final):
         return 0
     if LOCK.exists():                                   # another run still going (a long one, or one started by hand)
         try:
