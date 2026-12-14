@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 14, 2026
+- **Fixed: "What changed last night" showed the night before's stat lines.** A snapshot holds its own game night's
+  games, but the panel fetched the previous night's box scores, so players who played read "didn't play" and players
+  who sat showed an old line.
 - **Team rosters show minutes per game played.** The column was the projection's minutes per *team* game (his minutes
   times how often he's expected to play), so Stephen Curry read 20 instead of 27. The roster sorts by it too.
 - **Celtics colors are green and white**, not green and gold.

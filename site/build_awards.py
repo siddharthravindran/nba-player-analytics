@@ -2289,7 +2289,8 @@ CHANGE_TOP = 6
 
 def _game_lines(since, today):
     """{player: ("20 pts, 13 reb, 6 ast", "1 stl, 1 blk, 11 def reb, 4 deflections")} for the games since the previous
-    snapshot: a snapshot dated D holds the games through D-1, so the new ones were played from `since` to today-1.
+    snapshot: a snapshot is dated by its game night and holds that night's games, so the new ones were played from
+    the day after `since` through `today`.
     Exact box scores from the league game log (the master's per-game averages are rounded, so differencing them is off
     by a point or two), deflections and contests from the hustle stats over the same dates. {} if the fetch fails."""
     if since is None:
@@ -2298,7 +2299,7 @@ def _game_lines(since, today):
     _s.path.insert(0, str(ROOT / "pipeline"))
     import nba_viz_utils  # noqa: F401  (the stats.nba.com headers)
     from nba_api.stats.endpoints import leaguegamelog, leaguehustlestatsplayer
-    lo, hi = pd.Timestamp(since).strftime("%m/%d/%Y"), (pd.Timestamp(today) - pd.Timedelta(days=1)).strftime("%m/%d/%Y")
+    lo, hi = (pd.Timestamp(since) + pd.Timedelta(days=1)).strftime("%m/%d/%Y"), pd.Timestamp(today).strftime("%m/%d/%Y")
     try:
         g = leaguegamelog.LeagueGameLog(season=SEASON, player_or_team_abbreviation="P", date_from_nullable=lo,
                                         date_to_nullable=hi, timeout=60).get_data_frames()[0]
