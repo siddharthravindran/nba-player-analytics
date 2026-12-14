@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 14, 2026
+- **"What changed last night" no longer explains sitters with other sitters:** when a player didn't play, his move is
+  credited only to race-mates who played or were newly ruled out (Murray "up as Wagner (now out) and Harper (now
+  out) slipped", where before Murray and Wagner each pointed at the other).
 - **Track record in the homepage's first screen:** under the headline, the shown race's record on seasons its model
   never saw ("picked the winner 9 of 11 past seasons"), with a link to how it's tested.
 - **The weekly email, rebuilt:** the subject is the week's biggest story (a new leader in MVP, Defensive Player or

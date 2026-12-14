@@ -2391,11 +2391,15 @@ def what_changed(df, d):
                     rr = rr[rr["TEAM"].map(conf) == conf.get(team.get(n))]
                 rr = rr.drop(n, errors="ignore")
                 other = rr[rr["DELTA"] < -0.005].sort_values("DELTA") if r.DELTA > 0 else rr[rr["DELTA"] > 0.005].sort_values("DELTA", ascending=False)
-                if len(other):
-                    o = other.index[0]
-                    mate = ", his teammate," if team.get(o) == team.get(n) else ""
-                    why += (f"; up as others slipped, {last_name(show(o))}{mate} the most" if r.DELTA > 0
-                            else f"; down as others gained, {last_name(show(o))}{mate} the most")
+                # name only players whose move has its own cause (they played, or they're newly out); a player who
+                # also sat was moved by the race too, and naming him would make the reasons point at each other
+                other = [o for o in other.index if o in lines or (o in ab_now and o not in ab_prev)][:2]
+                if other:
+                    def tag(o):
+                        mate = ", his teammate," if team.get(o) == team.get(n) and len(other) == 1 else ""
+                        return last_name(show(o)) + (" (now out)" if o not in lines else "") + mate
+                    names = " and ".join(tag(o) for o in other)
+                    why += f"; up as {names} slipped" if r.DELTA > 0 else f"; down as {names} gained"
             awards.append(dict(name=show(n), team=team.get(n, ""), race=CHANGE_RACES[r.AWARD],
                                before=float(w.loc[r.Index, prev]),
                                after=float(w.loc[r.Index, today]), why=why))
