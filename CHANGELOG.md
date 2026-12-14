@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 14, 2026
+- **Track record in the homepage's first screen:** under the headline, the shown race's record on seasons its model
+  never saw ("picked the winner 9 of 11 past seasons"), with a link to how it's tested.
 - **The weekly email, rebuilt:** the subject is the week's biggest story (a new leader in MVP, Defensive Player or
   Rookie of the Year, else the biggest swing), a two-line intro, a reason on every move (the week's averages and
   team record, or the injury report), a sign-off, and the standings' weekly moves only once a full week of snapshots

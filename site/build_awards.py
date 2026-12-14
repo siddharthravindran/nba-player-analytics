@@ -665,6 +665,8 @@ function draw(key) {
     `<button class="segb${k === t ? ' on' : ''}" data-ct="${k}" style="--tc:${(TIERC[k] || [base.accent])[0]};--tb:${(TIERC[k] || [0, 'rgba(244,114,182,.14)'])[1]}">${{'1st': 'First', '2nd': 'Second', '3rd': 'Third'}[k] || k}</button>`).join('') : '';
   seg.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => { pick[key] = b.dataset.ct; draw(key); syncTable(key); }));
   if (r.h) { document.getElementById('headline').textContent = r.h; document.getElementById('headsub').textContent = r.sub; }
+  const ht = document.getElementById('herotrack');
+  if (ht) ht.innerHTML = r.track ? `Tested on seasons the model never saw: ${esc(r.track.charAt(0).toLowerCase() + r.track.slice(1))}. <a href="method.html#${key}" style="color: inherit; text-decoration: underline">How it's tested</a>` : '';
   const span = Math.max(1, r.days[r.days.length - 1]);
   const peak = Math.max(...r.series.flatMap((s) => s.vals));
   const top = [.1, .2, .4, .6, .8, 1].find((t) => t >= peak * 1.08) || 1;            // the axis fits the race
@@ -3106,6 +3108,14 @@ h1{font-size:40px}
 """
 
 
+def hero_track(track, key):
+    """The hero's credibility line: the shown race's record on seasons its model never saw."""
+    if not track:
+        return ""
+    return (f"Tested on seasons the model never saw: {e(track[0].lower() + track[1:])}. "
+            f'<a href="method.html#{key}" style="color: inherit; text-decoration: underline">How it\'s tested</a>')
+
+
 def page(d):
     wide, lead, chart, legend = mvp_chart(d)
     h, sub = headline(wide, lead)
@@ -3145,6 +3155,7 @@ def page(d):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · games through {day(d['today'])}</div>
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+<p id="herotrack" style="margin: 0; font-size: 14px; line-height: 1.5; color: {DIM}">{hero_track(track_record("mvp", d["models"]["mvp"])[3] if "mvp" in d.get("models", {}) else "", "mvp")}</p>
 {changes_strip(d)}
 <div class="signup-hero">{signup(compact=True)}</div>
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">
