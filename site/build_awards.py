@@ -3479,7 +3479,9 @@ def finish_page(path, text, site_dir):
 def with_counter(text):
     if not GOATCOUNTER:
         return text
-    tag = f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>'
+    # count the page alone: "/?v=…" (cache-busting) and "/" are one page; events pass their own path and are unaffected
+    tag = ('<script>window.goatcounter = {path: function () { return location.pathname; }};</script>\n'
+           f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>')
     return text.replace("</head>", tag + "\n</head>", 1).replace("</body>", COUNTER_EVENTS + "\n</body>", 1)
 
 
