@@ -76,6 +76,16 @@ To try it any time (saves a draft of the latest week, sends nothing):
 
     /usr/bin/python3 site/digest.py --draft
 
+## 4b. Design settings as set (Dec 14, 2026)
+
+- Template: Modern. Custom CSS needs the paid Basic plan, so the email uses the template's fonts.
+- Header and footer off (the digest writes its own sign-off). UTM on; click and open tracking off; Inline CSS
+  variables on.
+- Mailing address: none shown (the footer is off). The newsletter is free and editorial, so no address yet;
+  get a USPS PO box before any sponsor, ads or paid tier, and never a home address (the site is brand-only).
+- The API key can save drafts but cannot change newsletter settings (Buttondown answers 403); settings
+  changes are made in the Buttondown UI.
+
 ## 5. Before the first real send
 
 - Send the draft to yourself (Buttondown's "send test" or "preview" option) and read it on your phone.
