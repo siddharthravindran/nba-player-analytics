@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 14, 2026
+- **Visit counts on:** GoatCounter (nothingbutnumbers.goatcounter.com) on every page, plus the existing events
+  (shares, follows, signups). No cookies, no visitor IDs, no consent banner.
 - **"What changed last night" no longer explains sitters with other sitters:** when a player didn't play, his move is
   credited only to race-mates who played or were newly ruled out (Murray "up as Wagner (now out) and Harper (now
   out) slipped", where before Murray and Wagner each pointed at the other).

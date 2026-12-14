@@ -3324,7 +3324,7 @@ def main():
 
 # GoatCounter (goatcounter.com): free, no cookies, no consent banner needed. The site's code is the part before
 # .goatcounter.com in its dashboard address; empty means no counter on the pages.
-GOATCOUNTER = ""
+GOATCOUNTER = "nothingbutnumbers"
 
 
 # Besides page views: an event per award tab opened ("tab/mvp"), per trade machine verdict shown ("trade/verdict"),
