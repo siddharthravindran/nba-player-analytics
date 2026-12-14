@@ -43,5 +43,5 @@ OVERRIDES = {
     "LaMelo Ball": (8, "2026-11-26"), # left ankle sprain: 2-3 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
-    "Franz Wagner": (10, "2026-12-13"), # right ankle sprain: 2-3 weeks
+    "Franz Wagner": (4, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 7-10 days (ESPN)
 }
