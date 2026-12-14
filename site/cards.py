@@ -41,6 +41,9 @@ def _rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
+LAYOUT = 2       # bump when the drawing changes, so every card is redrawn once
+
+
 def render(spec, path, site="nothingbutnumbers.net", day=""):
     img = Image.new("RGB", (W, H), BG)
     c1, c2 = spec.get("colors") or ("#6EA8FF", "#6EA8FF")
@@ -88,10 +91,15 @@ def render(spec, path, site="nothingbutnumbers.net", day=""):
                 vf = _font("JetBrainsMono-Bold.ttf", vf.size - 2)
             d.text((x + 22, ty + 54), value, font=vf, fill=col or INK)
 
+    # bottom-right only: X lays the page title over the card's bottom-left corner
     f = _font("Inter-Regular.ttf", 22)
-    d.text((PAD, H - 50), site, font=f, fill=MUTED)
+    x = W - PAD
     if day:
-        d.text((W - PAD - d.textlength(day, font=f), H - 50), day, font=f, fill=DIM)
+        x -= d.textlength(day, font=f)
+        d.text((x, H - 50), day, font=f, fill=DIM)
+        x -= d.textlength("  ·  ", font=f)
+        d.text((x, H - 50), "  ·  ", font=f, fill=DIM)
+    d.text((x - d.textlength(site, font=f), H - 50), site, font=f, fill=MUTED)
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path, quality=80, optimize=True, progressive=True)
 
@@ -109,9 +117,10 @@ class Cards:
     def url(self, name, spec, weekly=False):
         """name: the card's file name without .jpg. weekly: a player's card, redrawn at most every FRESH_DAYS days
         ."""
-        h = hashlib.sha1(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:10]
+        h = hashlib.sha1(json.dumps([LAYOUT, spec], sort_keys=True).encode()).hexdigest()[:10]
         old = self.index.get(name)
-        keep = old is not None and (old["hash"] == h or (weekly and (self.today - pd.Timestamp(old["day"])).days < FRESH_DAYS))
+        keep = old is not None and (old["hash"] == h or (weekly and old.get("layout") == LAYOUT
+                                                         and (self.today - pd.Timestamp(old["day"])).days < FRESH_DAYS))
         if keep and (self.dir / f"{name}.jpg").exists():
             return f"cards/{name}.jpg?v={old['hash']}"
         self.todo[name] = (spec, h)
@@ -120,7 +129,7 @@ class Cards:
     def write(self, day_label):
         for name, (spec, h) in self.todo.items():
             render(spec, self.dir / f"{name}.jpg", day=day_label)
-            self.index[name] = {"hash": h, "head": spec["head"], "day": f"{self.today:%Y-%m-%d}"}
+            self.index[name] = {"hash": h, "head": spec["head"], "day": f"{self.today:%Y-%m-%d}", "layout": LAYOUT}
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
         self.index_path.write_text(json.dumps(self.index, indent=0, sort_keys=True))
         return len(self.todo)
