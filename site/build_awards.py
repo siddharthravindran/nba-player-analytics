@@ -3077,7 +3077,10 @@ button.sort .arrow::after{content:"";}
 button.sort.on .arrow::after{content:"↓"}
 button.sort.on.up .arrow::after{content:"↑"}
 button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
+.signup-late{display:none}
 @media (max-width:600px){
+.signup-hero{display:none}
+.signup-late{display:block}
 h1{font-size:40px}
 .tabs{flex-direction:column;flex-wrap:nowrap;gap:8px}
 .tabg{gap:8px}
@@ -3141,7 +3144,7 @@ def page(d):
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 {changes_strip(d)}
-{signup(compact=True)}
+<div class="signup-hero">{signup(compact=True)}</div>
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">
 {tab_groups()}
 </div>
@@ -3166,6 +3169,7 @@ counts as available.</p>
 <div id="movers" style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #23262D; padding-top: 16px; margin-top: 6px"></div>
 </div>
 </section>
+<div class="signup-late">{signup(compact=True)}</div>
 <div id="changes">{changes_card(d, "awards")}</div>
 
 <section class="pair view" data-view="mvp" id="mvp-views">
