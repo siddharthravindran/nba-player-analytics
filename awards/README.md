@@ -13,7 +13,7 @@ Two kinds of model for each award, kept side by side rather than blended, becaus
 |---|---|---|
 | MVP | winner picked 9 of 11, in the top three 11 of 11 | `deserving_mvp`: total wins added, or `by="per_possession"`; `mvp_history` compares every past winner |
 | Defensive Player of the Year | 7 of 11, top three 9 of 11 | `deserving_dpoy`: three defensive categories weighted equally (below); matches the winner 6 of 11 |
-| Coach of the Year | 11 of 21; the strongest input is the record against a preseason expectation from the roster | `deserving_coy`: margin beyond what the players' pre-season ratings explain |
+| Coach of the Year | 13 of 21, top three 19 of 21; the strongest input is the record against a preseason expectation from the roster | `deserving_coy`: margin beyond what the players' pre-season ratings explain |
 | All-NBA, All-Star | `predict_allnba`, `predict_allstars` | `deserving_allnba`, `deserving_allstars`, `picked_vs_deserving` |
 | Rookie of the Year | `fit_roy_model` | `deserving_roy`: wins added among rookies; matches the winner 7 of 10 seasons |
 | Sixth Man | `fit_smoy_model` | `deserving_smoy`: wins added in games off the bench only |
