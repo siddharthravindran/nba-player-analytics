@@ -4,6 +4,11 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 14, 2026
+- **The weekly email, rebuilt:** the subject is the week's biggest story (a new leader in MVP, Defensive Player or
+  Rookie of the Year, else the biggest swing), a two-line intro, a reason on every move (the week's averages and
+  team record, or the injury report), a sign-off, and the standings' weekly moves only once a full week of snapshots
+  exists. After Sunday night's games the nightly job saves Monday's issue in Buttondown as an unsent draft; the API
+  key lives in the keychain. Setup text for Buttondown is in docs/newsletter_setup.md.
 - **Fixed: "What changed last night" showed the night before's stat lines.** A snapshot holds its own game night's
   games, but the panel fetched the previous night's box scores, so players who played read "didn't play" and players
   who sat showed an old line.

@@ -49,15 +49,15 @@ def standings_section(sh, day):
         return []
     now_d = pd.Timestamp(upto[-1])
     older = [x for x in upto if pd.Timestamp(x) <= now_d - pd.Timedelta(days=7)]
-    then_d = pd.Timestamp(older[-1] if older else upto[0])
+    then_d = pd.Timestamp(older[-1]) if older else None          # no week of snapshots yet: no weekly moves
     now = sh[sh["DATE"] == now_d].set_index("TEAM")
-    then = sh[sh["DATE"] == then_d].set_index("TEAM")
+    then = sh[sh["DATE"] == then_d].set_index("TEAM") if then_d is not None else None
     out = ["## The standings", ""]
     top = now.sort_values("PROJ_W", ascending=False)
     lead = top.iloc[0]
     out.append(f"- **Best projected record:** {team(top.index[0])}, {int(lead['W'])}–{int(lead['L'])} now, projected "
                f"to win {int(lead['PROJ_W'] + 0.5)}.")
-    if then_d < now_d:
+    if then_d is not None:
         both = now[["PROJ_W", "PLAYOFFS", "W", "L"]].join(then[["PROJ_W", "PLAYOFFS", "W", "L"]], rsuffix="_0", how="inner")
         both["d"] = both["PROJ_W"] - both["PROJ_W_0"]
         movers = both[both["d"].abs() >= WINS_MIN].sort_values("d", key=abs, ascending=False).head(4)
@@ -93,15 +93,70 @@ def link(name, coach=False):
     return show(name) if coach else f"[{show(name)}]({SITE}/{PP.page_path(show(name))})"
 
 
+DEF_RACES = {"Defensive Player of the Year", "All-Defensive"}
+
+
+def week_lines(lo, hi):
+    """{player: {"g": games, "line": "28.3 pts, 9.0 reb, 7.7 ast", "dline": "...", "wl": "3–1"}} for games played
+    from lo through hi (game nights; a snapshot dated D holds night D's games). {} if the fetch fails."""
+    sys.path.insert(0, str(ROOT / "pipeline"))
+    try:
+        import nba_viz_utils  # noqa: F401  (stats.nba.com headers)
+        from nba_api.stats.endpoints import leaguegamelog
+        g = leaguegamelog.LeagueGameLog(season="2026-27", player_or_team_abbreviation="P",
+                                        date_from_nullable=f"{lo:%m/%d/%Y}", date_to_nullable=f"{hi:%m/%d/%Y}",
+                                        timeout=60).get_data_frames()[0]
+    except Exception:
+        return {}
+    out = {}
+    for n, x in g.groupby("PLAYER_NAME"):
+        k = len(x)
+        m = x[["PTS", "REB", "AST", "STL", "BLK", "DREB"]].mean()
+        w = int((x["WL"] == "W").sum())
+        out[n] = dict(g=k, wl=f"{w}–{k - w}",
+                      line=f"{m.PTS:.1f} pts, {m.REB:.1f} reb, {m.AST:.1f} ast",
+                      dline=f"{m.STL:.1f} stl, {m.BLK:.1f} blk, {m.DREB:.1f} def reb")
+    return out
+
+
+def injured(day):
+    """{player: games he's expected to miss} from the injury report saved for that day."""
+    p = ROOT / "data" / "award_absences.parquet"
+    if not p.exists():
+        return {}
+    a = pd.read_parquet(p)
+    a = a[pd.to_datetime(a["DATE"]) == pd.Timestamp(day)]
+    return {n: int(g) for n, g in zip(a["Player"], a["GAMES"])}
+
+
+def reason(name, race, lines, out):
+    """Why a player's chances moved this week, in a few words."""
+    x = lines.get(name)
+    if name in out:
+        tail = f"; played {x['g']} this week" if x else ""
+        return f"out {out[name]} more game{'s' if out[name] != 1 else ''}, per the injury report{tail}"
+    if not x:
+        return "didn't play this week"
+    games = f"{x['g']} game{'s' if x['g'] != 1 else ''}"
+    return f"{games}: {x['dline'] if race in DEF_RACES else x['line']} a game; his team went {x['wl']}"
+
+
+BIG_RACES = {"MVP", "Defensive Player of the Year", "Rookie of the Year"}
+
+
 def digest(h, day=None, sh=None):
+    """(subject, markdown) for the week ending on game night `day` (default: the latest in the history)."""
     days = sorted(h["DATE"].unique())
     day = pd.Timestamp(day) if day else pd.Timestamp(days[-1])
     before = [x for x in days if pd.Timestamp(x) <= day - pd.Timedelta(days=7)]
     week_ago = pd.Timestamp(before[-1] if before else days[0])
     now, then = h[h["DATE"] == day], h[h["DATE"] == week_ago]
     chance = lambda df, a: df[df["AWARD"] == a].set_index("Player")["CHANCE"]
+    lines = week_lines(week_ago + pd.Timedelta(days=1), day)
+    out = injured(day)
 
-    lines, moves, lead_changes = [], [], []
+    stand, moves, leads = [], [], []
+    mvp = None
     for a, label in RACES:
         n, t = chance(now, a), chance(then, a)
         if n.empty:
@@ -114,57 +169,108 @@ def digest(h, day=None, sh=None):
         delta = c - was
         trend = f" ({'+' if delta >= 0 else '−'}{abs(round(delta * 100))} this week)" if abs(delta) >= 0.01 else " (no change this week)"
         second = f"; {link(top.index[1], coach)} next at {pct(top.iloc[1])}" if len(top) > 1 else ""
-        lines.append(f"- **{label}:** {link(who, coach)} at {pct(c)}{trend}{second}")
+        stand.append(f"- **{label}:** {link(who, coach)} at {pct(c)}{trend}{second}")
+        if a == "MVP":
+            mvp = (who, c, delta)
         if prev_leader != who:
-            lead_changes.append((f"{link(who, coach)} took the {label} lead from {link(prev_leader, coach)}",
-                                 f"{show(who)} takes the {label} lead"))
+            leads.append(dict(race=a, label=label, who=who, was=prev_leader, c=c, coach=coach))
         both = pd.concat([n.rename("now"), t.rename("then")], axis=1).fillna(0.0)
         both["d"] = both["now"] - both["then"]
         for p, r in both[both["d"].abs() >= MOVE_MIN].iterrows():
-            moves.append((abs(r["d"]), p, label, r["then"], r["now"], coach))
+            moves.append(dict(size=abs(r["d"]), who=p, race=a, label=label, a0=r["then"], a1=r["now"], coach=coach))
     for a, label in TEAM_RACES:
         n, t = chance(now, a), chance(then, a)
         both = pd.concat([n.rename("now"), t.rename("then")], axis=1).fillna(0.0)
         both["d"] = both["now"] - both["then"]
         for p, r in both[both["d"].abs() >= 0.15].iterrows():          # make-a-team races swing more; a bigger bar
-            moves.append((abs(r["d"]), p, label, r["then"], r["now"], False))
-    moves.sort(reverse=True)
+            moves.append(dict(size=abs(r["d"]), who=p, race=a, label=label, a0=r["then"], a1=r["now"], coach=False))
+    moves.sort(key=lambda m: -m["size"])
+    picked, seen, per_race = [], set(), {}
+    for m in moves:                                  # one line per player, at most two per race
+        if m["who"] in seen or per_race.get(m["race"], 0) >= 2:
+            continue
+        picked.append(m); seen.add(m["who"]); per_race[m["race"]] = per_race.get(m["race"], 0) + 1
+    picked = picked[:6]
 
-    # the subject: a lead change if there was one, else the week's biggest move, else the MVP leader
-    if lead_changes:
-        subject = lead_changes[0][1]
-    elif moves:
-        _, p, label, a0, a1, _ = moves[0]
-        subject = f"{show(p)} {'jumps' if a1 > a0 else 'slides'} in the {label} race, {pct(a0)} to {pct(a1)}"
+    # the subject: a new leader in a big race, else the week's biggest swing, else another new leader, else MVP
+    def swing(m):
+        hurt = m["who"] in out and m["a1"] < m["a0"]
+        if hurt:
+            return f"{show(m['who'])}'s injury drops his {m['label']} chances to {pct(m['a1'])}"
+        return f"{show(m['who'])} {'jumps' if m['a1'] > m['a0'] else 'slides'} to {pct(m['a1'])} in the {m['label']} race"
+    big_lead = next((x for x in leads if x["race"] in BIG_RACES), None)
+    if big_lead:
+        subject = f"{show(big_lead['who'])} takes the {big_lead['label']} lead"
+    elif picked and picked[0]["size"] >= 0.20:
+        subject = swing(picked[0])
+    elif leads:
+        subject = f"{show(leads[0]['who'])} takes the {leads[0]['label']} lead"
+    elif picked:
+        subject = swing(picked[0])
     else:
-        subject = "A quiet week in the awards race"
+        subject = "A quiet week in the award races"
 
-    out = [f"# {subject}", "",
-           f"*The NBA week, {week_ago:%b} {week_ago.day} to {day:%b} {day.day}: the award races, the standings and the "
-           f"trades. Award numbers are our voter model's chances, updated nightly at [nothingbutnumbers.net]({SITE}).*", ""]
-    if lead_changes:
-        out += ["## New leaders", ""] + [f"- {x}" for x, _ in lead_changes] + [""]
-    out += ["## Where every race stands", ""] + lines + [""]
-    if moves:
-        out += ["## Biggest moves this week", ""]
-        picked, seen, per_race = [], set(), {}
-        for m in moves:                              # one line per player, at most two per race
-            if m[1] in seen or per_race.get(m[2], 0) >= 2:
-                continue
-            picked.append(m); seen.add(m[1]); per_race[m[2]] = per_race.get(m[2], 0) + 1
-        for _, p, label, a0, a1, coach in picked[:6]:
-            out.append(f"- {'▲' if a1 > a0 else '▼'} {link(p, coach)}, {label}: {pct(a0)} → {pct(a1)}")
-        out.append("")
-    out += [f"[See every race, with the chart of how it moved]({SITE}/)", ""]
-    out += standings_section(sh, day)
-    out += [
-            "*You're getting this because you signed up at nothingbutnumbers.net.*"]
-    return subject, "\n".join(out) + "\n"
+    # two lines of intro: the MVP race, then the week's biggest story
+    intro = []
+    if mvp:
+        w, c, dl = mvp
+        verb = "rose" if dl >= 0.01 else "slipped" if dl <= -0.01 else "held"
+        intro.append(f"{show(w)}'s MVP chances {verb} {'to' if verb != 'held' else 'at'} {pct(c)} this week.")
+    if picked:
+        m = picked[0]
+        r = reason(m["who"], m["race"], lines, out)
+        intro.append(f"The biggest swing: {show(m['who'])} in the {m['label']} race, {pct(m['a0'])} to {pct(m['a1'])}. "
+                     + (f"He's {r}." if r.startswith("out") else f"He {r}." if r.startswith("didn't") else f"He played {r}."))
+
+    md = [f"# {subject}", "", " ".join(intro), "",
+          f"*Games {week_ago + pd.Timedelta(days=1):%b} {(week_ago + pd.Timedelta(days=1)).day} to {day:%b} {day.day}. "
+          f"Award numbers are our voter model's chances of winning, updated nightly at "
+          f"[nothingbutnumbers.net]({SITE}).*", ""]
+    if leads:
+        md += ["## New leaders", ""] + [f"- {link(x['who'], x['coach'])} took the {x['label']} lead from "
+                                        f"{link(x['was'], x['coach'])}" for x in leads] + [""]
+    if picked:
+        md += ["## Biggest moves this week", ""]
+        md += [f"- {'▲' if m['a1'] > m['a0'] else '▼'} {link(m['who'], m['coach'])}, {m['label']}: "
+               f"{pct(m['a0'])} → {pct(m['a1'])}. {reason(m['who'], m['race'], lines, out)[0].upper()}"
+               f"{reason(m['who'], m['race'], lines, out)[1:]}." for m in picked]
+        md.append("")
+    md += ["## Where every race stands", ""] + stand + ["", f"[Every race, with the chart of how it moved]({SITE}/)", ""]
+    md += standings_section(sh, day)
+    md += ["---", "",
+           "That's the week. Reply if you think the numbers have someone wrong; every reply gets read.", "",
+           "*Nothing But Numbers. You're getting this because you signed up at nothingbutnumbers.net.*"]
+    return subject, "\n".join(md) + "\n"
+
+
+KEYCHAIN_ITEM = "nothingbutnumbers-buttondown"     # the API key lives in the macOS keychain, never in the repo
+API = "https://api.buttondown.com/v1/emails"
+
+
+def save_draft(subject, body):
+    """Save the issue in Buttondown as an unsent draft; returns its id. Buttondown's default for a new email is
+    "about_to_send" (it sends), so the status is always given and the reply is checked."""
+    import subprocess
+    import requests
+    key = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w"],
+                         capture_output=True, text=True).stdout.strip()
+    if not key:
+        raise RuntimeError(f"no Buttondown API key in the keychain (item '{KEYCHAIN_ITEM}')")
+    text = body.split("\n", 2)[2] if body.startswith("# ") else body      # Buttondown shows the subject itself
+    r = requests.post(API, json={"subject": subject, "body": text, "status": "draft"},
+                      headers={"Authorization": f"Token {key}", "X-API-Version": "2026-11-10"}, timeout=60)
+    if r.status_code not in (200, 201):
+        raise RuntimeError(f"Buttondown said {r.status_code}: {r.text[:300]}")
+    e = r.json()
+    if e.get("status") != "draft":
+        raise RuntimeError(f"Buttondown saved it with status {e.get('status')!r}, not a draft. Check Buttondown now.")
+    return e.get("id")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", help="the last day the email covers (default: the latest in the history)")
+    ap.add_argument("--draft", action="store_true", help="also save it in Buttondown as an unsent draft")
     args = ap.parse_args()
     h = pd.read_parquet(ROOT / "data" / "award_history.parquet")
     h["DATE"] = pd.to_datetime(h["DATE"])
@@ -177,6 +283,8 @@ def main():
     path = ROOT / "data" / f"digest_{day}.md"
     path.write_text(body)
     print(f"subject: {subject}\nwrote {path}\n\n{body}")
+    if args.draft:
+        print(f"📨 saved in Buttondown as a draft ({save_draft(subject, body)}); read it there and press send")
 
 
 if __name__ == "__main__":

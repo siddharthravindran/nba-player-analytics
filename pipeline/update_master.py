@@ -343,6 +343,12 @@ def main():
     if args.extras and not args.dry_run:
         extras()
         LAST_RUN.write_text(f"{GAME_DAY.date()}\n")
+        if GAME_DAY.dayofweek == 6:                     # Sunday's games: Monday's email, saved as a draft to read and send
+            import subprocess
+            r = subprocess.run([sys.executable, str(MASTER.parent.parent / "site" / "digest.py"), "--date",
+                                f"{GAME_DAY.date()}", "--draft"], capture_output=True, text=True)
+            print((r.stdout.strip().splitlines() or [""])[-1] if r.returncode == 0
+                  else f"⚠️ weekly email draft not saved: {(r.stderr.strip().splitlines() or ['?'])[-1]}")
     print(f"done in {time.time() - started:.0f}s")
     return 0
 
