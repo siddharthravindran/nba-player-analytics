@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 14, 2026
+- **Players page ranks by rating:** how good, not how much so far, so a star who has missed games isn't buried
+  (Curry was 32nd by wins added in 13 of 24 games; he's 2nd by rating). Wins stays a sortable column.
+- **Share cards:** the site name and date sit bottom-right, clear of the title X lays over the bottom-left corner.
 - **Visit counts on:** GoatCounter (nothingbutnumbers.goatcounter.com) on every page, plus the existing events
   (shares, follows, signups). No cookies, no visitor IDs, no consent banner.
 - **"What changed last night" no longer explains sitters with other sitters:** when a player didn't play, his move is

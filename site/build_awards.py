@@ -1495,7 +1495,7 @@ def about_page(d):
     link = lambda href, t: f'<a href="{href}" style="color: {INK}; text-decoration: underline">{t}</a>'
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
              ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
-             ("players.html", "Players", "every rotation player, ranked by the wins he has added this season"),
+             ("players.html", "Players", "every rotation player, ranked by rating, with the wins he has added this season"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
              ("method.html", "How it works", "how the award models, player ratings, standings projection, contract values and trade machine are built, and how each held up on seasons it never saw")]
@@ -1984,7 +1984,8 @@ def players_page(d):
     """Every rotation player by the rating model: sortable by rating, offense, defense, wins so far and wins pace;
     a team filter and a name search."""
     t = d["players"].copy()
-    t = t.sort_values(["WINS", "RATING"], ascending=False).reset_index(drop=True)     # wins added: impact times minutes
+    t = t.sort_values(["RATING", "WINS"], ascending=False).reset_index(drop=True)     # how good, not how much so far:
+    # ranked by wins added, a star who has missed games (Curry, 13 of 24) sat in the 30s and read as a broken model
     t["N"] = range(1, len(t) + 1)
     # one row per player holds every view's cells; the view (class on the table) decides which show.
     # (header, view, width, value, color, sort key); view "all" shows everywhere
@@ -2020,7 +2021,7 @@ def players_page(d):
     proto = spec(next(t.itertuples()))
     grid = {v: "34px minmax(0, 1fr) " + " ".join(w for _, vv, w, *_ in proto if vv in ("all", v)) for v in ("r", "b", "s")}
     def hd(i, x, v):
-        on = " on" if x == "Wins" else ""
+        on = " on" if x == "Rating" else ""
         return (f'<span role="columnheader" class="r v-{v}"><button class="sort{on}" data-col="{i}" style="--accent: #6EA8FF">'
                 f'{x.strip()}<span class="arrow" aria-hidden="true"></span></button></span>')
     head = (f'<div role="row" class="trow thead"><span role="columnheader">#</span>'
@@ -2038,9 +2039,12 @@ def players_page(d):
     teams = sorted(t["TEAM"].unique(), key=team_name)
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams if x in _ALL_TEAMS)
     top = t.iloc[0]
-    h = f"{last_name(show(top['Player']))} has added the most wins this season"
-    sub = (f"{show(top['Player'])} rates {top['RATING']:+.1f} points per 100 possessions better than an average player, "
-           f"and has added {top['WINS']:.1f} wins so far. All {len(t)} rotation players, ranked.")
+    most = t.sort_values("WINS", ascending=False).iloc[0]
+    h = f"{last_name(show(top['Player']))} rates as the best player this season"
+    sub = (f"{show(top['Player'])} is {top['RATING']:+.1f} points per 100 possessions better than an average player"
+           + (f", and has added the most wins so far ({top['WINS']:.1f})" if most["Player"] == top["Player"]
+              else f"; {show(most['Player'])} has added the most wins so far ({most['WINS']:.1f})")
+           + f". All {len(t)} rotation players, ranked.")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -2072,7 +2076,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 </header>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every rotation player", f"By wins added so far: rating times minutes played. Rating is per 100 possessions, so a player in a small role can rate high without adding many wins; click a column to sort. Players who have played at least half their team's games, 10 minutes a game")}
+{section_head("Every rotation player", f"By rating: points per 100 possessions over an average player, so games missed don't count against him. Wins is rating times minutes played so far; click a column to sort. Players who have played at least half their team's games, 10 minutes a game")}
 <div style="display: flex; gap: 10px; flex-wrap: wrap">
 <input id="q" type="search" placeholder="Find a player" aria-label="Find a player">
 <select id="team" aria-label="Team"><option value="">All teams</option>{opts}</select></div>
@@ -2105,7 +2109,7 @@ function filt() {{
 }}
 q.addEventListener('input', filt); tm.addEventListener('change', filt);
 const tb = document.querySelector('.tpl'), btns = tb.querySelectorAll('button.sort');
-const cap = tb.closest('section').querySelector('.sub'), capRest = cap.textContent.replace(/^By wins added so far/, '');
+const cap = tb.closest('section').querySelector('.sub'), capRest = cap.textContent.replace(/^By rating/, '');
 const capName = {{GP: 'games played', Min: 'minutes a game', Rating: 'rating', Off: 'offense', Def: 'defense', Wins: 'wins added so far', 'Pace 82': 'wins at his pace over 82',
   PTS: 'points a game', REB: 'rebounds a game', AST: 'assists a game', STL: 'steals a game', BLK: 'blocks a game', TOV: 'turnovers a game',
   'TS%': 'true shooting', FG: 'field goals made a game', 'FG%': 'field goal percentage', '3P': 'threes made a game', '3P%': 'three-point percentage',
