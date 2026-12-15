@@ -1,0 +1,277 @@
+"""Skill leaderboards: who's best at one thing (rim protection, catch-and-shoot threes, isolation, ...).
+
+skills.html is the hub (each skill's top five); skills/<slug>.html is one skill's full list, with its own share card.
+Built by build_awards.main(), which passes itself in as B for the shared pieces (CSS, nav, name cells, share tags).
+
+One method for almost every list: points per game added over an average player on the same shots or plays.
+    added = (his rate - league rate) x points per make x his volume a game
+His rate is pulled toward the league's by K attempts of league-average play, so a hot two weeks on a few shots can't
+top a list: a player needs volume and efficiency both. Offensive rebounding is a rate, not points: the share of his
+team's misses he grabs while on the floor, pulled toward the league's the same way by minutes.
+
+Stats are NBA.com tracking and play-type numbers, per game, in the master (update_master.py refreshes them nightly).
+A play type the NBA leaves blank for a player (too few possessions to list) counts as none.
+"""
+import pandas as pd
+
+FOLDER = "skills"
+SHOW = 25                   # rows on a skill's page
+HUB_SHOW = 5
+MIN_MIN = 12.0              # minutes a game to be listed
+MIN_GP_SHARE = 0.5          # and half his team's games, as the Players page
+OFF, DEF = "#6EA8FF", "#34D399"   # the site blue; defense in the DPOY race's green
+
+
+def _shrink(made, att, lg, k):
+    """Rate pulled toward the league's by k attempts at the league rate."""
+    return (made + k * lg) / (att + k)
+
+
+def _rate_league(c, made, att):
+    return (c[made] * c.GP).sum() / (c[att] * c.GP).sum()
+
+
+def _playtype(prefix, k):
+    """A play type (transition, isolation, ...): points per possession over the league's, times possessions a game."""
+    def f(c):
+        poss, pts = c[f"{prefix}_POSS"].fillna(0), c[f"{prefix}_PTS"].fillna(0)
+        lg = (pts * c.GP).sum() / (poss * c.GP).sum()
+        ppp = _shrink(pts * c.GP, poss * c.GP, lg, k)
+        out = pd.DataFrame({"VAL": (ppp - lg) * poss, "POSS": poss, "PPP": c[f"{prefix}_PPP"]})
+        return out, lg
+    return f
+
+
+def _rim(c):
+    fga, fgm = c.DEF_RIM_FGA.fillna(0), c.DEF_RIM_FGM.fillna(0)
+    lg = (fgm * c.GP).sum() / (fga * c.GP).sum()
+    shr = _shrink(fgm * c.GP, fga * c.GP, lg, 80)
+    return pd.DataFrame({"VAL": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "BLK": c.BLK}), lg
+
+
+def _oreb(c):
+    mins = c.MIN * c.GP
+    lg = (c.OREB_PCT.fillna(0) * mins).sum() / mins.sum()
+    shr = (c.OREB_PCT.fillna(0) * mins + 300 * lg) / (mins + 300)
+    return pd.DataFrame({"VAL": shr, "PCT": c.OREB_PCT, "OREB": c.OREB, "PUT": c.PUTBACK_PTS}), lg
+
+
+def _catch_shoot(c):
+    a, m = c.CATCH_SHOOT_FG3A.fillna(0), c.CATCH_SHOOT_FG3M.fillna(0)
+    lg = (m * c.GP).sum() / (a * c.GP).sum()
+    shr = _shrink(m * c.GP, a * c.GP, lg, 150)
+    return pd.DataFrame({"VAL": (shr - lg) * 3 * a, "FGA": a, "PCT": c.CATCH_SHOOT_FG3_PCT}), lg
+
+
+def _pull_up(c):
+    a = c.PULL_UP_FGA.fillna(0)
+    made_pts = (c.PULL_UP_FGM.fillna(0) + 0.5 * c.PULL_UP_FG3M.fillna(0))       # eFG makes: a three counts 1.5
+    lg = (made_pts * c.GP).sum() / (a * c.GP).sum()
+    shr = _shrink(made_pts * c.GP, a * c.GP, lg, 150)
+    return pd.DataFrame({"VAL": (shr - lg) * 2 * a, "FGA": a, "THREES": c.PULL_UP_FG3A, "PCT": c.PULL_UP_EFG_PCT}), lg
+
+
+def _drives(c):
+    """Points per drive that ends in his own shot, free throws or turnover (a pass out isn't his scoring chance)."""
+    ch = (c.DRIVE_FGA + 0.44 * c.DRIVE_FTA + c.DRIVE_TOV).fillna(0)
+    pts = c.DRIVE_PTS.fillna(0)
+    lg = (pts * c.GP).sum() / (ch * c.GP).sum()
+    shr = _shrink(pts * c.GP, ch * c.GP, lg, 60)
+    return pd.DataFrame({"VAL": (shr - lg) * ch, "DRIVES": c.DRIVES, "PTS": pts,
+                         "PPC": (pts / ch).where(ch > 0)}), lg
+
+
+f1 = lambda v: "—" if pd.isna(v) else f"{v:.1f}"
+f2 = lambda v: "—" if pd.isna(v) else f"{v:.2f}"
+pc = lambda v: "—" if pd.isna(v) else f"{v * 100:.1f}%"
+sg = lambda v: f"{v:+.2f}"
+
+# slug, title, who-it-is (headline: "<Last> is the NBA's best <noun>"), side, function, the K-free one-line definition,
+# extra columns [(head, column, format)], the ranking column's head and format
+POSS_COLS = [("Poss/g", "POSS", f1), ("Pts/poss", "PPP", f2)]
+SKILLS = [
+    ("rim-protection", "Rim protection", "rim protector", DEF, _rim,
+     "Points saved at the rim a game: shots at the rim with him the nearest defender, made less often than against an average defender.",
+     [("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Pts saved/g", sg)),
+    ("offensive-rebounding", "Offensive rebounding", "offensive rebounder", OFF, _oreb,
+     "The share of his team's misses he rebounds while he's on the floor.",
+     [("Off reb/g", "OREB", f1), ("Putback pts/g", "PUT", f1)], ("Off reb %", pc)),
+    ("transition", "Transition scoring", "transition scorer", OFF, _playtype("TRANS", 40),
+     "Points added a game on fast breaks and early offense he finishes: a shot, free throws or a turnover.",
+     POSS_COLS, ("Pts added/g", sg)),
+    ("catch-and-shoot", "Catch-and-shoot threes", "catch-and-shoot shooter", OFF, _catch_shoot,
+     "Points added a game on threes he shoots off the catch, with no dribble.",
+     [("C&S 3PA/g", "FGA", f1), ("C&S 3P%", "PCT", pc)], ("Pts added/g", sg)),
+    ("pull-up", "Pull-up shooting", "pull-up shooter", OFF, _pull_up,
+     "Points added a game on jumpers off the dribble, twos and threes (effective field goal %: a three counts one and a half).",
+     [("Pull-ups/g", "FGA", f1), ("of them 3s", "THREES", f1), ("eFG%", "PCT", pc)], ("Pts added/g", sg)),
+    ("drives", "Driving", "driver", OFF, _drives,
+     "Points added a game on drives he finishes himself: a shot, free throws or a turnover. Drives he passes out of don't count against him.",
+     [("Drives/g", "DRIVES", f1), ("Pts/g off drives", "PTS", f1), ("Pts/chance", "PPC", f2)], ("Pts added/g", sg)),
+    ("isolation", "Isolation scoring", "isolation scorer", OFF, _playtype("ISO", 40),
+     "Points added a game in isolation: one-on-one plays he finishes.", POSS_COLS, ("Pts added/g", sg)),
+    ("pick-and-roll", "Pick-and-roll ball handler", "pick-and-roll ball handler", OFF, _playtype("PNRBH", 60),
+     "Points added a game as the ball handler in pick-and-roll, on plays he finishes (his passes out don't count).",
+     POSS_COLS, ("Pts added/g", sg)),
+    ("post-ups", "Post scoring", "post scorer", OFF, _playtype("POST", 40),
+     "Points added a game on post-ups he finishes.", POSS_COLS, ("Pts added/g", sg)),
+    ("cutting", "Cutting", "cutter", OFF, _playtype("CUT", 30),
+     "Points added a game on cuts to the basket he finishes.", POSS_COLS, ("Pts added/g", sg)),
+]
+NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
+        "small sample can't top the list: it takes volume and efficiency both. Players with at least half their team's "
+        "games and 12 minutes a game.")
+
+
+def path(slug):
+    return f"{FOLDER}/{slug}.html"
+
+
+def boards(d, B, master):
+    """{slug: DataFrame} each skill's qualified players, best first, with Player, TEAM and the skill's columns."""
+    m = master.reset_index() if isinstance(master.index, pd.MultiIndex) else master
+    c = m[(m.SEASON == B.SEASON) & (m.SEASON_TYPE == "Regular Season")].copy().reset_index(drop=True)
+    c["TEAM"] = c.TEAM_ABBREVIATION
+    c["Player"] = c.PLAYER_NAME
+    pl = d.get("players")
+    if pl is not None:                       # the site's own name and current team where the ratings have him
+        cur = pl.assign(_ID=pl.PLAYER_ID.astype(str)).set_index("_ID")
+        ids = c.PLAYER_ID.astype(str)
+        c["TEAM"] = ids.map(cur["TEAM"]).fillna(c.TEAM)
+        c["Player"] = ids.map(cur["Player"]).fillna(c.Player)
+    team_g = c.groupby("TEAM_ABBREVIATION").GP.max()
+    ok = (c.MIN >= MIN_MIN) & (c.GP >= MIN_GP_SHARE * c.TEAM_ABBREVIATION.map(team_g))
+    out = {}
+    for slug, *_rest in SKILLS:
+        fn = _rest[3]
+        t, lg = fn(c)                        # league rates come from everyone; the list from the qualified
+        t = pd.concat([c[["Player", "TEAM", "GP", "MIN"]], t], axis=1)[ok]
+        t = t.sort_values("VAL", ascending=False).reset_index(drop=True)
+        t.attrs["league"] = lg
+        out[slug] = t
+    return out
+
+
+def _head(B, d, slug, title, side, h, sub, card):
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{B.share_meta(h, sub, path(slug) if slug else "skills.html", eyebrow=title, card=card)}
+<title>{B.e(title)} · {B.SEASON} · Nothing But Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{B.CSS}
+.skillnav{{display:flex;flex-wrap:wrap;gap:6px}}
+.skillnav a{{font-size:13px;border:1px solid {B.LINE};border-radius:999px;padding:4px 11px;color:{B.MUTED}}}
+.skillnav a.on{{color:{B.INK};border-color:{side};background:{B._rgba(side, 0.12)}}}
+.hub{{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}}
+.hub .card{{gap:10px}}
+.hub ol{{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}}
+.hub li{{display:flex;justify-content:space-between;gap:10px;font-size:14px}}
+@media (max-width:600px){{.sk .trow{{grid-template-columns:24px minmax(0,1fr) repeat(var(--n),56px) !important;font-size:13px}}
+.sk .trow>.opt{{display:none}}}}</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+{B.nav("skills")}"""
+
+
+def _skillnav(here):
+    on = lambda x: ' class="on"' if x else ""
+    return ('<nav class="skillnav" aria-label="Skills">' + f'<a href="skills.html"{on(here is None)}>All skills</a>'
+            + "".join(f'<a href="{path(s)}"{on(s == here)}>{t}</a>' for s, t, *_ in SKILLS) + "</nav>")
+
+
+def _foot(B, d):
+    return (f'<footer style="font-size: 12px; color: {B.DIM}; line-height: 1.6; border-top: 1px solid {B.LINE}; padding-top: 20px">'
+            f'Tracking and play-type stats from NBA.com. Games through {B.day(d["today"])}.</footer>\n</div></div>\n</body>\n</html>\n')
+
+
+def skill_page(B, d, spec, t):
+    slug, title, noun, side, _, define, cols, (rank_head, rank_fmt) = spec
+    top = t.head(SHOW)
+    lead = top.iloc[0]
+    last = B.last_name(B.show(lead.Player))
+    h = f"{last} is the NBA's best {noun} this season"
+    second = top.iloc[1]
+    sub = (f"{B.show(lead.Player)} leads at {rank_fmt(lead.VAL)}"
+           + (" points a game" if "Pts" in rank_head else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}). {define}")
+    card = {"colors": [side, side],
+            "tiles": [[f"{B.last_name(B.show(r.Player))} · {rank_head.lower()}", rank_fmt(r.VAL), side if i == 0 else None]
+                      for i, r in enumerate(top.head(3).itertuples())]}
+    heads = [c[0] for c in cols] + [rank_head]
+    n = len(heads)
+    grid = "34px minmax(0, 1fr) " + " ".join(["84px"] * n)
+    # on a phone: the ranking column and the first extra; the rest (.opt) hidden
+    head = (f'<div role="row" class="trow thead" style="grid-template-columns: {grid}"><span role="columnheader">#</span>'
+            f'<span role="columnheader">Player</span>'
+            + "".join(f'<span role="columnheader" class="r{" opt" if 0 < i < n - 1 else ""}">{B.e(x)}</span>' for i, x in enumerate(heads)) + "</div>")
+    rows = ""
+    for i, r in enumerate(top.itertuples(), 1):
+        cells = "".join(f'<span role="cell" class="num r{" opt" if 0 < j < n - 1 else ""}" style="color: {B.MUTED}">{B.e(fmt(getattr(r, col)))}</span>'
+                        for j, (_, col, fmt) in enumerate(cols))
+        cells += f'<span role="cell" class="num r" style="color: {B.INK}">{B.e(rank_fmt(r.VAL))}</span>'
+        rows += (f'<div role="row" class="trow body" style="grid-template-columns: {grid}">'
+                 f'<span role="cell" class="num" style="color: {B.DIM}; font-size: 12px">{i}</span>'
+                 + B.name_cell(r.Player, r.TEAM) + cells + "</div>")
+    lg = t.attrs["league"]
+    lg_line = {"rim-protection": f"League-wide, shots at the rim go in {lg * 100:.1f}% of the time.",
+               "offensive-rebounding": f"The league average is {lg * 100:.1f}%.",
+               "catch-and-shoot": f"League-wide, catch-and-shoot threes go in {lg * 100:.1f}% of the time.",
+               "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
+               "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points."}.get(
+        slug, f"League-wide, these plays score {lg:.2f} points per possession.")
+    return _head(B, d, slug, title, side, h, sub, card) + f"""
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Skill rankings · {B.e(title)} · games through {B.day(d['today'])}</div>
+<h1>{B.e(h)}</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
+<div>{B.share_button()}</div>
+</header>
+{_skillnav(slug)}
+<section class="card" style="gap: 14px">
+{B.section_head(f"The top {SHOW}", f"{define} {lg_line}", side)}
+<div role="table" class="tbl sk" style="--n: 2" aria-label="{B.e(title)}">{head}{rows}</div>
+<p class="sub" style="margin: 0; font-size: 12px">{B.e(NOTE)} <a href="method.html#m-skills" style="text-decoration: underline">How these work</a>.</p>
+</section>
+{_foot(B, d)}"""
+
+
+def hub_page(B, d, tables):
+    cards, firsts = "", []
+    for spec in SKILLS:
+        slug, title, noun, side, _, define, _, (rank_head, rank_fmt) = spec
+        t = tables[slug].head(HUB_SHOW)
+        firsts.append((title, t.iloc[0]))
+        li = "".join(f'<li><span>{B.plink(r.Player)} {B.team_tag(r.TEAM)}</span><span class="num" style="color: {B.MUTED}">{B.e(rank_fmt(r.VAL))}</span></li>'
+                     for r in t.itertuples())
+        cards += (f'<section class="card"><h2><span class="mark" style="background: {side}"></span>{B.e(title)}</h2>'
+                  f'<div class="sub">{B.e(rank_head)}</div><ol>{li}</ol>'
+                  f'<a href="{path(slug)}" style="font-size: 13px; color: {B.MUTED}; text-decoration: underline">Top {SHOW} →</a></section>')
+    rim = tables["rim-protection"].iloc[0]
+    h = "Who's best at what in the NBA"
+    sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, each ranked by what it adds over an average player "
+           f"on the same plays. Updated every night.")
+    card = {"head": h, "tiles": [[B.last_name(B.show(r.Player)), title, None] for title, r in firsts[:3]]}
+    return _head(B, d, None, "Skill rankings", OFF, h, sub, card) + f"""
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Skill rankings · {B.SEASON} · games through {B.day(d['today'])}</div>
+<h1>{B.e(h)}</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
+<div>{B.share_button()}</div>
+</header>
+{_skillnav(None)}
+<div class="hub">{cards}</div>
+<p class="sub" style="margin: 0; font-size: 12px">{B.e(NOTE)} <a href="method.html#m-skills" style="text-decoration: underline">How these work</a>.</p>
+{_foot(B, d)}"""
+
+
+def build(d, B, master):
+    """[(relative path, html)]: the hub and every skill's page."""
+    tables = boards(d, B, master)
+    pages = [("skills.html", hub_page(B, d, tables))]
+    for spec in SKILLS:
+        pages.append((path(spec[0]), skill_page(B, d, spec, tables[spec[0]])))
+    return pages

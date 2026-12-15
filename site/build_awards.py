@@ -1378,10 +1378,25 @@ lineup data and only comes out after the season, using hundreds of box-score and
 night. Stats are taken per 36 minutes and against each season's league, so playing time doesn't inflate a rating and
 the three-point boom doesn't skew the scale.</p>
 <p class="prose"><b>Wins added</b> turns that into a total: rating above a replacement-level player, times the minutes he has
-actually played. It's how the Players page ranks, because a great 15 minutes a night adds less than a good 35.</p>
+actually played: a great 15 minutes a night adds less than a good 35. The Players page ranks by rating, so games
+missed don't count against a player, and shows wins added beside it.</p>
 <p><span style="color: #EEF0F3">On 2025-26, a season it never saw, the rating matched LEBRON with a correlation of 0.93</span>
 (Basketball-Reference's BPM manages 0.86), and 17 of its top 20 were LEBRON's top 20. It learns to imitate LEBRON, so it
 shares LEBRON's blind spots, most of all defense that doesn't show up in the numbers.</p>
+</section>
+<section class="mcard" id="m-skills">
+<h2>Skill rankings</h2>
+<p class="prose">Each skill list ranks players by the <b>points a game they add over an average player on the same shots
+or plays</b>: catch-and-shoot threes, pull-up jumpers, drives, transition, isolation, pick-and-roll, post-ups and cuts on
+offense, and shots at the rim on defense (points saved, with him as the nearest defender). That's how much better than
+average he is at it, times how often he does it, so a list needs both efficiency and volume.</p>
+<p class="prose">Early in a season a few hot games on a handful of shots can look like a skill, so each player's rate is
+pulled toward the league's by a set number of league-average attempts (more for threes, which take longest to settle,
+fewer for cuts). Offensive rebounding is ranked by rate instead: the share of his team's misses he grabs while on the
+floor. The numbers are NBA.com's tracking and play-type stats; a play only counts as his when he finishes it with a
+shot, free throws or a turnover.</p>
+<p>They measure one skill each, not how good a player is: that's the Players page. Rim protection can't see shots a
+defender scares off, and some of it is the team's scheme: a center in drop coverage faces more shots at the rim.</p>
 </section>
 <section class="mcard" id="m-standings">
 <h2>Standings projection</h2>
@@ -1466,6 +1481,7 @@ it, how good every player is, where every team finishes, and what every contract
 against seasons it never saw.</p>
 <p style="margin: 0; font-size: 14px; color: {DIM}">Jump to: <a href="method.html#awards" style="color: {MUTED}; text-decoration: underline">awards</a> ·
 <a href="method.html#m-players" style="color: {MUTED}; text-decoration: underline">player ratings</a> ·
+<a href="method.html#m-skills" style="color: {MUTED}; text-decoration: underline">skills</a> ·
 <a href="method.html#m-standings" style="color: {MUTED}; text-decoration: underline">standings</a> ·
 <a href="method.html#m-contracts" style="color: {MUTED}; text-decoration: underline">contracts</a> ·
 <a href="method.html#m-trades" style="color: {MUTED}; text-decoration: underline">trades</a></p>
@@ -1496,6 +1512,7 @@ def about_page(d):
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
              ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
              ("players.html", "Players", "every rotation player, ranked by rating, with the wins he has added this season"),
+             ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and seven more, ranked"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
              ("method.html", "How it works", "how the award models, player ratings, standings projection, contract values and trade machine are built, and how each held up on seasons it never saw")]
@@ -3006,7 +3023,7 @@ def nav(here):
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: center">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
-            f'{link("players.html", "Players", "players")}{link("contracts.html", "Contracts", "contracts")}'
+            f'{link("players.html", "Players", "players")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>')
 
 
@@ -3299,13 +3316,21 @@ def main():
         except Exception as ex:
             print(f"⚠️ player pages left out ({type(ex).__name__}: {ex})")
         (out.parent / "search.json").write_text(search_index(d))
+    try:                                             # skill leaderboards: the hub and one page per skill
+        import skills as SK
+        sk_master = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
+        for rel, text in SK.build(d, me, sk_master):
+            pages.append((out.parent / rel, accent_names(text)))
+    except Exception as ex:
+        print(f"⚠️ skill pages left out ({type(ex).__name__}: {ex})")
     for path, text in pages:
         path.parent.mkdir(parents=True, exist_ok=True)
         text = finish_page(path, text, out.parent)
         path.write_text(with_counter(with_icons(text)))
         if path.parent == out.parent:
             print(f"wrote {path}")
-    print(f"wrote {sum(1 for x, _ in pages if x.parent != out.parent)} player pages")
+    print(f"wrote {sum(1 for x, _ in pages if x.parent.name == 'players')} player pages, "
+          f"{sum(1 for x, _ in pages if x.parent.name == 'skills')} skill pages")
     import shutil
     for f in (ROOT / "site" / "icons").glob("*"):                 # the site icon, at the site's root
         shutil.copy(f, out.parent / f.name)
@@ -3451,7 +3476,8 @@ def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "contracts.html": "m-contracts",
-            "trade.html": "m-trades"}.get(path.name, "m-players" if path.parent.name == "players" else
+            "trade.html": "m-trades", "skills.html": "m-skills"}.get(path.name, "m-players" if path.parent.name == "players" else
+                                           "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
     if foot >= 0 and "foot-links" not in text[foot:]:            # the site's own links: a row of their own
         how = "How the models work, and how often they've been right" if path.name == "index.html" else "How it works"
@@ -3465,7 +3491,7 @@ def finish_page(path, text, site_dir):
         text = text[:foot] + signup() + "\n" + text[foot:]
     # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
     # first screen belongs to the verdict)
-    if (path.parent.name == "players" or path.name in {"standings.html", "players.html", "contracts.html"}
+    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html"}
             or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
         hd = text.find("</header>")
         if hd >= 0:
@@ -3501,6 +3527,7 @@ def publish(out):
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("search.json"),
+                                                       out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),
                                                        *[out.parent / f.name for f in (ROOT / "site" / "icons").glob("*")],
                                                        *sorted((out.parent / "players").glob("*.html")),

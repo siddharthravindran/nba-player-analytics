@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 14, 2026
+- **Skill rankings (new, Skills in the nav):** ten leaderboards, from rim protection and offensive rebounding to
+  catch-and-shoot threes, pull-ups, drives, transition, isolation, pick-and-roll, post-ups and cuts. Each ranks the
+  points a game a player adds over an average player on the same plays (rebounding: the share of misses he grabs),
+  with small samples pulled toward the league average. A hub with each skill's top five, a page and share card per skill.
 - **Players page ranks by rating:** how good, not how much so far, so a star who has missed games isn't buried
   (Curry was 32nd by wins added in 13 of 24 games; he's 2nd by rating). Wins stays a sortable column.
 - **Share cards:** the site name and date sit bottom-right, clear of the title X lays over the bottom-left corner.
