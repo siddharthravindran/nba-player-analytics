@@ -113,6 +113,8 @@ SKILLS = [
     ("pick-and-roll", "Pick-and-roll ball handler", "pick-and-roll ball handler", OFF, _playtype("PNRBH", 60),
      "Points added a game as the ball handler in pick-and-roll, on plays he finishes (his passes out don't count).",
      POSS_COLS, ("Pts added/g", sg)),
+    ("roll-man", "Pick-and-roll roll man", "pick-and-roll roll man", OFF, _playtype("RM", 60),
+     "Points added a game as the screener in pick-and-roll, on rolls and pops he finishes.", POSS_COLS, ("Pts added/g", sg)),
     ("post-ups", "Post scoring", "post scorer", OFF, _playtype("POST", 40),
      "Points added a game on post-ups he finishes.", POSS_COLS, ("Pts added/g", sg)),
     ("cutting", "Cutting", "cutter", OFF, _playtype("CUT", 30),

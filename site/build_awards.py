@@ -1387,8 +1387,8 @@ shares LEBRON's blind spots, most of all defense that doesn't show up in the num
 <section class="mcard" id="m-skills">
 <h2>Skill rankings</h2>
 <p class="prose">Each skill list ranks players by the <b>points a game they add over an average player on the same shots
-or plays</b>: catch-and-shoot threes, pull-up jumpers, drives, transition, isolation, pick-and-roll, post-ups and cuts on
-offense, and shots at the rim on defense (points saved, with him as the nearest defender). That's how much better than
+or plays</b>: catch-and-shoot threes, pull-up jumpers, drives, transition, isolation, pick-and-roll (ball handler and roll man),
+post-ups and cuts on offense, and shots at the rim on defense (points saved, with him as the nearest defender). That's how much better than
 average he is at it, times how often he does it, so a list needs both efficiency and volume.</p>
 <p class="prose">Early in a season a few hot games on a handful of shots can look like a skill, so each player's rate is
 pulled toward the league's by a set number of league-average attempts (more for threes, which take longest to settle,
@@ -1512,7 +1512,7 @@ def about_page(d):
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
              ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
              ("players.html", "Players", "every rotation player, ranked by rating, with the wins he has added this season"),
-             ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and seven more, ranked"),
+             ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and eight more, ranked"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
              ("method.html", "How it works", "how the award models, player ratings, standings projection, contract values and trade machine are built, and how each held up on seasons it never saw")]
