@@ -2764,6 +2764,9 @@ good players on fair contracts are all candidates.</p>
 <p><span style="color: {INK}">Protections.</span> Check a pick to set a protection: top-16 protected means it conveys only if it
 lands 17th or later, so it's worth only those outcomes. If it doesn't convey, pick what goes instead (often a pair of 2nds);
 those count for the chance it doesn't. If what goes instead is a later 1st, it can have its own protection: that's a pick that rolls over. The two drafts are treated as separate, so the chance it conveys by the second one runs a little high: a team in the lottery one year is likelier to be there the next. The value updates as you set them.</p>
+<p><span style="color: {INK}">Swaps.</span> Swap rights let the other team trade its 1st for yours in that draft if yours lands higher.
+They're worth the average gain over every way the two picks could land, and cost the giving team the same. Both teams still
+have a 1st that year, so a swap gets around the rule against going two straight drafts without one. One swap per draft.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Salaries and contract years from public contract data; pick ownership from RealGM; ratings from this site's player model. Games through {day(d['today'])}.</footer>
@@ -2804,18 +2807,27 @@ function draw(s) {{
     const key = `k${{t}}|${{j}}`, v = pickVal(key);
     return row(key, pickName(key), "", fmt(v, 1), "#6EA8FF") + (sel[s].has(key) ? destRow(key, s) + protectRow(key, t) : "");
   }}).join("");
+  const sw = (D.picks[t] || []).map((k, j) => [`w${{t}}|${{j}}`, k]).filter(([key, k]) => k[3] === 1 && (sel[s].has(key) || (!sel[s].has("k" + key.slice(1)) && swap(key, toTeam(key, s)))));
+  if (sw.length) h += `<div class="grp">Swap rights <span style="color:{DIM};text-transform:none;letter-spacing:0">· they can trade their 1st for it</span></div>`
+    + sw.map(([key, k]) => row(key, nicePick(k[0]), "", fmt(swapVal(key, toTeam(key, s)), 1), "#6EA8FF") + (sel[s].has(key) ? destRow(key, s) + swapRow(key, s) : "")).join("");
   $("list" + s).innerHTML = h;
   $("list" + s).querySelectorAll("select[data-p]").forEach(el => el.onchange = () => {{
     const o = PR[el.dataset.p] = PR[el.dataset.p] || {{n: 0, f: ["", ""], r: 0}};
     if (el.dataset.w === "n" || el.dataset.w === "r") o[el.dataset.w] = +el.value;
     else {{ o.f[+el.dataset.w] = el.value; if (el.value && o.f[0] === o.f[1]) o.f[1 - +el.dataset.w] = ""; if (el.dataset.w === "0" && !(el.value && pick(el.value)[3] === 1)) o.r = 0; }}
-    draw(s); calc();
+    drawAll(); calc();
   }});
-  $("list" + s).querySelectorAll("select[data-d]").forEach(el => el.onchange = () => {{ DEST[el.dataset.d] = el.value; calc(); }});
+  $("list" + s).querySelectorAll("select[data-d]").forEach(el => el.onchange = () => {{ DEST[el.dataset.d] = el.value; el.dataset.d[0] === "p" ? calc() : (drawAll(), calc()); }});
   $("list" + s).querySelectorAll("input").forEach(el => el.onchange = () => {{
-    el.checked ? sel[s].add(el.dataset.k) : sel[s].delete(el.dataset.k);
-    if (el.checked) Object.values(PR).forEach(o => o.f = o.f.map(f => f === el.dataset.k ? "" : f));      // sent outright, so it can't also be a fallback
-    if (el.dataset.k[0] === "k" || $("tc").value) draw(s);
+    const key = el.dataset.k;
+    el.checked ? sel[s].add(key) : sel[s].delete(key);
+    if (el.checked && key[0] !== "p") {{
+      const same = key.slice(1);
+      Object.values(PR).forEach(o => o.f = o.f.map(f => f === "k" + same ? "" : f));      // in the trade itself, so it can't also be a fallback
+      sel[s].delete((key[0] === "k" ? "w" : "k") + same);                                 // sent or swapped, not both
+      if (key[0] === "w") oneSwap(key);
+    }}
+    if (key[0] !== "p") drawAll(); else if ($("tc").value) draw(s);
     calc();
   }});
 }}
@@ -2845,6 +2857,28 @@ function pickVal(key) {{
   }}
   const fb = o.f.filter(Boolean).reduce((a, f) => a + pick(f)[1], 0);
   return PW * (v + (1 - c) * fb);
+}}
+// Swap rights, key "wTEAM|j": whoever gets them can trade its own 1st that year for this one when this one lands higher.
+// Worth the average gain over every way the two picks can land (zero when it isn't better), and the team giving them
+// loses the same. Both teams still have a 1st that year, so swaps never count in the Stepien check. PR[key].n protects
+// the top of it. The 1st swapped is the least valuable one the other team still has that year.
+const toTeam = (key, s) => $("t" + goes(key, s)).value;
+function swap(key, to) {{
+  const k = pick(key), n = PR[key] ? PR[key].n : 0, used = kk => ["a", "b", "c"].some(x => sel[x].has(kk)) || isFallback(kk);
+  const mate = (D.picks[to] || []).map((q, j) => [`k${{to}}|${{j}}`, q]).filter(([kk, q]) => q[2] === k[2] && q[3] === 1 && !used(kk)).sort((x, y) => x[1][1] - y[1][1])[0];
+  if (!mate) return null;
+  let v = 0, c = 0;
+  for (const [x, px] of k[4]) if (x > n) for (const [y, py] of mate[1][4]) if (x < y) {{
+    v += px * py * Math.max(0, D.slot[k[2]][x] - D.slot[k[2]][y]); c += px * py;
+  }}
+  return {{v, c, mate: mate[0]}};
+}}
+const swapVal = (key, to) => {{ const w = swap(key, to); return w ? PW * w.v : 0; }};
+const oneSwap = key => {{ for (const x of ["a", "b", "c"]) for (const k of [...sel[x]]) if (k[0] === "w" && k !== key && pick(k)[2] === pick(key)[2]) sel[x].delete(k); }};   // one swap a draft: chains aren't valued
+function swapRow(key, s) {{
+  const to = toTeam(key, s), w = swap(key, to), n = PR[key] ? PR[key].n : 0;
+  return `<div class="prot"><label>Protected <select data-p="${{key}}" data-w="n">${{[0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20].map(x => `<option value="${{x}}"${{x === n ? " selected" : ""}}>${{x ? "top-" + x : "none"}}</option>`).join("")}}</select></label>
+<span style="line-height:1.5">${{w ? `The ${{tnm(to)}} can give up the ${{nicePick(pick(w.mate)[0])}} for it. ${{Math.round(w.c * 100)}}% chance it’s the better pick${{n ? " and not protected" : ""}}.` : `The ${{tnm(to)}} have no 1st left to swap that year.`}}</span></div>`;
 }}
 document.querySelectorAll(".pw").forEach(b => b.onclick = () => {{
   PW = b.dataset.w === "model" ? 1 : D.pick_w;
@@ -2880,14 +2914,19 @@ function pickName(key) {{
 function protectRow(key, t) {{
   const o = PR[key] || {{n: 0, f: ["", ""], r: 0}}, k = pick(key);
   const nOpts = cur => [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 25, 30].map(n => `<option value="${{n}}"${{n === (cur || 0) ? " selected" : ""}}>${{n ? "top-" + n : "none"}}</option>`).join("");
-  const others = (D.picks[t] || []).map((q, j) => [`k${{t}}|${{j}}`, q]).filter(([kk]) => kk !== key && !["a", "b", "c"].some(x => sel[x].has(kk)));
+  const others = (D.picks[t] || []).map((q, j) => [`k${{t}}|${{j}}`, q]).filter(([kk]) => kk !== key && !["a", "b", "c"].some(x => sel[x].has(kk) || sel[x].has("w" + kk.slice(1))));
   const fOpts = w => `<option value="">nothing</option>` + others.map(([kk, q]) => `<option value="${{kk}}"${{o.f[w] === kk ? " selected" : ""}}>${{nicePick(q[0])}}</option>`).join("");
   return `<div class="prot"><label>Protected <select data-p="${{key}}" data-w="n">${{nOpts(o.n)}}</select></label>
 <label>If it doesn't convey, then <select data-p="${{key}}" data-w="0">${{fOpts(0)}}</select></label>
 ${{o.n && o.f[0] && pick(o.f[0])[3] === 1 ? `<label>that one protected <select data-p="${{key}}" data-w="r">${{nOpts(o.r)}}</select></label>` : ""}}
 <label>${{rolls(key) ? "If neither conveys, then" : "and"}} <select data-p="${{key}}" data-w="1">${{fOpts(1)}}</select></label></div>`;
 }}
-function asset(key) {{
+function asset(key, to) {{    // to: the team getting it, which only a swap needs
+  if (key[0] === "w") {{
+    const k = pick(key), w = swap(key, to), n = PR[key] ? PR[key].n : 0;
+    const own = /^\d{{4}} 1st: [A-Z]{{3}}$/.test(k[0]) ? `${{k[2]}} 1sts` : `${{k[2]}} 1sts, for the ${{nicePick(k[0])}}`;
+    return {{name: `right to swap ${{own}}${{n ? `, top-${{n}} protected` : ""}}${{w ? ` (${{Math.round(w.c * 100)}}% it’s used)` : ""}}`, val: w ? PW * w.v : 0, sal: 0, swap: key, ok: !!w, to}};
+  }}
   if (key[0] === "p") {{ const p = P[+key.slice(1)]; return {{name: p.name, val: p.val, sal: p.sal, p}}; }}
   const t = key.slice(1).split("|")[0];
   return {{name: pickName(key), val: pickVal(key), sal: 0, key}};
@@ -2935,6 +2974,9 @@ function cbaCheck(t, give, get, out, inn) {{
   const yrs = [...new Set(Object.values(D.picks).flat().map(q => q[2]))].sort(), last = yrs[yrs.length - 1];
   if (after > C.apron2 && give.some(x => x.key && pick(x.key)[3] === 1 && pick(x.key)[2] === last))
     why.push(`would end over the 2nd apron, which freezes its ${{last}} 1st: it can’t be traded.`);
+  if (after > C.apron2 && give.some(x => x.swap && pick(x.swap)[2] === last))
+    why.push(`would end over the 2nd apron, which freezes its ${{last}} 1st: it can’t be swapped.`);
+  give.filter(x => x.swap && !x.ok).forEach(x => why.push(`can’t give the ${{tnm(x.to)}} a ${{pick(x.swap)[2]}} swap: the ${{tnm(x.to)}} have no 1st left to swap that year.`));
   const firsts = (keys) => new Set(keys.filter(k => pick(k)[3] === 1).map(k => pick(k)[2]));
   const mine = (D.picks[t] || []).map((q, j) => `k${{t}}|${{j}}`);
   const gave = new Set(give.filter(x => x.key).map(x => x.key)), got = get.filter(x => x.key).map(x => x.key);
@@ -2954,7 +2996,7 @@ function cbaCheck(t, give, get, out, inn) {{
 }}
 // A trade is a list of items: {{k: key, z: asset, s: the side sending it, d: the side getting it}}, with tm = {{a: "GSW", ...}}.
 const total = (xs, f) => xs.reduce((a, x) => a + x[f], 0);
-const items = () => slots().flatMap(s => [...sel[s]].map(k => ({{k, z: asset(k), s, d: goes(k, s)}})));
+const items = () => slots().flatMap(s => [...sel[s]].map(k => ({{k, z: asset(k, toTeam(k, s)), s, d: goes(k, s)}})));
 const sent = (its, s) => its.filter(i => i.s === s).map(i => i.z), got = (its, s) => its.filter(i => i.d === s).map(i => i.z);
 const netOf = (its, s) => total(got(its, s), "val") - total(sent(its, s), "val");
 // With three teams, each has to send something and deal with both of the others (the league's "touch" rule).
@@ -2996,8 +3038,8 @@ function fixes(its, tm) {{
   pool.forEach((x, i) => {{ trial([x]); for (let j = i + 1; j < pool.length; j++) if (pool[j].s !== x.s) trial([x, pool[j]]); }});
   for (const it of its) {{
     const rest = its.filter(q => q !== it);
-    if (it.z.key && ss.every(s => rest.some(q => q.s === s)) && legal(rest, tm)) found.push({{drop: it, cost: Math.abs(it.z.val) + 1}});
-    if (three) {{
+    if ((it.z.key || it.z.swap) && ss.every(s => rest.some(q => q.s === s)) && legal(rest, tm)) found.push({{drop: it, cost: Math.abs(it.z.val) + 1}});
+    if (three && !it.z.swap) {{
       const turn = {{...it, d: ss.find(x => x !== it.s && x !== it.d)}}, its2 = [...rest, turn];
       if (legal(its2, tm)) found.push({{turn, cost: 1 + 0.1 * Math.abs(it.z.val)}});
     }}
@@ -3044,7 +3086,7 @@ function showFix(sides, bad, its, tm) {{
   }}
   if (!bad) {{ box.innerHTML = ""; return; }}
   const fs = fixes(its, tm), nm = z => `<b>${{z.name}}</b>` + (z.sal ? ` <span style="color:{DIM}">$${{z.sal.toFixed(1)}}M</span>` : "");
-  const whole = z => z.key ? `the <b>${{z.name}}</b>` : nm(z);
+  const whole = z => z.key || z.swap ? `the <b>${{z.name}}</b>` : nm(z);
   const say = f => f.third ? `Bring in the <b>${{D.teams[f.third].name}}</b> to take ${{nm(f.it.z)}}. They send the ${{T(f.back.d)}} a late pick (${{f.back.z.name}})`
     : f.drop ? `Leave out the <b>${{f.drop.z.name}}</b>` : f.turn ? `Send ${{whole(f.turn.z)}} to the ${{T(f.turn.d)}} instead`
     : "Add " + f.add.map(x => `${{whole(x.z)}} from the ${{T(x.s)}}` + (three ? ` to the ${{T(x.d)}}` : "")).join(" and ");
@@ -3123,10 +3165,11 @@ function calc() {{
 }}
 // The trade lives in the address (?a=GSW&b=ORL&ga=...&gb=..., and c, gc with a third team), so a link reopens it. Players by name and picks by
 // their label, not by position in today's lists, so a link still works after the lists change; anything no longer
-// on that team is dropped. A pick: "K:label~protected~fallback~fallback~the first fallback's protection".
+// on that team is dropped. A pick: "K:label~protected~fallback~fallback~the first fallback's protection"; a swap: "S:label~protected".
 function token(key) {{
   if (key[0] === "p") return "P:" + P[+key.slice(1)].name;
   const o = PR[key], lab = k => pick(k)[0];
+  if (key[0] === "w") return "S:" + lab(key) + (o && o.n ? "~" + o.n : "");
   return "K:" + lab(key) + (o && (o.n || o.f[0] || o.f[1]) ? "~" + o.n + "~" + (o.f[0] ? lab(o.f[0]) : "") + "~" + (o.f[1] ? lab(o.f[1]) : "") + (o.r ? "~" + o.r : "") : "");
 }}
 function saveLink() {{
@@ -3145,6 +3188,11 @@ function loadLink(q) {{
       if (tok.startsWith("P:")) {{ const p = P.find(x => x.team === t && x.name === tok.slice(2)); if (p) {{ sel[s].add("p" + p.i); way("p" + p.i); }} continue; }}
       const [lab, n, f0, f1, r] = tok.slice(2).split("~"), key = pk(t, lab);
       if (!key) continue;
+      if (tok.startsWith("S:")) {{
+        const w = "w" + key.slice(1);
+        if (pick(w)[3] === 1 && !sel[s].has(key)) {{ sel[s].add(w); way(w); oneSwap(w); if (+n) PR[w] = {{n: +n, f: ["", ""], r: 0}}; }}
+        continue;
+      }}
       sel[s].add(key); way(key);
       if (n !== undefined) PR[key] = {{n: +n || 0, f: [f0 ? pk(t, f0) || "" : "", f1 ? pk(t, f1) || "" : ""], r: +r || 0}};
     }}

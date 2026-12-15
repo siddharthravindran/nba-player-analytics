@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 15, 2026
+- **Pick swaps.** A team can give the right to swap 1sts in a draft, with a protection if it wants one. Worth the average
+  gain over every way the two picks can land (matches a 400,000-draw simulation), and it doesn't count against the rule
+  on going two straight drafts without a 1st. One swap per draft.
 - **Picks that roll over.** A protected 1st can become a later 1st with its own protection (2027 top-14, then 2028
   top-14, then a 2nd), with the chance one of them conveys. The Stepien check covers both ways it can go.
 - **Three-team trades.** Add a third team and say where each player or pick goes. The cap check covers all three, plus
