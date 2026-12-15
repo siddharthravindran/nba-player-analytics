@@ -2843,7 +2843,7 @@ function cbaCheck(t, give, get, out, inn) {{
     if (after > C.apron1) room = out;
     else room = Math.max(Math.min(2 * out + 0.25, out + C.band), 1.25 * out + 0.25);   // trade_fit.max_incoming
     if (inn > room + 1e-6) why.push(after > C.apron1
-      ? `would end ${{tier(after)}}, where a team can’t take back more salary than it sends (${{fmt(inn)}} in, ${{fmt(out)}} out).`
+      ? `would end ${{tier(after)}}, where a team can’t take back more salary than it sends ($${{inn.toFixed(1)}}M in, $${{out.toFixed(1)}}M out).`
       : out < 0.05 ? `are over the cap after this, so they can’t take on salary (${{fmt(inn)}}) without sending some back.`
       : `can take back at most ${{fmt(room)}} for ${{fmt(out)}} sent, and this brings in ${{fmt(inn)}}.`);
   }}
@@ -2909,7 +2909,7 @@ function calc() {{
 <div class="kv"><span>Payroll after</span><b class="num">${{fmt(payroll(x.t) - x.out + x.inn)}} <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn)}}</span></b></div>
 <div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}</div>`;
   res.innerHTML = card(a) + card(b);
-  $("sticky-text").innerHTML = $("verdict").innerHTML;
+  $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
   saveLink();
   if (window.trackVerdict) trackVerdict();
 }}
