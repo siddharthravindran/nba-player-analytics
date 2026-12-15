@@ -4,6 +4,11 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 15, 2026
+- **Three-team trades.** Add a third team and say where each player or pick goes. The cap check covers all three, plus
+  the league's rule that each team has to deal with both of the others. "Make it work" can bring in a third team by
+  itself when two can't make the money work (Porzingis for Carter needs one: the Grizzlies have the room).
+- **Trades with the Heat, 76ers and Blazers** aren't all called illegal anymore: their contract lists already add up
+  past their hard cap, so the test is now whether the trade adds salary.
 - **Trade machine: "Make it work."** When a trade breaks a cap rule, the page says by how much and lists up to three
   small changes that would make it legal (add a player from either side, one from each, or leave a pick out), each one
   tap to try and one to undo. Salaries and payrolls are exact now (they were rounded to $100K), 35 players the model

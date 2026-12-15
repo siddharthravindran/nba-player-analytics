@@ -2678,12 +2678,12 @@ def trade_page(d):
     t = d["trade"]
     data = json.dumps(t, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     h = "Build a trade"
-    sub = ("Pick two teams and what each sends. Every contract and pick is valued the way the contracts page values it, "
+    sub = ("Pick two or three teams and what each sends. Every contract and pick is valued the way the contracts page values it, "
            "and the wins move with the players.")
     order = sorted(t["teams"], key=lambda x: t["teams"][x]["name"])
     opts = "".join(f'<option value="{x}">{e(t["teams"][x]["name"])}</option>' for x in order)
-    side = lambda s: f"""<div class="card tside" style="gap: 12px">
-<label class="sub" style="display: flex; gap: 8px; align-items: center">Team {s.upper()} <select id="t{s}">{opts}</select></label>
+    side = lambda s: f"""<div class="card tside" id="card{s}" style="gap: 12px{'; display: none' if s == 'c' else ''}">
+<label class="sub" style="display: flex; gap: 8px; align-items: center">Team {s.upper()} <select id="t{s}">{'<option value="">Pick a team…</option>' if s == 'c' else ''}{opts}</select>{'<button class="pill" id="rm3" style="margin-left: auto">Remove</button>' if s == 'c' else ''}</label>
 <p class="foot" id="rec{s}" style="margin: 0"></p>
 <div class="pick" id="list{s}"></div></div>"""
     return f"""<!doctype html>
@@ -2707,7 +2707,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .prot{{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 2px 10px 28px;border-bottom:1px solid {LINE};font-size:12px;color:{MUTED}}}
 .prot select{{padding:3px 6px;font-size:12px;max-width:230px}}
 .grp{{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:{DIM};padding:12px 2px 4px}}
-.res{{display:grid;grid-template-columns:1fr 1fr;gap:16px}}
+.res{{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}}
 .res .card{{gap:8px}}
 .kv{{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:{MUTED}}}
 .kv b{{color:{INK};font-weight:600}}
@@ -2738,7 +2738,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; font-weight: 500">
 <span id="sticky-text"></span><a href="#verdict" style="font-size: 14px; color: {INK}; background: #2A2E37; border-radius: 6px; padding: 8px 12px; text-decoration: none; white-space: nowrap">See the full verdict ↑</a></div>
 </section>
-<section class="grid2">{side("a")}{side("b")}</section>
+<section class="grid2">{side("a")}{side("b")}{side("c")}<div id="add3"><button class="pill" id="add3b">+ Add a third team</button></div></section>
 <section style="display: flex; flex-direction: column; gap: 16px">
 {section_head("Side by side", "What each team gives and gets")}
 <div class="res" id="res"></div>
@@ -2752,7 +2752,7 @@ it doesn't know that a rebuilding team cares more about picks, or that a contend
 minutes to his old team's bench; one who arrives takes them from his new team's bench. It's a quick version of the
 <a href="standings.html" style="text-decoration: underline">standings</a> projection, and lands within about a win of it.</p>
 <p><span style="color: {INK}">Salary.</span> Checked against the 2023 CBA: salary matching, cap room, the limits past each apron
-and teams' hard caps. When a trade doesn't work, “Make it work” lists the smallest changes that would pass. Not checked: whether a player signed too
+and teams' hard caps. In a three-team trade, every team has to send something and deal with both of the others. When a trade doesn't work, “Make it work” lists the smallest changes that would pass. Not checked: whether a player signed too
 recently to be traded, no-trade clauses, and roster spots.
 Pick lists follow public ownership data and can lag a new trade.</p>
 <p><span style="color: {INK}">Two ways to value picks.</span> The model values a pick by what that slot has produced over a rookie
@@ -2771,23 +2771,38 @@ Salaries and contract years from public contract data; pick ownership from RealG
 <script>
 const D = {data};
 const $ = id => document.getElementById(id);
-const fmt = (v, s) => (s ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "")) + "$" + Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 1) + "M";
+const fmt = (v, s) => Math.abs(v) < 0.05 ? "$0" : (s ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "")) + "$" + Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 1) + "M";
 // two salaries side by side: to $10K when they'd look equal at $100K and aren't
 const two = (x, y, sep) => {{ const n = x.toFixed(1) === y.toFixed(1) && Math.abs(x - y) > 1e-6 ? 2 : 1; return "$" + x.toFixed(n) + "M" + sep + "$" + y.toFixed(n) + "M"; }};
 const amt = v => v < 0.9995 ? "$" + Math.max(1, Math.round(v * 1000)) + "K" : "$" + v.toFixed(1) + "M";
-const sel = {{a: new Set(), b: new Set()}};
+const sel = {{a: new Set(), b: new Set(), c: new Set()}};
+// With a third team, everything sent has a destination: DEST[key] = the side it goes to. With two, it's the other side.
+const DEST = {{}};
+const slots = () => $("tc").value ? ["a", "b", "c"] : ["a", "b"];
+const goes = (key, s) => {{ const d = DEST[key]; return $("tc").value && d && d !== s ? d : s === "a" ? "b" : "a"; }};
+const teamsNow = () => Object.fromEntries(slots().map(s => [s, $("t" + s).value]));
+let open3 = false;
+function layout() {{
+  const on = open3 || !!$("tc").value;
+  $("cardc").style.display = on ? "" : "none"; $("add3").style.display = on ? "none" : "";
+}}
+function destRow(key, s) {{
+  if (!$("tc").value) return "";
+  return `<div class="prot"><label>Goes to the <select data-d="${{key}}">${{slots().filter(x => x !== s).map(x => `<option value="${{x}}"${{goes(key, s) === x ? " selected" : ""}}>${{D.teams[$("t" + x).value].name}}</option>`).join("")}}</select></label></div>`;
+}}
 const P = D.players.map((p, i) => ({{i, name: p[0], team: p[1], age: p[2], val: p[3] ?? 0, un: p[3] == null, sal: p[4], thru: p[5], r: p[6], mpg: p[7], out: p[8], gone: p[9]}}));
 function draw(s) {{
   const t = $("t" + s).value, T = D.teams[t];
+  if (!T) {{ $("rec" + s).innerHTML = ""; $("list" + s).innerHTML = ""; return; }}
   $("rec" + s).innerHTML = `${{T.w}}–${{T.l}} now · projected ${{Math.floor(T.proj + 0.5)}} wins · <a href="${{T.page}}" style="text-decoration: underline">${{T.name}} page</a>`;
   const ps = P.filter(p => p.team === t).sort((x, y) => y.sal - x.sal);
   const row = (key, nm, a, b, c) => `<label class="opt"><input type="checkbox" data-k="${{key}}"${{sel[s].has(key) ? " checked" : ""}}><span class="nm">${{nm}}</span><span class="num r" style="color:{MUTED}">${{a}}</span><span class="num r" style="color:${{c}}">${{b}}</span></label>`;
   let h = `<div class="grp" style="display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px"><span></span><span>Players <span style="color:{DIM}">· deal ends</span></span><span style="text-align:right">Salary</span><span style="text-align:right">Value</span></div>`;
-  h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM};font-size:12px">· 20${{p.thru}}</span>`, fmt(p.sal), p.un ? "not rated" : fmt(p.val, 1), p.un ? "{DIM}" : p.val >= 0 ? "#6EA8FF" : "#F6AD55")).join("");
+  h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM};font-size:12px">· 20${{p.thru}}</span>`, fmt(p.sal), p.un ? '<span style="font-size:11px">unrated</span>' : fmt(p.val, 1), p.un ? "{DIM}" : p.val >= 0 ? "#6EA8FF" : "#F6AD55") + (sel[s].has("p" + p.i) ? destRow("p" + p.i, s) : "")).join("");
   h += `<div class="grp">Picks</div>`;
   h += (D.picks[t] || []).map((k, j) => {{
     const key = `k${{t}}|${{j}}`, v = pickVal(key);
-    return row(key, pickName(key), "", fmt(v, 1), "#6EA8FF") + (sel[s].has(key) ? protectRow(key, t) : "");
+    return row(key, pickName(key), "", fmt(v, 1), "#6EA8FF") + (sel[s].has(key) ? destRow(key, s) + protectRow(key, t) : "");
   }}).join("");
   $("list" + s).innerHTML = h;
   $("list" + s).querySelectorAll("select[data-p]").forEach(el => el.onchange = () => {{
@@ -2795,9 +2810,10 @@ function draw(s) {{
     if (el.dataset.w === "n") o.n = +el.value; else o.f[+el.dataset.w] = el.value;
     draw(s); calc();
   }});
+  $("list" + s).querySelectorAll("select[data-d]").forEach(el => el.onchange = () => {{ DEST[el.dataset.d] = el.value; calc(); }});
   $("list" + s).querySelectorAll("input").forEach(el => el.onchange = () => {{
     el.checked ? sel[s].add(el.dataset.k) : sel[s].delete(el.dataset.k);
-    if (el.dataset.k[0] === "k") draw(s);
+    if (el.dataset.k[0] === "k" || $("tc").value) draw(s);
     calc();
   }});
 }}
@@ -2822,8 +2838,9 @@ function pickVal(key) {{
 document.querySelectorAll(".pw").forEach(b => b.onclick = () => {{
   PW = b.dataset.w === "model" ? 1 : D.pick_w;
   document.querySelectorAll(".pw").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
-  draw("a"); draw("b"); calc();
+  drawAll(); calc();
 }});
+const drawAll = () => {{ layout(); draw("a"); draw("b"); draw("c"); }};
 // "2027 1st: GSW" -> "Warriors' 2027 1st"; "2032 2nd: GSW 31-50" -> "Warriors' 2032 2nd (if 31–50)";
 // anything else keeps its description, with team names: "2027 1st (worst of Bucks, Pelicans)"
 const tnm = a => (D.teams[a] ? D.teams[a].name : a);
@@ -2871,6 +2888,15 @@ function delta(team, moves) {{
 // anything fits; under the first apron, the 2023 CBA's brackets; over the first apron, no more salary in than out;
 // over the second, also no combining salaries to bring in one bigger one, and no trading the 1st seven drafts out.
 // Stepien: no trade that leaves a team without a 1st in two straight future drafts. Returns the reasons it fails.
+// A hard-capped team's limit. A few teams' contract lists already add up past it (the lists carry charges that don't
+// count), so for them the test is not adding any more.
+const hardLimit = t => Math.max(C.hard[t] === "second" ? C.apron2 : C.apron1, payroll(t));
+// fits: the salary part alone, as a fast yes or no, for searching thousands of fixes; cbaCheck gives the reasons.
+function fits(t, out, inn) {{
+  const after = payroll(t) - out + inn, hc = C.hard[t];
+  if (after > C.cap && inn > out + 1e-6 && inn > (after > C.apron1 ? out : Math.max(Math.min(2 * out + 0.25, out + C.band), 1.25 * out + 0.25)) + 1e-6) return false;
+  return !(hc && after > hardLimit(t) + 1e-6);
+}}
 const C = D.cba, payroll = t => C.pay[t] != null ? C.pay[t] : P.filter(p => p.team === t).reduce((a, p) => a + p.sal, 0);
 const tier = x => x > C.apron2 ? "over the 2nd apron" : x > C.apron1 ? "over the 1st apron" : x > C.tax ? "over the tax" : x > C.cap ? "over the cap" : "under the cap";
 function cbaCheck(t, give, get, out, inn) {{
@@ -2885,7 +2911,7 @@ function cbaCheck(t, give, get, out, inn) {{
       : `can take back at most ${{fmt(room)}} for ${{fmt(out)}} sent, and this brings in ${{fmt(inn)}}.`);
   }}
   const hc = C.hard[t];
-  if (hc && after > (hc === "second" ? C.apron2 : C.apron1) + 1e-6)
+  if (hc && after > hardLimit(t) + 1e-6)
     why.push(`are hard-capped at the ${{hc}} apron this season (they used an exception that triggers it), and this would put them at ${{fmt(after)}}.`);
   if (after > C.apron2 && ps(give).length > 1 && Math.max(0, ...ps(get)) > Math.max(0, ...ps(give)) + 1e-6)
     why.push(`would end over the 2nd apron, where a team can’t combine players’ salaries to bring in a bigger one.`);
@@ -2903,34 +2929,69 @@ function cbaCheck(t, give, get, out, inn) {{
   }}
   return why;
 }}
-// "Make it work": when a trade breaks a rule, the smallest changes that pass every check: one more player from either
-// team, one from each, or leaving a pick out. Smallest = the least change in who wins the deal, plus a little for the
-// size of the salaries added (nobody fixes a $150K miss with a $40M player). An unrated player's worth isn't known,
-// so he costs his salary in the ranking.
+// A trade is a list of items: {{k: key, z: asset, s: the side sending it, d: the side getting it}}, with tm = {{a: "GSW", ...}}.
 const total = (xs, f) => xs.reduce((a, x) => a + x[f], 0);
-const passes = (ta, tb, A, B) => {{
-  const o = total(A, "sal"), i = total(B, "sal");
-  return A.length && B.length && !cbaCheck(ta, A, B, o, i).length && !cbaCheck(tb, B, A, i, o).length;
-}};
-function fixes(ta, tb, A, B) {{
-  const pool = (t, s) => P.filter(p => p.team === t && !p.gone && !sel[s].has("p" + p.i)).map(p => ({{...asset("p" + p.i), k: "p" + p.i}}));
-  const pa = pool(ta, "a"), pb = pool(tb, "b"), net = total(B, "val") - total(A, "val"), found = [];
-  const trial = (x, y) => {{
-    const A2 = x ? [...A, x] : A, B2 = y ? [...B, y] : B;
-    if (!passes(ta, tb, A2, B2)) return;
-    const added = [x, y].filter(Boolean);
-    found.push({{x, y, cost: Math.abs(total(B2, "val") - total(A2, "val") - net) + added.reduce((s, z) => s + 0.25 * z.sal + (z.p.un ? z.sal : 0), 0) + added.length * 0.5}});
+const items = () => slots().flatMap(s => [...sel[s]].map(k => ({{k, z: asset(k), s, d: goes(k, s)}})));
+const sent = (its, s) => its.filter(i => i.s === s).map(i => i.z), got = (its, s) => its.filter(i => i.d === s).map(i => i.z);
+const netOf = (its, s) => total(got(its, s), "val") - total(sent(its, s), "val");
+// With three teams, each has to send something and deal with both of the others (the league's "touch" rule).
+function touch(its, s, tm) {{
+  const n = Object.keys(tm).length;
+  if (n < 3) return [];
+  if (!its.some(i => i.s === s)) return ["aren’t sending anything, and every team in a trade has to."];
+  const met = new Set(its.filter(i => i.s === s || i.d === s).map(i => i.s === s ? i.d : i.s));
+  return met.size < 2 ? [`only deal with the ${{D.teams[tm[[...met][0]]].name}}, and in a three-team trade each team has to deal with both of the others.`] : [];
+}}
+const whyNot = (its, s, tm) => {{ const g = sent(its, s), r = got(its, s); return [...cbaCheck(tm[s], g, r, total(g, "sal"), total(r, "sal")), ...touch(its, s, tm)]; }};
+const legal = (its, tm) => Object.keys(tm).every(s => fits(tm[s], total(sent(its, s), "sal"), total(got(its, s), "sal")))
+  && Object.keys(tm).every(s => !whyNot(its, s, tm).length);
+// "Make it work": when a trade breaks a rule, the smallest changes that pass every check: one more player from any
+// team, one each from two teams, sending someone to the other team instead, leaving a pick out, or (two teams, nothing
+// else works) a third team that takes one of the players. Smallest = the least change in who wins the deal, plus a
+// little for the size of the salaries added (nobody fixes a $150K miss with a $40M player). An unrated player's worth
+// isn't known, so he costs his salary in the ranking.
+const lastPick = t => {{ const j = (D.picks[t] || []).map((q, j) => [q[1], j, q]).filter(x => x[2][3] === 2).sort((x, y) => x[0] - y[0])[0]; return j ? `k${{t}}|${{j[1]}}` : null; }};
+function fixes(its, tm) {{
+  const ss = Object.keys(tm), three = ss.length === 3, found = [], base = Object.fromEntries(ss.map(s => [s, netOf(its, s)]));
+  const shift = its2 => ss.reduce((a, s) => a + Math.abs(netOf(its2, s) - base[s]), 0) / 2;
+  const flow = Object.fromEntries(ss.map(s => [s, [total(sent(its, s), "sal"), total(got(its, s), "sal")]]));
+  const pool = ss.flatMap(s => {{
+    const own = P.filter(p => p.team === tm[s] && !p.gone && !sel[s].has("p" + p.i)).map(p => "p" + p.i), last = three && lastPick(tm[s]);
+    if (last && !sel[s].has(last)) own.push(last);
+    return own.flatMap(k => ss.filter(d => d !== s).map(d => ({{k, z: asset(k), s, d}})));
+  }});
+  const trial = add => {{
+    for (const s of ss) {{
+      let [o, n] = flow[s];
+      for (const x of add) {{ if (x.s === s) o += x.z.sal; if (x.d === s) n += x.z.sal; }}
+      if (!fits(tm[s], o, n)) return;
+    }}
+    const its2 = [...its, ...add];
+    if (!legal(its2, tm)) return;
+    found.push({{add, cost: shift(its2) + add.reduce((a, x) => a + 0.25 * x.z.sal + (x.z.p && x.z.p.un ? x.z.sal : 0) + 0.5, 0)}});
   }};
-  for (const x of [null, ...pa]) for (const y of [null, ...pb]) if (x || y) trial(x, y);
-  for (const [s, xs] of [["a", A], ["b", B]]) for (const z of xs.filter(z => z.key)) {{
-    const A2 = s === "a" ? A.filter(q => q !== z) : A, B2 = s === "b" ? B.filter(q => q !== z) : B;
-    if (passes(ta, tb, A2, B2)) found.push({{drop: z, s, cost: Math.abs(z.val) + 1}});
+  pool.forEach((x, i) => {{ trial([x]); for (let j = i + 1; j < pool.length; j++) if (pool[j].s !== x.s) trial([x, pool[j]]); }});
+  for (const it of its) {{
+    const rest = its.filter(q => q !== it);
+    if (it.z.key && ss.every(s => rest.some(q => q.s === s)) && legal(rest, tm)) found.push({{drop: it, cost: Math.abs(it.z.val) + 1}});
+    if (three) {{
+      const turn = {{...it, d: ss.find(x => x !== it.s && x !== it.d)}}, its2 = [...rest, turn];
+      if (legal(its2, tm)) found.push({{turn, cost: 1 + 0.1 * Math.abs(it.z.val)}});
+    }}
+  }}
+  if (!found.length && !three) for (const t of Object.keys(D.teams)) {{
+    const k = lastPick(t);
+    if (!k || Object.values(tm).includes(t)) continue;
+    for (const it of its.filter(q => q.z.p)) {{
+      const back = {{k, z: asset(k), s: "c", d: it.s === "a" ? "b" : "a"}};
+      if (legal([...its.filter(q => q !== it), {{...it, d: "c"}}, back], {{...tm, c: t}})) found.push({{third: t, it, back, cost: payroll(t) + it.z.sal}});
+    }}
   }}
   found.sort((p, q) => p.cost - q.cost);
   // three different ideas, not one name with three partners
   const out = [], used = new Set();
   for (const f of found) {{
-    const ks = f.drop ? [f.drop.key] : [f.x, f.y].filter(Boolean).map(z => z.k);
+    const ks = f.third ? [f.third] : f.drop ? [f.drop.k] : f.turn ? [f.turn.k] : f.add.map(x => x.k);
     if (ks.some(k => used.has(k))) continue;
     ks.forEach(k => used.add(k)); out.push(f);
     if (out.length === 3) break;
@@ -2939,62 +3000,73 @@ function fixes(ta, tb, A, B) {{
 }}
 let undo = null;            // the selection before a fix was tapped
 function gap(x) {{         // how far off one side is, in dollars
-  const after = payroll(x.t) - x.out + x.inn, g = [], hc = C.hard[x.t], cap = hc === "second" ? C.apron2 : C.apron1;
+  const after = payroll(x.t) - x.out + x.inn, g = [], hc = C.hard[x.t], cap = hardLimit(x.t);
   const room = after > C.apron1 ? x.out : Math.max(Math.min(2 * x.out + 0.25, x.out + C.band), 1.25 * x.out + 0.25);
   if (after > C.cap && x.inn > room + 1e-6) g.push(`The ${{x.T.name}} take back <b>${{amt(x.inn - room)}}</b> too much.`);
   if (hc && after > cap + 1e-6) g.push(`The ${{x.T.name}} would be <b>${{amt(after - cap)}}</b> over their hard cap.`);
   return g;
 }}
-function showFix(a, b, bad, ta, tb, A, B) {{
-  const box = $("fix"), was = undo;
+function setTrade(x) {{
+  for (const s of ["a", "b", "c"]) sel[s] = new Set(x.sel[s]);
+  Object.keys(DEST).forEach(k => delete DEST[k]); Object.assign(DEST, x.dest); $("tc").value = x.c; open3 = !!x.c;
+}}
+function showFix(sides, bad, its, tm) {{
+  const box = $("fix"), was = undo, three = Object.keys(tm).length === 3, T = s => D.teams[tm[s]].name;
   undo = null;
   if (was && was.fresh && !bad) {{
     was.fresh = false; undo = was;
     box.innerHTML = `<div class="fix"><div class="fixrow" style="border:0;padding:0"><span><b style="color:#34D399">Now it works.</b> ${{was.text}}</span><button class="pill" id="undo">Undo</button></div></div>`;
-    $("undo").onclick = () => {{ sel.a = new Set(was.a); sel.b = new Set(was.b); undo = null; draw("a"); draw("b"); calc(); }};
+    $("undo").onclick = () => {{ setTrade(was); undo = null; drawAll(); calc(); }};
     return;
   }}
   if (!bad) {{ box.innerHTML = ""; return; }}
-  const fs = fixes(ta, tb, A, B), nm = z => `<b>${{z.name}}</b> <span style="color:{DIM}">$${{z.sal.toFixed(1)}}M</span>`;
-  const say = f => f.drop ? `Leave out the <b>${{f.drop.name}}</b>` : "Add " + [f.x && `${{nm(f.x)}} from the ${{a.T.name}}`, f.y && `${{nm(f.y)}} from the ${{b.T.name}}`].filter(Boolean).join(" and ");
-  const done = f => f.drop ? `Left out the ${{f.drop.name}}.` : "Added " + [f.x, f.y].filter(Boolean).map(z => z.name).join(" and ") + ".";
-  box.innerHTML = `<div class="fix"><div style="padding-bottom:8px"><b>${{fs.length ? "Make it work." : "No simple fix."}}</b> ${{[...gap(a), ...gap(b)].join(" ")}}</div>`
+  const fs = fixes(its, tm), nm = z => `<b>${{z.name}}</b>` + (z.sal ? ` <span style="color:{DIM}">$${{z.sal.toFixed(1)}}M</span>` : "");
+  const whole = z => z.key ? `the <b>${{z.name}}</b>` : nm(z);
+  const say = f => f.third ? `Bring in the <b>${{D.teams[f.third].name}}</b> to take ${{nm(f.it.z)}}. They send the ${{T(f.back.d)}} a late pick (${{f.back.z.name}})`
+    : f.drop ? `Leave out the <b>${{f.drop.z.name}}</b>` : f.turn ? `Send ${{whole(f.turn.z)}} to the ${{T(f.turn.d)}} instead`
+    : "Add " + f.add.map(x => `${{whole(x.z)}} from the ${{T(x.s)}}` + (three ? ` to the ${{T(x.d)}}` : "")).join(" and ");
+  const done = f => f.third ? `Brought in the ${{D.teams[f.third].name}} to take ${{f.it.z.name}}. They’d want something for it.`
+    : f.drop ? `Left out the ${{f.drop.z.name}}.` : f.turn ? `Sent ${{f.turn.z.name}} to the ${{T(f.turn.d)}}.` : "Added " + f.add.map(x => x.z.name).join(" and ") + ".";
+  const gaps = sides.flatMap(gap).join(" ");
+  box.innerHTML = `<div class="fix"><div style="padding-bottom:8px"><b>${{fs.length ? "Make it work." : "No simple fix."}}</b> ${{gaps}}</div>`
     + (fs.length ? fs.map((f, i) => `<div class="fixrow"><span>${{say(f)}}</span><button class="pill" data-f="${{i}}" aria-label="Try it: ${{done(f)}}">Try it</button></div>`).join("")
-      : `<div class="fixrow"><span>Adding one player from either team, or one from each, doesn’t fix it. It likely needs a third team or a different mix of players.</span></div>`) + `</div>`;
+      : `<div class="fixrow"><span>Adding a player or two doesn’t fix it${{three ? "" : ", and neither does a third team taking one of them"}}. It needs a different mix of players.</span></div>`) + `</div>`;
   box.querySelectorAll("button[data-f]").forEach(el => el.onclick = () => {{
     const f = fs[+el.dataset.f];
-    undo = {{a: [...sel.a], b: [...sel.b], text: done(f), fresh: true}};
-    if (f.drop) sel[f.s].delete(f.drop.key);
-    if (f.x) sel.a.add(f.x.k);
-    if (f.y) sel.b.add(f.y.k);
-    draw("a"); draw("b"); calc();
+    undo = {{sel: {{a: [...sel.a], b: [...sel.b], c: [...sel.c]}}, dest: {{...DEST}}, c: $("tc").value, text: done(f), fresh: true}};
+    if (f.drop) sel[f.drop.s].delete(f.drop.k);
+    if (f.turn) DEST[f.turn.k] = f.turn.d;
+    if (f.third) {{ $("tc").value = f.third; sel.c.clear(); its.forEach(q => DEST[q.k] = q.d); DEST[f.it.k] = "c"; }}
+    for (const x of f.third ? [f.back] : f.add || []) {{ sel[x.s].add(x.k); DEST[x.k] = x.d; }}
+    drawAll(); calc();
     if (window.goatcounter && goatcounter.count) goatcounter.count({{path: "trade/fix", title: "trade/fix", event: true}});
   }});
 }}
 function calc() {{
+  const res = $("res"), tm = teamsNow(), ss = slots(), its = items(), three = ss.length === 3;
+  const stop = m => {{ $("verdict").textContent = m; $("fix").innerHTML = ""; res.innerHTML = ""; undo = null; saveLink(); }};
   $("fix").innerHTML = "";
-  const ta = $("ta").value, tb = $("tb").value, res = $("res");
-  if (ta === tb) {{ $("verdict").textContent = "Pick two different teams."; res.innerHTML = ""; return; }}
-  const A = [...sel.a].map(asset), B = [...sel.b].map(asset);
-  if (!A.length && !B.length) {{ $("verdict").textContent = "Check players or picks on either side below."; res.innerHTML = ""; saveLink(); return; }}
-  if (!A.length || !B.length) {{ $("verdict").textContent = "Now add what the " + D.teams[A.length ? tb : ta].name + " send back: a trade needs something going each way.";
-    res.innerHTML = ""; saveLink(); return; }}
-  const moves = [...A.filter(x => x.p).map(x => [x.p, ta, tb]), ...B.filter(x => x.p).map(x => [x.p, tb, ta])];
-  const sum = (xs, f) => xs.reduce((a, x) => a + x[f], 0);
-  const side = (t, give, get) => {{
-    const out = sum(give, "sal"), inn = sum(get, "sal");
-    const net = sum(get, "val") - sum(give, "val"), T = D.teams[t], dw = delta(t, moves), after = T.proj + dw;
-    const why = cbaCheck(t, give, get, out, inn);
-    return {{t, net, ok: !why.length, why, inn, out, T, dw, after, give, get}};
-  }};
-  const a = side(ta, A, B), b = side(tb, B, A);
-  const win = a.net >= b.net ? a : b, by = Math.abs(a.net), bad = [...a.why.map(w => [a, w]), ...b.why.map(w => [b, w])];
+  if (new Set(Object.values(tm)).size < ss.length) return stop(`Pick ${{three ? "three" : "two"}} different teams.`);
+  if (!its.length) return stop("Check players or picks on any side below.");
+  const idle = ss.find(s => three ? !its.some(i => i.s === s || i.d === s) : !sel[s].size);
+  if (idle) return stop(three ? `Now add what the ${{D.teams[tm[idle]].name}} send, or send them something.`
+    : `Now add what the ${{D.teams[tm[idle]].name}} send back: a trade needs something going each way.`);
+  const moves = its.filter(i => i.z.p).map(i => [i.z.p, tm[i.s], tm[i.d]]), sum = total;
+  const sides = ss.map(s => {{
+    const t = tm[s], give = sent(its, s), get = got(its, s), T = D.teams[t], dw = delta(t, moves), why = whyNot(its, s, tm);
+    return {{s, t, net: netOf(its, s), ok: !why.length, why, inn: sum(get, "sal"), out: sum(give, "sal"), T, dw, after: T.proj + dw, give, get}};
+  }});
+  const bad = sides.flatMap(x => x.why.map(w => [x, w])), rank = [...sides].sort((x, y) => y.net - x.net), win = rank[0], by = Math.max(...sides.map(x => Math.abs(x.net)));
   $("verdict").innerHTML = bad.length
     ? `<span style="color:#F6AD55">This trade doesn’t work under the CBA.</span> <span style="font-size:16px;color:{MUTED}">`
       + bad.map(([x, w]) => `The ${{x.T.name}} ${{w}}`).join(" ") + ` The values below are as if it were allowed.</span>`
+    : three ? (by < 5 ? `About even for all three: nobody gains or loses more than ${{fmt(by)}}.`
+      : `The <b>${{win.T.name}}</b> gain the most value: <b>${{fmt(win.net, 1)}}</b>. <span style="font-size:16px;color:{MUTED}">${{rank.slice(1).map(x => `${{x.T.name}} ${{fmt(x.net, 1)}}`).join(", ")}}.</span>`)
     : by < 5 ? `About even: within ${{fmt(by)}} either way.`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
-  showFix(a, b, bad.length > 0, ta, tb, A, B);
+  showFix(sides, bad.length > 0, its, tm);
+  const list = (x, way) => its.filter(i => i[way === "get" ? "d" : "s"] === x.s).map(i => i.z.name
+    + (three ? ` <span style="color:{DIM};font-weight:400">${{way === "get" ? "from" : "to"}} ${{D.teams[tm[way === "get" ? i.s : i.d]].name}}</span>` : "")).join(", ") || "nothing";
   const notes = x => {{
     const un = x.get.filter(g => g.p && g.p.un).map(g => g.name), n = x.get.filter(g => g.p).length - x.give.filter(g => g.p).length;
     return [un.length ? `${{un.join(" and ")}} ${{un.length > 1 ? "haven’t" : "hasn’t"}} played enough to be rated, so ${{un.length > 1 ? "they count" : "he counts"}} for $0 here.` : "",
@@ -3014,19 +3086,19 @@ function calc() {{
   }}).join("");
   const card = x => `<div class="card"><div class="sub">${{x.T.name}}</div>
 <div class="big num" style="color:${{x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
-<div class="kv"><span>Gets</span><b>${{x.get.map(g => g.name).join(", ") || "nothing"}}</b></div>
-<div class="kv"><span>Gives</span><b>${{x.give.map(g => g.name).join(", ") || "nothing"}}</b></div>
+<div class="kv"><span>Gets</span><b>${{list(x, "get")}}</b></div>
+<div class="kv"><span>Gives</span><b>${{list(x, "give")}}</b></div>
 <div class="kv"><span>Value in / out</span><b class="num">${{fmt(sum(x.get, "val"), 1)}} / ${{fmt(sum(x.give, "val"), 1)}}</b></div>
 <div class="kv"><span>Salary in / out</span><b class="num">${{two(x.inn, x.out, " / ")}}</b></div>
 <div class="kv"><span>CBA check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "doesn’t work"}}</b></div>
 <div class="kv"><span>Payroll after</span><b class="num">${{fmt(payroll(x.t) - x.out + x.inn)}} <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn)}}</span></b></div>
 <div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}${{notes(x)}}</div>`;
-  res.innerHTML = card(a) + card(b);
-  $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
+  res.innerHTML = sides.map(card).join("");
+  $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : three && by >= 5 ? `<span style="font-size:16px">${{rank.map(x => `${{x.T.name}} <b>${{fmt(x.net, 1)}}</b>`).join(", ")}}</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
   saveLink();
   if (window.trackVerdict) trackVerdict();
 }}
-// The trade lives in the address (?a=GSW&b=ORL&ga=...&gb=...), so a link reopens it. Players by name and picks by
+// The trade lives in the address (?a=GSW&b=ORL&ga=...&gb=..., and c, gc with a third team), so a link reopens it. Players by name and picks by
 // their label, not by position in today's lists, so a link still works after the lists change; anything no longer
 // on that team is dropped. A pick: "K:label~protected~fallback~fallback".
 function token(key) {{
@@ -3035,22 +3107,22 @@ function token(key) {{
   return "K:" + lab(key) + (o && (o.n || o.f[0] || o.f[1]) ? "~" + o.n + "~" + (o.f[0] ? lab(o.f[0]) : "") + "~" + (o.f[1] ? lab(o.f[1]) : "") : "");
 }}
 function saveLink() {{
-  const u = new URLSearchParams({{a: $("ta").value, b: $("tb").value}});
-  if (sel.a.size) u.set("ga", [...sel.a].map(token).join("|"));
-  if (sel.b.size) u.set("gb", [...sel.b].map(token).join("|"));
+  const u = new URLSearchParams(teamsNow());
+  for (const s of slots()) if (sel[s].size) u.set("g" + s, [...sel[s]].map(k => token(k) + ($("tc").value ? ">" + goes(k, s) : "")).join("|"));
   if (PW === 1) u.set("picks", "model");
   history.replaceState(null, "", "?" + u.toString());
-  $("share").style.display = sel.a.size || sel.b.size ? "" : "none";
+  $("share").style.display = slots().some(s => sel[s].size) ? "" : "none";
 }}
 function loadLink(q) {{
   const pk = (t, lab) => {{ const j = (D.picks[t] || []).findIndex(x => x[0] === lab); return j < 0 ? null : `k${{t}}|${{j}}`; }};
-  for (const s of ["a", "b"]) {{
+  for (const s of slots()) {{
     const t = $("t" + s).value;
-    for (const tok of (q.get("g" + s) || "").split("|").filter(Boolean)) {{
-      if (tok.startsWith("P:")) {{ const p = P.find(x => x.team === t && x.name === tok.slice(2)); if (p) sel[s].add("p" + p.i); continue; }}
+    for (const full of (q.get("g" + s) || "").split("|").filter(Boolean)) {{
+      const [tok, d] = full.split(">"), way = k => {{ if (["a", "b", "c"].includes(d)) DEST[k] = d; }};     // ">c": where it goes, with three teams
+      if (tok.startsWith("P:")) {{ const p = P.find(x => x.team === t && x.name === tok.slice(2)); if (p) {{ sel[s].add("p" + p.i); way("p" + p.i); }} continue; }}
       const [lab, n, f0, f1] = tok.slice(2).split("~"), key = pk(t, lab);
       if (!key) continue;
-      sel[s].add(key);
+      sel[s].add(key); way(key);
       if (n !== undefined) PR[key] = {{n: +n || 0, f: [f0 ? pk(t, f0) || "" : "", f1 ? pk(t, f1) || "" : ""]}};
     }}
   }}
@@ -3063,11 +3135,14 @@ $("share").onclick = () => {{
   (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(done, () => prompt("Copy this link", location.href));
   if (window.goatcounter && goatcounter.count) goatcounter.count({{path: "share/trade", title: "share/trade", event: true}});
 }};
-for (const s of ["a", "b"]) $("t" + s).onchange = () => {{ sel[s].clear(); draw(s); calc(); }};
+for (const s of ["a", "b", "c"]) $("t" + s).onchange = () => {{ sel[s].clear(); drawAll(); calc(); }};
+$("add3b").onclick = () => {{ open3 = true; layout(); $("tc").focus(); }};
+$("rm3").onclick = () => {{ open3 = false; $("tc").value = ""; sel.c.clear(); drawAll(); calc(); }};
 const q = new URLSearchParams(location.search);
 $("ta").value = D.teams[q.get("a")] ? q.get("a") : "BKN"; $("tb").value = D.teams[q.get("b")] ? q.get("b") : "NOP";
+$("tc").value = D.teams[q.get("c")] ? q.get("c") : "";
 loadLink(q);
-draw("a"); draw("b"); calc();
+drawAll(); calc();
 </script>
 </body>
 </html>
