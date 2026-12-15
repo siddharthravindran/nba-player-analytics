@@ -2583,13 +2583,41 @@ def cba_data():
     them; the matching band grows with the cap; HARD_CAPS: teams that triggered one can't go above that apron this
     season). Payroll: everyone a team pays this season in the contract data (trade_fit's PAYROLL_M). Left out: roster
     size (some teams' lists carry two-way and waived deals) and when a player signed (not in the data)."""
+    import team_projection as TP
     import trade_fit as F
     import trade_value as T
+    from bbref_stats import name_key
     c = pd.read_parquet(ROOT / "data" / "bbref_contracts_current.parquet")
     c = c[c["SEASON"] == SEASON].assign(TEAM=lambda x: x["Tm"].replace(T.BBR_TEAM))
-    pay = (c.groupby("TEAM")["Salary"].sum() / 1e6).round(2).to_dict()
+    moved = {name_key(n): t for n, t in TP.KNOWN_MOVES.items()}            # trades the contract data doesn't have yet
+    c["TEAM"] = c["Player"].map(name_key).map(moved).fillna(c["TEAM"])
+    pay = (c.groupby("TEAM")["Salary"].sum() / 1e6).round(4).to_dict()      # a trade can miss by $100K: no rounding
     return dict(cap=round(F.CAP_M, 3), tax=F.TAX_M, apron1=F.FIRST_APRON_M, apron2=F.SECOND_APRON_M, band=round(F.BAND_M, 3),
                 pay=pay, hard=F.HARD_CAPS)
+
+
+def unrated_players(df, tv, years, teams):
+    """Trade machine rows for players under contract the rating model has nothing on (rookies who have barely played):
+    value None, shown as "not rated". Left out: money still owed to players who are gone (no NBA game this season or
+    last, or a cap charge below the rookie minimum)."""
+    import trade_value as T
+    from bbref_stats import name_key
+    c = pd.read_parquet(ROOT / "data" / "bbref_contracts_current.parquet")
+    c = c[(c["SEASON"] == SEASON) & (c["Salary"] >= UNRATED_MIN_SALARY)]
+    c = c[~c["Player"].map(name_key).isin(set(tv["Player"].map(name_key)))]
+    last = df.assign(K=df["PLAYER_NAME"].map(name_key)).groupby("K")["SEASON"].max()
+    recent = sorted(df["SEASON"].unique())[-2]
+    rows = []
+    for _, x in c.iterrows():
+        k, team = name_key(x["Player"]), T.BBR_TEAM.get(x["Tm"], x["Tm"])
+        if team not in teams or last.get(k, recent) < recent:
+            continue
+        y = years[(years["BBR_ID"] == x["BBR_ID"]) & (years["OPTION"].fillna("") == "")]["SEASON"] if years is not None else []
+        rows.append([x["Player"], team, None, None, round(x["Salary"] / 1e6, 4), str(max([SEASON, *y]))[-2:], 0.0, 0.0, 0, 0])
+    return rows
+
+
+UNRATED_MIN_SALARY = 1.3e6          # the rookie minimum is $1.36M in 2026-27
 
 
 def trade_data(model, df, proj, d):
@@ -2616,9 +2644,10 @@ def trade_data(model, df, proj, d):
         if team not in st.index:
             continue
         players.append([show(n), team, int(p["AGE"]) if pd.notna(p["AGE"]) else None, round(float(p["TRADE_VALUE_M"]), 1),
-                        round(float(p["SALARY_NOW_M"]), 1), str(p["THROUGH"])[-2:],
+                        round(float(p["SALARY_NOW_M"]), 4), str(p["THROUGH"])[-2:],
                         round(float(r.at[n, "R"]), 2) if on else 0.0, round(float(r.at[n, "MPG"]), 1) if on else 0.0,
                         int(r.at[n, "OUT"]) if on else 0, int(n in NOT_RETURNING)])
+    players += unrated_players(df, tv, d.get("contract_years"), st.index)
     h = hold[(hold["WHICH"] >= 0) & hold["OWNER"].isin(st.index) & hold["VALUE_M"].notna()       # no value: terms unknown
              ].sort_values(["OWNER", "YEAR", "ROUND", "WHICH"])
     # For protections in the browser: where each pick lands (pick number -> chance, the misses left out), drawn the way
@@ -2683,6 +2712,9 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .kv{{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:{MUTED}}}
 .kv b{{color:{INK};font-weight:600}}
 .big{{font-size:32px;font-weight:700;letter-spacing:-0.02em}}
+.fix{{border:1px solid #23262D;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;font-size:14px;color:{MUTED}}}
+.fix b{{color:{INK};font-weight:600}}.fixrow{{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid {LINE};line-height:1.45}}
+.fixrow .pill{{white-space:nowrap;color:{INK};cursor:pointer;background:none;font:inherit;font-size:13px;min-height:36px}}
 @media (max-width:700px){{.res{{grid-template-columns:1fr}}.opt{{grid-template-columns:18px minmax(0,1fr) 54px 54px}}}}</style>
 </head>
 <body>
@@ -2700,6 +2732,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <button class="pill pw" data-w="market" aria-pressed="true">as teams trade them</button>
 <button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check players or picks on either side below.</p>
+<div id="fix" style="max-width: 760px"></div>
 <div><button id="share" class="pill" style="display: none">Copy link to this trade</button></div>
 <div id="sticky" style="display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #1A1D24; border-top: 2px solid {INK};
 box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; font-weight: 500">
@@ -2719,8 +2752,9 @@ it doesn't know that a rebuilding team cares more about picks, or that a contend
 minutes to his old team's bench; one who arrives takes them from his new team's bench. It's a quick version of the
 <a href="standings.html" style="text-decoration: underline">standings</a> projection, and lands within about a win of it.</p>
 <p><span style="color: {INK}">Salary.</span> Checked against the 2023 CBA: salary matching, cap room, the limits past each apron
-and teams' hard caps. Payrolls are this season's contracts, so a deal within a few hundred thousand dollars of a limit could go either way.
-The Stepien rule isn't checked either; pick lists follow public ownership data and can lag a new trade.</p>
+and teams' hard caps. When a trade doesn't work, “Make it work” lists the smallest changes that would pass. Not checked: whether a player signed too
+recently to be traded, no-trade clauses, and roster spots.
+Pick lists follow public ownership data and can lag a new trade.</p>
 <p><span style="color: {INK}">Two ways to value picks.</span> The model values a pick by what that slot has produced over a rookie
 deal. But in real trades teams have given picks far less weight than that: across 222 two-team trades since 2020, a dollar of
 pick value traded like about {t['pick_w']:.0%} of a dollar of a prime-age player's value. “As teams trade them” (the default)
@@ -2738,15 +2772,18 @@ Salaries and contract years from public contract data; pick ownership from RealG
 const D = {data};
 const $ = id => document.getElementById(id);
 const fmt = (v, s) => (s ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "")) + "$" + Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 1) + "M";
+// two salaries side by side: to $10K when they'd look equal at $100K and aren't
+const two = (x, y, sep) => {{ const n = x.toFixed(1) === y.toFixed(1) && Math.abs(x - y) > 1e-6 ? 2 : 1; return "$" + x.toFixed(n) + "M" + sep + "$" + y.toFixed(n) + "M"; }};
+const amt = v => v < 0.9995 ? "$" + Math.max(1, Math.round(v * 1000)) + "K" : "$" + v.toFixed(1) + "M";
 const sel = {{a: new Set(), b: new Set()}};
-const P = D.players.map((p, i) => ({{i, name: p[0], team: p[1], age: p[2], val: p[3], sal: p[4], thru: p[5], r: p[6], mpg: p[7], out: p[8], gone: p[9]}}));
+const P = D.players.map((p, i) => ({{i, name: p[0], team: p[1], age: p[2], val: p[3] ?? 0, un: p[3] == null, sal: p[4], thru: p[5], r: p[6], mpg: p[7], out: p[8], gone: p[9]}}));
 function draw(s) {{
   const t = $("t" + s).value, T = D.teams[t];
   $("rec" + s).innerHTML = `${{T.w}}–${{T.l}} now · projected ${{Math.floor(T.proj + 0.5)}} wins · <a href="${{T.page}}" style="text-decoration: underline">${{T.name}} page</a>`;
   const ps = P.filter(p => p.team === t).sort((x, y) => y.sal - x.sal);
   const row = (key, nm, a, b, c) => `<label class="opt"><input type="checkbox" data-k="${{key}}"${{sel[s].has(key) ? " checked" : ""}}><span class="nm">${{nm}}</span><span class="num r" style="color:{MUTED}">${{a}}</span><span class="num r" style="color:${{c}}">${{b}}</span></label>`;
   let h = `<div class="grp" style="display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px"><span></span><span>Players <span style="color:{DIM}">· deal ends</span></span><span style="text-align:right">Salary</span><span style="text-align:right">Value</span></div>`;
-  h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM};font-size:12px">· 20${{p.thru}}</span>`, fmt(p.sal), fmt(p.val, 1), p.val >= 0 ? "#6EA8FF" : "#F6AD55")).join("");
+  h += ps.map(p => row("p" + p.i, p.name + ` <span style="color:{DIM};font-size:12px">· 20${{p.thru}}</span>`, fmt(p.sal), p.un ? "not rated" : fmt(p.val, 1), p.un ? "{DIM}" : p.val >= 0 ? "#6EA8FF" : "#F6AD55")).join("");
   h += `<div class="grp">Picks</div>`;
   h += (D.picks[t] || []).map((k, j) => {{
     const key = `k${{t}}|${{j}}`, v = pickVal(key);
@@ -2843,7 +2880,7 @@ function cbaCheck(t, give, get, out, inn) {{
     if (after > C.apron1) room = out;
     else room = Math.max(Math.min(2 * out + 0.25, out + C.band), 1.25 * out + 0.25);   // trade_fit.max_incoming
     if (inn > room + 1e-6) why.push(after > C.apron1
-      ? `would end ${{tier(after)}}, where a team can’t take back more salary than it sends ($${{inn.toFixed(1)}}M in, $${{out.toFixed(1)}}M out).`
+      ? `would end ${{tier(after)}}, where a team can’t take back more salary than it sends (${{two(inn, out, " in, ")}} out).`
       : out < 0.05 ? `are over the cap after this, so they can’t take on salary (${{fmt(inn)}}) without sending some back.`
       : `can take back at most ${{fmt(room)}} for ${{fmt(out)}} sent, and this brings in ${{fmt(inn)}}.`);
   }}
@@ -2866,7 +2903,76 @@ function cbaCheck(t, give, get, out, inn) {{
   }}
   return why;
 }}
+// "Make it work": when a trade breaks a rule, the smallest changes that pass every check: one more player from either
+// team, one from each, or leaving a pick out. Smallest = the least change in who wins the deal, plus a little for the
+// size of the salaries added (nobody fixes a $150K miss with a $40M player). An unrated player's worth isn't known,
+// so he costs his salary in the ranking.
+const total = (xs, f) => xs.reduce((a, x) => a + x[f], 0);
+const passes = (ta, tb, A, B) => {{
+  const o = total(A, "sal"), i = total(B, "sal");
+  return A.length && B.length && !cbaCheck(ta, A, B, o, i).length && !cbaCheck(tb, B, A, i, o).length;
+}};
+function fixes(ta, tb, A, B) {{
+  const pool = (t, s) => P.filter(p => p.team === t && !p.gone && !sel[s].has("p" + p.i)).map(p => ({{...asset("p" + p.i), k: "p" + p.i}}));
+  const pa = pool(ta, "a"), pb = pool(tb, "b"), net = total(B, "val") - total(A, "val"), found = [];
+  const trial = (x, y) => {{
+    const A2 = x ? [...A, x] : A, B2 = y ? [...B, y] : B;
+    if (!passes(ta, tb, A2, B2)) return;
+    const added = [x, y].filter(Boolean);
+    found.push({{x, y, cost: Math.abs(total(B2, "val") - total(A2, "val") - net) + added.reduce((s, z) => s + 0.25 * z.sal + (z.p.un ? z.sal : 0), 0) + added.length * 0.5}});
+  }};
+  for (const x of [null, ...pa]) for (const y of [null, ...pb]) if (x || y) trial(x, y);
+  for (const [s, xs] of [["a", A], ["b", B]]) for (const z of xs.filter(z => z.key)) {{
+    const A2 = s === "a" ? A.filter(q => q !== z) : A, B2 = s === "b" ? B.filter(q => q !== z) : B;
+    if (passes(ta, tb, A2, B2)) found.push({{drop: z, s, cost: Math.abs(z.val) + 1}});
+  }}
+  found.sort((p, q) => p.cost - q.cost);
+  // three different ideas, not one name with three partners
+  const out = [], used = new Set();
+  for (const f of found) {{
+    const ks = f.drop ? [f.drop.key] : [f.x, f.y].filter(Boolean).map(z => z.k);
+    if (ks.some(k => used.has(k))) continue;
+    ks.forEach(k => used.add(k)); out.push(f);
+    if (out.length === 3) break;
+  }}
+  return out;
+}}
+let undo = null;            // the selection before a fix was tapped
+function gap(x) {{         // how far off one side is, in dollars
+  const after = payroll(x.t) - x.out + x.inn, g = [], hc = C.hard[x.t], cap = hc === "second" ? C.apron2 : C.apron1;
+  const room = after > C.apron1 ? x.out : Math.max(Math.min(2 * x.out + 0.25, x.out + C.band), 1.25 * x.out + 0.25);
+  if (after > C.cap && x.inn > room + 1e-6) g.push(`The ${{x.T.name}} take back <b>${{amt(x.inn - room)}}</b> too much.`);
+  if (hc && after > cap + 1e-6) g.push(`The ${{x.T.name}} would be <b>${{amt(after - cap)}}</b> over their hard cap.`);
+  return g;
+}}
+function showFix(a, b, bad, ta, tb, A, B) {{
+  const box = $("fix"), was = undo;
+  undo = null;
+  if (was && was.fresh && !bad) {{
+    was.fresh = false; undo = was;
+    box.innerHTML = `<div class="fix"><div class="fixrow" style="border:0;padding:0"><span><b style="color:#34D399">Now it works.</b> ${{was.text}}</span><button class="pill" id="undo">Undo</button></div></div>`;
+    $("undo").onclick = () => {{ sel.a = new Set(was.a); sel.b = new Set(was.b); undo = null; draw("a"); draw("b"); calc(); }};
+    return;
+  }}
+  if (!bad) {{ box.innerHTML = ""; return; }}
+  const fs = fixes(ta, tb, A, B), nm = z => `<b>${{z.name}}</b> <span style="color:{DIM}">$${{z.sal.toFixed(1)}}M</span>`;
+  const say = f => f.drop ? `Leave out the <b>${{f.drop.name}}</b>` : "Add " + [f.x && `${{nm(f.x)}} from the ${{a.T.name}}`, f.y && `${{nm(f.y)}} from the ${{b.T.name}}`].filter(Boolean).join(" and ");
+  const done = f => f.drop ? `Left out the ${{f.drop.name}}.` : "Added " + [f.x, f.y].filter(Boolean).map(z => z.name).join(" and ") + ".";
+  box.innerHTML = `<div class="fix"><div style="padding-bottom:8px"><b>${{fs.length ? "Make it work." : "No simple fix."}}</b> ${{[...gap(a), ...gap(b)].join(" ")}}</div>`
+    + (fs.length ? fs.map((f, i) => `<div class="fixrow"><span>${{say(f)}}</span><button class="pill" data-f="${{i}}" aria-label="Try it: ${{done(f)}}">Try it</button></div>`).join("")
+      : `<div class="fixrow"><span>Adding one player from either team, or one from each, doesn’t fix it. It likely needs a third team or a different mix of players.</span></div>`) + `</div>`;
+  box.querySelectorAll("button[data-f]").forEach(el => el.onclick = () => {{
+    const f = fs[+el.dataset.f];
+    undo = {{a: [...sel.a], b: [...sel.b], text: done(f), fresh: true}};
+    if (f.drop) sel[f.s].delete(f.drop.key);
+    if (f.x) sel.a.add(f.x.k);
+    if (f.y) sel.b.add(f.y.k);
+    draw("a"); draw("b"); calc();
+    if (window.goatcounter && goatcounter.count) goatcounter.count({{path: "trade/fix", title: "trade/fix", event: true}});
+  }});
+}}
 function calc() {{
+  $("fix").innerHTML = "";
   const ta = $("ta").value, tb = $("tb").value, res = $("res");
   if (ta === tb) {{ $("verdict").textContent = "Pick two different teams."; res.innerHTML = ""; return; }}
   const A = [...sel.a].map(asset), B = [...sel.b].map(asset);
@@ -2888,6 +2994,13 @@ function calc() {{
       + bad.map(([x, w]) => `The ${{x.T.name}} ${{w}}`).join(" ") + ` The values below are as if it were allowed.</span>`
     : by < 5 ? `About even: within ${{fmt(by)}} either way.`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
+  showFix(a, b, bad.length > 0, ta, tb, A, B);
+  const notes = x => {{
+    const un = x.get.filter(g => g.p && g.p.un).map(g => g.name), n = x.get.filter(g => g.p).length - x.give.filter(g => g.p).length;
+    return [un.length ? `${{un.join(" and ")}} ${{un.length > 1 ? "haven’t" : "hasn’t"}} played enough to be rated, so ${{un.length > 1 ? "they count" : "he counts"}} for $0 here.` : "",
+            n > 0 ? `They’d need ${{n === 1 ? "an open roster spot" : n + " open roster spots"}}.` : ""].filter(Boolean)
+      .map(t => `<p class="sub" style="margin:0;line-height:1.5">${{t}}</p>`).join("");
+  }};
   // a player who has stepped away offers only his cap number: what a buyout would have to take off to get his new team
   // under the tax or an apron (what he gives back comes off its payroll), against the salary he has left this season
   const buyout = x => x.get.filter(g => g.p && g.p.gone).map(g => {{
@@ -2904,10 +3017,10 @@ function calc() {{
 <div class="kv"><span>Gets</span><b>${{x.get.map(g => g.name).join(", ") || "nothing"}}</b></div>
 <div class="kv"><span>Gives</span><b>${{x.give.map(g => g.name).join(", ") || "nothing"}}</b></div>
 <div class="kv"><span>Value in / out</span><b class="num">${{fmt(sum(x.get, "val"), 1)}} / ${{fmt(sum(x.give, "val"), 1)}}</b></div>
-<div class="kv"><span>Salary in / out</span><b class="num">${{fmt(x.inn)}} / ${{fmt(x.out)}}</b></div>
+<div class="kv"><span>Salary in / out</span><b class="num">${{two(x.inn, x.out, " / ")}}</b></div>
 <div class="kv"><span>CBA check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "doesn’t work"}}</b></div>
 <div class="kv"><span>Payroll after</span><b class="num">${{fmt(payroll(x.t) - x.out + x.inn)}} <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn)}}</span></b></div>
-<div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}</div>`;
+<div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}${{notes(x)}}</div>`;
   res.innerHTML = card(a) + card(b);
   $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
   saveLink();

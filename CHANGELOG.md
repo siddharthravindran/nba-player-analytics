@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 15, 2026
+- **Trade machine: "Make it work."** When a trade breaks a cap rule, the page says by how much and lists up to three
+  small changes that would make it legal (add a player from either side, one from each, or leave a pick out), each one
+  tap to try and one to undo. Salaries and payrolls are exact now (they were rounded to $100K), 35 players the model
+  has no rating for are listed as "not rated", and payrolls count the Nets-Pelicans trade.
 - **Players who have stepped away count for $0 of contract value** (Kristaps Porzingis, +$1.6M before: the model assumed
   he'd be back next season at his old level). The trade machine says what a buyout would have to take off to get his
   new team under the tax or an apron, since his cap number is all he offers.
