@@ -1640,7 +1640,7 @@ def standings_page(d):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, "standings.html", eyebrow="Standings projection")}
-<title>Standings projection · {SEASON} · Nothing But Numbers</title>
+<title>NBA Standings Projection {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}</style>
@@ -1957,7 +1957,7 @@ def team_page(d, t):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, team_file(t), eyebrow=f"{name} · {SEASON}", card={"colors": [c1, c2], "tiles": [["Record now", f"{int(r['W'])}–{int(r['L'])}", None], ["Projected", f"{pw}–{pl}", None], ["Playoffs", pct(r['PLAYOFFS'])[0], None], ["Title", pct(r['TITLE'])[0], None]]})}
-<title>{e(name)} · {SEASON} · Nothing But Numbers</title>
+<title>{e(name)} Stats, Projection &amp; Roster {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
@@ -2075,7 +2075,7 @@ def players_page(d):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, "players.html", eyebrow="Player rankings")}
-<title>Player rankings · {SEASON} · Nothing But Numbers</title>
+<title>NBA Player Rankings {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
@@ -2242,7 +2242,7 @@ def contracts_page(d):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, "contracts.html", eyebrow="Contract value")}
-<title>Contract value · {SEASON} · Nothing But Numbers</title>
+<title>NBA Contract Value Rankings {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
@@ -2661,7 +2661,7 @@ def trade_page(d):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, "trade.html", eyebrow="Trade machine", card={"head": "Build any trade. See who wins it."})}
-<title>Trade machine · {SEASON} · Nothing But Numbers</title>
+<title>NBA Trade Machine {SEASON}: Salary Cap Checker · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
@@ -3171,7 +3171,7 @@ def page(d):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, eyebrow="NBA awards race · " + SEASON, card={"colors": [ACCENT["mvp"], ACCENT["mvp"]], "tiles": [[("MVP · " if i == 0 else "") + last_name(show(p)), short(v), ACCENT["mvp"] if i == 0 else None] for i, (p, v) in enumerate(wide.iloc[-1].sort_values(ascending=False).head(3).items())]})}
-<title>Awards race · {SEASON} · Nothing But Numbers</title>
+<title>NBA Awards Race {SEASON}: MVP, DPOY &amp; ROY Chances · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}</style>
@@ -3341,6 +3341,9 @@ def main():
     import shutil
     for f in (ROOT / "site" / "icons").glob("*"):                 # the site icon, at the site's root
         shutil.copy(f, out.parent / f.name)
+    if out.parent.resolve() == SITE.resolve():                   # search engines: every page, and leave to crawl
+        import seo
+        print(f"sitemap lists {seo.write(out.parent)} pages")
     if CARDS[0] is not None:
         label = "Games through " + day(d["today"])
         print(f"drew {CARDS[0].write(label)} share cards")
@@ -3534,6 +3537,7 @@ def publish(out):
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("search.json"),
+                                                       out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),
                                                        *[out.parent / f.name for f in (ROOT / "site" / "icons").glob("*")],

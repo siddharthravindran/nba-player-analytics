@@ -154,14 +154,15 @@ def boards(d, B, master):
     return out
 
 
-def _head(B, d, slug, title, side, h, sub, card):
+def _head(B, d, slug, title, side, h, sub, card, tab=None):
+    """tab: the browser-tab and search-result title, when it should differ from the page's own label."""
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {B.share_meta(h, sub, path(slug) if slug else "skills.html", eyebrow=title, card=card)}
-<title>{B.e(title)} · {B.SEASON} · Nothing But Numbers</title>
+<title>{B.e(tab or title)} {B.SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
@@ -225,7 +226,7 @@ def skill_page(B, d, spec, t):
                "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
                "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points."}.get(
         slug, f"League-wide, these plays score {lg:.2f} points per possession.")
-    return _head(B, d, slug, title, side, h, sub, card) + f"""
+    return _head(B, d, slug, title, side, h, sub, card, tab=f"Best {noun}s in the NBA") + f"""
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Skill rankings · {B.e(title)} · games through {B.day(d['today'])}</div>
 <h1>{B.e(h)}</h1>
@@ -257,7 +258,7 @@ def hub_page(B, d, tables):
     sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, each ranked by what it adds over an average player "
            f"on the same plays. Updated every night.")
     card = {"head": h, "tiles": [[B.last_name(B.show(r.Player)), title, None] for title, r in firsts[:3]]}
-    return _head(B, d, None, "Skill rankings", OFF, h, sub, card) + f"""
+    return _head(B, d, None, "Skill rankings", OFF, h, sub, card, tab="NBA Skill Rankings") + f"""
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Skill rankings · {B.SEASON} · games through {B.day(d['today'])}</div>
 <h1>{B.e(h)}</h1>

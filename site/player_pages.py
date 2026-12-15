@@ -372,7 +372,7 @@ def player_page(d, B, key, who, ctx):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base href="../">
 {B.share_meta(head, sub, file, eyebrow=f"{t} · {B.SEASON}", weekly=True, card={"colors": [c1, c2], "tiles": card_tiles})}
-<title>{B.e(disp)} · {B.SEASON} · Nothing But Numbers</title>
+<title>{B.e(disp)} Stats &amp; Ratings {B.SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
