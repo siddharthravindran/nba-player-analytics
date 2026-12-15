@@ -27,6 +27,7 @@ Needs the Anthropic SDK and a key in the environment:
 """
 import difflib
 import json
+import unicodedata
 
 import pandas as pd
 
@@ -134,6 +135,15 @@ PREFIX_LEGEND = """Column prefixes in the player master:
 
 class SpecError(ValueError):
     """The spec named something that isn't in the data. The message is written for the model to act on."""
+
+
+_UNSPLIT = str.maketrans({"ø": "o", "đ": "d", "ł": "l", "ı": "i"})   # letters NFKD doesn't break into base + accent
+
+
+def _fold(text):
+    """Lower-case and strip accents: "Dončić" -> "doncic", "Şengün" -> "sengun"."""
+    text = unicodedata.normalize("NFKD", str(text).casefold().translate(_UNSPLIT))
+    return "".join(c for c in text if not unicodedata.combining(c))
 
 
 def _suggest(name, options, n=4):
@@ -275,18 +285,25 @@ class PlotAssistant:
     def _names(self, names, pool, at_least=1, at_most=None):
         if len(names) < at_least:
             raise SpecError(f"this chart needs at least {at_least} name(s) in `players`.")
+        # compare accent-folded: the data stores "Nikola Jokic", fans type "Jokić"
+        folded = {}
+        for p in pool:
+            folded.setdefault(_fold(p), p)
         out = []
         for name in names[:at_most]:
-            exact = [p for p in pool if p.lower() == name.lower()]
-            if exact:
-                out.append(exact[0])
+            key = _fold(name)
+            if key in folded:
+                out.append(folded[key])
                 continue
-            inside = [p for p in pool if name.lower() in p.lower()]
-            close = inside if len(inside) == 1 else difflib.get_close_matches(name, list(pool), n=1, cutoff=0.75)
+            inside = [f for f in folded if key in f]
+            if len(inside) > 1:                         # "Curry", "Bogdanovic": don't guess which one
+                raise SpecError(f"{name!r} matches more than one player: {sorted(folded[f] for f in inside)[:8]}. "
+                                f"Use the full name.")
+            close = inside or difflib.get_close_matches(key, list(folded), n=1, cutoff=0.75)
             if not close:
                 raise SpecError(f"no player named {name!r} in that data. Closest: "
-                                f"{difflib.get_close_matches(name, list(pool), n=4, cutoff=0.4)}")
-            out.append(close[0])
+                                f"{[folded[c] for c in difflib.get_close_matches(key, list(folded), n=4, cutoff=0.4)]}")
+            out.append(folded[close[0]])
         return out
 
     def _filtered(self, frame, spec):
