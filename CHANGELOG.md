@@ -3,6 +3,12 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
+## Dec 15, 2026
+- **Players who have stepped away count for $0 of contract value** (Kristaps Porzingis, +$1.6M before: the model assumed
+  he'd be back next season at his old level). The trade machine says what a buyout would have to take off to get his
+  new team under the tax or an apron, since his cap number is all he offers.
+- **"What changed: Dec 13 → Dec 14"** replaces "Moves since Dec 13", which read as if the last night wasn't counted.
+
 ## Dec 14, 2026
 - **Skill rankings (new, Skills in the nav):** ten leaderboards, from rim protection and offensive rebounding to
   catch-and-shoot threes, pull-ups, drives, transition, isolation, pick-and-roll, post-ups and cuts. Each ranks the

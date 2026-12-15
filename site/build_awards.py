@@ -1895,6 +1895,7 @@ def team_page(d, t):
                  + (f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if val >= 0 else "#F6AD55"}" '
                     f'title="{e(value_tip(c["WORTH_FULL_M"] + c["RESIGN_M"], c["OWED_FULL_M"], int(c["YEARS"])))}">{money(val, sign=True)}</span>'
                     if val is not None else f'<span role="cell" class="num r" style="color: {DIM}">—</span>') + "</div>")
+    from trade_value import NOT_RETURNING
     # under contract with this team (after known trades) but not in this season's minutes: hurt before he played
     # (Moses Moody, Dec 2026), or not yet in a game. The projection counts nothing for them until they play.
     if tv is not None:
@@ -1904,7 +1905,7 @@ def team_page(d, t):
         for n in absent:
             c = con.loc[n]
             g = int(A.KNOWN_ABSENCES.get(n, 0) or 0)
-            note = f"injured · out {g} more game{'s' if g != 1 else ''}" if g else "hasn't played this season"
+            note = "stepped away, not expected back" if n in NOT_RETURNING else f"injured · out {g} more game{'s' if g != 1 else ''}" if g else "hasn't played this season"
             val = (round(c["WORTH_FULL_M"] + c["RESIGN_M"]) if abs(c["WORTH_FULL_M"] + c["RESIGN_M"]) >= 9.95 else round(c["WORTH_FULL_M"] + c["RESIGN_M"], 1)) - \
                 (round(c["OWED_FULL_M"]) if abs(c["OWED_FULL_M"]) >= 9.95 else round(c["OWED_FULL_M"], 1))
             rows += (f'<div role="row" class="trow body" style="grid-template-columns: {cols}">'
@@ -2277,7 +2278,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 season to the end of the deal, minus what he's paid over the same seasons, plus the edge of holding his rights when it ends.
 Worth prices the wins his rating and minutes add at what wins cost on the market, with extra for moving a team's title odds,
 since concentrated talent matters more than the same wins spread around. The projection ages him and counts how often he misses
-games; known injuries come off this season. Each season is in its own dollars, the way contracts are quoted.</p>
+games; known injuries come off this season, and a player who has stepped away and isn't expected back counts for nothing. Each season is in its own dollars, the way contracts are quoted.</p>
 <p><span style="color: {INK}">Reading a row.</span> Worth − Owed = Value. Years is how many seasons the deal covers, this one
 included. Paid / yr and Worth / yr show this season, then the average per season after it, so a rookie deal and the extension
 that follows aren't blended into one number: this season plus the later average times the later years gives the total. Worth
@@ -2596,6 +2597,7 @@ def trade_data(model, df, proj, d):
     from draft_picks import slot_values, pick_odds
     from pick_ownership import holdings_for
     from trade_machine import SALARY_MATCH, SALARY_CUSHION_M
+    from trade_value import NOT_RETURNING
     ro, st, tv = d["roster"], d["standings"].set_index("TEAM"), d["contracts"]
     curve = _quiet(slot_values, model, df, verbose=False)
     odds = _quiet(pick_odds, proj, df, absences=dict(A.KNOWN_ABSENCES))
@@ -2616,7 +2618,7 @@ def trade_data(model, df, proj, d):
         players.append([show(n), team, int(p["AGE"]) if pd.notna(p["AGE"]) else None, round(float(p["TRADE_VALUE_M"]), 1),
                         round(float(p["SALARY_NOW_M"]), 1), str(p["THROUGH"])[-2:],
                         round(float(r.at[n, "R"]), 2) if on else 0.0, round(float(r.at[n, "MPG"]), 1) if on else 0.0,
-                        int(r.at[n, "OUT"]) if on else 0])
+                        int(r.at[n, "OUT"]) if on else 0, int(n in NOT_RETURNING)])
     h = hold[(hold["WHICH"] >= 0) & hold["OWNER"].isin(st.index) & hold["VALUE_M"].notna()       # no value: terms unknown
              ].sort_values(["OWNER", "YEAR", "ROUND", "WHICH"])
     # For protections in the browser: where each pick lands (pick number -> chance, the misses left out), drawn the way
@@ -2716,8 +2718,8 @@ it doesn't know that a rebuilding team cares more about picks, or that a contend
 <p><span style="color: {INK}">Wins.</span> This season's projected wins with the players moved. A player who leaves hands his
 minutes to his old team's bench; one who arrives takes them from his new team's bench. It's a quick version of the
 <a href="standings.html" style="text-decoration: underline">standings</a> projection, and lands within about a win of it.</p>
-<p><span style="color: {INK}">Salary.</span> A rough test: a team taking in more salary than it sends can take up to
-{t['match']:.0%} of what it sends plus ${t['cushion']:.2f}M. The real rules depend on cap room and the aprons, which this doesn't check.
+<p><span style="color: {INK}">Salary.</span> Checked against the 2023 CBA: salary matching, cap room, the limits past each apron
+and teams' hard caps. Payrolls are this season's contracts, so a deal within a few hundred thousand dollars of a limit could go either way.
 The Stepien rule isn't checked either; pick lists follow public ownership data and can lag a new trade.</p>
 <p><span style="color: {INK}">Two ways to value picks.</span> The model values a pick by what that slot has produced over a rookie
 deal. But in real trades teams have given picks far less weight than that: across 222 two-team trades since 2020, a dollar of
@@ -2737,7 +2739,7 @@ const D = {data};
 const $ = id => document.getElementById(id);
 const fmt = (v, s) => (s ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "")) + "$" + Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 1) + "M";
 const sel = {{a: new Set(), b: new Set()}};
-const P = D.players.map((p, i) => ({{i, name: p[0], team: p[1], age: p[2], val: p[3], sal: p[4], thru: p[5], r: p[6], mpg: p[7], out: p[8]}}));
+const P = D.players.map((p, i) => ({{i, name: p[0], team: p[1], age: p[2], val: p[3], sal: p[4], thru: p[5], r: p[6], mpg: p[7], out: p[8], gone: p[9]}}));
 function draw(s) {{
   const t = $("t" + s).value, T = D.teams[t];
   $("rec" + s).innerHTML = `${{T.w}}–${{T.l}} now · projected ${{Math.floor(T.proj + 0.5)}} wins · <a href="${{T.page}}" style="text-decoration: underline">${{T.name}} page</a>`;
@@ -2886,6 +2888,17 @@ function calc() {{
       + bad.map(([x, w]) => `The ${{x.T.name}} ${{w}}`).join(" ") + ` The values below are as if it were allowed.</span>`
     : by < 5 ? `About even: within ${{fmt(by)}} either way.`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
+  // a player who has stepped away offers only his cap number: what a buyout would have to take off to get his new team
+  // under the tax or an apron (what he gives back comes off its payroll), against the salary he has left this season
+  const buyout = x => x.get.filter(g => g.p && g.p.gone).map(g => {{
+    const pay = payroll(x.t) - x.out + x.inn, rest = g.p.sal * D.teams[g.p.team].left / 82;
+    const lines = [[C.apron2, "the 2nd apron"], [C.apron1, "the 1st apron"], [C.tax, "the luxury tax"]].filter(l => pay > l[0]);
+    const m = v => "$" + v.toFixed(1) + "M", can = lines.filter(l => pay - l[0] <= rest);
+    const txt = !lines.length ? `The ${{x.T.name}} would already be under the tax, so a buyout would save them only cash.`
+      : can.length ? `To get the ${{x.T.name}} under ` + can.map(l => `${{l[1]}}, he’d have to give back ${{m(pay - l[0])}} in a buyout`).join("; under ") + `. He has about ${{m(rest)}} left this season, and he’d have to agree.`
+      : `They’d be ${{m(pay - lines[lines.length - 1][0])}} over ${{lines[lines.length - 1][1]}}, more than a buyout could take off: he has about ${{m(rest)}} left this season.`;
+    return `<p class="sub" style="margin:0;line-height:1.5"><b style="color:{INK}">${{g.name}}</b> has stepped away and isn’t expected back, so he counts for $0 of value. ${{txt}}</p>`;
+  }}).join("");
   const card = x => `<div class="card"><div class="sub">${{x.T.name}}</div>
 <div class="big num" style="color:${{x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
 <div class="kv"><span>Gets</span><b>${{x.get.map(g => g.name).join(", ") || "nothing"}}</b></div>
@@ -2894,7 +2907,7 @@ function calc() {{
 <div class="kv"><span>Salary in / out</span><b class="num">${{fmt(x.inn)}} / ${{fmt(x.out)}}</b></div>
 <div class="kv"><span>CBA check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "doesn’t work"}}</b></div>
 <div class="kv"><span>Payroll after</span><b class="num">${{fmt(payroll(x.t) - x.out + x.inn)}} <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn)}}</span></b></div>
-<div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div></div>`;
+<div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}</div>`;
   res.innerHTML = card(a) + card(b);
   $("sticky-text").innerHTML = $("verdict").innerHTML;
   saveLink();

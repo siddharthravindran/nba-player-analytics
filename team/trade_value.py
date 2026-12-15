@@ -86,6 +86,13 @@ UNPAID = {
     "Kristaps Porzingis",            # Warriors withholding pay since Nov 2026 (not rendering services); a grievance could reverse it
 }
 
+# Players who have stepped away and aren't expected back, and the season that became so (a judgment: edit by hand).
+# No production from that season on, so nothing in worth, title odds or re-signing rights, and no option year counted.
+# With UNPAID, the contract comes to $0: all he offers a team is his cap number, for matching salaries or shedding them.
+NOT_RETURNING = {
+    "Kristaps Porzingis": "2026-27",
+}
+
 
 def _games_tables(df):
     """Games played and games possible, one row per player and one column per season."""
@@ -485,6 +492,8 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
     minutes = fit_minutes(model, df_master) if MINUTES_CHANGE else {}
     y["MPG_THEN"] = _minutes_ahead(y, minutes)
     y["WINS"] = per_point * (y["RATING"] + replacement).clip(lower=0) * y["MPG_THEN"] * SEASON_GAMES * y["AVAILABILITY"]
+    gone = y["Player"].map(NOT_RETURNING).fillna("9999") <= this
+    y.loc[gone, "WINS"] = 0.0
     cap = SALARY_CAP[this] * (1 + cap_growth) ** y["AHEAD"]
     left = np.where(y["AHEAD"] == 0, ((SEASON_GAMES - y["TEAM_GAMES"]) / SEASON_GAMES).clip(0, 1), 1.0)
     y["LEFT"] = left                                   # share of this season still to play (1 for later seasons)
@@ -494,13 +503,14 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
         beta, field, caps = title
         # points per game over a replacement player, at playoff minutes
         points = (y["RATING"] + replacement).clip(lower=0) * playoff_mpg(y["MPG_THEN"], df_master) / 48
-        y["TITLE_M"] = _title_gain(points, beta, field) * y["AVAILABILITY"] * caps * cap * left / 1e6
+        y["TITLE_M"] = (_title_gain(points, beta, field) * y["AVAILABILITY"] * caps * cap * left / 1e6).mask(gone, 0.0)
         y["WORTH_M"] = y["WORTH_M"] + y["TITLE_M"]
     y["SALARY_M"] = y["Salary"] * left / 1e6
     y["SURPLUS_M"] = y["WORTH_M"] - y["SALARY_M"]
     # an option is exercised by whoever it favours
     y["COUNTED"] = np.select([y["OPTION"] == "player", y["OPTION"].isin(["team", "non-guaranteed"])],
                              [y["SURPLUS_M"] < 0, y["SURPLUS_M"] > 0], default=True)
+    y.loc[gone & (y["OPTION"] != ""), "COUNTED"] = False         # he isn't playing for it (guaranteed years still count)
     y.loc[y["AHEAD"] == 0, "COUNTED"] = True          # this season's options were settled last summer
     # once one year is declined, the contract is over
     y["COUNTED"] = y.groupby("PLAYER_ID")["COUNTED"].cummin().astype(bool)
@@ -520,7 +530,7 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
 def _resign_years(y, per_point, replacement, price, this, cap_growth, title, drift, market=None, minutes=None, df_master=None):
     """Seasons after the contract. The team re-signs him at his market rate (capped at the max) if he's worth more,
     with probability RESIGN_CHANCE, so only the gain above that price counts. See RESIGN_YEARS."""
-    last = y[y["COUNTED"]].sort_values("AHEAD").groupby("PLAYER_ID").tail(1)
+    last = y[y["COUNTED"] & ~(y["Player"].map(NOT_RETURNING).fillna("9999") <= this)].sort_values("AHEAD").groupby("PLAYER_ID").tail(1)
     mkt = last["Player"].map(lambda p: (market or {}).get(name_key(p))).astype(float).to_numpy()
     rows = []
     for k in range(1, RESIGN_YEARS + 1):
