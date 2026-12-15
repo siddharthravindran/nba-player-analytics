@@ -3061,7 +3061,7 @@ function calc() {{
     ? `<span style="color:#F6AD55">This trade doesn’t work under the CBA.</span> <span style="font-size:16px;color:{MUTED}">`
       + bad.map(([x, w]) => `The ${{x.T.name}} ${{w}}`).join(" ") + ` The values below are as if it were allowed.</span>`
     : three ? (by < 5 ? `About even for all three: nobody gains or loses more than ${{fmt(by)}}.`
-      : `The <b>${{win.T.name}}</b> gain the most value: <b>${{fmt(win.net, 1)}}</b>. <span style="font-size:16px;color:{MUTED}">${{rank.slice(1).map(x => `${{x.T.name}} ${{fmt(x.net, 1)}}`).join(", ")}}.</span>`)
+      : `The <b>${{win.T.name}}</b> gain the most value: <b>${{fmt(win.net, 1)}}</b>. <span style="font-size:16px;color:{MUTED}">${{rank.slice(1).map(x => `<span style="white-space:nowrap">${{x.T.name}} ${{fmt(x.net, 1)}}</span>`).join(", ")}}.</span>`)
     : by < 5 ? `About even: within ${{fmt(by)}} either way.`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
   showFix(sides, bad.length > 0, its, tm);
