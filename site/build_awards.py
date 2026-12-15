@@ -2526,9 +2526,9 @@ def changes_strip(d):
         else:
             what = f'projected <span class="num" style="color: {INK}">{it["before"]:.1f} → {it["after"]:.1f}</span> wins'
         lines.append(f'<li>{a} {who} {what}</li>')
-    since = day(pd.Timestamp(c["since"])) if c.get("since") is not None else "yesterday"
+    span = f'{day(pd.Timestamp(c["since"]))} → {day(d["today"])}' if c.get("since") is not None else "since yesterday"
     return (f'<div style="display: flex; flex-direction: column; gap: 6px; border-left: 2px solid {LINE}; padding-left: 14px">'
-            f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Moves since {e(since)}</div>'
+            f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">What changed: {e(span)}</div>'
             f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
             f'<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px"><a href="#changes" style="color: {DIM}; text-decoration: underline">Why they moved</a>'
             + '</div></div>')
@@ -2556,9 +2556,9 @@ def changes_card(d, which):
         rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px"><div>{head}</div>'
                     f'<div style="text-align: right; color: {MUTED}; font-size: 13px; white-space: nowrap">{num}</div></div>'
                     f'<div class="sub" style="margin-top: 4px; line-height: 1.45">{e(it["why"])}</div></div>')
-    since = day(pd.Timestamp(c["since"])) if c.get("since") is not None else ""
+    span = f'{day(pd.Timestamp(c["since"]))} → {day(d["today"])}' if c.get("since") is not None else ""
     title = "Award moves" if which == "awards" else "Projection moves"
-    sub = (f"Biggest changes since {since}, with last night’s line" if which == "awards"
+    sub = (f"Biggest changes, {span}, with last night’s line" if which == "awards"
            else f"Biggest changes in projected wins since the day before, and why")
     return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>{section_head("What changed last night · " + title, sub)}'
             f'<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 32px">{"".join(rows)}</div></section>')
