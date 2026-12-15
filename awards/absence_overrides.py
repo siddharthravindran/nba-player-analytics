@@ -19,7 +19,7 @@ OVERRIDES = {
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (25, "2026-10-24"),         # 6-8 weeks
     "Kawhi Leonard": (35, "2026-10-24"),          # left knee swelling 6-8 weeks
-    "Jalen Duren": (23, "2026-10-23"),            # right hamstring sprain: 7-8 weeks
+    "Jalen Duren": (25, "2026-10-23"),            # right hamstring sprain: 7-8 weeks
     "Jerami Grant": (13, "2026-11-19"),           # Grade 1 left calf strain: at least 2 weeks
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
     "Cameron Boozer": (12, "2026-11-20"),        # right ankle: re-evaluated in 4 weeks
@@ -44,4 +44,5 @@ OVERRIDES = {
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
     "Franz Wagner": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 7-10 days (ESPN); 10 is my estimate, not back at re-eval
+    "Jalen Johnson": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 10-14 days (ESPN); 10 is my estimate, not back at re-eval
 }
