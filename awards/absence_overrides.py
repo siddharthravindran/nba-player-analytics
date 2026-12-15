@@ -38,11 +38,11 @@ OVERRIDES = {
     "Zach LaVine": (15, "2026-11-24"), # right knee patellofemoral pain: 4-5 weeks
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
     "Damian Lillard": (8, "2026-11-26"), # right calf tightness: 2-3 weeks
-    # "Luguentz Dort": (8, "2026-12-4"), # left shoulder AC joint sprain: 2-3 weeks 
     "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
-    # "LaMelo Ball": (8, "2026-11-26"), # left ankle sprain: 2-3 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
     "Franz Wagner": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 7-10 days (ESPN); 10 is my estimate, not back at re-eval
     "Jalen Johnson": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 10-14 days (ESPN); 10 is my estimate, not back at re-eval
+    "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
+    "Darryn Peterson": (8, "2026-12-14"), # strained groin: 1-2 weeks
 }
