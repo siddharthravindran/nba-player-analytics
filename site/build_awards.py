@@ -2763,7 +2763,7 @@ the model's own view. Why teams discount picks so much isn't settled: unrecorded
 good players on fair contracts are all candidates.</p>
 <p><span style="color: {INK}">Protections.</span> Check a pick to set a protection: top-16 protected means it conveys only if it
 lands 17th or later, so it's worth only those outcomes. If it doesn't convey, pick what goes instead (often a pair of 2nds);
-those count for the chance it doesn't. The value updates as you set them.</p>
+those count for the chance it doesn't. If what goes instead is a later 1st, it can have its own protection: that's a pick that rolls over. The two drafts are treated as separate, so the chance it conveys by the second one runs a little high: a team in the lottery one year is likelier to be there the next. The value updates as you set them.</p>
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Salaries and contract years from public contract data; pick ownership from RealGM; ratings from this site's player model. Games through {day(d['today'])}.</footer>
@@ -2806,32 +2806,43 @@ function draw(s) {{
   }}).join("");
   $("list" + s).innerHTML = h;
   $("list" + s).querySelectorAll("select[data-p]").forEach(el => el.onchange = () => {{
-    const o = PR[el.dataset.p] = PR[el.dataset.p] || {{n: 0, f: ["", ""]}};
-    if (el.dataset.w === "n") o.n = +el.value; else o.f[+el.dataset.w] = el.value;
+    const o = PR[el.dataset.p] = PR[el.dataset.p] || {{n: 0, f: ["", ""], r: 0}};
+    if (el.dataset.w === "n" || el.dataset.w === "r") o[el.dataset.w] = +el.value;
+    else {{ o.f[+el.dataset.w] = el.value; if (el.value && o.f[0] === o.f[1]) o.f[1 - +el.dataset.w] = ""; if (el.dataset.w === "0" && !(el.value && pick(el.value)[3] === 1)) o.r = 0; }}
     draw(s); calc();
   }});
   $("list" + s).querySelectorAll("select[data-d]").forEach(el => el.onchange = () => {{ DEST[el.dataset.d] = el.value; calc(); }});
   $("list" + s).querySelectorAll("input").forEach(el => el.onchange = () => {{
     el.checked ? sel[s].add(el.dataset.k) : sel[s].delete(el.dataset.k);
+    if (el.checked) Object.values(PR).forEach(o => o.f = o.f.map(f => f === el.dataset.k ? "" : f));      // sent outright, so it can't also be a fallback
     if (el.dataset.k[0] === "k" || $("tc").value) draw(s);
     calc();
   }});
 }}
-// Protections: PR[key] = {{n: top-N protected (0 = none), f: [fallback pick keys]}}. A protected pick keeps the
-// slots after N; when it doesn't convey, the fallback picks go instead (counted at that chance).
+// Protections: PR[key] = {{n: top-N protected (0 = none), f: [fallback pick keys], r: top-N protection on the first
+// fallback}}. A protected pick keeps the slots after N; when it doesn't convey, the fallback picks go instead (counted at
+// that chance). With r, the pick rolls over: the first fallback (a later 1st) goes only if it lands past r, and the
+// second fallback goes only if neither did. The two drafts are treated as separate draws.
 const PR = {{}};
 const pick = key => {{ const [t, j] = key.slice(1).split("|"); return D.picks[t][+j]; }};
-function conveys(key) {{
-  const k = pick(key), o = PR[key], n = o ? o.n : 0, base = k[3] === 2 ? 30 : 0;
+function past(key, n) {{           // the pick's chance of landing after slot n, and its value there
+  const k = pick(key), base = k[3] === 2 ? 30 : 0;
   let v = 0, c = 0;
   for (const [slot, pr] of k[4]) if (slot - base > n) {{ v += pr * D.slot[k[2]][slot]; c += pr; }}
   return {{v, c}};
 }}
+const conveys = key => past(key, PR[key] ? PR[key].n : 0);
+const rolls = key => {{ const o = PR[key]; return !!(o && o.n && o.r && o.f[0] && pick(o.f[0])[3] === 1); }};
+const isFallback = k => Object.entries(PR).some(([m, o]) => o.f.includes(k) && (sel.a.has(m) || sel.b.has(m) || sel.c.has(m)));
 let PW = D.pick_w;          // "as teams trade them" (default) or 1, "as the model does"
 function pickVal(key) {{
   const o = PR[key];
   if (!o || (!o.n && !o.f[0] && !o.f[1])) return PW * pick(key)[1];
   const {{v, c}} = conveys(key);
+  if (rolls(key)) {{
+    const two = past(o.f[0], o.r);
+    return PW * (v + (1 - c) * (two.v + (1 - two.c) * (o.f[1] ? pick(o.f[1])[1] : 0)));
+  }}
   const fb = o.f.filter(Boolean).reduce((a, f) => a + pick(f)[1], 0);
   return PW * (v + (1 - c) * fb);
 }}
@@ -2858,17 +2869,23 @@ function pickName(key) {{
   const k = pick(key), o = PR[key], base = nicePick(k[0]);
   if (!o || (!o.n && !o.f[0] && !o.f[1])) return base;
   const {{c}} = conveys(key), fb = o.f.filter(Boolean).map(f => nicePick(pick(f)[0]).replace(/ \(if [^)]*\)/, ""));
+  if (c > 0.995) return base;
+  if (rolls(key)) {{
+    const c2 = c + (1 - c) * past(o.f[0], o.r).c;
+    return `${{base}}, top-${{o.n}} protected, rolling over to the ${{pick(o.f[0])[2]}} 1st, top-${{o.r}} protected (${{Math.round(c * 100)}}% in ${{k[2]}}, ${{Math.round(c2 * 100)}}% by ${{pick(o.f[0])[2]}}; otherwise ${{fb[1] || "nothing"}})`;
+  }}
   const other = fb.length ? `otherwise ${{fb.length === 2 && fb.every(x => x.includes(" 2nd")) && fb[0].split(" ")[0] === fb[1].split(" ")[0] ? `two ${{fb[0].split(" ")[0]}} 2nds` : fb.join(" and ")}}` : "otherwise nothing";
   return o.n ? `${{base}}, top-${{o.n}} protected (${{Math.round(c * 100)}}% it conveys; ${{other}})` : `${{base}} (${{other}})`;
 }}
 function protectRow(key, t) {{
-  const o = PR[key] || {{n: 0, f: ["", ""]}}, k = pick(key);
-  const nOpts = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 25, 30].map(n => `<option value="${{n}}"${{n === o.n ? " selected" : ""}}>${{n ? "top-" + n : "none"}}</option>`).join("");
-  const others = (D.picks[t] || []).map((q, j) => [`k${{t}}|${{j}}`, q]).filter(([kk]) => kk !== key);
+  const o = PR[key] || {{n: 0, f: ["", ""], r: 0}}, k = pick(key);
+  const nOpts = cur => [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 25, 30].map(n => `<option value="${{n}}"${{n === (cur || 0) ? " selected" : ""}}>${{n ? "top-" + n : "none"}}</option>`).join("");
+  const others = (D.picks[t] || []).map((q, j) => [`k${{t}}|${{j}}`, q]).filter(([kk]) => kk !== key && !["a", "b", "c"].some(x => sel[x].has(kk)));
   const fOpts = w => `<option value="">nothing</option>` + others.map(([kk, q]) => `<option value="${{kk}}"${{o.f[w] === kk ? " selected" : ""}}>${{nicePick(q[0])}}</option>`).join("");
-  return `<div class="prot"><label>Protected <select data-p="${{key}}" data-w="n">${{nOpts}}</select></label>
+  return `<div class="prot"><label>Protected <select data-p="${{key}}" data-w="n">${{nOpts(o.n)}}</select></label>
 <label>If it doesn't convey, then <select data-p="${{key}}" data-w="0">${{fOpts(0)}}</select></label>
-<label>and <select data-p="${{key}}" data-w="1">${{fOpts(1)}}</select></label></div>`;
+${{o.n && o.f[0] && pick(o.f[0])[3] === 1 ? `<label>that one protected <select data-p="${{key}}" data-w="r">${{nOpts(o.r)}}</select></label>` : ""}}
+<label>${{rolls(key) ? "If neither conveys, then" : "and"}} <select data-p="${{key}}" data-w="1">${{fOpts(1)}}</select></label></div>`;
 }}
 function asset(key) {{
   if (key[0] === "p") {{ const p = P[+key.slice(1)]; return {{name: p.name, val: p.val, sal: p.sal, p}}; }}
@@ -2921,11 +2938,17 @@ function cbaCheck(t, give, get, out, inn) {{
   const firsts = (keys) => new Set(keys.filter(k => pick(k)[3] === 1).map(k => pick(k)[2]));
   const mine = (D.picks[t] || []).map((q, j) => `k${{t}}|${{j}}`);
   const gave = new Set(give.filter(x => x.key).map(x => x.key)), got = get.filter(x => x.key).map(x => x.key);
-  const before = firsts(mine), now = firsts([...mine.filter(k => !gave.has(k)), ...got]);
-  for (let i = 0; i + 1 < yrs.length; i++) {{
-    const [y1, y2] = [yrs[i], yrs[i + 1]];
-    if (!now.has(y1) && !now.has(y2) && (before.has(y1) || before.has(y2))) {{
-      why.push(`would have no 1st-round pick in ${{y1}} or ${{y2}}, which the Stepien rule doesn’t allow.`); break; }}
+  // each way the picks can go: every pick conveys, or one protected pick stays and its fallback 1st goes instead
+  const ways = [gave];
+  for (const k of gave) {{ const o = PR[k]; if (o && o.n && pick(k)[3] === 1) {{ const w = new Set(gave); w.delete(k); o.f.filter(f => f && pick(f)[3] === 1).forEach(f => w.add(f)); if (w.size >= gave.size) ways.push(w); }} }}
+  const before = firsts(mine);
+  stepien: for (const g of ways) {{
+    const now = firsts([...mine.filter(k => !g.has(k)), ...got]);
+    for (let i = 0; i + 1 < yrs.length; i++) {{
+      const [y1, y2] = [yrs[i], yrs[i + 1]];
+      if (!now.has(y1) && !now.has(y2) && (before.has(y1) || before.has(y2))) {{
+        why.push(`${{g === gave ? "would" : "could"}} have no 1st-round pick in ${{y1}} or ${{y2}}${{g === gave ? "" : " if a protected pick rolls over"}}, which the Stepien rule doesn’t allow.`); break stepien; }}
+    }}
   }}
   return why;
 }}
@@ -2957,7 +2980,7 @@ function fixes(its, tm) {{
   const flow = Object.fromEntries(ss.map(s => [s, [total(sent(its, s), "sal"), total(got(its, s), "sal")]]));
   const pool = ss.flatMap(s => {{
     const own = P.filter(p => p.team === tm[s] && !p.gone && !sel[s].has("p" + p.i)).map(p => "p" + p.i), last = three && lastPick(tm[s]);
-    if (last && !sel[s].has(last)) own.push(last);
+    if (last && !sel[s].has(last) && !isFallback(last)) own.push(last);
     return own.flatMap(k => ss.filter(d => d !== s).map(d => ({{k, z: asset(k), s, d}})));
   }});
   const trial = add => {{
@@ -3100,11 +3123,11 @@ function calc() {{
 }}
 // The trade lives in the address (?a=GSW&b=ORL&ga=...&gb=..., and c, gc with a third team), so a link reopens it. Players by name and picks by
 // their label, not by position in today's lists, so a link still works after the lists change; anything no longer
-// on that team is dropped. A pick: "K:label~protected~fallback~fallback".
+// on that team is dropped. A pick: "K:label~protected~fallback~fallback~the first fallback's protection".
 function token(key) {{
   if (key[0] === "p") return "P:" + P[+key.slice(1)].name;
   const o = PR[key], lab = k => pick(k)[0];
-  return "K:" + lab(key) + (o && (o.n || o.f[0] || o.f[1]) ? "~" + o.n + "~" + (o.f[0] ? lab(o.f[0]) : "") + "~" + (o.f[1] ? lab(o.f[1]) : "") : "");
+  return "K:" + lab(key) + (o && (o.n || o.f[0] || o.f[1]) ? "~" + o.n + "~" + (o.f[0] ? lab(o.f[0]) : "") + "~" + (o.f[1] ? lab(o.f[1]) : "") + (o.r ? "~" + o.r : "") : "");
 }}
 function saveLink() {{
   const u = new URLSearchParams(teamsNow());
@@ -3120,10 +3143,10 @@ function loadLink(q) {{
     for (const full of (q.get("g" + s) || "").split("|").filter(Boolean)) {{
       const [tok, d] = full.split(">"), way = k => {{ if (["a", "b", "c"].includes(d)) DEST[k] = d; }};     // ">c": where it goes, with three teams
       if (tok.startsWith("P:")) {{ const p = P.find(x => x.team === t && x.name === tok.slice(2)); if (p) {{ sel[s].add("p" + p.i); way("p" + p.i); }} continue; }}
-      const [lab, n, f0, f1] = tok.slice(2).split("~"), key = pk(t, lab);
+      const [lab, n, f0, f1, r] = tok.slice(2).split("~"), key = pk(t, lab);
       if (!key) continue;
       sel[s].add(key); way(key);
-      if (n !== undefined) PR[key] = {{n: +n || 0, f: [f0 ? pk(t, f0) || "" : "", f1 ? pk(t, f1) || "" : ""]}};
+      if (n !== undefined) PR[key] = {{n: +n || 0, f: [f0 ? pk(t, f0) || "" : "", f1 ? pk(t, f1) || "" : ""], r: +r || 0}};
     }}
   }}
   if (q.get("picks") === "model") {{ PW = 1; document.querySelectorAll(".pw").forEach(x => x.setAttribute("aria-pressed", x.dataset.w === "model" ? "true" : "false")); }}

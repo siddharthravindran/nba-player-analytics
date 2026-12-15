@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 15, 2026
+- **Picks that roll over.** A protected 1st can become a later 1st with its own protection (2027 top-14, then 2028
+  top-14, then a 2nd), with the chance one of them conveys. The Stepien check covers both ways it can go.
 - **Three-team trades.** Add a third team and say where each player or pick goes. The cap check covers all three, plus
   the league's rule that each team has to deal with both of the others. "Make it work" can bring in a third team by
   itself when two can't make the money work (Porzingis for Carter needs one: the Grizzlies have the room).
