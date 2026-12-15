@@ -919,9 +919,14 @@ def mip_table(d):
     saved = d["now"][d["now"]["AWARD"] == "Most Improved (win)"]
     if len(saved):
         p["WIN_PCT"] = p["Player"].map(saved.set_index("Player")["CHANCE"] * 100).fillna(0.0)
-    p = p.sort_values("WIN_PCT", ascending=False).head(6)
+    full = p.sort_values("WIN_PCT", ascending=False)
+    p = full.head(6)
     market = d["markets"]["mip"][0]
     des = lookup(d["mip_des"], "RANK")
+    # the notes name the market's favorite and the most improved player: both get a row, even outside the voters' top six
+    named = {max(market, key=market.get) if market else None, A.norm_name(d["mip_des"].iloc[0]["Player"])}
+    extra = full[full["Player"].map(A.norm_name).isin(named) & ~full["Player"].isin(p["Player"])]
+    p = pd.concat([p, extra])
     rows = []
     for _, r in p.iterrows():
         k = A.norm_name(r["Player"])
@@ -936,6 +941,9 @@ def mip_table(d):
         paras = [("Voters and the market agree.", f"Both favor {ours}, but {best} has improved most.")]
     else:
         paras = [("Three different questions.", f"Our voter model favors {ours}, the market {mk_name}, and {best} has improved most.")]
+    if best not in set(full["Player"]):     # left out of the voter model's field, so he has no row: say why
+        paras[0] = (paras[0][0], paras[0][1] + f" {last_name(show(best))} isn't in the table because voters almost never pick "
+                    "a second-year player or a past All-NBA pick, so the voter model leaves them out.")
     paras.append(("How improvement is measured.",
                   "Both of our models compare a player with his best of the last three seasons, not just last season, "
                   "so a bounce-back from a down or short year doesn’t count as a breakout."))
@@ -1201,10 +1209,9 @@ def allstar_table(d):
     h = "Voters and the numbers mostly agree" if shared >= 20 else "Voters and the numbers split on the All-Star bubble"
     bits = [f"in the {c}, {i} is the last one in and {o} the first one out" for c, (i, o) in bubble.items() if i and o]
     sub = f"They share {shared} of 24 spots. " + (_cap("; ".join(bits)) + "." if bits else "")
-    return html_out, (h, sub), notes(paras, "# is where voters rank him in his conference: five starters, then seven reserves. Deserves is "
-                                  "his conference rank in wins added. Chance includes the markdown for games missed and the teammate tax (coaches "
-                                  "rarely pick two from a middling team); the chart above leaves the tax out and is measured without Basketball-Reference’s stats (the saved days "
-                                  "before Nov 13 couldn’t have them), so it can differ: most for Stephen Curry, whose B-Ref numbers are strong.")
+    return html_out, (h, sub), notes(paras, "The # column is where voters rank him in his conference (five starters, then seven reserves); Deserves "
+                                  "ranks him by wins added. Chance also counts games missed and the teammate tax (coaches rarely pick two from "
+                                  "a middling team), which the chart above leaves out, so the two can differ, most for Stephen Curry.")
 
 
 def _cap(t):
