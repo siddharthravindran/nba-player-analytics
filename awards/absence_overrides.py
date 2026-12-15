@@ -15,7 +15,7 @@ OVERRIDES = {
     "Jaren Jackson Jr.": (30, "2026-10-26"),     # 3-6 weeks
     "Kon Knueppel": (16, "2026-11-4"),          # left hamstring sprain: 3-6 weeks
     "Caleb Wilson": (17, "2026-11-11"),          # fractured hand, surgery: 4-6 weeks
-    "CJ McCollum": (17, "2026-11-16"),           # left calf sprain: 4-6 weeks
+    "CJ McCollum": (20, "2026-11-16"),           # left calf sprain: 4-6 weeks
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (25, "2026-10-24"),         # 6-8 weeks
     "Kawhi Leonard": (35, "2026-10-24"),          # left knee swelling 6-8 weeks
