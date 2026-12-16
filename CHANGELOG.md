@@ -3,6 +3,12 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
+## Dec 16, 2026
+- **Players page ranks by wins added per 82 games played.** It had ranked by rating (minutes ignored, so Alex Caruso's
+  great 22 minutes a night put him 19th), and before that by total wins (games missed counted, so Stephen Curry was in the
+  30s). Now Curry is 6th and Caruso 48th. "Per 82" replaces "Pace 82", which did count missed games; rating and total
+  wins are still there to sort by.
+
 ## Dec 15, 2026
 - **Pick swaps.** A team can give the right to swap 1sts in a draft, with a protection if it wants one. Worth the average
   gain over every way the two picks can land (matches a 400,000-draw simulation), and it doesn't count against the rule

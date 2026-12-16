@@ -1385,8 +1385,8 @@ lineup data and only comes out after the season, using hundreds of box-score and
 night. Stats are taken per 36 minutes and against each season's league, so playing time doesn't inflate a rating and
 the three-point boom doesn't skew the scale.</p>
 <p class="prose"><b>Wins added</b> turns that into a total: rating above a replacement-level player, times the minutes he has
-actually played: a great 15 minutes a night adds less than a good 35. The Players page ranks by rating, so games
-missed don't count against a player, and shows wins added beside it.</p>
+actually played: a great 15 minutes a night adds less than a good 35. The Players page ranks by wins added
+per game played (shown per 82), so minutes count but games missed don't.</p>
 <p><span style="color: #EEF0F3">On 2025-26, a season it never saw, the rating matched LEBRON with a correlation of 0.93</span>
 (Basketball-Reference's BPM manages 0.86), and 17 of its top 20 were LEBRON's top 20. It learns to imitate LEBRON, so it
 shares LEBRON's blind spots, most of all defense that doesn't show up in the numbers.</p>
@@ -1518,7 +1518,7 @@ def about_page(d):
     link = lambda href, t: f'<a href="{href}" style="color: {INK}; text-decoration: underline">{t}</a>'
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
              ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
-             ("players.html", "Players", "every rotation player, ranked by rating, with the wins he has added this season"),
+             ("players.html", "Players", "every rotation player, ranked by the wins he adds per game played"),
              ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and eight more, ranked"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
@@ -2006,11 +2006,14 @@ def with_box(players, master):
 
 
 def players_page(d):
-    """Every rotation player by the rating model: sortable by rating, offense, defense, wins so far and wins pace;
+    """Every rotation player by wins added per game played: sortable by that, rating, offense, defense and wins so far;
     a team filter and a name search."""
     t = d["players"].copy()
-    t = t.sort_values(["RATING", "WINS"], ascending=False).reset_index(drop=True)     # how good, not how much so far:
-    # ranked by wins added, a star who has missed games (Curry, 13 of 24) sat in the 30s and read as a broken model
+    # Ranked by wins added per game he's played (x82): how good, and how much of the game he's out there. The two simpler
+    # orders each misplace someone, so check both before changing it: by rating, a 22-minute defender (Caruso) is 19th;
+    # by wins so far, a star who has missed games (Curry, 14 of 24) is in the 30s.
+    t["PER_82"] = t["WINS"] / t["GP"].clip(lower=1) * 82
+    t = t.sort_values(["PER_82", "RATING"], ascending=False).reset_index(drop=True)
     t["N"] = range(1, len(t) + 1)
     # one row per player holds every view's cells; the view (class on the table) decides which show.
     # (header, view, width, value, color, sort key); view "all" shows everywhere
@@ -2032,9 +2035,9 @@ def players_page(d):
         efc, efk = q(r, "FG", r.EFG_PCT, MUTED)
         tsc, tsk = q(r, "FG", r.TS_PCT, INK)
         return [("GP", "all", "40px", f"{r.GP}", MUTED, r.GP), ("Min", "all", "44px", f"{r.MIN:.0f}", MUTED, round(r.MIN, 1)),
+                ("Per 82", "r", "64px", one(r.PER_82), INK, round(r.PER_82, 2)),
                 ("Rating", "r", "64px", sg(r.RATING), INK, round(r.RATING, 2)), ("Off", "r", "56px", sg(r.O_RATING), MUTED, round(r.O_RATING, 2)),
-                ("Def", "r", "56px", sg(r.D_RATING), MUTED, round(r.D_RATING, 2)), ("Wins", "r", "64px", one(r.WINS), INK, round(r.WINS, 2)),
-                ("Pace 82", "r", "64px", one(r.WINS_82), MUTED, round(r.WINS_82, 2)),
+                ("Def", "r", "56px", sg(r.D_RATING), MUTED, round(r.D_RATING, 2)), ("Wins", "r", "64px", one(r.WINS), MUTED, round(r.WINS, 2)),
                 ("PTS", "b", "52px", f1(r.PTS), INK, key(r.PTS)), ("REB", "b", "52px", f1(r.REB), MUTED, key(r.REB)),
                 ("AST", "b", "52px", f1(r.AST), MUTED, key(r.AST)), ("STL", "b", "48px", f1(r.STL), MUTED, key(r.STL)),
                 ("BLK", "b", "48px", f1(r.BLK), MUTED, key(r.BLK)), ("TOV", "b", "48px", f1(r.TOV), MUTED, key(r.TOV)),
@@ -2046,7 +2049,7 @@ def players_page(d):
     proto = spec(next(t.itertuples()))
     grid = {v: "34px minmax(0, 1fr) " + " ".join(w for _, vv, w, *_ in proto if vv in ("all", v)) for v in ("r", "b", "s")}
     def hd(i, x, v):
-        on = " on" if x == "Rating" else ""
+        on = " on" if x == "Per 82" else ""
         return (f'<span role="columnheader" class="r v-{v}"><button class="sort{on}" data-col="{i}" style="--accent: #6EA8FF">'
                 f'{x.strip()}<span class="arrow" aria-hidden="true"></span></button></span>')
     head = (f'<div role="row" class="trow thead"><span role="columnheader">#</span>'
@@ -2065,9 +2068,9 @@ def players_page(d):
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams if x in _ALL_TEAMS)
     top = t.iloc[0]
     most = t.sort_values("WINS", ascending=False).iloc[0]
-    h = f"{last_name(show(top['Player']))} rates as the best player this season"
-    sub = (f"{show(top['Player'])} is {top['RATING']:+.1f} points per 100 possessions better than an average player"
-           + (f", and has added the most wins so far ({top['WINS']:.1f})" if most["Player"] == top["Player"]
+    h = f"{last_name(show(top['Player']))} has been the best player this season"
+    sub = (f"{show(top['Player'])} adds {top['PER_82']:.1f} wins for every 82 games he plays"
+           + (f", and has added the most so far ({top['WINS']:.1f})" if most["Player"] == top["Player"]
               else f"; {show(most['Player'])} has added the most wins so far ({most['WINS']:.1f})")
            + f". All {len(t)} rotation players, ranked.")
     return f"""<!doctype html>
@@ -2086,7 +2089,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 .views{{display:flex;gap:6px}}
 .views .pill.on{{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}}
 @media (max-width:600px){{.tpl .v-all{{display:none}}
-.tpl.view-r .trow{{grid-template-columns:26px minmax(0,1fr) 54px 54px 54px !important}}.tpl.view-r .trow>:nth-child(6),.tpl.view-r .trow>:nth-child(7){{display:none}}
+.tpl.view-r .trow{{grid-template-columns:26px minmax(0,1fr) 54px 54px 54px !important}}.tpl.view-r .trow>:nth-child(7),.tpl.view-r .trow>:nth-child(8){{display:none}}
 .tpl.view-b .trow{{grid-template-columns:26px minmax(0,1fr) 42px 42px 42px 46px !important}}.tpl.view-b .trow>:nth-child(13),.tpl.view-b .trow>:nth-child(14),.tpl.view-b .trow>:nth-child(15){{display:none}}
 .tpl.view-s .trow{{grid-template-columns:26px minmax(0,1fr) 48px 48px 48px 48px !important}}.tpl.view-s .trow>:nth-child(17),.tpl.view-s .trow>:nth-child(19),.tpl.view-s .trow>:nth-child(21),.tpl.view-s .trow>:nth-child(23){{display:none}}}}</style>
 </head>
@@ -2101,7 +2104,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 </header>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every rotation player", f"By rating: points per 100 possessions over an average player, so games missed don't count against him. Wins is rating times minutes played so far; click a column to sort. Players who have played at least half their team's games, 10 minutes a game")}
+{section_head("Every rotation player", f"By wins added per 82 games played: how good he is and how many minutes he plays, with games missed not held against him. Click a column to sort. Players who have played at least half their team's games, 10 minutes a game")}
 <div style="display: flex; gap: 10px; flex-wrap: wrap">
 <input id="q" type="search" placeholder="Find a player" aria-label="Find a player">
 <select id="team" aria-label="Team"><option value="">All teams</option>{opts}</select></div>
@@ -2112,13 +2115,14 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 <p id="none" class="hide" style="margin: 0; color: {MUTED}; font-size: 14px">No players match. Players need half their team's games and 10 minutes a game to be ranked.</p>
 </section>
 <section class="side" style="max-width: 760px">
+<p><span style="color: {INK}">Per 82.</span> Wins added over a replacement-level player for every 82 games he plays: his rating
+times his minutes. A great 22 minutes a night counts for less than a good 35, and a player who has been hurt is judged on the
+games he played.</p>
 <p><span style="color: {INK}">Rating.</span> Points per 100 possessions the player adds over an average player, from a model
 trained to match LEBRON, a published impact metric, using box score, tracking, hustle and on/off stats. Off and Def split it
 into the two ends. It's this site's player model: the standings projection, the contract values and the award models all
 start from it.</p>
-<p><span style="color: {INK}">Wins.</span> Wins added over a replacement-level player so far: the rating times the minutes
-he's played. Pace 82 is the same at his current minutes over a full season of his team's games, so a player who has missed
-time isn't buried.</p>
+<p><span style="color: {INK}">Wins.</span> Wins added so far, so games missed do count here.</p>
 <p>Early in a season a few games move these a lot, especially for players new to their role.
 <a href="method.html#m-players" style="text-decoration: underline">How the models work</a>.</p>
 </section>
@@ -2134,8 +2138,8 @@ function filt() {{
 }}
 q.addEventListener('input', filt); tm.addEventListener('change', filt);
 const tb = document.querySelector('.tpl'), btns = tb.querySelectorAll('button.sort');
-const cap = tb.closest('section').querySelector('.sub'), capRest = cap.textContent.replace(/^By rating/, '');
-const capName = {{GP: 'games played', Min: 'minutes a game', Rating: 'rating', Off: 'offense', Def: 'defense', Wins: 'wins added so far', 'Pace 82': 'wins at his pace over 82',
+const cap = tb.closest('section').querySelector('.sub'), capRest = cap.textContent.replace(/^[^.]*/, '');
+const capName = {{GP: 'games played', Min: 'minutes a game', Rating: 'rating', Off: 'offense', Def: 'defense', Wins: 'wins added so far', 'Per 82': 'wins added per 82 games played',
   PTS: 'points a game', REB: 'rebounds a game', AST: 'assists a game', STL: 'steals a game', BLK: 'blocks a game', TOV: 'turnovers a game',
   'TS%': 'true shooting', FG: 'field goals made a game', 'FG%': 'field goal percentage', '3P': 'threes made a game', '3P%': 'three-point percentage',
   FT: 'free throws made a game', 'FT%': 'free throw percentage', 'eFG%': 'effective field goal percentage'}};
