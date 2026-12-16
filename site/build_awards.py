@@ -3721,6 +3721,12 @@ def main():
             print(f"wrote {path}")
     print(f"wrote {sum(1 for x, _ in pages if x.parent.name == 'players')} player pages, "
           f"{sum(1 for x, _ in pages if x.parent.name == 'skills')} skill pages")
+    mine = {x.resolve() for x, _ in pages if x.parent.name == "players"}
+    if len(mine) > 300:                              # a player who's gone (retired, waived) loses his page; a short run removes nothing
+        for f in (out.parent / "players").glob("*.html"):
+            if f.resolve() not in mine:
+                f.unlink()
+                print(f"removed {f.name}: no longer a page")
     import shutil
     for f in (ROOT / "site" / "icons").glob("*"):                 # the site icon, at the site's root
         shutil.copy(f, out.parent / f.name)

@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Player pages:** a player who is no longer on a team loses his page; six old ones are gone (Nicolas Batum, Pat Connaughton, Haywood
+  Highsmith, Pete Nance, Alex Morales, Hannes Steinbach).
 - **Payrolls, checked against all 30 teams' cap sheets:** 43 salaries corrected (De'Anthony Melton is $6.1M, not $5.5M), three
   players added who had no salary listed (Quenton Jackson, Tristan Vukčević, Dylan Cardwell), and Nicolas Batum, who retired in
   September, is off the Clippers' books.
