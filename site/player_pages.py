@@ -354,6 +354,7 @@ def player_page(d, B, key, who, ctx):
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')
     links.append('<a href="players.html" style="text-decoration: underline">Every player</a>')
+    links.append(f'<a href="compare.html?a={slug(disp)}" style="text-decoration: underline">Compare {B.e(last)} with anyone</a>')
     links.append(B.share_button())
     # the share card: rating, wins added, his best award chance, contract value
     card_tiles = []

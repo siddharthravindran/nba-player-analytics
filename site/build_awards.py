@@ -1519,6 +1519,7 @@ def about_page(d):
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
              ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
              ("players.html", "Players", "every rotation player, ranked by the wins he adds per game played"),
+             ("compare.html", "Compare", "any two players side by side: ratings, stats, shooting, skills, award chances and contracts"),
              ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and eight more, ranked"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
@@ -3339,7 +3340,7 @@ def nav(here):
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: center">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
-            f'{link("players.html", "Players", "players")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
+            f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>')
 
 
@@ -3632,6 +3633,11 @@ def main():
         except Exception as ex:
             print(f"⚠️ player pages left out ({type(ex).__name__}: {ex})")
         (out.parent / "search.json").write_text(search_index(d))
+        try:
+            import compare as CMP
+            pages.append((out.with_name(CMP.FILE), CMP.page(d, me, master)))
+        except Exception as ex:
+            print(f"⚠️ comparison page left out ({type(ex).__name__}: {ex})")
     try:                                             # skill leaderboards: the hub and one page per skill
         import skills as SK
         sk_master = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
@@ -3794,7 +3800,7 @@ document.querySelectorAll('.share-btn').forEach(b => {
 def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
-    sect = {"standings.html": "m-standings", "players.html": "m-players", "contracts.html": "m-contracts",
+    sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "contracts.html": "m-contracts",
             "trade.html": "m-trades", "skills.html": "m-skills"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
@@ -3845,7 +3851,7 @@ def publish(out):
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
-                                                       out.with_name("players.html"), out.with_name("search.json"),
+                                                       out.with_name("players.html"), out.with_name("compare.html"), out.with_name("search.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),

@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Compare any two players (new, Compare in the nav):** ratings, stats, shooting, skill ranks, award chances and
+  contracts side by side, with a plain-English line on who has been better and why. Each pair has its own link.
 - **Trade machine: the side-by-side sits under the verdict,** above the player lists, so the whole result is in one place.
   The list stays put as you check players, and the bar with the result now always shows once the verdict is off screen.
 - **Trade machine: change a trade from the verdict.** "Edit trade" goes back to your place in the lists, an × beside
