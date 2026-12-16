@@ -2719,7 +2719,10 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .fix{{border:1px solid #23262D;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;font-size:14px;color:{MUTED}}}
 .fix b{{color:{INK};font-weight:600}}.fixrow{{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid {LINE};line-height:1.45}}
 .fixrow .pill{{white-space:nowrap;color:{INK};cursor:pointer;background:none;font:inherit;font-size:13px;min-height:36px}}
-@media (max-width:700px){{.res{{grid-template-columns:1fr}}.opt{{grid-template-columns:18px minmax(0,1fr) 54px 54px}}}}</style>
+@media (max-width:700px){{.res{{grid-template-columns:1fr}}.opt{{grid-template-columns:18px minmax(0,1fr) 54px 54px}}}}
+#sbs:has(#res:empty){{display:none !important}}
+html,body{{overflow-anchor:none}}
+.res{{column-gap:48px}}</style>
 </head>
 <body>
 <div class="page"><div class="wrap">
@@ -2742,11 +2745,11 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; font-weight: 500">
 <span id="sticky-text"></span><a href="#verdict" style="font-size: 14px; color: {INK}; background: #2A2E37; border-radius: 6px; padding: 8px 12px; text-decoration: none; white-space: nowrap">See the full verdict ↑</a></div>
 </section>
-<section class="grid2">{side("a")}{side("b")}{side("c")}<div id="add3"><button class="pill" id="add3b">+ Add a third team</button></div></section>
-<section style="display: flex; flex-direction: column; gap: 16px">
+<section id="sbs" style="display: flex; flex-direction: column; gap: 16px">
 {section_head("Side by side", "What each team gives and gets")}
 <div class="res" id="res"></div>
 </section>
+<section class="grid2" id="pick">{side("a")}{side("b")}{side("c")}<div id="add3"><button class="pill" id="add3b">+ Add a third team</button></div></section>
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">Value.</span> The same number as the <a href="contracts.html" style="text-decoration: underline">contracts page</a>:
 what a player is projected to be worth over the rest of his deal minus what he's owed. A pick is what that slot has been worth,
@@ -3204,13 +3207,22 @@ function loadLink(q) {{
   if (q.get("picks") === "model") {{ PW = 1; document.querySelectorAll(".pw").forEach(x => x.setAttribute("aria-pressed", x.dataset.w === "model" ? "true" : "false")); }}
 }}
 // the verdict pinned to the bottom of the screen while it's scrolled out of view (picking players happens below it)
-new IntersectionObserver(([en]) => {{ $("sticky").style.display = en.isIntersecting || !$("res").innerHTML ? "none" : "flex"; }}).observe($("verdict"));
+// the bar shows when there's a result and the verdict is off screen, whichever happens second
+let seen = true;
+const bar = () => {{ $("sticky").style.display = seen || !$("res").innerHTML ? "none" : "flex"; }};
+new IntersectionObserver(([en]) => {{ seen = en.isIntersecting; bar(); }}).observe($("verdict"));
+new MutationObserver(bar).observe($("res"), {{childList: true}});
 $("share").onclick = () => {{
   const done = () => {{ $("share").textContent = "Link copied"; setTimeout(() => $("share").textContent = "Copy link to this trade", 2000); }};
   (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(done, () => prompt("Copy this link", location.href));
   if (window.goatcounter && goatcounter.count) goatcounter.count({{path: "share/trade", title: "share/trade", event: true}});
 }};
 for (const s of ["a", "b", "c"]) $("t" + s).onchange = () => {{ sel[s].clear(); drawAll(); calc(); }};
+// The verdict and the side-by-side sit above the lists and change size with every pick: scroll by the difference, so the
+// row just checked stays under the cursor. (The browser's own anchoring is off; Safari hasn't always had it.)
+let held = null;
+$("pick").addEventListener("change", ev => {{ const c = ev.target.closest("#pick > *"); held = c && [c, c.getBoundingClientRect().top]; }}, true);
+$("pick").addEventListener("change", () => {{ if (held) scrollBy({{top: held[0].getBoundingClientRect().top - held[1], behavior: "instant"}}); held = null; }});
 $("add3b").onclick = () => {{ open3 = true; layout(); $("tc").focus(); }};
 $("rm3").onclick = () => {{ open3 = false; $("tc").value = ""; sel.c.clear(); drawAll(); calc(); }};
 const q = new URLSearchParams(location.search);

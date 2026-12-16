@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Trade machine: the side-by-side sits under the verdict,** above the player lists, so the whole result is in one place.
+  The list stays put as you check players, and the bar with the result now always shows once the verdict is off screen.
 - **Players page ranks by wins added per 82 games played.** It had ranked by rating (minutes ignored, so Alex Caruso's
   great 22 minutes a night put him 19th), and before that by total wins (games missed counted, so Stephen Curry was in the
   30s). Now Curry is 6th and Caruso 48th. "Per 82" replaces "Pace 82", which did count missed games; rating and total
