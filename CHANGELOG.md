@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Contracts:** a player whose age is missing from the latest stats (Terance Mann) gets it from his last season; he was shown
+  as "—" and valued as if he were 27.
 - **Lineups on the team and player pages:** a team's most-used fives and best pairs and trios; a player's numbers with each
   teammate he's played enough beside.
 - **Trade machine:** for a player who has stepped away (Porzingis), it now says how much the most a buyout can take off

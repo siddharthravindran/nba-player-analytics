@@ -183,9 +183,13 @@ def current_level(model, df_master, playoffs=True, availability=None):
 
     last = rows.sort_values("SEASON").drop_duplicates("PLAYER_ID", keep="last").set_index("PLAYER_ID")
     behind = int(latest[:4]) - last["SEASON"].str[:4].astype(int)
+    age = None                                     # from his latest season with one: a new row can be missing it for a night
+    if "BBR_AGE" in df.columns:
+        known = df[df["BBR_AGE"].notna()].sort_values("SEASON").drop_duplicates("PLAYER_ID", keep="last").set_index("PLAYER_ID")
+        age = known["BBR_AGE"] + int(latest[:4]) - known["SEASON"].str[:4].astype(int)
     out = pd.DataFrame({"Player": last["PLAYER_NAME"], "TEAM": last["TEAM_ABBREVIATION"],
                         "BBR_ID": last["BBR_ID"] if "BBR_ID" in last.columns else None,
-                        "AGE": (last["BBR_AGE"] if "BBR_AGE" in last.columns else np.nan) + behind,
+                        "AGE": age.reindex(last.index) if age is not None else np.nan,
                         "PLAYED_THIS_SEASON": behind == 0})
     out["TEAM_GAMES"] = games[latest].reindex(out.index)
     out["LEVEL"], out["MPG"], out["RECENT_SHARE"] = level, mpg, recent
