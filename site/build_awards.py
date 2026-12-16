@@ -1502,6 +1502,7 @@ it, how good every player is, where every team finishes, and what every contract
 against seasons it never saw.</p>
 <p style="margin: 0; font-size: 14px; color: {DIM}">Jump to: <a href="method.html#awards" style="color: {MUTED}; text-decoration: underline">awards</a> ·
 <a href="method.html#m-players" style="color: {MUTED}; text-decoration: underline">player ratings</a> ·
+<a href="method.html#m-lineups" style="color: {MUTED}; text-decoration: underline">lineups</a> ·
 <a href="method.html#m-skills" style="color: {MUTED}; text-decoration: underline">skills</a> ·
 <a href="method.html#m-standings" style="color: {MUTED}; text-decoration: underline">standings</a> ·
 <a href="method.html#m-contracts" style="color: {MUTED}; text-decoration: underline">contracts</a> ·

@@ -2,9 +2,20 @@
 COLS = "minmax(0, 1fr) 40px 52px 70px"
 
 
+_SHORT = {}
+
+
 def _last(B, n):
+    """His surname, with more when another player in the lineups shares it (as on lineups.html)."""
     s = B.show(n)
-    return B.last_name(B.ACCENTS.get(s, s))
+    return _SHORT.get(B.ACCENTS.get(s, s)) or B.last_name(B.ACCENTS.get(s, s))
+
+
+def _learn(B, x):
+    if not _SHORT:
+        import lineups_page as LU
+        names = {B.show(n) for l in x["PLAYERS"] for n in l}
+        _SHORT.update(LU.short_names([B.ACCENTS.get(n, n) for n in names], B))
 
 
 def _rows(B, t, skip=None):
@@ -34,6 +45,7 @@ NOTE = ("Net: points per 100 possessions the team outscores opponents by with th
 def team_card(B, x, t):
     """The team's most-used fives and its best pairs and trios. The bar is the table's own (a third of the Lineups page's), so
     someone who has missed time still shows up; the adjusted rating already discounts the small samples."""
+    _learn(B, x)
     x = x[x["TEAM"] == t]
     parts = [("Most-used 5-man lineups", x[x["N"] == 5].sort_values("MIN", ascending=False).head(3)),
              ("Best pairs", x[x["N"] == 2].head(4)), ("Best trios", x[x["N"] == 3].head(3))]
@@ -46,12 +58,13 @@ def team_card(B, x, t):
 
 def player_card(B, x, name, t):
     """Him with each teammate he's played enough beside, and the fives he's in."""
+    _learn(B, x)
     mine = x[(x["TEAM"] == t) & x["PLAYERS"].map(lambda l: name in l)]
     pairs = mine[mine["N"] == 2]
     five = mine[mine["N"] == 5].sort_values("MIN", ascending=False).head(2)
     parts = []
     if len(pairs):
-        title = f"{_last(B, name)} with" + (", best six" if len(pairs) > 6 else "")
+        title = f"{B.last_name(B.show(name))} with" + (", best six" if len(pairs) > 6 else "")
         parts.append(_table(B, title, pairs.head(6), skip=name))
     if len(five):
         parts.append(_table(B, "His most-used 5-man lineups", five))

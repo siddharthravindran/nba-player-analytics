@@ -51,6 +51,17 @@ def table(d, B, master):
     return x.sort_values("ADJ", ascending=False).reset_index(drop=True)
 
 
+def short_names(shown, B):
+    """{shown name: what the 4- and 5-man rows call him}: his surname, "D. Mitchell" when another player in the lists
+    shares it, and the full name when the initial doesn't settle it either (Amen and Ausar Thompson)."""
+    from collections import Counter
+    shown = set(shown)
+    last = {n: B.last_name(n) for n in shown}
+    init = {n: f"{n[0]}. {last[n]}" for n in shown}
+    n_last, n_init = Counter(last.values()), Counter(init.values())
+    return {n: last[n] if n_last[last[n]] == 1 else init[n] if n_init[init[n]] == 1 else n for n in shown}
+
+
 CSS = """
 .lctl{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}.lctl>div{display:flex;flex-wrap:wrap;gap:8px}
 .lctl .pill[aria-pressed=true]{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}
@@ -64,7 +75,7 @@ CSS = """
 """
 
 JS = r"""
-const G = __ROWS__, P = __PLAYERS__, FLOOR = __FLOOR__, NOUN = __NOUN__, $ = id => document.getElementById(id);
+const G = __ROWS__, P = __PLAYERS__, FLOOR = __FLOOR__, NOUN = __NOUN__, TEAM = __TEAM__, SUB = __SUB__, $ = id => document.getElementById(id);
 const st = {n: 2, by: "adj", dir: "best", team: "", all: false};
 // a row: [size, team, player numbers, minutes, games, adjusted, net, offense, defense, expected]
 const COL = {adj: ["Adjusted", r => r[5], 1], net: ["Net rating", r => r[6], 1], off: ["Offense", r => r[7], 1], def: ["Defense", r => r[8], -1],
@@ -76,13 +87,26 @@ function names(r) {
   const ps = r[2].map(i => P[i]), full = r[0] < 4, last = ps.map(p => p[1]);
   return ps.map(p => { const t = esc(full || last.filter(x => x === p[1]).length > 1 ? p[0] : p[1]); return p[2] ? `<a href="${p[2]}">${t}</a>` : t; }).join("<i>·</i> ");
 }
+// the headline follows the list: names for pairs and trios, the team for bigger groups, the list's own title otherwise
+function head(top) {
+  let h = $("ltitle").textContent + (st.team ? "" : " in the NBA"), s = "";
+  if (top && st.by === "adj" && st.dir === "best" && !st.team) {
+    const l = top[2].map(i => P[i][3]), t = TEAM[top[1]];
+    h = st.n < 4 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]} top the NBA’s ${NOUN[st.n]}s` : `The ${t} have the NBA’s top ${NOUN[st.n]}`;
+    s = `The ${t} have ${top[6] >= 0 ? "outscored teams" : "been outscored"} by ${Math.abs(top[6]).toFixed(1)} points per 100 possessions with ${st.n === 2 ? "both" : `all ${["three", "four", "five"][st.n - 3]}`} on the floor. `;
+  }
+  $("lh1").textContent = h; $("lsub").textContent = s + SUB;
+}
 function draw() {
   const [label, f, good] = COL[st.by], other = st.by === "net" ? "adj" : "net", up = st.dir === "best" ? 1 : -1;
   const floor = FLOOR[st.n], one = st.team && st.team !== "each"; let rows = G.filter(r => r[0] === st.n && (one ? r[1] === st.team : r[3] >= floor)).sort((a, b) => (f(b) - f(a)) * good * up);
   if (st.team === "each") { const seen = new Set(); rows = rows.filter(r => !seen.has(r[1]) && seen.add(r[1])); }
   const cap = st.all || st.team === "each" ? rows.length : 25;
-  $("ltitle").textContent = (st.by === "min" ? (up > 0 ? "Most-used " : "Least-used ") : up > 0 ? "Best " : "Worst ") + NOUN[st.n] + "s" + (st.team === "each" ? ", one per team" : st.team ? ", " + $("lteam").selectedOptions[0].textContent : "");
+  $("ltitle").textContent = (st.by === "min" ? (up > 0 ? "Most-used " : "Least-used ") : up > 0 ? "Best " : "Worst ") + NOUN[st.n] + "s" + (st.team === "each" ? ", one per team" : st.team ? ", " + TEAM[st.team] : "");
   $("lnote").textContent = one ? `Groups under ${floor} minutes together are marked: their numbers are mostly luck.` : st.team ? `Each team’s ${st.dir === "best" ? "top" : "bottom"} group with at least ${floor} minutes together.` : `${rows.length} groups with at least ${floor} minutes together.`;
+  if (!st.team) { const t = new Set(rows.map(r => r[1])).size; if (t < 30) $("lnote").textContent += ` They come from ${t} teams; the other ${30 - t} don’t have one yet.`; }
+  $("lwhy").hidden = st.by !== "adj";
+  head(rows[0]);
   $("lrows").innerHTML = `<div class="lrow h"><span>#</span><span>Group</span><span class="r">${label}</span><span class="r">${COL[other][0]}</span></div>` +
     rows.slice(0, cap).map((r, i) => `<div class="lrow"><span class="num rk">${i + 1}</span><div><div class="nm">${names(r)}</div><div class="meta">${r[1]} · ${Math.round(r[3]).toLocaleString("en-US")} min in ${r[4]} games` +
       `${r[3] < floor ? " · small sample" : ""}<br>Offense ${r[7].toFixed(1)} · Defense ${r[8].toFixed(1)}<br>${sg(r[6] - r[9])} vs. expected</div></div>` +
@@ -110,6 +134,9 @@ draw();
 """
 
 
+SUB = "Every pair, trio, 4-man group and 5-man lineup that plays real minutes, ranked every night."
+
+
 def page(d, B, master):
     x = d["lineups"] if d.get("lineups") is not None else table(d, B, master)
     nk = B.A.norm_name
@@ -119,22 +146,26 @@ def page(d, B, master):
             if n not in idx:
                 disp = B.ACCENTS.get(B.show(n), B.show(n))
                 idx[n] = len(players)
-                players.append([disp, B.last_name(disp), B.PLAYER_FILES.get(nk(n), "")])
+                players.append([disp, "", B.PLAYER_FILES.get(nk(n), ""), B.last_name(disp)])
+    short = short_names([q[0] for q in players], B)
+    for q in players:
+        q[1] = short[q[0]]
     rows = [[int(r.N), r.TEAM, [idx[n] for n in r.PLAYERS], round(float(r.MIN), 1), int(r.GP), round(float(r.ADJ), 2), round(float(r.NET_RATING), 1),
              round(float(r.OFF_RATING), 1), round(float(r.DEF_RATING), 1), round(float(r.EXP), 2)] for r in x.itertuples()]
     floor = {int(n): int(f) for n, f in x.groupby("N")["FLOOR"].first().items()}
     ranked = x[x["MIN"] >= x["FLOOR"]]
     top = {n: g.iloc[0] for n, g in ranked.groupby("N")}
-    last = lambda n: players[idx[n]][1]
+    last = lambda n: players[idx[n]][3]
     join = lambda l: ", ".join(l[:-1]) + " and " + l[-1]
     pair = top[2]
-    h = f"{last(pair.PLAYERS[0])} and {last(pair.PLAYERS[1])} top the NBA's pairs"
+    h = f"{last(pair.PLAYERS[0])} and {last(pair.PLAYERS[1])} top the NBA’s pairs"
     sub = (f"The {B.team_name(pair.TEAM)} have outscored teams by {pair.NET_RATING:.1f} points per 100 possessions with both on the floor. "
-           if pair.NET_RATING > 0 else "") + "Every pair, trio, 4-man group and 5-man lineup that plays real minutes, ranked every night."
+           if pair.NET_RATING > 0 else "") + SUB
     through = pd.Timestamp(x["THROUGH"].iloc[0])
     js = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     script = JS
-    for k, v in (("__ROWS__", js(rows)), ("__PLAYERS__", js(players)), ("__FLOOR__", js(floor)), ("__NOUN__", js(NOUN))):
+    for k, v in (("__ROWS__", js(rows)), ("__PLAYERS__", js(players)), ("__FLOOR__", js(floor)), ("__NOUN__", js(NOUN)), ("__SUB__", js(SUB)),
+                 ("__TEAM__", js({t: B.team_name(t) for t in x["TEAM"].unique()}))):
         script = script.replace(k, v)
     sizes = "".join(f'<button type="button" class="pill" data-n="{n}" aria-pressed="false">{NAMES[n]}</button>' for n in NAMES)
     teams = "".join(f'<option value="{t}">{B.e(B.team_name(t))}</option>' for t in sorted(x["TEAM"].unique(), key=B.team_name))
@@ -155,8 +186,8 @@ def page(d, B, master):
 {B.nav("lineups")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Lineups · {B.SEASON} · games through {B.day(through)}</div>
-<h1>{B.e(h)}</h1>
-<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
+<h1 id="lh1">{B.e(h)}</h1>
+<p id="lsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
 <div>{B.share_button()}</div>
 </header>
 <section style="max-width: 820px; display: flex; flex-direction: column; gap: 14px">
@@ -164,7 +195,8 @@ def page(d, B, master):
 <div><button type="button" class="pill" data-dir="best">Best</button><button type="button" class="pill" data-dir="worst">Worst</button></div>
 <div><select id="lby" class="lsel" aria-label="Rank by"><option value="adj">By adjusted rating</option><option value="net">By net rating</option><option value="off">By offense</option><option value="def">By defense</option><option value="exp">By vs. expected</option><option value="min">By minutes</option></select>
 <select id="lteam" class="lsel" aria-label="Team"><option value="">All teams</option><option value="each">One per team</option>{teams}</select></div></div>
-<div><h2 id="ltitle" aria-live="polite"></h2><div class="sub" id="lnote"></div></div>
+<div><h2 id="ltitle" aria-live="polite"></h2><div class="sub" id="lnote"></div>
+<div class="sub" id="lwhy" style="margin-top: 6px">Adjusted is our best guess from here, mostly from the players’ ratings, because results in this few minutes are mostly luck. So a group can rank high with a poor net rating.</div></div>
 <div id="lrows"></div>
 <div><button type="button" class="pill" id="lmore" hidden></button></div>
 <p class="sub" style="margin: 0; line-height: 1.6"><b style="color: {B.INK}">Net rating</b> is points scored minus points allowed per 100 possessions with the group on the floor.
