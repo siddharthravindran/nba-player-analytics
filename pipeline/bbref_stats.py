@@ -10,7 +10,7 @@ VORP — and are not in the master. This pulls them, one page per season.
     plot_season_change(adv, "BBR_BPM", "2025-26", "2026-27")
     df_master = add_bbref_advanced(df_master, adv)          # optional: BBR_ columns in the master
 
-    contracts = fetch_contracts()                           # this season's salaries, one page
+    contracts = fetch_contracts()                           # this season's salaries, from the team payroll pages
     pos = fetch_positions(2027)                             # share of minutes at PG/SG/SF/PF/C (play-by-play page)
 
 Regular season only — that is what the league-wide advanced page covers. A
@@ -370,22 +370,101 @@ def parse_contract_years(html):
 # Contract terms the page gets wrong, set by hand: {(BBR_ID, season): OPTION}. Applied on every load.
 # A partly guaranteed year is entered as "non-guaranteed" (the guaranteed part, dead money if he's waived, is left out).
 CONTRACT_FIXES = {
-    ("porzikr01", "2027-28"): "non-guaranteed",      # $20.5M, only $3M guaranteed (not a player option as the page reads)
+    ("porzikr01", "2027-28"): "non-guaranteed",      # $20M, only $3M guaranteed (not a player option as the page reads)
 }
+# Salaries the page gets wrong: {(BBR_ID, season): dollars}.
+SALARY_FIXES = {
+    ("porzikr01", "2026-27"): 20_000_000,            # two flat years per ESPN's trade builder and Spotrac; the page guesses 5% raises
+    ("porzikr01", "2027-28"): 20_000_000,
+}
+TEAM_PAGES = ("ATL BOS BRK CHI CHO CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHO POR SAC SAS "
+              "TOR UTA WAS").split()
+
+
+def parse_team_contracts(html, team):
+    """One team's payroll page: what that team itself pays each player, by season, with options read as in parse_contract_years."""
+    start = html.find('id="contracts"')
+    table = html[start:html.find("</table>", start)]
+    body, _, foot = table.partition("<tfoot")
+    seasons = dict((col, s) for s, col in re.findall(r'aria-label="(\d{4}-\d{2})" data-stat="(y\d)"', body))
+    rows = []
+    for row in _ROW.findall(body):
+        who = re.search(r'data-stat="player" csk="([^"]+)"[^>]*>(.*?)</th>', row)
+        if not who:
+            continue
+        gtd = re.search(r'data-stat="remain_gtd"[^>]*csk="(\d+)"', row)
+        gtd, paid = int(gtd.group(1)) if gtd else 0, 0
+        for n, (css, col, amount) in enumerate(_YEAR_CELL.findall(row)):
+            option = next((label for key, label in _OPTION.items() if key in css), "")
+            if n and not option and paid >= gtd - 10_000:
+                option = "non-guaranteed"
+            elif n and option == "team" and paid + int(amount) <= gtd + 10_000:
+                option = ""
+            paid += int(amount)
+            rows.append({"BBR_ID": who.group(1), "SEASON": seasons[col], "Player": _TAG.sub("", who.group(2)).strip(), "Tm": team,
+                         "Salary": int(amount), "OPTION": option})
+    df = pd.DataFrame(rows)
+    total = re.search(r'data-stat="y1"[^>]*>([^<]*)', foot)
+    total = int(re.sub(r"\D", "", total.group(1)) or 0) if total else 0
+    if df.empty or df.loc[df["SEASON"] == seasons["y1"], "Salary"].sum() != total:
+        raise ValueError(f"{team}'s payroll doesn't add up to the page's total")
+    return df
+
+
+def _current_team(split):
+    """{BBR_ID: the team a player on two payrolls is on now}: the one he plays for, else the one paying him less (the
+    bigger amount is usually what his old team still owes him)."""
+    low = split.sort_values("Salary").drop_duplicates("BBR_ID").set_index("BBR_ID")["Tm"].to_dict()
+    try:
+        m = pd.read_parquet(DATA_DIR / "df_master_current.parquet", columns=["BBR_ID", "SEASON", "TEAM_ABBREVIATION"])
+        m = m[(m["SEASON"] == split["SEASON"].min()) & m["BBR_ID"].isin(low)]
+        plays = m.drop_duplicates("BBR_ID", keep="last").set_index("BBR_ID")["TEAM_ABBREVIATION"]
+        plays = plays.replace({"BKN": "BRK", "CHA": "CHO", "PHX": "PHO"})
+    except (OSError, KeyError, ValueError):
+        return low
+    on = split.groupby("BBR_ID")["Tm"].agg(set)
+    return {k: plays[k] if k in plays.index and plays[k] in on[k] else t for k, t in low.items()}
+
+
+def combine_team_contracts(df):
+    """Every team's page together: one row per player per season, with what his current team pays him. Money an old team
+    still owes a waived player gets a row of its own (DEAD, under an id no player has), so it counts on that team's
+    payroll and not as his salary. The league-wide page adds the two together."""
+    df = df.copy()
+    df["name_key"], df["DEAD"] = df["Player"].map(name_key), False
+    n = df.groupby("BBR_ID")["Tm"].transform("nunique")
+    now = _current_team(df[n > 1]) if (n > 1).any() else {}
+    dead = (n > 1) & (df["Tm"] != df["BBR_ID"].map(now))
+    df.loc[dead, "DEAD"] = True
+    df.loc[dead, "name_key"] = df["name_key"] + " waived " + df["Tm"].str.lower()
+    df.loc[dead, "Player"] = df["Player"] + " (waived)"
+    df.loc[dead, "BBR_ID"] = df["BBR_ID"] + ":" + df["Tm"]
+    return df.sort_values(["SEASON", "Salary"], ascending=[True, False]).reset_index(drop=True)
 
 
 def _fix_contracts(df):
     for (bbr_id, season), option in CONTRACT_FIXES.items():
         df.loc[(df["BBR_ID"] == bbr_id) & (df["SEASON"] == season), "OPTION"] = option
+    for (bbr_id, season), dollars in SALARY_FIXES.items():
+        df.loc[(df["BBR_ID"] == bbr_id) & (df["SEASON"] == season), "Salary"] = dollars
     return df
 
 
 def fetch_contract_years(force=False, max_age_days=7):
-    """Every remaining season of every contract, with option years marked (CONTRACT_FIXES applied). Cached for a week."""
+    """Every remaining season of every contract, with option years marked, from the 30 team payroll pages (fixes
+    applied; see combine_team_contracts). Cached for a week; if a page can't be read, last week's are kept."""
     cache = DATA_DIR / "bbref_contract_years.parquet"
-    if cache.exists() and not force and (time.time() - cache.stat().st_mtime) < max_age_days * 86400:
-        return _fix_contracts(pd.read_parquet(cache))
-    df = parse_contract_years(_get(f"{BASE}/contracts/players.html"))
+    old = pd.read_parquet(cache) if cache.exists() else None
+    if old is not None and "DEAD" in old.columns and not force and (time.time() - cache.stat().st_mtime) < max_age_days * 86400:
+        return _fix_contracts(old)
+    try:
+        df = combine_team_contracts(pd.concat([parse_team_contracts(_get(f"{BASE}/contracts/{t}.html"), t) for t in TEAM_PAGES],
+                                              ignore_index=True))
+    except Exception as e:                                        # a page down or changed: tonight runs on last week's contracts
+        if old is None or "DEAD" not in old.columns:
+            raise
+        print(f"⚠️ contracts not refreshed ({type(e).__name__}: {e}); using the saved ones")
+        return _fix_contracts(old)
     df.to_parquet(cache, index=False)
     print(f"   🌐 contract years: {df['BBR_ID'].nunique()} players, {df['SEASON'].min()} to {df['SEASON'].max()}")
     return _fix_contracts(df)
@@ -432,11 +511,7 @@ def fetch_mvp_tracker(force=False, max_age_hours=6):
 
 
 def fetch_contracts(force=False, max_age_days=7):
-    """This season's salaries. Cached for a week — contracts change with trades and signings."""
-    cache = DATA_DIR / "bbref_contracts_current.parquet"
-    if cache.exists() and not force and (time.time() - cache.stat().st_mtime) < max_age_days * 86400:
-        return pd.read_parquet(cache)
-    df = parse_contracts(_get(f"{BASE}/contracts/players.html"))
-    df.to_parquet(cache, index=False)
-    print(f"   🌐 contracts: {len(df)} players, {df['SEASON'].iloc[0]}")
-    return df
+    """This season's salaries, from fetch_contract_years (money owed to waived players is marked DEAD)."""
+    df = fetch_contract_years(force, max_age_days)
+    df = df[df["SEASON"] == df["SEASON"].min()]
+    return df[["SEASON", "BBR_ID", "Player", "Tm", "Salary", "name_key", "DEAD"]].reset_index(drop=True)

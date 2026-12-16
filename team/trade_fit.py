@@ -113,10 +113,11 @@ CAP_GROWTH = 0.07
 
 # Hard caps for 2026-27: a team that triggered one can't go above that apron at any point this season, trades included.
 # Hoops Rumors' list (July 10, 2026), plus GSW and HOU at the second apron for the taxpayer MLE (Bleacher Report).
-# Moves since then aren't tracked (Toronto was expected to trigger one): update by hand.
+# Dec 16, 2026, from the trackers (Spotrac's opening-night list, SalarySwish, JJNBA): added TOR, and where they disagree NOP
+# (first, two of three), MIN and CLE (second, the looser reading). Moves since then aren't tracked: update by hand.
 HARD_CAPS = {**{t: "first" for t in ("ATL", "BOS", "CHA", "CHI", "DAL", "DET", "IND", "LAC", "LAL", "MEM", "MIA", "MIL",
-                                     "PHI", "POR", "SAC", "SAS", "UTA", "WAS")},
-             **{t: "second" for t in ("PHX", "GSW", "HOU")}}
+                                     "NOP", "PHI", "POR", "SAC", "SAS", "TOR", "UTA", "WAS")},
+             **{t: "second" for t in ("PHX", "GSW", "HOU", "MIN", "CLE")}}
 
 
 def tax_bill(payroll_m, line_m=TAX_M, bracket_m=BRACKET_M, repeater=False):

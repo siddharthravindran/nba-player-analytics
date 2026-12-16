@@ -4,6 +4,12 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Trade machine:** who gets whom is now the first thing above the verdict, so a shared link shows the trade right away; a
+  trade that breaks a rule also says who would win it. **Contracts:** a link at the top goes to the team picker.
+- **Salaries and payrolls:** now read from each team's own payroll page. The league-wide page adds what a waived player's old
+  team owes him to his new salary (Lillard showed $36M, he makes $13.4M), which put 12 teams' payrolls off by up to $28M.
+  Porziņģis is $20M, not $19.5M. The trade machine shows each team's hard cap, with Toronto, New Orleans, Minnesota and
+  Cleveland added.
 - **Homepage:** how often the model has been right stands out under the headline; the All-NBA note says its swaps are about
   who makes the 15 at all.
 - **Lineups page:** what "adjusted" means is now above the list, the headline follows the list you pick, shared surnames get
