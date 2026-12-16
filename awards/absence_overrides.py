@@ -45,4 +45,5 @@ OVERRIDES = {
     "Jalen Johnson": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 10-14 days (ESPN); 10 is my estimate, not back at re-eval
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
     "Darryn Peterson": (8, "2026-12-14"), # strained groin: 1-2 weeks
+    "Joan Beringer": (8, "2026-12-16"), # left knee sprain: 1-2 weeks
 }
