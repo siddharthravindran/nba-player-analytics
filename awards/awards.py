@@ -2317,11 +2317,35 @@ def load_overrides(path=OVERRIDES_FILE):
     return dict(runpy.run_path(str(path))["OVERRIDES"])
 
 
+def load_past_overrides(path=OVERRIDES_FILE):
+    """Estimates taken out since ({player: (games, date set, first day it no longer held)}), for recomputing past days only."""
+    import runpy
+    return dict(runpy.run_path(str(path)).get("PAST", {}))
+
+
+def _last_played(season, since):
+    """{player (norm_name): the date of his last game} for games on or after `since`, from the league's game logs, read fresh.
+    Empty if they can't be read: then the estimates just count down."""
+    try:
+        from nba_viz_utils import cached_fetch                  # (it also sets the headers NBA.com wants)
+        from nba_api.stats.endpoints import PlayerGameLogs
+        g = cached_fetch(f"player_games_{season}_regular",
+                         lambda: PlayerGameLogs(season_nullable=season, season_type_nullable="Regular Season", league_id_nullable="00",
+                                                timeout=60).get_data_frames()[0][["PLAYER_NAME", "GAME_DATE", "MIN"]], force_refresh=True)
+        g = g[g["MIN"] > 0].assign(DATE=lambda x: pd.to_datetime(x["GAME_DATE"]).dt.normalize())
+        g = g[g["DATE"] >= pd.Timestamp(since)]
+        return g.groupby(g["PLAYER_NAME"].map(norm_name))["DATE"].max().to_dict()
+    except Exception as e:
+        print(f"⚠️ game logs not read ({type(e).__name__}: {e}); players who are back may still count as out")
+        return {}
+
+
 def add_absences(df_master, overrides, season="2026-27", today=None):
     """Your own absence estimates, counted down as the team plays, so they expire on their own.
 
         add_absences(df_master, {"Duncan Robinson": (4, "2026-11-17")})   # 4 games from Nov 17
 
+    An entry stops counting once he plays in a game after its date (the date itself can be the game he was hurt in).
     Each entry is (games he'll miss, the date you set it). Games still to miss =
     games minus his team's games played on or after that date; at 0 the entry
     has expired and is dropped. Remaining ones go into KNOWN_ABSENCES (after
@@ -2338,6 +2362,14 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
     team = dict(zip(cur["PLAYER_NAME"], cur["TEAM_ABBREVIATION"]))
     played_names = {norm_name(p): p for p in team}
     back = {norm_name(p): (p, v[0]) for p, v in RETURNING.items() if norm_name(p) not in played_names}
+    seen = _last_played(season, min(v[1] for v in overrides.values())) if overrides else {}
+    hurt = {}                                             # when the injury report last wrote about each player
+    if seen:
+        try:
+            rep = fetch_injuries()
+            hurt = dict(zip(rep["Player"].map(norm_name), pd.to_datetime(rep["Update"])))
+        except Exception as e:
+            print(f"⚠️ injury report dates not read ({type(e).__name__}: {e})")
     rows = []
     for name, (n, since, *_) in overrides.items():       # an optional third date: when the length was public
         key = norm_name(name)
@@ -2360,6 +2392,12 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
         day = pd.Timestamp(since)
         played = int((((games["HOME"] == t) | (games["AWAY"] == t)) & (games["DATE"] >= day)).sum())
         left = max(n - played, 0)
+        if key in seen and seen[key] > day:               # he has played since: back
+            rows.append({"Player": name, "TEAM": t, "SET": since, "GAMES": n, "PLAYED_SINCE": played, "LEFT": 0,
+                         "STATUS": "back: delete this line"})
+            if not (key in hurt and hurt[key] > seen[key]):      # unless the report has him hurt again after that game
+                KNOWN_ABSENCES.pop(name, None)
+            continue
         rows.append({"Player": name, "TEAM": t, "SET": since, "GAMES": n, "PLAYED_SINCE": played, "LEFT": left,
                      "STATUS": "out" if left else "yet to play: update this line" if returning else "expired: delete this line"})
         if left or returning:
@@ -2373,7 +2411,7 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
     if late:
         print(f"⚠️ due back by your estimate but yet to play, update: {late}")
     if done:
-        print(f"⚠️ expired or not found, delete from the cell: {done}")
+        print(f"⚠️ back, expired or not found, delete the line: {done}")
     return out
 
 

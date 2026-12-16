@@ -2945,7 +2945,7 @@ function nicePick(raw) {{
   let r;
   if ((r = desc.match(/^([A-Z]{{3}})$/))) return `${{poss(r[1])}} ${{yr}} ${{rd}}`;
   if ((r = desc.match(/^([A-Z]{{3}}) (\d+)-(\d+)$/))) return `${{poss(r[1])}} ${{yr}} ${{rd}} (if ${{r[2]}}–${{r[3]}})`;
-  return `${{yr}} ${{rd}} (${{desc.replace(/\\b[A-Z]{{3}}\\b/g, tnm).replace(/[()]/g, "")}})`;
+  return `${{yr}} ${{rd}} (${{desc.replace(/\\b[A-Z]{{3}}\\b/g, tnm).replace(/[()]/g, (x, i, all) => all.split("(").length > 2 ? x : "")}})`;   // a pick inside a pick keeps its parentheses
 }}
 function pickName(key) {{
   const k = pick(key), o = PR[key], base = nicePick(k[0]);

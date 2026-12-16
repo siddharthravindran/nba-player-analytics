@@ -4,8 +4,12 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Injuries:** Zach LaVine, Jaren Jackson Jr., Tobias Harris and Jerami Grant are back, so they no longer count as out. New
+  estimates for Caleb Wilson (8 games), Cameron Boozer (5) and Jrue Holiday (3). From now on a player stops counting as out
+  on his own once he plays again.
 - **Picks:** the Nets-Pelicans trade (Dec 11) and the Suns-Pelicans one (Dec 3) are in: the Knicks' 2027 1st (if 17-30) and the
-  worst of the Mavericks', Suns' and Rockets' 2029 1sts are the Pelicans' now.
+  worst of the Mavericks', Suns' and Rockets' 2029 1sts are the Pelicans' now. Charlotte's right to swap 2030 1sts with
+  Minnesota is in too; it was in a footnote we skipped.
 - **Trade machine:** who gets whom is now the first thing above the verdict, so a shared link shows the trade right away; a
   trade that breaks a rule also says who would win it. **Contracts:** a link at the top goes to the team picker.
 - **Salaries and payrolls:** now read from each team's own payroll page. The league-wide page adds what a waived player's old

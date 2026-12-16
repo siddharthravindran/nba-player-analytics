@@ -2,7 +2,8 @@
 
 Each line: "Player": (games he'll miss, the date you set it[, the date the length was public]). The third date matters only
 for recomputing past days (pipeline/recompute_history.py): leave it off when the length was known from the start. Counted down as his team plays and dropped at 0, so a
-line expires on its own (awards.add_absences). Ranges use the midpoint at 3.5 games a week. Review weekly.
+line expires on its own (awards.add_absences). It also stops counting once he plays in a game after the date you set: if he
+is hurt again, set a new date. Ranges use the midpoint at 3.5 games a week. Review weekly.
 Edit and save; the next notebook run or morning job reads it fresh (awards.load_overrides).
 """
 
@@ -12,17 +13,15 @@ OVERRIDES = {
     "GG Jackson": (40, "2026-11-14"),            # out about three months
     "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
     "Chet Holmgren": (35, "2026-10-26"),         # patella tendon tear 8-10 weeks
-    "Jaren Jackson Jr.": (30, "2026-10-26"),     # 3-6 weeks
     "Kon Knueppel": (16, "2026-11-4"),          # left hamstring sprain: 3-6 weeks
-    "Caleb Wilson": (17, "2026-11-11"),          # fractured hand, surgery: 4-6 weeks
+    "Caleb Wilson": (8, "2026-12-16"),          # fractured hand, surgery: not cleared for contact as of Dec 13 (Hoops Rumors)
     "CJ McCollum": (20, "2026-11-16"),           # left calf sprain: 4-6 weeks
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (25, "2026-10-24"),         # 6-8 weeks
     "Kawhi Leonard": (35, "2026-10-24"),          # left knee swelling 6-8 weeks
     "Jalen Duren": (25, "2026-10-23"),            # right hamstring sprain: 7-8 weeks
-    "Jerami Grant": (13, "2026-11-19"),           # Grade 1 left calf strain: at least 2 weeks
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
-    "Cameron Boozer": (12, "2026-11-20"),        # right ankle: re-evaluated in 4 weeks
+    "Cameron Boozer": (5, "2026-12-16"),        # right ankle: re-evaluated around Dec 21
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
     "Cade Cunningham": (20 ,"2026-11-23", "2026-12-10"), # right knee tendinopathy, 4-6 weeks; length not announced until about Dec 10
     "Donte DiVincenzo": (45, "2026-10-20"), # torn achilles: 8-9 months
@@ -34,8 +33,6 @@ OVERRIDES = {
     "Dereck Lively II": (41, "2026-10-20"), # fractured right foot: 8-10 weeks
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
-    "Tobias Harris": (30, "2026-10-20"), # sprained left calf: 6-8 weeks
-    "Zach LaVine": (15, "2026-11-24"), # right knee patellofemoral pain: 4-5 weeks
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
     "Damian Lillard": (8, "2026-11-26"), # right calf tightness: 2-3 weeks
     "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
@@ -46,4 +43,16 @@ OVERRIDES = {
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
     "Darryn Peterson": (8, "2026-12-14"), # strained groin: 1-2 weeks
     "Joan Beringer": (8, "2026-12-16"), # left knee sprain: 1-2 weeks
+    "Jrue Holiday": (3, "2026-12-16"), # shoulder: out since Dec 3, no timeline found
+}
+
+# Estimates taken out or replaced since: (games, the date set, the first day it no longer held). Used only to recompute past
+# days (pipeline/recompute_history.py), so the days he was out still count him out. Never read for today.
+PAST = {
+    "Jaren Jackson Jr.": (30, "2026-10-26", "2026-12-14"),
+    "Jerami Grant": (13, "2026-11-19", "2026-12-12"),
+    "Tobias Harris": (30, "2026-10-20", "2026-12-13"),
+    "Zach LaVine": (15, "2026-11-24", "2026-12-13"),
+    "Caleb Wilson": (17, "2026-11-11", "2026-12-16"),
+    "Cameron Boozer": (12, "2026-11-20", "2026-12-16"),
 }

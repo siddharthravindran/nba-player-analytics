@@ -62,6 +62,14 @@ OVERRIDES = {
                         ("rank", -1, [_T("CHA"), ("rank", -1, [_T("UTA"), _T("CLE"), _T("MIN", 6, 30)], 0)], 0))],
     ("CHA", 2029, 1): [("More favorable of CHA and (least favorable of UTA, CLE, MIN 6-30) [stand-in for the CHA-MIN chain]",
                         ("rank", 1, [_T("CHA"), ("rank", -1, [_T("UTA"), _T("CLE"), _T("MIN", 6, 30)], 0)], 0))],
+    # CHA may swap its own for what MIN ends up with: MIN's own if it's 1st, else the worse of MIN 2-30 and the better of SAS and
+    # DAL (SAS takes the best of the three). RealGM has the right in a footnote. Stand-in: the swap covers MIN's own at 1 too.
+    ("CHA", 2030, 1): [("More favorable of CHA and (less favorable of MIN and the better of SAS and DAL) [stand-in for the CHA-MIN swap]",
+                        ("rank", 1, [_T("CHA"), ("first", [_T("MIN", 1, 1), ("rank", -1, [_T("MIN", 2, 30),
+                                                 ("rank", 1, [_T("SAS"), _T("DAL")], 0)], 0)])], 0))],
+    ("MIN", 2030, 1): [("Less favorable of CHA and (less favorable of MIN and the better of SAS and DAL) [stand-in for the CHA-MIN swap]",
+                        ("rank", -1, [_T("CHA"), ("first", [_T("MIN", 1, 1), ("rank", -1, [_T("MIN", 2, 30),
+                                                 ("rank", 1, [_T("SAS"), _T("DAL")], 0)], 0)])], 0))],
     # UTA keeps its own if it's 1-5; otherwise the middle of UTA / CLE / MIN (MEM the best, PHX the worst)
     ("UTA", 2027, 1): [("UTA 1-5, else second most favorable of UTA, CLE and MIN",
                         ("first", [_T("UTA", 1, 5), ("rank", 2, [_T("UTA", 6, 30), _T("CLE"), _T("MIN")], 0)]))],

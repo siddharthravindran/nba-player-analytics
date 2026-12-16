@@ -95,7 +95,8 @@ def past_absences(D, df):
     cur = cur[cur["SEASON"] == SEASON].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last")
     team = dict(zip(cur["PLAYER_NAME"].map(A.norm_name), cur["TEAM_ABBREVIATION"]))
     out = {}
-    for name, (n, since, *known) in A.load_overrides().items():
+    past = [(name, (n, since)) for name, (n, since, until) in A.load_past_overrides().items() if D < pd.Timestamp(until)]
+    for name, (n, since, *known) in list(A.load_overrides().items()) + past:
         since = pd.Timestamp(since)
         if since > D or (known and pd.Timestamp(known[0]) > D):     # the length wasn't public yet (Cunningham)
             continue
