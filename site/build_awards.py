@@ -2715,6 +2715,9 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .res .card{{gap:8px}}
 .kv{{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:{MUTED}}}
 .kv b{{color:{INK};font-weight:600}}
+.gv{{display:flex;justify-content:flex-end;align-items:center;gap:4px;text-align:right}}
+.rm{{all:unset;cursor:pointer;color:{MUTED};font-size:18px;line-height:1;width:32px;height:32px;margin:-6px -10px -6px 0;display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:6px}}
+.rm:hover{{color:{INK}}}.rm:focus-visible{{outline:2px solid #6EA8FF}}
 .big{{font-size:32px;font-weight:700;letter-spacing:-0.02em}}
 .fix{{border:1px solid #23262D;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;font-size:14px;color:{MUTED}}}
 .fix b{{color:{INK};font-weight:600}}.fixrow{{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid {LINE};line-height:1.45}}
@@ -2740,7 +2743,7 @@ html,body{{overflow-anchor:none}}
 <button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check players or picks on either side below.</p>
 <div id="fix" style="max-width: 760px"></div>
-<div><button id="share" class="pill" style="display: none">Copy link to this trade</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button id="edit" class="pill" style="display: none; color: {INK}; border-color: #6EA8FF">Edit trade ↓</button><button id="share" class="pill" style="display: none">Copy link to this trade</button><button id="reset" class="pill" style="display: none">Start over</button><button id="back" class="pill" style="display: none">Bring the trade back</button></div>
 <div id="sticky" style="display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #1A1D24; border-top: 2px solid {INK};
 box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; font-weight: 500">
 <span id="sticky-text"></span><a href="#verdict" style="font-size: 14px; color: {INK}; background: #2A2E37; border-radius: 6px; padding: 8px 12px; text-decoration: none; white-space: nowrap">See the full verdict ↑</a></div>
@@ -2792,6 +2795,7 @@ const slots = () => $("tc").value ? ["a", "b", "c"] : ["a", "b"];
 const goes = (key, s) => {{ const d = DEST[key]; return $("tc").value && d && d !== s ? d : s === "a" ? "b" : "a"; }};
 const teamsNow = () => Object.fromEntries(slots().map(s => [s, $("t" + s).value]));
 let open3 = false;
+let touched = null, cleared = null;      // the last row changed (Edit trade goes back to it); the trade Start over took away
 function layout() {{
   const on = open3 || !!$("tc").value;
   $("cardc").style.display = on ? "" : "none"; $("add3").style.display = on ? "none" : "";
@@ -3137,8 +3141,10 @@ function calc() {{
     : by < 5 ? `About even: within ${{fmt(by)}} either way.`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
   showFix(sides, bad.length > 0, its, tm);
-  const list = (x, way) => its.filter(i => i[way === "get" ? "d" : "s"] === x.s).map(i => i.z.name
-    + (three ? ` <span style="color:{DIM};font-weight:400">${{way === "get" ? "from" : "to"}} ${{D.teams[tm[way === "get" ? i.s : i.d]].name}}</span>` : "")).join(", ") || "nothing";
+  const each = (x, way) => its.filter(i => i[way === "get" ? "d" : "s"] === x.s).map(i => [i, i.z.name
+    + (three ? ` <span style="color:{DIM};font-weight:400">${{way === "get" ? "from" : "to"}} ${{D.teams[tm[way === "get" ? i.s : i.d]].name}}</span>` : "")]);
+  const list = (x, way) => each(x, way).map(q => `<span style="display:block;text-align:right;line-height:1.5">${{q[1]}}</span>`).join("") || "nothing";
+  const gives = x => each(x, "give").map(([i, t]) => `<span class="gv"><span>${{t}}</span><button class="rm" data-s="${{i.s}}" data-k="${{i.k}}" aria-label="Take ${{i.z.name.replace(/<[^>]*>/g, "").replace(/"/g, "")}} out of the trade" title="Take out">×</button></span>`).join("") || "nothing";
   const notes = x => {{
     const un = x.get.filter(g => g.p && g.p.un).map(g => g.name), n = x.get.filter(g => g.p).length - x.give.filter(g => g.p).length;
     return [un.length ? `${{un.join(" and ")}} ${{un.length > 1 ? "haven’t" : "hasn’t"}} played enough to be rated, so ${{un.length > 1 ? "they count" : "he counts"}} for $0 here.` : "",
@@ -3159,13 +3165,14 @@ function calc() {{
   const card = x => `<div class="card"><div class="sub">${{x.T.name}}</div>
 <div class="big num" style="color:${{x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
 <div class="kv"><span>Gets</span><b>${{list(x, "get")}}</b></div>
-<div class="kv"><span>Gives</span><b>${{list(x, "give")}}</b></div>
+<div class="kv"><span>Gives</span><b>${{gives(x)}}</b></div>
 <div class="kv"><span>Value in / out</span><b class="num">${{fmt(sum(x.get, "val"), 1)}} / ${{fmt(sum(x.give, "val"), 1)}}</b></div>
 <div class="kv"><span>Salary in / out</span><b class="num">${{two(x.inn, x.out, " / ")}}</b></div>
 <div class="kv"><span>CBA check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "doesn’t work"}}</b></div>
 <div class="kv"><span>Payroll after</span><b class="num">${{fmt(payroll(x.t) - x.out + x.inn)}} <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn)}}</span></b></div>
 <div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}${{notes(x)}}</div>`;
   res.innerHTML = sides.map(card).join("");
+  res.querySelectorAll(".rm").forEach(el => el.onclick = () => {{ sel[el.dataset.s].delete(el.dataset.k); touched = el.dataset.k; drawAll(); calc(); }});
   $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : three && by >= 5 ? `<span style="font-size:16px">${{rank.map(x => `${{x.T.name}} <b>${{fmt(x.net, 1)}}</b>`).join(", ")}}</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
   saveLink();
   if (window.trackVerdict) trackVerdict();
@@ -3184,7 +3191,9 @@ function saveLink() {{
   for (const s of slots()) if (sel[s].size) u.set("g" + s, [...sel[s]].map(k => token(k) + ($("tc").value ? ">" + goes(k, s) : "")).join("|"));
   if (PW === 1) u.set("picks", "model");
   history.replaceState(null, "", "?" + u.toString());
-  $("share").style.display = slots().some(s => sel[s].size) ? "" : "none";
+  const any = slots().some(s => sel[s].size);
+  for (const id of ["edit", "share", "reset"]) $(id).style.display = any ? "" : "none";
+  $("back").style.display = !any && cleared ? "" : "none";
 }}
 function loadLink(q) {{
   const pk = (t, lab) => {{ const j = (D.picks[t] || []).findIndex(x => x[0] === lab); return j < 0 ? null : `k${{t}}|${{j}}`; }};
@@ -3221,10 +3230,22 @@ for (const s of ["a", "b", "c"]) $("t" + s).onchange = () => {{ sel[s].clear(); 
 // The verdict and the side-by-side sit above the lists and change size with every pick: scroll by the difference, so the
 // row just checked stays under the cursor. (The browser's own anchoring is off; Safari hasn't always had it.)
 let held = null;
+$("pick").addEventListener("change", ev => {{ cleared = null; if (ev.target.dataset.k) touched = ev.target.dataset.k; }}, true);
+$("edit").onclick = () => {{       // to the side still missing something, else the last row changed, else the top of the lists
+  const need = slots().find(s => !sel[s].size), row = !need && touched && [...$("pick").querySelectorAll("input[data-k]")].find(x => x.dataset.k === touched);
+  if (row) row.closest(".opt").scrollIntoView({{block: "center", behavior: "smooth"}});
+  else (need ? $("list" + need).closest("#pick > *") : $("pick")).scrollIntoView({{behavior: "smooth"}});
+}};
+$("reset").onclick = () => {{
+  cleared = {{sel: {{a: [...sel.a], b: [...sel.b], c: [...sel.c]}}, dest: {{...DEST}}, c: $("tc").value}};
+  for (const s of ["a", "b", "c"]) sel[s].clear();
+  touched = null; drawAll(); calc();
+}};
+$("back").onclick = () => {{ setTrade(cleared); cleared = null; drawAll(); calc(); }};
 $("pick").addEventListener("change", ev => {{ const c = ev.target.closest("#pick > *"); held = c && [c, c.getBoundingClientRect().top]; }}, true);
 $("pick").addEventListener("change", () => {{ if (held) scrollBy({{top: held[0].getBoundingClientRect().top - held[1], behavior: "instant"}}); held = null; }});
 $("add3b").onclick = () => {{ open3 = true; layout(); $("tc").focus(); }};
-$("rm3").onclick = () => {{ open3 = false; $("tc").value = ""; sel.c.clear(); drawAll(); calc(); }};
+$("rm3").onclick = () => {{ cleared = null; open3 = false; $("tc").value = ""; sel.c.clear(); drawAll(); calc(); }};
 const q = new URLSearchParams(location.search);
 $("ta").value = D.teams[q.get("a")] ? q.get("a") : "BKN"; $("tb").value = D.teams[q.get("b")] ? q.get("b") : "NOP";
 $("tc").value = D.teams[q.get("c")] ? q.get("c") : "";
