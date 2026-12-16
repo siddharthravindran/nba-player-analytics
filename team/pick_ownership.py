@@ -92,6 +92,46 @@ def _code(c):
     return CODES.get(c, c)
 
 
+# Trades since the RealGM table was saved: (date, team, draft, round, line to take out, line to put in), lines as RealGM writes
+# them ("" for none). One dated on or before the table's "fetched" day is skipped, so saving a fresh table retires them.
+TRADES_SINCE = [
+    # Dec 11, 2026, Nets-Pelicans (Hoops Rumors). If the 2027 NYK 1st doesn't convey, NOP gets two 2nds instead (2029 MEM,
+    # 2031 BKN); they're left with the Nets here.
+    ("2026-12-11", "BKN", 2027, 1, "NYK", "NYK 1-16"),
+    ("2026-12-11", "NOP", 2027, 1, "", "NYK 17-30"),
+    ("2026-12-11", "BKN", 2029, 1, "Least favorable of DAL, PHX and HOU", ""),
+    ("2026-12-11", "NOP", 2029, 1, "", "Least favorable of DAL, PHX and HOU"),
+    ("2026-12-11", "BKN", 2027, 2, "LAL if LAL conveys 1st round pick to UTH in 2027", ""),
+    ("2026-12-11", "NOP", 2027, 2, "", "LAL if LAL conveys 1st round pick to UTH in 2027"),
+    ("2026-12-11", "BKN", 2028, 2, "Own", ""),
+    ("2026-12-11", "NOP", 2028, 2, "", "BRK"),
+    # Dec 3, 2026, Suns-Pelicans (Hoops Rumors). Not entered: the swap rights on 2032 2nds that went with it.
+    ("2026-12-03", "NOP", 2033, 2, "Own", ""),
+    ("2026-12-03", "PHX", 2033, 2, "", "NOP"),
+]
+
+
+def _trades_since(out, fetched):
+    """TRADES_SINCE applied to the table. A line that isn't there any more is an error, not a silent miss."""
+    for date, team, year, rnd, take, put in TRADES_SINCE:
+        if fetched and date <= fetched:
+            continue
+        at = out.index[(out["TEAM"] == team) & (out["YEAR"] == year) & (out["ROUND"] == rnd)][0]
+        segs = out.at[at, "CELL"].split(" | ")
+        lines, n = segs[:-1], sum(int(x) for x in re.findall(r"\d+", segs[-1]))
+        if take:
+            hit = [i for i, x in enumerate(lines) if _clean(x).rstrip("; ") == take]
+            if len(hit) != 1:
+                raise ValueError(f"pick trade {date}: {team} {year} round {rnd} has no line '{take}'")
+            lines.pop(hit[0])
+            n -= 1
+        if put:
+            lines.append(put)
+            n += 1
+        out.at[at, "CELL"] = " | ".join([*lines, str(n)])
+    return out
+
+
 def load_realgm(path=PICKS_PATH):
     """The saved RealGM table: TEAM, YEAR, ROUND, CELL (one row per team, draft and round)."""
     d = json.load(open(path))
@@ -100,6 +140,7 @@ def load_realgm(path=PICKS_PATH):
         for rnd, cell in ((1, first), (2, second)):
             rows.append({"TEAM": NAMES[name], "YEAR": int(year), "ROUND": rnd, "CELL": cell.replace("\xa0", " ")})
     out = pd.DataFrame(rows)
+    out = _trades_since(out, d.get("fetched"))
     out.attrs["fetched"] = d.get("fetched")
     return out
 
