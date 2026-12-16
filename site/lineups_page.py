@@ -111,7 +111,7 @@ draw();
 
 
 def page(d, B, master):
-    x = table(d, B, master)
+    x = d["lineups"] if d.get("lineups") is not None else table(d, B, master)
     nk = B.A.norm_name
     idx, players = {}, []
     for l in x["PLAYERS"]:

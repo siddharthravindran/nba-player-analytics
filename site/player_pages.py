@@ -303,6 +303,12 @@ def player_page(d, B, key, who, ctx):
                       + _chart(series, B) + why_differ(races_now, B)
                       + f'<p class="foot"><a href="./" style="text-decoration: underline">Every award race</a>.</p></section>')
 
+    if d.get("lineups") is not None:
+        import lineup_cards as LC
+        card = LC.player_card(B, d["lineups"], name, t)
+        if card:
+            blocks.append(card)
+
     # contract
     if c is not None:
         yrs = ctx["years"].get(key)

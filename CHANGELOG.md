@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Lineups on the team and player pages:** a team's most-used fives and best pairs and trios; a player's numbers with each
+  teammate he's played enough beside.
+- **Trade machine:** for a player who has stepped away (Porzingis), it now says how much the most a buyout can take off
+  shrinks by the deadline. What he has left is counted by days of the season, as salaries are paid, not by games.
 - **Lineups (new, in the nav):** the best and worst pairs, trios, 4-man groups and 5-man lineups, by team or league-wide.
   Ranked by an adjusted net rating, which predicted the rest of five past seasons better than raw net rating did. Also
   sortable by net rating, offense, defense, minutes and results against expectations.

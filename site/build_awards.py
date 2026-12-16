@@ -38,6 +38,7 @@ from award_markets import award_market  # noqa: E402
 from player_ranking import fit_rating_model  # noqa: E402
 
 SEASON = "2026-27"
+SEASON_DATES = ("2026-10-20", "2027-04-11")      # the regular season's first and last days (NBA schedule)
 MVP_LINES = ["#6EA8FF", "#FFB547"]          # the race's top two today; everyone else is gray
 # the chart's races: tab id, label, history AWARD, what CHANCE is, accent (the leader's line, the tab, the section marks)
 RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
@@ -1943,6 +1944,10 @@ def team_page(d, t):
                   f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
                   + (f'<p class="foot">{e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.</p>' if tot else "") + "</section>")
 
+    if d.get("lineups") is not None:
+        import lineup_cards as LC
+        blocks.append(LC.team_card(sys.modules[__name__], d["lineups"], t))
+
     # picks
     pk = ((d.get("trade") or {}).get("picks") or {}).get(t) or []
     if pk:
@@ -2697,6 +2702,11 @@ def trade_page(d):
     t = d["trade"]
     data = json.dumps(t, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     h = "Build a trade"
+    from trade_deadline import DEADLINES
+    start, end = (pd.Timestamp(x) for x in SEASON_DATES)           # pay runs by the day: the share of it left today, and at the deadline
+    dl, now = pd.Timestamp(DEADLINES[SEASON]), pd.Timestamp(d["today"]) + pd.Timedelta(days=1)
+    left = lambda x: min(max(((end - x).days + 1) / ((end - start).days + 1), 0.0), 1.0)
+    SEASON_LEFT, DEADLINE_DAY = (left(now), left(dl) if now <= dl else 0.0), day(dl)
     sub = ("Pick two or three teams and what each sends. Every contract and pick is valued the way the contracts page values it, "
            "and the wins move with the players.")
     order = sorted(t["teams"], key=lambda x: t["teams"][x]["name"])
@@ -3169,13 +3179,14 @@ function calc() {{
   // a player who has stepped away offers only his cap number: what a buyout would have to take off to get his new team
   // under the tax or an apron (what he gives back comes off its payroll), against the salary he has left this season
   const buyout = x => x.get.filter(g => g.p && g.p.gone).map(g => {{
-    const pay = payroll(x.t) - x.out + x.inn, rest = g.p.sal * D.teams[g.p.team].left / 82;
+    const pay = payroll(x.t) - x.out + x.inn, rest = g.p.sal * {SEASON_LEFT[0]:.4f}, later = g.p.sal * {SEASON_LEFT[1]:.4f};
     const lines = [[C.apron2, "the 2nd apron"], [C.apron1, "the 1st apron"], [C.tax, "the luxury tax"]].filter(l => pay > l[0]);
     const m = v => "$" + v.toFixed(1) + "M", can = lines.filter(l => pay - l[0] <= rest);
     const txt = !lines.length ? `The ${{x.T.name}} would already be under the tax, so a buyout would save them only cash.`
       : can.length ? `To get the ${{x.T.name}} under ` + can.map(l => `${{l[1]}}, he’d have to give back ${{m(pay - l[0])}} in a buyout`).join("; under ") + `. He has about ${{m(rest)}} left this season, and he’d have to agree.`
       : `They’d be ${{m(pay - lines[lines.length - 1][0])}} over ${{lines[lines.length - 1][1]}}, more than a buyout could take off: he has about ${{m(rest)}} left this season.`;
-    return `<p class="sub" style="margin:0;line-height:1.5"><b style="color:{INK}">${{g.name}}</b> has stepped away and isn’t expected back, so he counts for $0 of value. ${{txt}}</p>`;
+    const wait = lines.length && later && later < rest - 0.5 ? ` What’s left is the most a buyout can take off, and it shrinks every day: about ${{m(later)}} by the {DEADLINE_DAY} deadline.` : "";
+    return `<p class="sub" style="margin:0;line-height:1.5"><b style="color:{INK}">${{g.name}}</b> has stepped away and isn’t expected back, so he counts for $0 of value. ${{txt}}${{wait}}</p>`;
   }}).join("");
   const card = x => `<div class="card"><div class="sub">${{x.T.name}}</div>
 <div class="big num" style="color:${{x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
@@ -3633,6 +3644,11 @@ def main():
         pages.append((out.with_name("trade.html"), trade_page(d)))
     if d.get("players") is not None:
         pages.append((out.with_name("players.html"), accent_names(players_page(d))))
+    try:                                             # once, for the team pages, the player pages and lineups.html
+        import lineups_page as LU
+        d["lineups"] = LU.table(d, me, pd.read_parquet(ROOT / "data" / "df_master_current.parquet"))
+    except Exception as ex:
+        print(f"⚠️ lineups left out ({type(ex).__name__}: {ex})")
     if d.get("standings") is not None and d.get("roster") is not None:
         for t in d["standings"]["TEAM"]:
             try:
@@ -3652,11 +3668,11 @@ def main():
             pages.append((out.with_name(CMP.FILE), CMP.page(d, me, master)))
         except Exception as ex:
             print(f"⚠️ comparison page left out ({type(ex).__name__}: {ex})")
-        try:
-            import lineups_page as LU
-            pages.append((out.with_name(LU.FILE), LU.page(d, me, master)))
-        except Exception as ex:
-            print(f"⚠️ lineups page left out ({type(ex).__name__}: {ex})")
+        if d.get("lineups") is not None:
+            try:
+                pages.append((out.with_name(LU.FILE), LU.page(d, me, master)))
+            except Exception as ex:
+                print(f"⚠️ lineups page left out ({type(ex).__name__}: {ex})")
     try:                                             # skill leaderboards: the hub and one page per skill
         import skills as SK
         sk_master = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
