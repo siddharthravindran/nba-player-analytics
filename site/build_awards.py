@@ -668,7 +668,7 @@ function draw(key) {
   seg.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => { pick[key] = b.dataset.ct; draw(key); syncTable(key); }));
   if (r.h) { document.getElementById('headline').textContent = r.h; document.getElementById('headsub').textContent = r.sub; }
   const ht = document.getElementById('herotrack');
-  if (ht) ht.innerHTML = r.track ? `Tested on seasons the model never saw: ${esc(r.track.charAt(0).toLowerCase() + r.track.slice(1))}. <a href="method.html#${key}" style="color: inherit; text-decoration: underline">How it's tested</a>` : '';
+  if (ht) ht.innerHTML = r.track ? `Tested on seasons the model never saw: <b>${esc(r.track.charAt(0).toLowerCase() + r.track.slice(1))}</b>. <a href="method.html#${key}" style="color: inherit; text-decoration: underline">How it's tested</a>` : '';
   const span = Math.max(1, r.days[r.days.length - 1]);
   const peak = Math.max(...r.series.flatMap((s) => s.vals));
   const top = [.1, .2, .4, .6, .8, 1].find((t) => t >= peak * 1.08) || 1;            // the axis fits the race
@@ -1144,7 +1144,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
             bits.append(f"they take {r.Player} instead, {ordinal(rk)[0] if rk else 'well down'} in {measure}"
                         + (f" after playing {int(gp[k])} of his team’s {int(team_games[k])} games" if gp.get(k, 99) < 0.8 * team_games.get(k, 0) else ""))
         tail = f"; and {more} more like these" if more else ""
-        paras.append(("Swaps." if swaps > 1 else "One swap.", _cap("; ".join(bits)) + tail + "."))
+        paras.append(("Swaps in the 15." if swaps > 1 else "One swap in the 15.", _cap("; ".join(bits)) + tail + "."))
     word = {"1st": "First", "2nd": "Second", "3rd": "Third"}
     picker = ('<div class="seg" role="group" aria-label="Team shown">'
               + "".join(f'<button class="segb{" on" if t == "1st" else ""}" data-tier="{t}" style="--tc: {TIER[t][0]}; --tb: {TIER[t][1]}">'
@@ -3450,6 +3450,7 @@ button.sort.on .arrow::after{content:"↓"}
 button.sort.on.up .arrow::after{content:"↑"}
 button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
 .signup-late{display:none}
+#herotrack b{color:#EEF0F3;font-weight:600}
 @media (max-width:600px){
 .signup-hero{display:none}
 .signup-late{display:block}
@@ -3480,7 +3481,7 @@ def hero_track(track, key):
     """The hero's credibility line: the shown race's record on seasons its model never saw."""
     if not track:
         return ""
-    return (f"Tested on seasons the model never saw: {e(track[0].lower() + track[1:])}. "
+    return (f"Tested on seasons the model never saw: <b>{e(track[0].lower() + track[1:])}</b>. "
             f'<a href="method.html#{key}" style="color: inherit; text-decoration: underline">How it\'s tested</a>')
 
 
@@ -3523,7 +3524,7 @@ def page(d):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · games through {day(d['today'])}</div>
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<p id="herotrack" style="margin: 0; font-size: 14px; line-height: 1.5; color: {DIM}">{hero_track(track_record("mvp", d["models"]["mvp"])[3] if "mvp" in d.get("models", {}) else "", "mvp")}</p>
+<p id="herotrack" style="margin: 0; font-size: 15px; line-height: 1.5; color: {MUTED}">{hero_track(track_record("mvp", d["models"]["mvp"])[3] if "mvp" in d.get("models", {}) else "", "mvp")}</p>
 {changes_strip(d)}
 <div class="signup-hero">{signup(compact=True)}</div>
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">

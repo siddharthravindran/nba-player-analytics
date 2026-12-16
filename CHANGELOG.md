@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Homepage:** how often the model has been right stands out under the headline; the All-NBA note says its swaps are about
+  who makes the 15 at all.
 - **Lineups page:** what "adjusted" means is now above the list, the headline follows the list you pick, shared surnames get
   an initial in 4- and 5-man groups, and it says how many teams have a 5-man lineup that qualifies.
 - **Contracts:** a player whose age is missing from the latest stats (Terance Mann) gets it from his last season; he was shown
