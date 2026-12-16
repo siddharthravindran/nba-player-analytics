@@ -168,7 +168,7 @@ def extras():
     }
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
-    jobs["copy data/ to iCloud"] = backup_data      # last, so it carries today's snapshot
+    jobs["back up data/ to GitHub"] = backup_data    # last, so it carries today's snapshot
     failed = set()
     for name, job in jobs.items():
         if name == "awards site" and "award snapshot" in failed:
@@ -185,8 +185,8 @@ def extras():
 
 
 def backup_data():
-    from health import backup_data as copy
-    copy()
+    from health import backup_to_github
+    backup_to_github()
 
 
 def award_snapshot():

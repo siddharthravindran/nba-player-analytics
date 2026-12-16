@@ -4,12 +4,16 @@ and a copy of data/ off this folder.
     notify(title, message)          a macOS notification, also written to logs/alerts.log
     check_snapshot(hist)            (errors, warnings) for today's award snapshot against the day before
     check_standings(standings)      (errors, warnings) for the projected standings
-    backup_data()                   copy data/ to iCloud Drive (rsync, nothing deleted there)
+    backup_to_github()              copy data/ to a private GitHub repo and push it (nightly)
+    backup_data()                   copy all of data/ to iCloud Drive (by hand only: macOS blocks background jobs there)
 
 An error holds the publish (the site keeps yesterday's page and you get a notification); a warning is published but
 still notifies, since a real game can move a race a lot. Why each check exists is beside it.
 """
+import os
+import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -17,6 +21,12 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 ALERTS = ROOT / "logs" / "alerts.log"
 BACKUP_TO = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "nba_data_vis_backup"
+BACKUP_REPO = Path.home() / "nba-data-backup"       # a clone of the private repo of the same name
+# never backed up there: dated copies of the master, superseded tables, scratch
+BACKUP_SKIP = ["df_master_current_backup*", "transposed_df_master*", "recompute_parts/", ".DS_Store", "*.tmp"]
+# big tables that can be downloaded again: a new copy only every BACKUP_SLOW_DAYS, since git keeps every version
+BACKUP_SLOW = ["df_master_current.parquet", "bbref_advanced.parquet", "matchups/*.parquet", "inside_the_game/*.parquet"]
+BACKUP_SLOW_DAYS = 30
 
 # what each race's chances add up to: winner races to 1, team races to their spots (5 a team)
 RACE_SUMS = {"MVP": 1, "Defensive Player of the Year": 1, "Rookie of the Year": 1, "Most Improved (win)": 1,
@@ -98,3 +108,38 @@ def backup_data():
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip()[:300] or f"rsync exit {r.returncode}")
     print(f"☁️ data/ copied to {dest}")
+
+
+def backup_to_github():
+    """Copy data/ to the private backup repo and push. Deletes nothing there, so a file lost here is still there; every
+    night's version of a changed file stays in the history."""
+    if not (BACKUP_REPO / ".git").exists():
+        raise RuntimeError(f"no clone of the backup repo at {BACKUP_REPO}")
+    src, dest = ROOT / "data", BACKUP_REPO / "data"
+    dest.mkdir(exist_ok=True)
+    excludes = [x for p in BACKUP_SKIP + [f"/{p}" for p in BACKUP_SLOW] for x in ("--exclude", p)]
+    run = lambda cmd, timeout=300: subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                                                  env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+
+    def must(cmd, timeout=300):
+        r = run(cmd, timeout)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.strip()[:300] or f"{cmd[0]} exit {r.returncode}")
+        return r.stdout
+
+    must(["rsync", "-a"] + excludes + [f"{src}/", f"{dest}/"])
+    for pattern in BACKUP_SLOW:
+        for f in src.glob(pattern):
+            to = dest / f.relative_to(src)
+            # copy2 keeps the file's own date, so this compares when each version was made
+            if not to.exists() or f.stat().st_mtime - to.stat().st_mtime > BACKUP_SLOW_DAYS * 86400:
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, to)
+    git = ["git", "-C", str(BACKUP_REPO)]
+    must(git + ["add", "-A", "data"])
+    changed = must(git + ["diff", "--cached", "--name-only"]).splitlines()
+    if changed:
+        must(git + ["commit", "-q", "-m", f"data: {time.strftime('%Y-%m-%d %H:%M')}"])
+    must(git + ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+                "push", "-q", "origin", "main"], timeout=1200)        # also sends a commit an earlier push missed
+    print(f"🔒 data/ backed up to GitHub ({len(changed)} files changed)")
