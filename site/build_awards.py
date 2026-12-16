@@ -162,6 +162,7 @@ def gather():
     )
     try:                                          # the players page: every rotation player by the rating model
         from player_ranking import rank_players
+        d["all_ratings"] = _quiet(rank_players, model, df, SEASON, min_min=5, min_gp=5)      # the lineups page: nearly everyone
         allp = _quiet(rank_players, model, df, SEASON, min_min=10.0, min_gp=1, by="WINS")
         team_g = allp.groupby("TEAM")["GP"].transform("max")       # a team's games so far: its most-used player's
         allp = allp[allp["GP"] >= np.ceil(team_g * PLAYERS_MIN_GP_SHARE)].reset_index(drop=True)
@@ -1391,6 +1392,18 @@ per game played (shown per 82), so minutes count but games missed don't.</p>
 (Basketball-Reference's BPM manages 0.86), and 17 of its top 20 were LEBRON's top 20. It learns to imitate LEBRON, so it
 shares LEBRON's blind spots, most of all defense that doesn't show up in the numbers.</p>
 </section>
+<section class="mcard" id="m-lineups">
+<h2>Lineups</h2>
+<p class="prose">A group's <b>net rating</b> is its points scored minus points allowed per 100 possessions together. Over a few
+hundred minutes that is still mostly luck, so the Lineups page ranks by an <b>adjusted</b> rating: what the players' own ratings and
+their team's results predict, moved toward the group's own net rating as its possessions pile up.</p>
+<p><span style="color: #EEF0F3">We tested it on the five seasons from 2021-22 to 2025-26, using each group's numbers through Dec 15,
+and its players' ratings from the season before, to predict the rest of its season.</span> The adjusted rating did better than raw net rating at every size: a correlation of 0.60 against
+0.53 for pairs, 0.53 against 0.42 for trios, 0.45 against 0.28 for 4-man groups and 0.37 against 0.25 for 5-man lineups. Even so, a
+5-man lineup's future is hard to call.</p>
+<p class="prose"><b>Vs. expected</b> is how far a group's results have been from that prediction. Little of it lasts: the tenth of groups
+furthest above expectations by Dec 15, by 9 to 18 points, were only 1.5 to 5 points above them the rest of the way.</p>
+</section>
 <section class="mcard" id="m-skills">
 <h2>Skill rankings</h2>
 <p class="prose">Each skill list ranks players by the <b>points a game they add over an average player on the same shots
@@ -1520,6 +1533,7 @@ def about_page(d):
              ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
              ("players.html", "Players", "every rotation player, ranked by the wins he adds per game played"),
              ("compare.html", "Compare", "any two players side by side: ratings, stats, shooting, skills, award chances and contracts"),
+             ("lineups.html", "Lineups", "the best and worst pairs, trios, 4-man groups and 5-man lineups, and which beat expectations"),
              ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and eight more, ranked"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
@@ -3340,7 +3354,7 @@ def nav(here):
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: center">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
-            f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
+            f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>')
 
 
@@ -3638,6 +3652,11 @@ def main():
             pages.append((out.with_name(CMP.FILE), CMP.page(d, me, master)))
         except Exception as ex:
             print(f"⚠️ comparison page left out ({type(ex).__name__}: {ex})")
+        try:
+            import lineups_page as LU
+            pages.append((out.with_name(LU.FILE), LU.page(d, me, master)))
+        except Exception as ex:
+            print(f"⚠️ lineups page left out ({type(ex).__name__}: {ex})")
     try:                                             # skill leaderboards: the hub and one page per skill
         import skills as SK
         sk_master = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
@@ -3782,7 +3801,7 @@ SHARE_JS = """<script>
 document.querySelectorAll('.share-btn').forEach(b => {
   const label = b.textContent;
   b.onclick = async () => {
-    const url = location.origin + location.pathname + location.hash;
+    const url = location.origin + location.pathname + (document.getElementById('lrows') ? location.search : '') + location.hash;   // the lineups page keeps its view
     const el = document.querySelector(b.dataset.from), text = el ? el.textContent.trim() : document.title;
     if (window.goatcounter && goatcounter.count) goatcounter.count({path: 'share' + location.pathname, title: 'share', event: true});
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
@@ -3800,7 +3819,7 @@ document.querySelectorAll('.share-btn').forEach(b => {
 def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
-    sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "contracts.html": "m-contracts",
+    sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
             "trade.html": "m-trades", "skills.html": "m-skills"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
@@ -3851,7 +3870,7 @@ def publish(out):
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
-                                                       out.with_name("players.html"), out.with_name("compare.html"), out.with_name("search.json"),
+                                                       out.with_name("players.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),

@@ -156,6 +156,7 @@ def save(df_master, keep_backups=None):
 
 def extras():
     """Tables that live beside the master. A failure here never affects the master."""
+    import lineups
     from inside_the_game import fetch_inside_the_game
     from monthly_splits import build_monthly
     from team_stats import build_team_data
@@ -166,6 +167,7 @@ def extras():
         "monthly teams": lambda: build_monthly([ACTIVE_SEASON], who="team", season_type=ACTIVE_SEASON_TYPE,
                                                force_refresh=True),
     }
+    jobs["lineups"] = lambda: lineups.refresh(GAME_DAY)
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
     jobs["back up data/ to GitHub"] = backup_data    # last, so it carries today's snapshot
