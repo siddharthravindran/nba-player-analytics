@@ -4,6 +4,12 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Payrolls, checked against all 30 teams' cap sheets:** 43 salaries corrected (De'Anthony Melton is $6.1M, not $5.5M), three
+  players added who had no salary listed (Quenton Jackson, Tristan Vukčević, Dylan Cardwell), and Nicolas Batum, who retired in
+  September, is off the Clippers' books.
+- **Trade machine:** the aprons and hard caps now count bonuses a player isn't expected to earn, as the league does. That puts
+  Denver over the second apron and leaves Golden State $348K under its hard cap, not $1.4M. Cleveland is hard-capped at the
+  first apron, not the second, with $45K to spare. "Payroll after" is explained at the bottom of the page.
 - **Injuries:** Zach LaVine, Jaren Jackson Jr., Tobias Harris and Jerami Grant are back, so they no longer count as out. New
   estimates for Caleb Wilson (8 games), Cameron Boozer (5) and Jrue Holiday (3). From now on a player stops counting as out
   on his own once he plays again.

@@ -447,7 +447,31 @@ def _fix_contracts(df):
         df.loc[(df["BBR_ID"] == bbr_id) & (df["SEASON"] == season), "OPTION"] = option
     for (bbr_id, season), dollars in SALARY_FIXES.items():
         df.loc[(df["BBR_ID"] == bbr_id) & (df["SEASON"] == season), "Salary"] = dollars
-    return df
+    return _cap_fixes(df)
+
+
+def _cap_fixes(df):
+    """cap_fixes.py applied: this season's salaries the page has wrong, players and dead money it leaves out, and players
+    it still lists who are gone. Only while the page is on that season."""
+    import cap_fixes as F
+    if df["SEASON"].min() != F.SEASON:
+        return df
+    now = df["SEASON"] == F.SEASON
+    df["Salary"] = df["Salary"].where(~now, df["Player"].map(F.SALARIES).fillna(df["Salary"])).astype(int)
+    for player, team in F.GONE:
+        df = df[~((df["Player"] == player) & (df["Tm"] == team))]
+    have, rows = set(df["BBR_ID"]), []
+    for bbr_id, player, team, years in F.MISSING:
+        if bbr_id not in have:
+            rows += [{"BBR_ID": bbr_id, "SEASON": s, "Player": player, "Tm": team, "Salary": v, "OPTION": o,
+                      "name_key": name_key(player), "DEAD": False} for s, (v, o) in years.items()]
+    for player, team, dollars in F.DEAD_MONEY:
+        k = f"{name_key(player)} waived {team.lower()}"
+        if k not in set(df["name_key"]):
+            rows.append({"BBR_ID": f"{k}:{team}", "SEASON": F.SEASON, "Player": f"{player} (waived)", "Tm": team, "Salary": dollars,
+                         "OPTION": "", "name_key": k, "DEAD": True})
+    return pd.concat([df, pd.DataFrame(rows)], ignore_index=True).sort_values(["SEASON", "Salary"], ascending=[True, False]
+                                                                              ).reset_index(drop=True)
 
 
 def fetch_contract_years(force=False, max_age_days=7):

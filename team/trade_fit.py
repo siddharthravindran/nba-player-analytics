@@ -113,11 +113,11 @@ CAP_GROWTH = 0.07
 
 # Hard caps for 2026-27: a team that triggered one can't go above that apron at any point this season, trades included.
 # Hoops Rumors' list (July 10, 2026), plus GSW and HOU at the second apron for the taxpayer MLE (Bleacher Report).
-# Dec 16, 2026, from the trackers (Spotrac's opening-night list, SalarySwish, JJNBA): added TOR, and where they disagree NOP
-# (first, two of three), MIN and CLE (second, the looser reading). Moves since then aren't tracked: update by hand.
-HARD_CAPS = {**{t: "first" for t in ("ATL", "BOS", "CHA", "CHI", "DAL", "DET", "IND", "LAC", "LAL", "MEM", "MIA", "MIL",
+# Dec 16, 2026: checked against Hoops Rumors' list as it stands now (TOR, NOP and CLE at the first; MIN at the second) and the
+# cap sheets. CLE got there with the Peyton Watson sign-and-trade and has $45K of room. Update by hand after a move.
+HARD_CAPS = {**{t: "first" for t in ("ATL", "BOS", "CHA", "CHI", "CLE", "DAL", "DET", "IND", "LAC", "LAL", "MEM", "MIA", "MIL",
                                      "NOP", "PHI", "POR", "SAC", "SAS", "TOR", "UTA", "WAS")},
-             **{t: "second" for t in ("PHX", "GSW", "HOU", "MIN", "CLE")}}
+             **{t: "second" for t in ("PHX", "GSW", "HOU", "MIN")}}
 
 
 def tax_bill(payroll_m, line_m=TAX_M, bracket_m=BRACKET_M, repeater=False):
