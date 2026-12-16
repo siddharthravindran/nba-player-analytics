@@ -290,6 +290,7 @@ def _fold(x):
 
 # Player pages, the name links to them and the nav's search: off until they're reviewed (--players builds them anyway)
 PLAYER_PAGES = True
+PLAYER_EXTRA = {}           # the ones with stats only (no rating, no contract), for the search box
 PLAYER_FILES = {}           # norm_name -> players/<name>.html, filled in main() before any page is written
 
 
@@ -3362,6 +3363,8 @@ def search_index(d):
                 k = A.norm_name(getattr(r, col))
                 if k in PLAYER_FILES and k not in names:
                     names[k] = [accent_names(show(getattr(r, col))), PLAYER_FILES[k], r.TEAM]
+    for k, who in PLAYER_EXTRA.items():
+        names.setdefault(k, [accent_names(show(who["name"])), PLAYER_FILES[k], who["team"]])
     rows = list(names.values()) + [[team_name(t), team_file(t), "team"] for t in _ALL_TEAMS]
     return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
 
@@ -3667,6 +3670,7 @@ def main():
         NAV_ON[0] = True
         for k, who in PP.roster(d, me).items():
             PLAYER_FILES[k] = PP.page_path(show(who["name"]))
+            PLAYER_EXTRA.update({k: who} if who.get("extra") else {})
     pages = [(out, accent_names(page(d))), (out.with_name("method.html"), accent_names(method_page(d))),
              (out.with_name("about.html"), about_page(d))]
     if d.get("contracts") is not None:

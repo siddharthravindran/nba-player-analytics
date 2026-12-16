@@ -75,6 +75,8 @@ def data(d, B, master):
     num = lambda v, k=3: None if v is None or pd.isna(v) else round(float(v), k)
     players = []
     for key, who in PP.roster(d, B).items():
+        if who.get("extra"):                         # stats only: no rating or contract to compare
+            continue
         v, q = {}, {}
         rated = key in p.index
         src = p.loc[key].to_dict() if rated else {}

@@ -1,4 +1,5 @@
-"""One page per player: everyone under contract, plus any rated rotation player without one (two-way deals).
+"""One page per player: everyone under contract, every rated rotation player, and anyone else who has played this season
+(rookies and two-way players below the rating's minutes cutoff).
 
 players/<name>.html (victor-wembanyama.html): a headline from his most notable number, the award races he's in and
 how his chances moved, the rating model's numbers, his contract year by year and what it's worth, and a short
@@ -36,7 +37,7 @@ def page_path(name):
 
 def roster(d, B):
     """Everyone who gets a page: {norm_name: dict(name, team)}. Contracts first (their team is where he's paid now),
-    then rated players with no contract row."""
+    then rated players with no contract row, then anyone else who has played this season (extra=True: stats only)."""
     out = {}
     c = d.get("contracts")
     if c is not None:
@@ -46,6 +47,9 @@ def roster(d, B):
     if p is not None:
         for r in p.itertuples():
             out.setdefault(B.A.norm_name(r.Player), dict(name=r.Player, team=r.TEAM))
+    m = pd.read_parquet(B.ROOT / "data" / "df_master_current.parquet", columns=["PLAYER_NAME", "TEAM_ABBREVIATION", "SEASON", "SEASON_TYPE", "GP"])
+    for r in m[(m["SEASON"] == B.SEASON) & (m["SEASON_TYPE"] == "Regular Season") & (m["GP"] > 0)].itertuples():
+        out.setdefault(B.A.norm_name(r.PLAYER_NAME), dict(name=r.PLAYER_NAME, team=r.TEAM_ABBREVIATION, gp=int(r.GP), extra=True))
     # two names that fold to one file (never seen, but a duplicate file would hide a player): keep the first
     seen, keep = set(), {}
     for k, v in out.items():
@@ -254,6 +258,8 @@ def player_page(d, B, key, who, ctx):
         head = f"{disp} rates {B.signed(r['RATING'])}, {B.ordinal(ctx['rating_rank'][key])[0]} of {ctx['n_rated']} rotation players"
     elif c is not None:
         head = f"{disp} is under contract with the {tname} through {c['THROUGH']}"
+    elif who.get("gp"):                              # played for, not plays for: he may have been waived since
+        head = f"{disp} has played {who['gp']} game{'s' if who['gp'] != 1 else ''} for the {tname} this season"
     else:
         head = f"{disp} · {tname}"
 
@@ -360,7 +366,8 @@ def player_page(d, B, key, who, ctx):
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')
     links.append('<a href="players.html" style="text-decoration: underline">Every player</a>')
-    links.append(f'<a href="compare.html?a={slug(disp)}" style="text-decoration: underline">Compare {B.e(last)} with anyone</a>')
+    if not who.get("extra"):
+        links.append(f'<a href="compare.html?a={slug(disp)}" style="text-decoration: underline">Compare {B.e(last)} with anyone</a>')
     links.append(B.share_button())
     # the share card: rating, wins added, his best award chance, contract value
     card_tiles = []
