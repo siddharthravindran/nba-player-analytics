@@ -1705,6 +1705,17 @@ def team_name(abbr):
     return TEAM_NAMES.get(abbr, abbr)
 
 
+STANDINGS_ACCENT = "#4ADE80"
+
+
+def standings_script(specs):
+    """Save image for each conference's projected standings (top_image.js, all fifteen teams)."""
+    t = json.dumps(specs, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return (f"<script>{top_js()}\nconst CONF_IMG = {t};\n"
+            "['East', 'West'].forEach((c) => { const b = document.getElementById('save' + c); if (b) b.onclick = function () { "
+            "saveButton(this, 'standings', () => [topImage(CONF_IMG[c]), c.toLowerCase() + '-projected-standings.png']); }; });</script>")
+
+
 def standings_page(d):
     """Each conference in projected order: record now, projected final record (wins rounded, losses to 82), the 80%
     range of wins, and the chance of the playoffs (top six or through the play-in) and the title."""
@@ -1712,11 +1723,19 @@ def standings_page(d):
     _ALL_TEAMS[:] = list(s["TEAM"])
     s["PW"] = np.floor(s["PROJ_W"] + 0.5).astype(int)                 # halves round up (60.5 -> 61; Python's round gives 60)
     s["PL"] = 82 - s["PW"]
-    blocks, heads = [], {}
+    blocks, heads, specs = [], {}, {}
     cols = "20px minmax(0, 1fr) 50px 66px 52px 60px 40px"
     for conf in ("East", "West"):
         c = s[s["CONF"] == conf].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
         heads[conf] = c.iloc[0]
+        top = c.iloc[0]
+        specs[conf] = dict(race=f"{conf} · projected standings", accent=STANDINGS_ACCENT, through=f"Games through {day(d['today'])}",
+                           head=f"The {team_name(top['TEAM'])} are headed for the {conf}'s best record",
+                           sub="Projected final record, from how each team has played and who it has. "
+                               "Playoffs: the chance of a top-six seed or getting through the play-in.",
+                           unit="Projected", cols=["Now", "Playoffs"], flat=False,
+                           rows=[dict(name=team_name(r["TEAM"]), team="", v=f"{r['PW']}–{r['PL']}", val=round(float(r["PROJ_W"]), 2),
+                                      more=[f"{r['W']}–{r['L']}", pct(r["PLAYOFFS"])[0]]) for _, r in c.iterrows()])
         rows = ""
         for i, r in c.iterrows():
             seed = i + 1
@@ -1733,7 +1752,9 @@ def standings_page(d):
         head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
                 f'<span role="columnheader">Team</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
                 for h in ("Now", "Projected", "Range", "Playoffs", "Title")) + "</div>")
-        blocks.append(f'<div class="card">{section_head(conf, "Projected order: a line after 6th (straight to the playoffs) and 10th (the play-in)")}'
+        blocks.append(f'<div class="card"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
+                      f'{section_head(conf, "Projected order: a line after 6th (straight to the playoffs) and 10th (the play-in)")}'
+                      f'{save_button("save" + conf)}</div>'
                       f'<div role="table" class="tbl tst" aria-label="{conf} standings projection">{head}{rows}</div></div>')
     ck = d.get("standings_check") or {}
     check_p = (f'<p><span style="color: {INK}">How good is it.</span> Frozen at this point of past seasons, it missed teams\' final '
@@ -1782,6 +1803,7 @@ Playoffs counts the top six and the play-in winners. Click a team for its own pa
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Games from NBA.com; injuries from Basketball-Reference's injury report. Games through {day(d['today'])}.</footer>
 </div></div>
+{standings_script(specs)}
 </body>
 </html>
 """
