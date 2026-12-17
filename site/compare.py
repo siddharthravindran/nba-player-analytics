@@ -131,6 +131,7 @@ CSS = """
 .ctry{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.ctry::-webkit-scrollbar{display:none}.ctry .pill{white-space:nowrap;flex:none}
 .cmp{max-width:720px;display:flex;flex-direction:column}
 .chead{position:sticky;top:0;z-index:10;background:#0C0D10;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 0;border-bottom:1px solid #23262D}
+@media (min-width:900px){.chead{top:52px}}
 .chead>div{min-width:0}.chead>div:last-child{text-align:right}.chead a{font-size:17px;font-weight:700;color:#EEF0F3}.chead .key{width:22px;height:4px;border-radius:2px;margin:0 0 6px;display:block}
 .chead>div:last-child .key{margin-left:auto}
 .cgrp{padding:26px 0 6px;display:flex;flex-direction:column;gap:3px}

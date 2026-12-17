@@ -4,6 +4,14 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Betting market, fixed:** outside MVP, few people are betting on awards, and the placeholder prices on everyone else were
+  watering down the real ones (Wembanyama's Defensive Player price is 77%, not the 46% we showed; Davion Mitchell's Most
+  Improved price is 32%, not 24%). Now only prices with real betting behind them are shown, and Sixth Man has no market
+  column until there is one.
+- **Save image (award races):** the same button on the awards chart: the top five, how far each has moved in a week, and the
+  season so far.
+- **Labels:** the trade page shows payroll and wins to one decimal, like its picture; player pages say "Rating this season";
+  the method page defines payroll; the menu stays in view on computers.
 - **Save image (trade machine):** turns the trade on screen into a picture to post: who gets whom, value, projected wins, payroll
   and whether it passes the cap check. The headline says what the trade does, so when a team wins on value without getting
   better, it says that.

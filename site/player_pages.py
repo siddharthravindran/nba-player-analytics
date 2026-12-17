@@ -290,7 +290,7 @@ def player_page(d, B, key, who, ctx):
     # tiles
     tiles = []
     if r is not None:
-        tiles.append(_tile("Rating", B.signed(r["RATING"]), f"{B.ordinal(ctx['rating_rank'][key])[0]} of {ctx['n_rated']}", B=B))
+        tiles.append(_tile("Rating this season", B.signed(r["RATING"]), f"{B.ordinal(ctx['rating_rank'][key])[0]} of {ctx['n_rated']}", B=B))
         tiles.append(_tile("Offense / defense", f"{B.signed(r['O_RATING'])} / {B.signed(r['D_RATING'])}", "points per 100 vs average", B=B))
         tiles.append(_tile("Wins added", B.one(r['WINS']), f"{B.one(r['WINS'] / max(r['GP'], 1) * 82)} per 82 played, {B.ordinal(ctx['wpg_rank'][key])[0]}", B=B))
     if c is not None:

@@ -89,10 +89,10 @@ function tradeHead(sides, ok, money) {
   const rank = [...sides].sort((a, b) => b.net - a.net), w = rank[0], by = Math.max(...sides.map(x => Math.abs(x.net))), up = sides.filter(x => x.dw >= 0.5);
   if (sides.length > 2) return by < 5 ? "A three-team trade that’s about even" : `The ${w.name} gain the most in this three-team trade`;
   const l = rank[1];
-  if (by < 5) return up.length === 2 ? "An even trade that makes both teams better" : up.length ? `Even on value, but the ${up[0].name} get better this season` : "An even trade that makes neither team better";
+  if (by < 5) return up.length === 2 ? "An even trade that makes both teams better" : up.length ? `Even on value, but the ${up[0].name} get better now` : "An even trade that makes neither team better";
   if (w.dw >= 0.5) return `The ${w.name} win this trade by ${money(by)} of value`;
-  if (l.dw >= 0.5) return `The ${w.name} win on value, but the ${l.name} get better this season`;
-  return w.dw <= -0.5 ? `The ${w.name} win the trade, but it makes them worse this season` : `The ${w.name} win the trade, but it doesn’t make them better`;
+  if (l.dw >= 0.5) return `The ${w.name} win on value, but the ${l.name} get better now`;
+  return w.dw <= -0.5 ? `The ${w.name} win the trade, but it makes them worse now` : `The ${w.name} win the trade, but it doesn’t make them better`;
 }
 // "Warriors' 2027 1st, top-14 protected (53% it conveys; otherwise nothing)" -> the pick, and the rest as its small print
 function splitPick(n) {

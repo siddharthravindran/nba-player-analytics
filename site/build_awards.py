@@ -34,7 +34,7 @@ SITE_URL = "https://nothingbutnumbers.net/"
 sys.path.insert(0, str(ROOT))
 import nba_paths  # noqa: E402,F401  (awards, ratings and pipeline folders)
 import awards as A  # noqa: E402
-from award_markets import award_market  # noqa: E402
+from award_markets import THIN_VOLUME, award_market  # noqa: E402
 from player_ranking import fit_rating_model  # noqa: E402
 
 SEASON = "2026-27"
@@ -85,8 +85,14 @@ def _quiet(f, *a, **k):
         return f(*a, **k)
 
 
+REAL_QUOTE = 0.35        # thin markets: a price counts when its bid-ask gap is at most this share of it
+
+
 def _market(award):
-    """{normalized name: chance}, and the day it was priced. A failed fetch falls back to the newest saved copy."""
+    """{normalized name: chance}, and the day it was priced. A failed fetch falls back to the newest saved copy.
+    In a thin market (all but MVP so far) most players have only placeholder quotes (2 cents, bid 0.2, ask 4.8). Scaling the
+    prices to add up to 1 then lets dozens of those water down the real ones (Wembanyama's DPOY: 77 cents, shown as 46%).
+    So there, only prices someone is really quoting count (REAL_QUOTE), as they are, and the rest show a dash."""
     try:
         m = award_market(award, SEASON)
     except Exception:
@@ -95,6 +101,8 @@ def _market(award):
             return {}, None
         m = pd.read_parquet(saved[-1])
     day = pd.Timestamp(m["FETCHED"].max()).tz_convert("America/Los_Angeles")
+    if m["VOLUME"].sum() < THIN_VOLUME:
+        m = m[(m["ASK"] - m["BID"]) <= REAL_QUOTE * m["PRICE"]].assign(MARKET=lambda x: x["PRICE"])
     return dict(zip(m["Player"].map(A.norm_name), m["MARKET"])), day
 
 
@@ -588,6 +596,10 @@ def conference_views(d, wide, teams, label, hl):
     return views or None
 
 
+IMAGE_RACES = {"mvp": "Most Valuable Player", "roy": "Rookie of the Year", "mip": "Most Improved Player", "dpoy": "Defensive Player of the Year",
+               "smoy": "Sixth Man of the Year", "coy": "Coach of the Year", "clutch": "Clutch Player of the Year"}    # one-winner races get a Save image button
+
+
 def race_data(d, heads=None):
     """Every tab's chart: the five highest today, each with a value per saved day, and today's top eight."""
     import json
@@ -644,6 +656,9 @@ def race_data(d, heads=None):
                         days=[(t - first).days for t in wide.index], labels=[day(t) for t in wide.index],
                         series=[dict(name=show(p), vals=[round(float(v), 4) for v in wide[p]]) for p in latest.index[:5]],
                         today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(v), 4)) for p, v in latest.head(8).items()])
+        mk = d.get("markets", {}).get(key, ({},))[0]
+        real = {show(p): round(float(mk[A.norm_name(p)]), 4) for p in latest.index[:5] if A.norm_name(p) in mk}
+        out[key].update(full=IMAGE_RACES.get(key), mk=real if len(real) >= 3 else None)     # for Save image: no market column for one price
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -710,6 +725,7 @@ function draw(key) {
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   document.getElementById('chart-svg').innerHTML = g;
   current = key;
+  document.getElementById('saverace').hidden = !r.full;
   document.getElementById('chart-svg').setAttribute('aria-label', `${r.label} ${r.what}, ${r.labels[0]} to ${r.labels[r.labels.length - 1]}`);
   document.getElementById('chart-title').textContent = `${r.label} · ${r.what}, day by day`;
   const gaps = r.days.some((t, i) => i && t - r.days[i - 1] > 2);
@@ -740,6 +756,15 @@ function draw(key) {
 }
 // hover: a guide at the nearest saved day and a box with every line's value then
 let current = 'mvp';
+// Save image: the race on screen as a picture (award_image.js), with each player's move over the last week
+function raceCanvas() {
+  const r = view, n = r.days.length - 1, ago = r.days.reduce((a, t, i) => t <= r.days[n] - 7 ? i : a, 0), was = {};
+  r.series.forEach((s) => { was[s.name] = s.vals[ago]; });
+  return awardImage({race: r.full, head: r.h, accent: r.accent, through: 'Games through __THROUGH__', market: !!r.mk, since: r.labels[ago], start: r.start, days: r.days,
+    rows: r.today.slice(0, 5).map((p) => ({name: p.name, team: p.team, v: p.v, was: was[p.name], market: r.mk ? r.mk[p.name] : null})),
+    series: r.series.slice(0, 2).map((s) => ({name: s.name, short: lastName(s.name).replace(/ (Jr\.|Sr\.|II|III|IV)$/, ''), vals: s.vals}))});
+}
+document.getElementById('saverace').onclick = (ev) => saveButton(ev.currentTarget, 'award', () => [raceCanvas(), current + '-race.png']);
 const svgEl = document.getElementById('chart-svg'), tip = document.getElementById('tip');
 function hover(ev) {
   const r = view; if (!r) return;
@@ -939,12 +964,15 @@ def mip_table(d):
     rows = []
     for _, r in p.iterrows():
         k = A.norm_name(r["Player"])
-        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_PCT"] / 100), pct(market.get(k)), ordinal(des.get(k))], "", "#1A1C21"))
+        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_PCT"] / 100)] + ([pct(market.get(k))] if market else []) + [ordinal(des.get(k))], "", "#1A1C21"))
     ours, = p["Player"].head(1)
     mk = max(market, key=market.get) if market else None
     mk_name = next((n for n in d["mip"]["Player"] if A.norm_name(n) == mk), mk)
     best = d["mip_des"].iloc[0]["Player"]
-    if ours == mk_name == best:
+    if not market:
+        paras = [("Same answer twice.", f"{ours} leads both our voter model and the deserving ranking.")] if ours == best else [
+            ("Two different answers.", f"Our voter model favors {ours}, but {best} has improved most.")]
+    elif ours == mk_name == best:
         paras = [("Everyone agrees on the favorite.", f"{ours} leads our voter model, the market and the deserving ranking.")]
     elif ours == mk_name:
         paras = [("Voters and the market agree.", f"Both favor {ours}, but {best} has improved most.")]
@@ -956,7 +984,8 @@ def mip_table(d):
     paras.append(("How improvement is measured.",
                   "Both of our models compare a player with his best of the last three seasons, not just last season, "
                   "so a bounce-back from a down or short year doesn’t count as a breakout."))
-    return table("Most Improved", "t3", "minmax(0, 1fr) 64px 64px 76px", ["Voters", "Market", "Deserving"], rows,
+    return table("Most Improved", "t3", "minmax(0, 1fr) 64px 64px 76px" if market else "minmax(0, 1fr) 64px 76px",
+                 ["Voters"] + (["Market"] if market else []) + ["Deserving"], rows,
                  sortable=True, accent=ACCENT["mip"]), notes(
         paras, "A dash under Deserving: under 1,000 minutes in his last full season, so there’s nothing to measure from.")
 
@@ -975,12 +1004,15 @@ def smoy_table(d):
     for _, r in p.iterrows():
         k = A.norm_name(r["Player"])
         bench = (f'{int(r["BENCH_GP"])}/{int(r["GP"])}', INK if r["BENCH_GP"] > r["GP"] / 2 else DIM, float(r["BENCH_GP"] / max(r["GP"], 1)), None)
-        rows.append((r["Player"], r["TEAM"], [pct(r["CHANCE"]), pct(market.get(k)), ordinal(rank.get(k)), bench], "", "#1A1C21"))
+        rows.append((r["Player"], r["TEAM"], [pct(r["CHANCE"])] + ([pct(market.get(k))] if market else []) + [ordinal(rank.get(k)), bench], "", "#1A1C21"))
     ours = p["Player"].iloc[0]
     mk = max(market, key=market.get) if market else None
     mk_name = next((n for n in d["smoy"]["Player"] if A.norm_name(n) == mk), mk)
     best = des.iloc[0]["Player"]
-    if ours == mk_name == best:
+    if not market:
+        paras = [("Same answer twice.", f"{ours} leads both our voter model and the deserving ranking.")] if ours == best else [
+            ("Two different answers.", f"Our voter model favors {ours}, but {best} has done the most off the bench.")]
+    elif ours == mk_name == best:
         paras = [("Everyone agrees on the favorite.", f"{ours} leads our voter model, the market and the deserving ranking.")]
     elif ours == mk_name:
         paras = [("Voters and the market agree.", f"Both favor {ours}, but {best} has done the most off the bench.")]
@@ -992,7 +1024,10 @@ def smoy_table(d):
     if top < 0.25:
         paras.append(("Nobody has a grip on it.", f"The favorite is at {short(top)}. Sixth Man voters lean on scoring and team "
                       "record, and both are still noisy a month in."))
-    return table("Sixth Man", "t4", "minmax(0, 1fr) 64px 64px 76px 64px", ["Voters", "Market", "Deserving", "Bench"], rows,
+    if not market:
+        paras.append(("No betting market yet.", "Almost nobody is betting on this award, so there’s no real price to compare with."))
+    return table("Sixth Man", "t4", "minmax(0, 1fr) 64px 64px 76px 64px" if market else "minmax(0, 1fr) 64px 76px 64px",
+                 ["Voters"] + (["Market"] if market else []) + ["Deserving", "Bench"], rows,
                  sortable=True, accent=ACCENT["smoy"]), notes(
         paras, "Bench is games off the bench of games played; to qualify he has to come off the bench more often than he "
                "starts. Deserving ranks wins added in bench minutes (" + wins_line(des, "BENCH_VALUE") + ").")
@@ -1010,7 +1045,7 @@ def dpoy_table(d):
     rows = []
     for _, r in p.iterrows():
         k = A.norm_name(r["Player"])
-        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_CHANCE"]), pct(market.get(k)), ordinal(rank.get(k)), ordinal(asg.get(k))], "", "#1A1C21"))
+        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_CHANCE"])] + ([pct(market.get(k))] if market else []) + [ordinal(rank.get(k)), ordinal(asg.get(k))], "", "#1A1C21"))
     top = des.iloc[0]
     leads = [lab for c, lab in (("ADVANCED_RANK", "advanced numbers"), ("DEFENDED_RANK", "opponent shooting"),
                                 ("ACTIVITY_RANK", "activity"), ("ASSIGNMENT_RANK", "assignment")) if top[c] == 1]
@@ -1020,8 +1055,8 @@ def dpoy_table(d):
     if leads:
         paras.append((f"{top['Player']} deserves it most.",
                       "He leads the league in " + (", ".join(leads[:-1]) + " and " + leads[-1] if len(leads) > 1 else leads[0]) + "."))
-    return table("Defensive Player of the Year", "t4", "minmax(0, 1fr) 56px 56px 72px 80px",
-                 ["Voters", "Market", "Deserving", "Assignment"], rows, sortable=True, accent=ACCENT["dpoy"]), notes(paras)
+    return table("Defensive Player of the Year", "t4", "minmax(0, 1fr) 56px 56px 72px 80px" if market else "minmax(0, 1fr) 56px 72px 80px",
+                 ["Voters"] + (["Market"] if market else []) + ["Deserving", "Assignment"], rows, sortable=True, accent=ACCENT["dpoy"]), notes(paras)
 
 
 # ---------------------------------------------------------------- Coach of the Year
@@ -1463,6 +1498,8 @@ wins move with the players.</p>
 apron can't take back more than they send), the hard cap a team takes on by using certain exceptions, the second apron's limits (no combining salaries,
 and its future first frozen), and the Stepien rule (no team without a first-round pick in two drafts in a row). It
 doesn't model trade exceptions, cap holds, sign-and-trades or no-trade clauses.</p>
+<p class="prose"><b>Payroll</b> is this season's salaries, money owed to waived players included; the cap and the tax go by it. The
+aprons and hard caps also count bonuses a player isn't expected to earn, so a team's number for the aprons can be higher.</p>
 <p><span style="color: #EEF0F3">Priced the way it would have been at the time, 348 real trades from 2020 to 2026 came out even
 on average: no lean toward either side.</span> But a single verdict is typically off by about $20M, so read close
 calls as close. It values picks above what teams pay for them, by about $9M in a pick-heavy deal.</p>
@@ -2148,7 +2185,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 times his minutes. A great 22 minutes a night counts for less than a good 35, and a player who has been hurt is judged on the
 games he played.</p>
 <p><span style="color: {INK}">Rating.</span> Points per 100 possessions the player adds over an average player, from a model
-trained to match LEBRON, a published impact metric, using box score, tracking, hustle and on/off stats. Off and Def split it
+trained to match LEBRON, a published impact metric, on this season so far (a team page's "Proj. rating" is what we expect from here), using box score, tracking, hustle and on/off stats. Off and Def split it
 into the two ends. It's this site's player model: the standings projection, the contract values and the award models all
 start from it.</p>
 <p><span style="color: {INK}">Wins.</span> Wins added so far, so games missed do count here.</p>
@@ -2736,7 +2773,7 @@ def trade_page(d):
     dl, now = pd.Timestamp(DEADLINES[SEASON]), pd.Timestamp(d["today"]) + pd.Timedelta(days=1)
     left = lambda x: min(max(((end - x).days + 1) / ((end - start).days + 1), 0.0), 1.0)
     SEASON_LEFT, DEADLINE_DAY = (left(now), left(dl) if now <= dl else 0.0), day(dl)
-    sub = ("Pick two or three teams and what each sends. Every contract and pick is valued the way the contracts page values it, "
+    sub = ("Pick two or three teams and what each sends. Every contract and pick is valued from today on: what it's worth minus what's owed, "
            "and the wins move with the players.")
     order = sorted(t["teams"], key=lambda x: t["teams"][x]["name"])
     opts = "".join(f'<option value="{x}">{e(t["teams"][x]["name"])}</option>' for x in order)
@@ -3235,10 +3272,10 @@ function calc() {{
 <div class="kv"><span>Value in / out</span><b class="num">${{fmt(sum(x.get, "val"), 1)}} / ${{fmt(sum(x.give, "val"), 1)}}</b></div>
 <div class="kv"><span>Salary in / out</span><b class="num">${{two(x.inn, x.out, " / ")}}</b></div>
 <div class="kv"><span>CBA check</span><b style="color:${{x.ok ? "#34D399" : "#F6AD55"}}">${{x.ok ? "works" : "doesn’t work"}}</b></div>
-<div class="kv"><span>Payroll after</span><b class="num">${{fmt(payroll(x.t) - x.out + x.inn)}} <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn, apAfter(x))}}</span></b></div>
+<div class="kv"><span>Payroll after</span><b class="num">$${{(payroll(x.t) - x.out + x.inn).toFixed(1)}}M <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn, apAfter(x))}}</span></b></div>
 ${{apAfter(x) - payroll(x.t) + x.out - x.inn > 0.05 ? `<div class="kv"><span>For the aprons</span><b class="num">$${{apAfter(x).toFixed(1)}}M <span style="color:{DIM};font-weight:400">with bonuses that count</span></b></div>` : ""}}
 ${{C.hard[x.t] ? `<div class="kv"><span>Hard cap</span><b class="num">${{fmt(C.hard[x.t] === "second" ? C.apron2 : C.apron1)}} <span style="color:{DIM};font-weight:400">can’t go over the ${{C.hard[x.t] === "second" ? "2nd" : "1st"}} apron this season</span></b></div>` : ""}}
-<div class="kv"><span>Projected wins</span><b class="num">${{Math.floor(x.T.proj + 0.5)}} → ${{Math.floor(x.after + 0.5)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}${{notes(x)}}</div>`;
+<div class="kv"><span>Projected wins</span><b class="num">${{x.T.proj.toFixed(1)}} → ${{x.after.toFixed(1)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}${{notes(x)}}</div>`;
   res.innerHTML = sides.map(card).join("");
   res.querySelectorAll(".rm").forEach(el => el.onclick = () => {{ sel[el.dataset.s].delete(el.dataset.k); touched = el.dataset.k; drawAll(); calc(); }});
   $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : three && by >= 5 ? `<span style="font-size:16px">${{rank.map(x => `${{x.T.name}} <b>${{fmt(x.net, 1)}}</b>`).join(", ")}}</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
@@ -3249,9 +3286,9 @@ ${{C.hard[x.t] ? `<div class="kv"><span>Hard cap</span><b class="num">${{fmt(C.h
 // Save image: the trade on screen as a picture (trade_image.js). A phone gets its share sheet, which can save or post it; a computer downloads it.
 
 const TEAM_INK = {json.dumps(IMAGE_COLORS)};
+{(Path(__file__).parent / "save_image.js").read_text()}
 {(Path(__file__).parent / "trade_image.js").read_text()}
-async function tradeCanvas() {{
-  await Promise.all(["700 40px Inter", "600 40px Inter", "400 40px Inter", '500 40px "JetBrains Mono"'].map(f => document.fonts.load(f, "Aņģ$→")));
+function tradeCanvas() {{
   const {{sides, ok, three}} = LAST, inks = teamInks(sides.map(x => TEAM_INK[x.t] || ["#6EA8FF", "#EEF0F3"]));
   const from = (x, g) => {{ const o = sides.find(y => y.give.some(q => q.name === g.name && q.p === g.p)); return three && o ? "from the " + o.T.name : ""; }};
   return tradeImage({{
@@ -3264,20 +3301,7 @@ async function tradeCanvas() {{
       }})}})),
     ok, legal: ok ? "Passes our salary cap check" : sides.filter(x => x.why.length).map(x => `The ${{x.T.name}} ${{x.why[0]}}`)[0], through: "Games through {day(d['today'])}"}});
 }}
-$("saveimg").onclick = async () => {{
-  if (!LAST) return;
-  const b = $("saveimg"), say = m => {{ b.textContent = m; setTimeout(() => b.textContent = "Save image", 2000); }};
-  if (window.goatcounter && goatcounter.count) goatcounter.count({{path: "share/trade-image", title: "share/trade-image", event: true}});
-  try {{
-    const file = LAST.sides.map(x => x.T.name.toLowerCase().replace(/ /g, "-")).join("-") + "-trade.png", cv = await tradeCanvas();
-    const blob = await new Promise(r => cv.toBlob(r, "image/png")), f = new File([blob], file, {{type: "image/png"}});
-    if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({{files: [f]}})) {{
-      try {{ await navigator.share({{files: [f]}}); return; }} catch (e) {{ if (e.name === "AbortError") return; }}
-    }}
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000); say("Image saved");
-  }} catch (e) {{ say("Couldn’t make the image"); }}
-}};
+$("saveimg").onclick = () => {{ if (LAST) saveButton($("saveimg"), "trade", () => [tradeCanvas(), LAST.sides.map(x => x.T.name.toLowerCase().replace(/ /g, "-")).join("-") + "-trade.png"]); }};
 // The trade lives in the address (?a=GSW&b=ORL&ga=...&gb=..., and c, gc with a third team), so a link reopens it. Players by name and picks by
 // their label, not by position in today's lists, so a link still works after the lists change; anything no longer
 // on that team is dropped. A pick: "K:label~protected~fallback~fallback~the first fallback's protection"; a swap: "S:label~protected".
@@ -3453,6 +3477,8 @@ CSS = """
 body{margin:0;background:#0C0D10}
 a{color:#A3A8B2;text-decoration:none}a:hover{color:#EEF0F3}
 a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,168,178,.35);text-underline-offset:3px}a.plink:hover{text-decoration-color:currentColor}
+@media (min-width:900px){html{scroll-padding-top:64px}.page{overflow:clip !important}.wrap>nav{position:sticky;top:0;z-index:25;padding:12px 0;margin:-12px 0}
+.wrap>nav::before{content:"";position:absolute;inset:0 calc(50% - 50vw);background:rgba(12,13,16,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:-1}}
 .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .page{font-family:Inter,system-ui,sans-serif;color:#EEF0F3;background:#0C0D10;padding:40px 24px 64px;box-sizing:border-box}
 .wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
@@ -3613,7 +3639,7 @@ def page(d):
 <div style="flex: 999 1 560px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px"><h2 id="chart-title">MVP · chance of winning, day by day</h2>
-<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div>{share_button("#chart-title", "Share this race")}</div><div class="legend" id="chart-legend">{legend}</div>
+<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div>{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button></div><div class="legend" id="chart-legend">{legend}</div>
 </div>
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
@@ -3632,7 +3658,7 @@ counts as available.</p>
 <div id="changes">{changes_card(d, "awards")}</div>
 
 <section class="pair view" data-view="mvp" id="mvp-views">
-<div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who has earned it', ACCENT['mvp'])}{mvp_t}</div>
+<div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who deserves it: rank by wins added so far', ACCENT['mvp'])}{mvp_t}</div>
 <div class="side">{mvp_n}</div>
 </section>
 
@@ -3647,7 +3673,7 @@ counts as available.</p>
 </section>
 
 <section class="pair view" data-view="smoy" id="smoy-view">
-<div class="main">{section_head('Sixth Man · three ways to call it', 'Our voter model’s chance of winning, the market, and who has done the most off the bench', ACCENT['smoy'])}{smoy_t}</div>
+<div class="main">{section_head('Sixth Man · ' + ('three' if d['markets']['smoy'][0] else 'two') + ' ways to call it', 'Our voter model’s chance of winning' + (', the market,' if d['markets']['smoy'][0] else '') + ' and who has done the most off the bench (wins added in bench minutes)', ACCENT['smoy'])}{smoy_t}</div>
 <div class="side">{smoy_n}</div>
 </section>
 
@@ -3684,12 +3710,12 @@ counts as available.</p>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px; max-width: 760px">
 <span style="color: {MUTED}">How to read this.</span> The chart, the list beside it and every “Voters” column predict how voters
 will vote, from models trained on every vote since 2015-16. “Deserving” ranks who has actually earned it, and the two can disagree.
-“Market” is the Polymarket price on {mday}, with the house margin taken out; a dash means the market doesn’t list him.
+“Market” is the Polymarket price on {mday}, with the house margin taken out for MVP; elsewhere only players with real betting behind their price are shown, and a dash means there isn’t any.
 Early in the season a hot or cold week moves these a lot.
 </footer>
 
 </div></div>
-<script>{CHART_JS.replace("__RACES__", races).replace("__TIERC__", json.dumps(TIER)).replace("__INJ__", json.dumps(A.INJURIES_FROM))}</script>
+<script>{"".join((Path(__file__).parent / f).read_text() for f in ("save_image.js", "award_image.js"))}{CHART_JS.replace("__THROUGH__", day(d["today"])).replace("__RACES__", races).replace("__TIERC__", json.dumps(TIER)).replace("__INJ__", json.dumps(A.INJURIES_FROM))}</script>
 </body>
 </html>
 """
