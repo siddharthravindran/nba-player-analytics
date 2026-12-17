@@ -3997,7 +3997,11 @@ def with_counter(text):
     if not GOATCOUNTER:
         return text
     # count the page alone: "/?v=…" (cache-busting) and "/" are one page; events pass their own path and are unaffected
-    tag = ('<script>window.goatcounter = {path: function () { return location.pathname; }};</script>\n'
+    # ?nocount on any page stops this browser's visits being counted, on every page from then on (count.js skips when
+    # skipgc is 't'); ?count turns it back on. For our own devices and the AI reviewers.
+    tag = ('<script>window.goatcounter = {path: function () { return location.pathname; }};\n'
+           'try { var gq = new URLSearchParams(location.search); if (gq.has("nocount")) localStorage.setItem("skipgc", "t"); '
+           'else if (gq.has("count")) localStorage.removeItem("skipgc"); } catch (e) {}</script>\n'
            f'<script data-goatcounter="https://{GOATCOUNTER}.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>')
     return text.replace("</head>", tag + "\n</head>", 1).replace("</body>", COUNTER_EVENTS + "\n</body>", 1)
 
