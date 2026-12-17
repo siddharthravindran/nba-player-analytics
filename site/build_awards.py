@@ -942,8 +942,8 @@ def mvp_table(d):
                       f"{short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][1]])}."))
     return table("MVP", "t4", "minmax(0, 1fr) 64px 64px 72px 76px", ["Voters", "Market", "B-Ref", "Deserving"], rows,
                  sortable=True, accent=ACCENT["mvp"]), notes(
-        paras, "Click a column to sort by it. Deserving ranks wins added so far (" + wins_line(d["mvp_des"], "VALUE")
-               + "). A dash means that source doesn’t list him.")
+        paras, "Click a column to sort by it. Deserving ranks wins added so far, averaged over two ratings: ours and a second version "
+               "trained on BPM (" + wins_line(d["mvp_des"], "VALUE") + "). The Players page uses ours alone, so its wins differ a little. A dash means that source doesn’t list him.")
 
 
 # ---------------------------------------------------------------- MIP, DPOY
@@ -1030,7 +1030,7 @@ def smoy_table(d):
                  ["Voters"] + (["Market"] if market else []) + ["Deserving", "Bench"], rows,
                  sortable=True, accent=ACCENT["smoy"]), notes(
         paras, "Bench is games off the bench of games played; to qualify he has to come off the bench more often than he "
-               "starts. Deserving ranks wins added in bench minutes (" + wins_line(des, "BENCH_VALUE") + ").")
+               "starts. Deserving ranks wins added in bench minutes, averaged over our rating and a second version trained on BPM (" + wins_line(des, "BENCH_VALUE") + ").")
 
 
 def dpoy_table(d):
@@ -1430,7 +1430,9 @@ night. Stats are taken per 36 minutes and against each season's league, so playi
 the three-point boom doesn't skew the scale.</p>
 <p class="prose"><b>Wins added</b> turns that into a total: rating above a replacement-level player, times the minutes he has
 actually played: a great 15 minutes a night adds less than a good 35. The Players page ranks by wins added
-per game played (shown per 82), so minutes count but games missed don't.</p>
+per game played (shown per 82), so minutes count but games missed don't.
+The "deserving" rankings on the awards page average two versions of it, this one and one trained on BPM, another published
+metric, so no award rests on a single rating; those wins differ a little from the Players page.</p>
 <p><span style="color: #EEF0F3">On 2025-26, a season it never saw, the rating matched LEBRON with a correlation of 0.93</span>
 (Basketball-Reference's BPM manages 0.86), and 17 of its top 20 were LEBRON's top 20. It learns to imitate LEBRON, so it
 shares LEBRON's blind spots, most of all defense that doesn't show up in the numbers.</p>

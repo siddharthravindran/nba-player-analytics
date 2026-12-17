@@ -10,6 +10,7 @@ Code-level detail is in the git history; this is the readable version.
   column until there is one.
 - **Save image (award races):** the same button on the awards chart: the top five, how far each has moved in a week, and the
   season so far.
+- **Wins added:** the awards page now says why its numbers differ a little from the Players page (it averages two ratings).
 - **Labels:** the trade page shows payroll and wins to one decimal, like its picture; player pages say "Rating this season";
   the method page defines payroll; the menu stays in view on computers.
 - **Save image (trade machine):** turns the trade on screen into a picture to post: who gets whom, value, projected wins, payroll
