@@ -28,3 +28,6 @@ data/mismatched_salaries
 # Exploration notebooks with embedded output (5-6MB each)
 02_data_pipeline_exploration.ipynb
 NBA_data_vis (1).ipynb
+
+# each day's player ratings: pushed to the private backup instead
+data/daily_ratings/

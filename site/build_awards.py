@@ -196,6 +196,13 @@ def gather():
                                  "SEASONS": len(ck)} if isinstance(ck, pd.DataFrame) and "IN_80_RANGE" in ck else {})
     except Exception as ex:
         print(f"⚠️ standings left out ({type(ex).__name__}: {ex})")
+    try:                                          # each day's ratings, kept to grade later: same rule
+        from daily_ratings import save_daily_ratings
+        saved = save_daily_ratings(proj, df, today)
+        if saved:
+            print(f"🗂️ ratings saved: {saved.name}")
+    except Exception as ex:
+        print(f"⚠️ daily ratings not saved ({type(ex).__name__}: {ex})")
     try:                                          # the contracts page: same rule, never sinks the awards
         from trade_value import trade_value
         d["contracts"] = _quiet(trade_value, model, df, absences=dict(A.KNOWN_ABSENCES), verbose=False)
