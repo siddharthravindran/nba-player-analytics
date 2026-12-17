@@ -1,5 +1,6 @@
 // An award race as a picture to save or share, drawn in the browser from what the homepage shows.
-// t: {race, head, accent, through, rows: [{name, team, v, was, market}], since, series: [{name, vals}], days, start, market}
+// t: {race, head, accent, through, rows: [{name, team, v, was, market, focus}], since, series: [{name, vals}], days, start, market, label}
+// focus: the row drawn as the lead (a team race, one player picked); otherwise the first row. label: the column note
 // 1080 wide, about 4:5 (the tallest a phone feed shows uncropped).
 function awardImage(t) {
   const W = 1080, M = 64, BG = "#0C0D10", CARD = "#15171C", LINE = "#2A2E37", INK = "#EEF0F3", MUTED = "#A3A8B2", DIM = "#7C828D", UP = "#4ADE80", DOWN = "#F87171", A = t.accent;
@@ -15,10 +16,10 @@ function awardImage(t) {
   y += 26; for (const l of wrap(t.head, W - 2 * M)) { y += hs * 1.1; put(l, M, y, INK); }
   // the top five: a bar as long as the chance, against the leader's (or half, in an open race)
   const cM = W - M - 4, cW = t.market ? cM - 150 : cM, cC = cW - 160, top = Math.max(0.5, t.rows[0].v);
-  y += 62; font(400, 23); put("Chance of winning, by our model", M, y, MUTED); put("Since " + t.since, cW, y, MUTED, "right"); if (t.market) put("Market", cM, y, MUTED, "right");
+  y += 62; font(400, 23); put(t.label || "Chance of winning, by our model", M, y, MUTED); put("Since " + t.since, cW, y, MUTED, "right"); if (t.market) put("Market", cM, y, MUTED, "right");
   y += 14;
   t.rows.slice(0, 5).forEach((p, i) => {
-    const lead = !i, nm = lead ? 40 : 34; y += 58;
+    const lead = t.rows.some(q => q.focus) ? !!p.focus : !i, nm = lead ? 40 : 34; y += 58;
     font(lead ? 700 : 600, nm); const w = put(p.name, M, y, INK); font(400, 24); put(p.team, M + w + 14, y, DIM);
     font(700, lead ? 46 : 36, true); put(pc(p.v), cC, y, lead ? A : INK, "right");
     const d = Math.round(p.v * 100) - Math.round((p.was || 0) * 100); font(700, 28, true);

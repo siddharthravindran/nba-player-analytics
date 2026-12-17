@@ -666,7 +666,11 @@ def race_data(d, heads=None):
                                      moves=week_moves(wt, teams) if len(ht) else moves,
                                      start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wt.index], labels=[day(x) for x in wt.index],
                                      series=[dict(name=show(p), vals=[round(float(v), 4) for v in wt[p]]) for p in shown],
-                                     today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now_t[p]), 4)) for p in shown])
+                                     today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now_t[p]), 4)) for p in shown],
+                                     # Save image's player picker: the twelve likeliest for this team, more than the chart draws
+                                     pool=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now_t[p]), 4),
+                                                vals=[round(float(v), 4) for v in wt[p]]) for p in now_t.sort_values(ascending=False).index[:12]]
+                                     if len(ht) else None)
         if key == "allstar" and d.get("star") is not None:
             teams_view = conference_views(d, wide, teams, label, hl)
         out[key] = dict(teams=teams_view, h=hl[0], sub=hl[1], moves=moves, track=track, label=label, what=what, accent=accent, start=f"{first:%Y-%m-%d}",
@@ -742,7 +746,13 @@ function draw(key) {
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   document.getElementById('chart-svg').innerHTML = g;
   current = key;
-  document.getElementById('saverace').hidden = !r.full;
+  document.getElementById('saverace').hidden = false;
+  const who = document.getElementById('savewho');            // team races: pick the player the image is about
+  who.hidden = !!r.full;
+  if (!r.full) { const keep = who.value;
+    const list = r.pool || r.today;
+    who.innerHTML = list.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
+    if (list.some((p) => p.name === keep)) who.value = keep; }
   document.getElementById('chart-svg').setAttribute('aria-label', `${r.label} ${r.what}, ${r.labels[0]} to ${r.labels[r.labels.length - 1]}`);
   document.getElementById('chart-title').textContent = `${r.label} · ${r.what}, day by day`;
   const gaps = r.days.some((t, i) => i && t - r.days[i - 1] > 2);
@@ -777,11 +787,25 @@ let current = 'mvp';
 function raceCanvas() {
   const r = view, n = r.days.length - 1, ago = r.days.reduce((a, t, i) => t <= r.days[n] - 7 ? i : a, 0), was = {};
   r.series.forEach((s) => { was[s.name] = s.vals[ago]; });
+  if (!r.full) {                                             // a team race: five around the player picked, him in the lead
+    const list = r.pool || r.today, nm = document.getElementById('savewho').value || list[0].name;
+    (r.pool || []).forEach((p) => { was[p.name] = p.vals[ago]; });
+    const i = Math.max(0, list.findIndex((p) => p.name === nm)), lo = Math.max(0, Math.min(i - 2, list.length - 5));
+    const me = list[i], d = Math.round(me.v * 100) - Math.round((was[me.name] || 0) * 100);
+    const star = r.label.startsWith('All-Star'), mate = list[i ? i - 1 : 1];
+    const goal = star ? 'to make the All-Star team' : 'to make the ' + r.label;
+    const ser = (name) => (r.pool || []).find((s) => s.name === name) || r.series.find((s) => s.name === name);
+    return awardImage({race: star ? r.label.replace(/ (starters|reserves)$/, '') : r.label, accent: r.accent, through: 'Games through __THROUGH__',
+      head: `${me.name} ${d >= 3 ? 'climbs to' : d <= -3 ? 'slips to' : 'is at'} ${pc(me.v)} ${goal}`,
+      label: r.what[0].toUpperCase() + r.what.slice(1) + ', by our model', market: false, since: r.labels[ago], start: r.start, days: r.days,
+      rows: list.slice(lo, lo + 5).map((p) => ({name: p.name, team: p.team, v: p.v, was: was[p.name], market: null, focus: p.name === me.name})),
+      series: [me, mate].filter((p) => p && ser(p.name)).map((p) => ({name: p.name, short: lastName(p.name).replace(/ (Jr\.|Sr\.|II|III|IV)$/, ''), vals: ser(p.name).vals}))});
+  }
   return awardImage({race: r.full, head: r.h, accent: r.accent, through: 'Games through __THROUGH__', market: !!r.mk, since: r.labels[ago], start: r.start, days: r.days,
     rows: r.today.slice(0, 5).map((p) => ({name: p.name, team: p.team, v: p.v, was: was[p.name], market: r.mk ? r.mk[p.name] : null})),
     series: r.series.slice(0, 2).map((s) => ({name: s.name, short: lastName(s.name).replace(/ (Jr\.|Sr\.|II|III|IV)$/, ''), vals: s.vals}))});
 }
-document.getElementById('saverace').onclick = (ev) => saveButton(ev.currentTarget, 'award', () => [raceCanvas(), current + '-race.png']);
+document.getElementById('saverace').onclick = (ev) => saveButton(ev.currentTarget, 'award', () => [raceCanvas(), current + (view.full ? '' : '-' + (document.getElementById('savewho').value || '').toLowerCase().replace(/[^a-z]+/g, '-')) + '-race.png']);
 const svgEl = document.getElementById('chart-svg'), tip = document.getElementById('tip');
 function hover(ev) {
   const r = view; if (!r) return;
@@ -3708,7 +3732,7 @@ def page(d):
 <div style="flex: 999 1 560px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px"><h2 id="chart-title">MVP · chance of winning, day by day</h2>
-<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div>{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button></div><div class="legend" id="chart-legend">{legend}</div>
+<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div>{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button><select id="savewho" aria-label="Player on the saved image" hidden style="font: inherit; font-size: 13px; color: {INK}; background: #0C0D10; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 10px; max-width: 190px"></select></div><div class="legend" id="chart-legend">{legend}</div>
 </div>
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>

@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 17, 2026
+- **Save image for the team awards:** All-Star, All-NBA, All-Defensive and All-Rookie now have Save image too. Pick a
+  player, and the picture shows him in the lead with the four closest to him, and his line next to his nearest rival's.
 - **All-NBA, All-Defensive and All-Rookie team tabs:** each team's tab now lists the players likeliest to make *that* team,
   highest first. Before, a player only showed under the one team he was most likely placed on, so Scottie Barnes (a 31-36%
   shot at the Second Team) only appeared under the Third Team, looking like its weakest candidate.
