@@ -24,7 +24,7 @@ BACKUP_TO = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
 BACKUP_REPO = Path.home() / "nba-data-backup"       # a clone of the private repo of the same name
 # never backed up there: superseded tables, scratch. The master's dated copies are (from Dec 16, 2026): they're the only
 # record of the stats as they stood each day, which past days of the award charts are rebuilt from. About 8MB a night.
-BACKUP_SKIP = ["transposed_df_master*", "recompute_parts/", ".DS_Store", "*.tmp"]
+BACKUP_SKIP = ["transposed_df_master*", "recompute_parts/", "preview/", ".DS_Store", "*.tmp"]
 # big tables that can be downloaded again: a new copy only every BACKUP_SLOW_DAYS, since git keeps every version
 BACKUP_SLOW = ["df_master_current.parquet", "bbref_advanced.parquet", "matchups/*.parquet", "inside_the_game/*.parquet"]
 BACKUP_SLOW_DAYS = 30

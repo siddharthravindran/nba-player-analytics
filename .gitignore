@@ -32,3 +32,6 @@ NBA_data_vis (1).ipynb
 # each day's player ratings: pushed to the private backup instead
 data/daily_ratings/
 data/deserving_history/
+
+# preview snapshot and test pages (site/preview.py), remade any time
+data/preview/
