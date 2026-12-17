@@ -874,6 +874,11 @@ def headline(wide, lead, label="MVP"):
     return h, sub
 
 
+def wins_line(des, col, n=3):
+    """"Wembanyama 6.8, Dončić 4.5, ...": the numbers behind a deserving ranking's top names."""
+    return ", ".join(f"{last_name(show(r['Player']))} {r[col]:.1f}" for _, r in des.sort_values("RANK").head(n).iterrows())
+
+
 def mvp_table(d):
     now = d["now"]
     voters = now[now["AWARD"] == "MVP"].sort_values("CHANCE", ascending=False).head(8)
@@ -912,7 +917,8 @@ def mvp_table(d):
                       f"{short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][1]])}."))
     return table("MVP", "t4", "minmax(0, 1fr) 64px 64px 72px 76px", ["Voters", "Market", "B-Ref", "Deserving"], rows,
                  sortable=True, accent=ACCENT["mvp"]), notes(
-        paras, "Click a column to sort by it. Deserving ranks wins added so far. A dash means that source doesn’t list him.")
+        paras, "Click a column to sort by it. Deserving ranks wins added so far (" + wins_line(d["mvp_des"], "VALUE")
+               + "). A dash means that source doesn’t list him.")
 
 
 # ---------------------------------------------------------------- MIP, DPOY
@@ -989,7 +995,7 @@ def smoy_table(d):
     return table("Sixth Man", "t4", "minmax(0, 1fr) 64px 64px 76px 64px", ["Voters", "Market", "Deserving", "Bench"], rows,
                  sortable=True, accent=ACCENT["smoy"]), notes(
         paras, "Bench is games off the bench of games played; to qualify he has to come off the bench more often than he "
-               "starts. Deserving ranks wins added in bench minutes.")
+               "starts. Deserving ranks wins added in bench minutes (" + wins_line(des, "BENCH_VALUE") + ").")
 
 
 def dpoy_table(d):
@@ -1894,7 +1900,7 @@ def team_page(d, t):
     con = tv.drop_duplicates("Player").set_index("Player") if tv is not None else pd.DataFrame()
     cols = "minmax(0, 1fr) 40px 52px 56px 72px 56px 80px"
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">Player</span>'
-            + "".join(f'<span role="columnheader" class="r">{x}</span>' for x in ("Age", "Min", "Rating", "Paid", "Ends", "Value")) + "</div>")
+            + "".join(f'<span role="columnheader" class="r">{x}</span>' for x in ("Age", "Min", "Proj. rating", "Paid", "Ends", "Value")) + "</div>")
     rows = ""
     for x in ro.itertuples():
         c = con.loc[x.NAME] if x.NAME in con.index else None
@@ -1942,7 +1948,7 @@ def team_page(d, t):
         sums = tvt.groupby("T")["V"].sum().sort_values(ascending=False)
         if t in sums.index:
             tot = f"Contracts add up to {money(sums[t], sign=True)}, {ordinal(list(sums.index).index(t) + 1)[0]} of 30."
-    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Rating: the player model’s, the number the projection uses; 0 is average, and five players at +2 make a team about 10 points a game better. Value: his contract, as on the contracts page")}'
+    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the standings projection expects from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Value: his contract, as on the contracts page")}'
                   f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
                   + (f'<p class="foot">{e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.</p>' if tot else "") + "</section>")
 
@@ -2217,7 +2223,7 @@ def contracts_page(d):
             for h in ("Age", "Years", "Paid / yr", "Worth / yr", "Worth", "Owed", "Value")) + "</div>")
     rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)          # money()'s precision
     cy = d.get("contract_years")
-    pay = {} if cy is None else {n: g.sort_values("SEASON") for n, g in cy[cy["SEASON"] >= SEASON].groupby("Player")}
+    pay = {} if cy is None else {n: g.sort_values("SEASON") for n, g in cy[cy["SEASON"] >= SEASON].groupby(cy["Player"].map(A.norm_name))}
 
     def per_year(now, after, years):
         """This season -> the average per season after it. One average across a rookie deal and the extension that
@@ -2239,7 +2245,7 @@ def contracts_page(d):
         v = w - o
         yrs = int(r["YEARS"])
         tip = f'On the court {money(r["WORTH_FULL_M"])}, rights after the deal {money(r["RESIGN_M"])}.'
-        g = pay.get(r["Player"])
+        g = pay.get(A.norm_name(r["Player"]))
         owed_tip = ("Salary by season: " + ", ".join(f"’{x.SEASON[-2:]} {money(x.Salary / 1e6)}" + (f" ({x.OPTION} option)" if x.OPTION else "")
                                                      for x in g.itertuples()) + "."
                     if g is not None and len(g) else "")
@@ -2315,7 +2321,8 @@ Worth prices the wins his rating and minutes add at what wins cost on the market
 since concentrated talent matters more than the same wins spread around. The projection ages him and counts how often he misses
 games; known injuries come off this season, and a player who has stepped away and isn't expected back counts for nothing. Each season is in its own dollars, the way contracts are quoted.</p>
 <p><span style="color: {INK}">Reading a row.</span> Worth − Owed = Value. Years is how many seasons the deal covers, this one
-included. Paid / yr and Worth / yr show this season, then the average per season after it, so a rookie deal and the extension
+included. An option year counts only if we expect it to be used: a player option when it pays him more than he'd get on the
+market (Anthony Davis), a team option when it's a bargain. Hover over Years for an option left out. Paid / yr and Worth / yr show this season, then the average per season after it, so a rookie deal and the extension
 that follows aren't blended into one number: this season plus the later average times the later years gives the total. Worth
 includes the edge of holding his rights when the deal ends, which is why young stars on rookie deals run so high; Worth / yr
 leaves it out. Hover over Worth to see that piece, and over Owed for the salary in each season. A rookie deal or a bargain
@@ -2802,8 +2809,8 @@ box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: spa
 </section>
 <section class="grid2" id="pick">{side("a")}{side("b")}{side("c")}<div id="add3"><button class="pill" id="add3b">+ Add a third team</button></div></section>
 <section class="side" style="max-width: 760px">
-<p><span style="color: {INK}">Value.</span> The same number as the <a href="contracts.html" style="text-decoration: underline">contracts page</a>:
-what a player is projected to be worth over the rest of his deal minus what he's owed. A pick is what that slot has been worth,
+<p><span style="color: {INK}">Value.</span> What a player is projected to be worth over the rest of his deal minus what he's owed, from today on.
+The <a href="contracts.html" style="text-decoration: underline">contracts page</a> values players the same way but counts this whole season, so its numbers differ. A pick is what that slot has been worth,
 at the odds of where it lands. A team gains when what it gets is worth more than what it gives. This is an average team's view:
 it doesn't know that a rebuilding team cares more about picks, or that a contender needs a wing.</p>
 <p><span style="color: {INK}">Wins.</span> This season's projected wins with the players moved. A player who leaves hands his

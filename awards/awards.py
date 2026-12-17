@@ -1515,7 +1515,7 @@ def fit_mip_winner_model(df_master, rating_model, penalty=None, verbose=True):
               f"top three {sum(r <= 3 for r in rank.values())} of {n}"
               + (f"; the biggest scoring jump was the winner {sum(r == 1 for r in by_jump.values())} of {n}" if by_jump else ""))
         print("What voters reward: " + ", ".join(f"{LABELS.get(k, k)} ({v:+.2f})" for k, v in weights.head(6).items()))
-    return AllNBAModel(weights, 0.0, penalty, seasons, check, None, "mip", temperature)
+    return AllNBAModel(weights, 0.0, penalty, seasons, check, None, "mip", temperature=temperature)
 
 
 # ---------------------------------------------------------------- MVP
@@ -1550,6 +1550,10 @@ def _win_chances(s, reach, sims=20_000, seed=0):
 # or the impact rating, 10-11 seasons, each season held out): Sixth Man leaders at 16 games were claimed at 80% and won
 # 2 of 10, Most Improved 57% and 2 of 10, and flattening helped both. It did not help MVP or Rookie of the Year
 # reliably, so they are left alone. The exponents: temperature x (games / 82) ** k.
+# Checked again Dec 16 with the real models, 2016-17 to 2025-26 rebuilt at about 16, 25, 36 and 48 games (stats to that
+# date from NBA.com; impact rating and BPM estimated from the box score, r 0.95). Mean log loss on the winner at ~25 games:
+# Sixth Man 1.67 (3.06 without the fitted temperature, which a misplaced argument had dropped from Nov 24 to Dec 16),
+# Most Improved 2.17 (2.46), Rookie 1.27 (1.39). These exponents were near the best for all three.
 EARLY_FLATTEN = {"smoy": 1.0, "mip": 0.4,
                  # All-Rookie: past rookie pools rebuilt from their first months (monthly splits, 2016-17 on) wanted the
                  # score times 0.40 of its full-season value at ~22 games, 0.47 at ~36, 0.61 at ~51: about (games/82)^0.75
@@ -1557,11 +1561,23 @@ EARLY_FLATTEN = {"smoy": 1.0, "mip": 0.4,
                  # Rookie of the Year, the same check on vote shares: 0.69 of full strength at ~6 games, 0.91 at ~22, 0.90
                  # at ~36 and ~51, about (games/82)^0.1. The winner usually stands out early; the All-Rookie bubble doesn't
                  "roy": 0.1}
+# MVP and Defensive Player: full temperature is too sure early (leaders at ~25 games: claimed 68% and 62%, won 4 of 10
+# each), no sharpening at all is about right (34% and 33%). So a total of 1.0 until about 27 games, then up to the full
+# value by game 82. MVP wanted somewhat more from midseason on, which this gives it.
+LATE_SHARPEN = {"mvp": 0.88, "dpoy": 0.35}
 
 
 def _early(award, games):
     """Temperature multiplier for a season in progress, after `games` games (1.0 at the end of a season)."""
     return (min(max(float(games), 1.0), SEASON_GAMES) / SEASON_GAMES) ** EARLY_FLATTEN.get(award, 0.0)
+
+
+def _sharpness(voters, pool):
+    """MVP's and Defensive Player's total temperature (LATE_SHARPEN): the fitted one for a finished season."""
+    if pool["DECIDED"].any():
+        return voters.temperature
+    share = min(max(float(pool["TEAM_GAMES"].median()), 1.0), SEASON_GAMES) / SEASON_GAMES
+    return max(voters.temperature * share ** LATE_SHARPEN[voters.award], min(voters.temperature, 1.0))
 
 
 def _fit_shares(X, groups, targets, lam):
@@ -1655,7 +1671,7 @@ def fit_mvp_model(df_master, rating_model, penalty=None, verbose=True):
         print(f"  for comparison, the best impact rating on a top-three team picks the winner {hits('TOP_TEAM_RATING')}, "
               f"the best impact rating anywhere {hits('BEST_RATING')}, the top scorer {hits('TOP_SCORER')}")
         print("What voters reward most: " + ", ".join(f"{_mvp_label(k)} ({v:+.2f})" for k, v in weights.head(6).items()))
-    return AllNBAModel(weights, 0.0, penalty, seasons, check, None, "mvp", temperature)
+    return AllNBAModel(weights, 0.0, penalty, seasons, check, None, "mvp", temperature=temperature)
 
 
 def _mvp_label(k):
@@ -1707,7 +1723,7 @@ def predict_mvp(voters, df_master, rating_model, season="2026-27", top=15, track
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int),
         "PTS": pool["PTS"], "REB": pool["REB"], "AST": pool["AST"], "STL": pool["STL"], "BLK": pool["BLK"], "W_PCT": pool["W_PCT"],
         "TEAM_RANK": pool["TEAM_RANK"].astype(int),
-        "WIN_CHANCE": _win_chances(voters.temperature * score, reach), "SHARE_OF_POINTS": _softmax(score),
+        "WIN_CHANCE": _win_chances(_sharpness(voters, pool) * score, reach), "SHARE_OF_POINTS": _softmax(score),
         "REACH_65": reach,
         "RATING_RANK": rank_all.reindex(pool.index),
         "WHY": [reasons(r, 1) for _, r in pull.iterrows()], "WHY_NOT": [reasons(r, -1) for _, r in pull.iterrows()],
@@ -1871,7 +1887,7 @@ def fit_allstar_model(df_master, rating_model, penalty=None, verbose=True):
         print(f"  without the teammate tax, {check['NO_TAX'].sum()}; the tax is {tax[2]:+.2f} per step "
               f"(three conference spots below 3rd) for anyone who isn't his team's best candidate")
         print("What voters reward most: " + ", ".join(f"{lab(k)} ({v:+.2f})" for k, v in weights.head(6).items()))
-    return AllNBAModel(weights, float(fit.intercept_[0]), penalty, seasons, check, None, "star", tax)
+    return AllNBAModel(weights, float(fit.intercept_[0]), penalty, seasons, check, None, "star", tax=tax)
 
 
 _allstar_cache = {}
@@ -2587,7 +2603,7 @@ def _fit_group_model(award, df_master, rating_model, penalty=None, verbose=True,
         print(f"Each season predicted without seeing it: winner first {sum(r == 1 for r in ranks.values())} of {n}; "
               f"top scorer first {sum(r == 1 for r in top_scorer.values())} of {n}")
         print("What voters reward: " + ", ".join(f"{k} ({v:+.2f})" for k, v in weights.head(6).items()))
-    model = AllNBAModel(weights, 0.0, penalty, seasons, check, None, award, temperature)
+    model = AllNBAModel(weights, 0.0, penalty, seasons, check, None, award, temperature=temperature)
     model.pool = d
     return model
 
@@ -2620,9 +2636,15 @@ def _predict_group(voters, df_master, rating_model, season, top, title):
     X = d[_VOTE_STATS[voters.award]].apply(pd.to_numeric, errors="coerce")
     Z = ((X - X.groupby(d["SEASON"]).transform("mean")) / X.groupby(d["SEASON"]).transform("std")).clip(-5, 5).fillna(0).to_numpy()
     rows = np.flatnonzero((d["SEASON"] == season).to_numpy())
-    score = Z[rows] @ voters.weights.reindex(_VOTE_STATS[voters.award]).to_numpy()
     games = cur["GAMES"].max()                   # league max; the season in progress only (a finished one is left as it is)
     in_progress = season == max(SEASONS) and cur["SHARE"].max() == 0
+    Zc = Z[rows].copy()
+    if in_progress and voters.award == "smoy":
+        # five games missed of 27 isn't fifteen of 82: the gap in games played counts by the share of the season gone.
+        # Ten past seasons, held out, mean log loss on the winner at ~16 / 27 / 38 / 50 games: 2.65 -> 2.46,
+        # 1.79 -> 1.62, 1.59 -> 1.46, 1.34 -> 1.41
+        Zc[:, _VOTE_STATS["smoy"].index("GAMES")] *= min(float(games), SEASON_GAMES) / SEASON_GAMES
+    score = Zc @ voters.weights.reindex(_VOTE_STATS[voters.award]).to_numpy()
     early = _early(voters.award, games) if in_progress else 1.0
     missing = np.zeros(len(cur))
     if in_progress and KNOWN_ABSENCES:
@@ -2862,7 +2884,7 @@ def fit_dpoy_model(df_master, rating_model, penalty=None, verbose=True):
         print(f"  for comparison, the most blocks picks the winner {hits('MOST_BLOCKS')}, the best defensive rating "
               f"{hits('BEST_D_RATING')}, the most defensive win shares {hits('MOST_DEF_WS')}")
         print("What voters reward most: " + ", ".join(f"{_dpoy_label(k)} ({v:+.2f})" for k, v in w.head(6).items()))
-    return AllNBAModel(w, 0.0, penalty, seasons, check, None, "dpoy", temperature)
+    return AllNBAModel(w, 0.0, penalty, seasons, check, None, "dpoy", temperature=temperature)
 
 
 def predict_dpoy(voters, df_master, rating_model, season="2026-27", top=15):
@@ -2883,7 +2905,7 @@ def predict_dpoy(voters, df_master, rating_model, season="2026-27", top=15):
     out = pd.DataFrame({
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int), "MIN": pool["MIN"],
         "STL": pool["STL"], "BLK": pool["BLK"], "DEF_RIM_FG_PCT": pool["DEF_RIM_FG_PCT"], "DEF_RATING": pool["DEF_RATING"],
-        "WIN_CHANCE": _win_chances(voters.temperature * score, pool["REACH_65"].to_numpy(float)),
+        "WIN_CHANCE": _win_chances(_sharpness(voters, pool) * score, pool["REACH_65"].to_numpy(float)),
         "SHARE_OF_POINTS": _softmax(score), "REACH_65": pool["REACH_65"].to_numpy(float),
         "D_RATING_RANK": d_rank.reindex(pool.index),
         "WHY": [reasons(r, 1) for _, r in pull.iterrows()], "WHY_NOT": [reasons(r, -1) for _, r in pull.iterrows()],

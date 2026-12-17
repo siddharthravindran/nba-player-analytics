@@ -4,6 +4,14 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Award chances, tested at this point of the last ten seasons (21 for coaches) and fixed:** a coding mistake on Nov 24 dropped
+  how sure each award's model should be, so Sixth Man, Most Improved and Rookie chances were too flat (Sixth Man's leader showed
+  about 8%). They're restored: Cam Spencer 62%, Davion Mitchell 24%, Darius Acuff Jr. 37%. Coach of the Year had a different
+  problem: it was far too sure this early, and leaders it gave 48% won 4 times in 21, so Tuomas Iisalo goes from 58% to 24%.
+  MVP and Defensive Player barely move now and get surer as the season goes on. The charts' past days are redone the same way.
+- **Sixth Man:** a few missed games count for less early on (five missed of 27 isn't fifteen of 82).
+- **Labels:** the MVP and Sixth Man "most deserving" notes show the wins behind the pick, team pages say "Proj. rating", the
+  contracts page explains when an option year counts, and the compare page says what its verdict and bars measure.
 - **Player pages:** everyone who has played this season has a page now, about 95 more players, mostly rookies and two-way
   players who hadn't played enough to be rated. Players who aren't in the league (Nicolas Batum, Pat Connaughton, Haywood
   Highsmith) no longer have one.

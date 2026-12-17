@@ -453,7 +453,10 @@ COY_PENALTIES = (0.003, 0.01, 0.03, 0.1, 0.3)
 # 2016-17 to 2025-26 (stats_asof), with the betting lines as the expectation, the vote shares wanted 0.20 of full
 # strength at 8 games, 0.45 at 22, 0.72 at 45 and 0.79 at 60: exponents 0.55 to 0.77, about 0.6. The leader after 22
 # games won 2 of those 10 seasons. (With the roster forecast it was 0.55, and 1 of 10.)
-COY_EARLY = 0.6
+# Now 1.25, fitted to who won rather than to vote shares, over all 21 seasons since 2005-06 (Dec 16): at ~25 games 0.6
+# claimed 48% for its leader and he won 4 of 21 (2 of the 10 it had at 50% or more); the best exponents were 1.05 at 16
+# games, 1.24 at 25, 1.28 at 37 and 1.6 at 49. At ~25 games that takes the mean log loss from 3.17 to 2.74.
+COY_EARLY = 1.25
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 

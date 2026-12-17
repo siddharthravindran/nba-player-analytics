@@ -83,8 +83,10 @@ def data(d, B, master):
         raw = box.get(key)
         if not rated and raw is not None:            # played, but not enough to be rated: his numbers, unranked
             src = {**{k: raw.get(k) for k, *_ in BOX + SHOOT}, "gp": raw["GP"], "min": raw["MIN"]}
-        for k, _, _, better in OVERALL + BOX + SHOOT:
+        for k, _, f, better in OVERALL + BOX + SHOOT:
             v[k] = num(src.get(k))
+            if f in ("one", "signed") and v[k] is not None:    # rounded here from the full number, like every other page
+                v[k] = round(float(src[k]), 1)
             b = bars[k].get(key)
             q[k] = None if v[k] is None or k in ("gp", "min") else -1 if b is None or pd.isna(b) else int(b)
         for s, (rk, br) in boards.items():
@@ -171,7 +173,7 @@ function verdict() {
   const w = va >= vb ? "a" : "b", l = w === "a" ? "b" : "a", gap = Math.abs(va - vb), f = FMT.one, sg = FMT.signed;
   const head = gap < 0.5 ? `${nm("a")} and ${nm("b")} have been about even this season`
     : `${nm(w)} has been ${gap < 2 ? "a little " : ""}better than ${nm(l)} this season`;
-  const line = [`${nm(w)} adds ${f(val(w, "per82"))} wins per 82 games played, ${nm(l)} ${f(val(l, "per82"))}.`];
+  const line = [`By wins added per 82 games: ${nm(w)} adds ${f(val(w, "per82"))} a season, ${nm(l)} ${f(val(l, "per82"))}.`];
   const rw = val(w, "rating"), rl = val(l, "rating");
   if (rl - rw >= 0.3) line.push(`${nm(l)} rates higher per possession (${sg(rl)} to ${sg(rw)}), but ${nm(w)} plays more: ${f(val(w, "min"))} minutes a game to ${f(val(l, "min"))}.`);
   else {
@@ -192,7 +194,7 @@ function draw() {
   $("ch").textContent = h; $("cs").textContent = sub;
   $("ia").value = A[1]; $("ib").value = Z[1];
   const who = (p, s) => `<div><span class="key" style="background:${COL[s]}"></span><a href="${p[4]}">${esc(p[1])}</a> <span class="sub">${p[3]}</span></div>`;
-  let out = `<div class="chead">${who(A, "a")}${who(Z, "b")}</div>`;
+  let out = `<div class="chead">${who(A, "a")}${who(Z, "b")}</div><div class="sub" style="padding-top:12px">Bars show league rank, not size: two players near the top both look almost full, however far apart their numbers are.</div>`;
   for (const [title, note, rows] of ROWS) {
     const body = rows.map(([k, label, f, better, link]) => {
       const i = at[k], x = A[5][i], y = Z[5][i], qx = A[6][i], qy = Z[6][i];
