@@ -218,6 +218,13 @@ def gather():
         d["changes"] = what_changed(df, d)
     except Exception as ex:
         print(f"⚠️ what-changed panel left out ({type(ex).__name__}: {ex})")
+    try:                                          # each day's "most deserving" tables, for their charts later: same rule
+        from daily_ratings import save_deserving
+        saved = save_deserving(d, today)
+        if saved:
+            print(f"🗂️ deserving saved: {saved.name}")
+    except Exception as ex:
+        print(f"⚠️ deserving tables not saved ({type(ex).__name__}: {ex})")
     _apply_moves(d)
     print(f"gathered in {time.time() - started:.0f}s")
     return d

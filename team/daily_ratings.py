@@ -15,8 +15,10 @@ import pandas as pd
 import team_projection as TP
 from nba_viz_utils import DATA_DIR
 
-__all__ = ["save_daily_ratings", "load_daily_ratings"]
+__all__ = ["save_daily_ratings", "load_daily_ratings", "save_deserving", "load_deserving"]
 DAILY_DIR = DATA_DIR / "daily_ratings"
+DESERVING_DIR = DATA_DIR / "deserving_history"
+DESERVING_TOP = 50
 
 
 def save_daily_ratings(proj, df_master, through, root=DAILY_DIR):
@@ -50,4 +52,29 @@ def save_daily_ratings(proj, df_master, through, root=DAILY_DIR):
 
 
 def load_daily_ratings(root=DAILY_DIR):
+    return pd.concat([pd.read_csv(f).assign(THROUGH=f.stem) for f in sorted(root.glob("*.csv"))], ignore_index=True)
+
+
+def save_deserving(d, through, root=DESERVING_DIR, top=DESERVING_TOP):
+    """Each award's "most deserving" table that day (the build's <award>_des frames, top 50, every column), one file a day,
+    data/deserving_history/<last day of games>.csv with an AWARD column, for charts of how those rankings move. A day
+    already saved is left alone. Returns its path, or None."""
+    path = root / f"{pd.Timestamp(through):%Y-%m-%d}.csv"
+    if path.exists():
+        return None
+    parts = [t.head(top).assign(AWARD=k[:-4]) for k, t in d.items()
+             if k.endswith("_des") and isinstance(t, pd.DataFrame) and len(t)]
+    if len(parts) < 5:
+        raise ValueError(f"only {len(parts)} deserving tables: not saved")
+    out = pd.concat(parts, ignore_index=True)
+    out.insert(0, "AWARD", out.pop("AWARD"))
+    out["SAVED_AT"] = pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    root.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part")
+    out.to_csv(part, index=False)
+    part.rename(path)
+    return path
+
+
+def load_deserving(root=DESERVING_DIR):
     return pd.concat([pd.read_csv(f).assign(THROUGH=f.stem) for f in sorted(root.glob("*.csv"))], ignore_index=True)
