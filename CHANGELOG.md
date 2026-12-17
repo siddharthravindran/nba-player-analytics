@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 17, 2026
+- **Rim protection ranks per shot:** points saved per rim shot faced, not per game. A per-game total ranked a player up
+  for being attacked more, and the shots a rim protector scares off never show up in it. Points saved a game stays as a column.
 - **Skill headlines say what's measured:** "Kessler saves the most points at the rim", not "the NBA's best rim protector".
   A per-game total rewards volume, so "best" claimed more than the number shows. Same on every skill page and image.
 - **Skill pages sort:** click any column (shots faced, opponents' FG%, blocks...) to sort by it; again for the other way.

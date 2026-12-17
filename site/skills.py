@@ -46,7 +46,7 @@ def _rim(c):
     fga, fgm = c.DEF_RIM_FGA.fillna(0), c.DEF_RIM_FGM.fillna(0)
     lg = (fgm * c.GP).sum() / (fga * c.GP).sum()
     shr = _shrink(fgm * c.GP, fga * c.GP, lg, 80)
-    return pd.DataFrame({"VAL": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "PER": (lg - shr) * 2, "BLK": c.BLK}), lg
+    return pd.DataFrame({"VAL": (lg - shr) * 2, "TOT": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "BLK": c.BLK}), lg
 
 
 def _oreb(c):
@@ -91,9 +91,10 @@ sg = lambda v: f"{v:+.2f}"
 POSS_COLS = [("Poss/g", "POSS", f1), ("Pts/poss", "PPP", f2)]
 SKILLS = [
     ("rim-protection", "Rim protection", "rim protector", DEF, _rim,
-     "Points saved at the rim a game: shots at the rim with him the nearest defender, made less often than against an average defender. "
-     "Saved/shot is the same per shot he faces: who is best one shot at a time, whatever his volume.",
-     [("Saved/shot", "PER", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Pts saved/g", sg)),
+     "Points saved per shot at the rim with him the nearest defender: how much less often those shots go in than against an "
+     "average defender. Per shot, not per game, so a player isn't ranked up for being attacked more; shots he scares off "
+     "never show up here at all. Pts saved/g is the total, which rewards facing more shots.",
+     [("Pts saved/g", "TOT", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Saved/shot", sg)),
     ("offensive-rebounding", "Offensive rebounding", "offensive rebounder", OFF, _oreb,
      "The share of his team's misses he rebounds while he's on the floor.",
      [("Off reb/g", "OREB", f1), ("Putback pts/g", "PUT", f1)], ("Off reb %", pc)),
@@ -147,9 +148,9 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
 </script>"""
 
 
-# what each page's headline claims: only what its ranking column measures (a per-game total rewards volume, so
-# "the best rim protector" would claim more than "saves the most points at the rim")
-CLAIM = {"rim-protection": "saves the most points at the rim",
+# what each page's headline claims: only what its ranking column measures ("the best rim protector" would claim more
+# than points saved per shot shows: it can't see the shots he scares off)
+CLAIM = {"rim-protection": "makes shots at the rim hardest to finish",
          "offensive-rebounding": "grabs the biggest share of his team's misses",
          "transition": "adds the most points in transition",
          "catch-and-shoot": "adds the most points on catch-and-shoot threes",
@@ -237,7 +238,7 @@ def skill_page(B, d, spec, t):
     h = f"{last} {CLAIM[slug]} this season"
     second = top.iloc[1]
     sub = (f"{B.show(lead.Player)} leads at {rank_fmt(lead.VAL)}"
-           + (" points a game" if "Pts" in rank_head else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}).")
+           + (" points a game" if "Pts" in rank_head else " points a shot" if rank_head == "Saved/shot" else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}).")
     card = {"colors": [side, side],
             "tiles": [[f"{B.last_name(B.show(r.Player))} · {rank_head.lower()}", rank_fmt(r.VAL), side if i == 0 else None]
                       for i, r in enumerate(top.head(3).itertuples())]}
