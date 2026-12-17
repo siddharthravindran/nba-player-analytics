@@ -1725,7 +1725,8 @@ def standings_page(d):
 {style_card(d)}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
-pulled toward its roster (last season's player ratings at this season's minutes). Every remaining game is then played out
+pulled toward its roster (last season's player ratings at this season's minutes; a player who has been traded is rated on
+both seasons). Every remaining game is then played out
 10,000 times, with known injuries and each player's history of missing games moving a team's strength game by game.
 Projected is the average finish, wins rounded and the losses to 82; Range is the wins it lands between eight times out of ten.
 Playoffs counts the top six and the play-in winners. Click a team for its own page: roster, contracts, picks and award candidates.</p>
@@ -2743,7 +2744,8 @@ def trade_data(model, df, proj, d):
             continue
         players.append([show(n), team, int(p["AGE"]) if pd.notna(p["AGE"]) else None, round(float(p["TRADE_VALUE_M"]), 1),
                         round(float(p["SALARY_NOW_M"]), 4), str(p["THROUGH"])[-2:],
-                        round(float(r.at[n, "R"]), 2) if on else 0.0, round(float(r.at[n, "MPG"]), 1) if on else 0.0,
+                        round(float(r.at[n, "R_MOVED"]), 2) if on else 0.0,    # last season and this one: he'd be changing teams
+                        round(float(r.at[n, "MPG"]), 1) if on else 0.0,
                         int(r.at[n, "OUT"]) if on else 0, int(n in NOT_RETURNING)])
     players += unrated_players(df, tv, d.get("contract_years"), st.index)
     from cap_fixes import BONUSES

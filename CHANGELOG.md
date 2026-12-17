@@ -7,6 +7,10 @@ Code-level detail is in the git history; this is the readable version.
 - **The Aaron Gordon trade** (agreed, not official yet): Gordon and Zeke Nnaji are on the Clippers, and Rui Hachimura, Derrick
   Jones Jr. and Kris Dunn on the Nuggets, on every page. The Clippers also get Cleveland's 2031 1st and Sacramento's 2032 2nd.
   Payrolls, projections and the trade machine all count it.
+- **Trades count this season too:** a traded player used to be projected on last season's rating alone. Now it's a mix of both
+  seasons (last season counts like 20 games), in the standings and in the trade machine. Over nine past seasons that was about
+  14% closer to how veterans played the rest of the way. Everyone else's projection works as before: it didn't help there,
+  because a team's results already include how its players have played.
 - **Betting market, fixed:** outside MVP, few people are betting on awards, and the placeholder prices on everyone else were
   watering down the real ones (Wembanyama's Defensive Player price is 77%, not the 46% we showed; Davion Mitchell's Most
   Improved price is 32%, not 24%). Now only prices with real betting behind them are shown, and Sixth Man has no market

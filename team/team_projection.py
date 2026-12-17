@@ -69,6 +69,11 @@ ROOKIE_GAMES = 10                              # a new player's own rating this 
 # Projection.sophomore_games games. Fitted from these (None = off). Past seasons use a box-score stand-in for the rating
 # at the freeze point (_box_rating: per-36 box stats fitted to the model's rating on full seasons, r = 0.96 held out).
 SOPHOMORE_GAMES = (None, 5, 10, 20, 40, 80)
+# A player changing teams (KNOWN_MOVES, moves=, the trade machine): this season's rating is blended into last season's, which
+# counts like this many games. Nine past seasons, 20 games in: 20 was best at predicting how veterans played from there (miss
+# 1.03 rating points, 1.19 on last season alone; picked every time a season was left out). Only for players who move: for
+# everyone else it made final wins slightly worse (4.8 wins off, not 4.7), as a team's margins already have his season in them.
+MOVED_GAMES = 20
 BOX_STATS = ["PTS", "FGA", "FTA", "FG3M", "OREB", "DREB", "AST", "TOV", "STL", "BLK", "PF", "PLUS_MINUS"]
 BOX_MIN = 50                                   # minutes so far before the box-score stand-in is used
 USUAL_AVAILABILITY = 0.82                      # share of games the typical rotation player plays
@@ -292,6 +297,22 @@ def _known_rating(pids, season, ratings, current=False, now=None, sophomore_game
     return vals
 
 
+def _moved_rating(pids, season, ratings, current=False, now=None, sophomore_games=None):
+    """_known_rating with veterans' ratings this season blended in too (MOVED_GAMES): for players changing teams."""
+    vals = _known_rating(pids, season, ratings, current, now, sophomore_games)
+    now = ratings.get(season) if now is None and current else now
+    i = SEASONS.index(season)
+    if now is None or i < 2:
+        return vals
+    earlier = set().union(*(ratings[s].index[ratings[s]["MINUTES"] > 0] for s in SEASONS[:i - 1] if s in ratings))
+    reliable = set().union(*(ratings[s].index[ratings[s]["MINUTES"] >= RELIABLE_MIN] for s in SEASONS[i - 2:i] if s in ratings))
+    now = now.reindex(vals.index)
+    vet = vals.index.isin(list(earlier & reliable)) & now["RATING"].notna().to_numpy()
+    gp = now["GP"].fillna(0)
+    vals[vet] = (gp[vet] * now.loc[vet, "RATING"] + MOVED_GAMES * vals[vet]) / (gp[vet] + MOVED_GAMES)
+    return vals
+
+
 _BOX = {}
 
 
@@ -356,10 +377,12 @@ def _asof_minutes(season, day):
     return out
 
 
-def _roster_raw(minutes, season, ratings, teams, current=False, now=None, sophomore_games=None):
-    """Minutes-weighted player rating x 5 per team: roughly points per game better than average."""
+def _roster_raw(minutes, season, ratings, teams, current=False, now=None, sophomore_games=None, over=None):
+    """Minutes-weighted player rating x 5 per team: roughly points per game better than average. over: {player id: rating} to use instead."""
     m = minutes[minutes["MINUTES"] > 0].copy()
     m["R"] = _known_rating(m["PLAYER_ID"].to_numpy(), season, ratings, current, now, sophomore_games).to_numpy()
+    if over:
+        m["R"] = m["PLAYER_ID"].map(over).fillna(m["R"])
     s = (m["R"] * m["MINUTES"]).groupby(m["TEAM"]).sum() / m.groupby("TEAM")["MINUTES"].sum() * 5
     return s.reindex(teams)
 
@@ -676,6 +699,8 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     cur = cur[cur["SEASON"] == season].sort_values("GP").drop_duplicates("PLAYER_ID", keep="last")   # his main team
     pids = cur["PLAYER_ID"].astype(int).to_numpy()
     rating = _known_rating(pids, season, proj.ratings, current=True, sophomore_games=proj.sophomore_games).to_numpy()
+    moved = _moved_rating(pids, season, proj.ratings, current=True, sophomore_games=proj.sophomore_games).to_numpy()
+    rating = np.where(cur["PLAYER_NAME"].isin(list(moves or {})), moved, rating)     # changing teams: this season counts too
     last = proj.ratings.get(SEASONS[SEASONS.index(season) - 1], pd.DataFrame(columns=["MPG"]))["MPG"]
     mpg = np.where(cur["GP"].to_numpy() >= SETTLED_GP, cur["MIN"].to_numpy(float),
                    pd.Series(pids).map(last).fillna(pd.Series(cur["MIN"].to_numpy(float))).to_numpy())
@@ -692,12 +717,13 @@ def _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw,
     bump = np.where((cur["GP"].to_numpy() >= SETTLED_GP) & ~np.isnan(before), np.clip(mpg - before, 0, None) * avail, 0.0)
     team_now = cur["PLAYER_NAME"].map(moves or {}).fillna(cur["TEAM_ABBREVIATION"]).to_numpy()   # trades: who plays where from now on
     roster = pd.DataFrame({"TEAM": team_now, "NAME": cur["PLAYER_NAME"].to_numpy(),
-                           "R": rating, "MPG": share, "BUMP": np.minimum(bump, share), "AVAIL": avail, "OUT": cur["PLAYER_NAME"].map(absences or {}).fillna(0).to_numpy()})
+                           "R": rating, "R_MOVED": moved, "MPG": share, "BUMP": np.minimum(bump, share), "AVAIL": avail, "OUT": cur["PLAYER_NAME"].map(absences or {}).fillna(0).to_numpy()})
     roster["HOME_TEAM"] = cur["TEAM_ABBREVIATION"].to_numpy()          # before any trade: whose usual mix he is part of
     back = _returning(df_master, proj, season, rest, absences)
     if len(back):
         back["HOME_TEAM"] = back["TEAM"]
         back["BUMP"] = 0.0
+        back["R_MOVED"] = back["R"]
         back["TEAM"] = back["NAME"].map(moves or {}).fillna(back["TEAM"])
         roster = pd.concat([roster, back], ignore_index=True)
     roster["POS"] = _position_groups(df_master, roster["NAME"])
@@ -799,7 +825,11 @@ def _outlook(proj, df_master, season, absences, moves=None):
     rest = _remaining_schedule(season)
     adj, lineup = (None, pd.Series(0.0, index=teams))
     if use_players:
-        adj, lineup = _lineup_adjustments(rest, teams, df_master, proj, season, absences, now_raw, gp, moves)
+        # what a player who moves took with him is measured at the same rating he arrives with (the prior above keeps last season's)
+        gone = cur.loc[cur["PLAYER_NAME"].isin(list(moves or {})), "PLAYER_ID"].astype(int).unique()
+        over = _moved_rating(gone, season, proj.ratings, current=True, sophomore_games=proj.sophomore_games).to_dict() if len(gone) else None
+        base = _roster_raw(minutes, season, proj.ratings, teams, current=True, sophomore_games=proj.sophomore_games, over=over)
+        adj, lineup = _lineup_adjustments(rest, teams, df_master, proj, season, absences, base, gp, moves)
     return played, rest, teams, r, h, n, adj, lineup
 
 
@@ -838,7 +868,8 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
     remaining games, in points: negative for a team with players out or prone
     to missing games, positive for one getting players back.
     moves: {player name: new team} to try a trade: he plays for the new team in
-    every remaining game (the games already played stay where they were).
+    every remaining game (the games already played stay where they were), at a
+    rating with this season blended in (MOVED_GAMES).
     """
     played, rest, teams, r, h, n, adj, lineup = _outlook(proj, df_master, season, absences, moves)
     wins_now, gp = _record(played, teams)
