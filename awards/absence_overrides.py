@@ -18,7 +18,7 @@ OVERRIDES = {
     "CJ McCollum": (20, "2026-11-16"),           # left calf sprain: 4-6 weeks
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (25, "2026-10-24"),         # 6-8 weeks
-    "Kawhi Leonard": (35, "2026-10-24"),          # left knee swelling 6-8 weeks
+    "Kawhi Leonard": (60, "2026-10-24"),          # left knee swelling 4 months; Dec 17: arthroscopic knee surgery, re-evaluated in 2 months
     "Jalen Duren": (25, "2026-10-23"),            # right hamstring sprain: 7-8 weeks
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
     "Cameron Boozer": (5, "2026-12-16"),        # right ankle: re-evaluated around Dec 21
@@ -34,7 +34,7 @@ OVERRIDES = {
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
-    "Damian Lillard": (8, "2026-11-26"), # right calf tightness: 2-3 weeks
+    "Damian Lillard": (10, "2026-11-26"), # right calf tightness: 2-3 weeks; Dec 17: fitness-to-play panel reviewing a possible blood clot, ruling expected soon (ESPN)
     "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
@@ -44,6 +44,7 @@ OVERRIDES = {
     "Darryn Peterson": (8, "2026-12-14"), # strained groin: 1-2 weeks
     "Joan Beringer": (8, "2026-12-16"), # left knee sprain: 1-2 weeks
     "Jrue Holiday": (3, "2026-12-16"), # shoulder: out since Dec 3, no timeline found
+    "PJ Washington": (8, "2026-12-16"), # left finger sprain: 1-2 weeks
 }
 
 # Estimates taken out or replaced since: (games, the date set, the first day it no longer held). Used only to recompute past
