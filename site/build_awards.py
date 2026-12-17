@@ -2847,6 +2847,7 @@ html,body{{overflow-anchor:none}}
 <button class="pill pw" data-w="market" aria-pressed="true">as teams trade them</button>
 <button class="pill pw" data-w="model" aria-pressed="false">as the model does</button></div>
 <div id="deal" hidden></div>
+<p id="gone" role="status" hidden style="margin: 0; padding: 12px 14px; border: 1px solid #F6AD55; border-radius: 10px; font-size: 14px; line-height: 1.5; max-width: 760px"></p>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check players or picks on either side below.</p>
 <div id="fix" style="max-width: 760px"></div>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><button id="edit" class="pill" style="display: none; color: {INK}; border-color: #6EA8FF">Edit trade ↓</button><button id="share" class="pill" style="display: none">Copy link to this trade</button><button id="saveimg" class="pill" style="display: none">Save image</button><button id="reset" class="pill" style="display: none">Start over</button><button id="back" class="pill" style="display: none">Bring the trade back</button></div>
@@ -3334,15 +3335,32 @@ function saveLink() {{
   $("back").style.display = !any && cleared ? "" : "none";
   $("saveimg").style.display = LAST ? "" : "none";
 }}
+// What a link asks for that isn't on that team any more (traded since, mostly) is left out, and said above the verdict.
+// Only names found in today's data are shown, never text from the address.
+let lost = [];
+function lostNote() {{
+  const g = $("gone"); g.hidden = !lost.length;
+  if (!lost.length) return;
+  const join = x => x.length < 3 ? x.join(" and ") : x.slice(0, -1).join(", ") + " and " + x[x.length - 1];
+  const by = {{}}, other = lost.filter(x => !x).length;
+  for (const [what, t] of lost.filter(Boolean)) (by[t] = by[t] || []).push(what);
+  const parts = Object.entries(by).map(([t, x]) => `${{join(x)}} ${{x.length > 1 ? "are" : "is"}} with the ${{D.teams[t].name}} now`);
+  if (other) parts.push(other === 1 ? "one player or pick is no longer available" : `${{other}} players or picks are no longer available`);
+  const list = parts.join("; ");
+  g.textContent = `This trade has changed since the link was made: ${{list}}. Left out below.`;
+}}
 function loadLink(q) {{
+  const movedPick = (t, lab) => {{ const o = Object.keys(D.picks).find(x => x !== t && D.picks[x].some(k => k[0] === lab)); lost.push(o ? [`the ${{lab}} pick`, o] : null); }};
   const pk = (t, lab) => {{ const j = (D.picks[t] || []).findIndex(x => x[0] === lab); return j < 0 ? null : `k${{t}}|${{j}}`; }};
   for (const s of slots()) {{
     const t = $("t" + s).value;
     for (const full of (q.get("g" + s) || "").split("|").filter(Boolean)) {{
       const [tok, d] = full.split(">"), way = k => {{ if (["a", "b", "c"].includes(d)) DEST[k] = d; }};     // ">c": where it goes, with three teams
-      if (tok.startsWith("P:")) {{ const p = P.find(x => x.team === t && x.name === tok.slice(2)); if (p) {{ sel[s].add("p" + p.i); way("p" + p.i); }} continue; }}
+      if (tok.startsWith("P:")) {{ const p = P.find(x => x.team === t && x.name === tok.slice(2)); if (p) {{ sel[s].add("p" + p.i); way("p" + p.i); }}
+        else {{ const m = P.find(x => x.name === tok.slice(2)); lost.push(m ? [m.name, m.team] : null); }}
+        continue; }}
       const [lab, n, f0, f1, r] = tok.slice(2).split("~"), key = pk(t, lab);
-      if (!key) continue;
+      if (!key) {{ movedPick(t, lab); continue; }}
       if (tok.startsWith("S:")) {{
         const w = "w" + key.slice(1);
         if (pick(w)[3] === 1 && !sel[s].has(key)) {{ sel[s].add(w); way(w); oneSwap(w); if (+n) PR[w] = {{n: +n, f: ["", ""], r: 0}}; }}
@@ -3369,7 +3387,7 @@ for (const s of ["a", "b", "c"]) $("t" + s).onchange = () => {{ sel[s].clear(); 
 // The verdict and the side-by-side sit above the lists and change size with every pick: scroll by the difference, so the
 // row just checked stays under the cursor. (The browser's own anchoring is off; Safari hasn't always had it.)
 let held = null;
-$("pick").addEventListener("change", ev => {{ cleared = null; if (ev.target.dataset.k) touched = ev.target.dataset.k; }}, true);
+$("pick").addEventListener("change", ev => {{ cleared = null; lost = []; lostNote(); if (ev.target.dataset.k) touched = ev.target.dataset.k; }}, true);
 $("edit").onclick = () => {{       // to the side still missing something, else the last row changed, else the top of the lists
   const need = slots().find(s => !sel[s].size), row = !need && touched && [...$("pick").querySelectorAll("input[data-k]")].find(x => x.dataset.k === touched);
   if (row) row.closest(".opt").scrollIntoView({{block: "center", behavior: "smooth"}});
@@ -3378,7 +3396,7 @@ $("edit").onclick = () => {{       // to the side still missing something, else 
 $("reset").onclick = () => {{
   cleared = {{sel: {{a: [...sel.a], b: [...sel.b], c: [...sel.c]}}, dest: {{...DEST}}, c: $("tc").value}};
   for (const s of ["a", "b", "c"]) sel[s].clear();
-  touched = null; drawAll(); calc();
+  touched = null; lost = []; lostNote(); drawAll(); calc();
 }};
 $("back").onclick = () => {{ setTrade(cleared); cleared = null; drawAll(); calc(); }};
 $("pick").addEventListener("change", ev => {{ const c = ev.target.closest("#pick > *"); held = c && [c, c.getBoundingClientRect().top]; }}, true);
@@ -3389,7 +3407,7 @@ const q = new URLSearchParams(location.search);
 $("ta").value = D.teams[q.get("a")] ? q.get("a") : "BKN"; $("tb").value = D.teams[q.get("b")] ? q.get("b") : "NOP";
 $("tc").value = D.teams[q.get("c")] ? q.get("c") : "";
 loadLink(q);
-drawAll(); calc();
+drawAll(); calc(); lostNote();
 </script>
 </body>
 </html>

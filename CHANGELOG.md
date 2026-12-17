@@ -7,6 +7,8 @@ Code-level detail is in the git history; this is the readable version.
 - **The Aaron Gordon trade** (agreed, not official yet): Gordon and Zeke Nnaji are on the Clippers, and Rui Hachimura, Derrick
   Jones Jr. and Kris Dunn on the Nuggets, on every page. The Clippers also get Cleveland's 2031 1st and Sacramento's 2032 2nd.
   Payrolls, projections and the trade machine all count it.
+- **Old trade links:** when a player or pick in a shared trade has since moved, the page says who and where, instead of just
+  leaving him out.
 - **Trades count this season too:** a traded player used to be projected on last season's rating alone. Now it's a mix of both
   seasons (last season counts like 20 games), in the standings and in the trade machine. Over nine past seasons that was about
   14% closer to how veterans played the rest of the way. Everyone else's projection works as before: it didn't help there,
