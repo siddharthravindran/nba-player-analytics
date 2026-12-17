@@ -273,7 +273,10 @@ def lookup(table, col, key="Player"):
 
 def last_name(name):
     parts = name.split()
-    return parts[-1] if parts[-1] not in ("Jr.", "Sr.", "II", "III") else parts[-2]
+    if parts[-1] in ("Jr.", "Sr.", "II", "III", "IV") and len(parts) > 2:
+        parts = parts[:-1]
+    two = len(parts) > 2 and (parts[-2].lower() in ("da", "de") or name in ("David Jones Garcia", "Yanic Konan Niederhauser"))
+    return " ".join(parts[-2:]) if two else parts[-1]
 
 
 # ---------------------------------------------------------------- pieces
@@ -2146,7 +2149,7 @@ def players_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub, "players.html", eyebrow="Player rankings")}
+{share_meta(h, sub, "players.html", eyebrow="Player rankings", card={"tiles": [[f"{last_name(show(r.Player))} · wins per 82", one(r.PER_82), "#6EA8FF" if i == 0 else None] for i, r in enumerate(t.head(3).itertuples())]})}
 <title>NBA Player Rankings {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">

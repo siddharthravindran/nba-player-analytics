@@ -85,9 +85,12 @@ def render(spec, path, site="nothingbutnumbers.net", day=""):
         for i, (label, value, col) in enumerate(tiles[:4]):
             x = PAD + i * (tw + 24)
             d.rounded_rectangle([x, ty, x + tw, ty + 118], radius=12, fill="#15171C", outline=LINE, width=2)
-            d.text((x + 22, ty + 18), label, font=_font("Inter-Regular.ttf", 22), fill=MUTED)
+            lf = _font("Inter-Regular.ttf", 22)
+            while d.textlength(label, font=lf) > tw - 44 and lf.size > 15:
+                lf = _font("Inter-Regular.ttf", lf.size - 1)
+            d.text((x + 22, ty + 18), label, font=lf, fill=MUTED)
             vf = _font("JetBrainsMono-Bold.ttf", 44)
-            while d.textlength(value, font=vf) > tw - 44 and vf.size > 26:
+            while d.textlength(value, font=vf) > tw - 44 and vf.size > 20:
                 vf = _font("JetBrainsMono-Bold.ttf", vf.size - 2)
             d.text((x + 22, ty + 54), value, font=vf, fill=col or INK)
 

@@ -257,7 +257,7 @@ def hub_page(B, d, tables):
     h = "Who's best at what in the NBA"
     sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, each ranked by what it adds over an average player "
            f"on the same plays. Updated every night.")
-    card = {"head": h, "tiles": [[B.last_name(B.show(r.Player)), title, None] for title, r in firsts[:3]]}
+    card = {"head": h, "tiles": [[title, B.last_name(B.show(r.Player)), None] for title, r in firsts[:3]]}
     return _head(B, d, None, "Skill rankings", OFF, h, sub, card, tab="NBA Skill Rankings") + f"""
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Skill rankings · {B.SEASON} · games through {B.day(d['today'])}</div>

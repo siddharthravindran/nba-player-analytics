@@ -161,6 +161,8 @@ def page(d, B, master):
     h = f"{last(pair.PLAYERS[0])} and {last(pair.PLAYERS[1])} top the NBA’s pairs"
     sub = (f"The {B.team_name(pair.TEAM)} have outscored teams by {pair.NET_RATING:.1f} points per 100 possessions with both on the floor. "
            if pair.NET_RATING > 0 else "") + SUB
+    pairs = ranked[ranked["N"] == 2].head(3)                  # x is sorted best first
+    card = {"tiles": [[" + ".join(last(q) for q in r.PLAYERS), f"{r.ADJ:+.1f}", "#6EA8FF" if i == 0 else None] for i, r in enumerate(pairs.itertuples())]}
     through = pd.Timestamp(x["THROUGH"].iloc[0])
     js = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     script = JS
@@ -174,7 +176,7 @@ def page(d, B, master):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{B.share_meta(h, sub, FILE, eyebrow="Lineups")}
+{B.share_meta(h, sub, FILE, eyebrow="Adjusted net rating", card=card)}
 <title>Best NBA Lineups {B.SEASON}: Pairs, Trios and 5-Man Units · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
