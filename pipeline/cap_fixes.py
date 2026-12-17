@@ -117,5 +117,7 @@ BONUSES = {
     'Jakob Poeltl': 500_000,        # TOR
 }
 
-# Other apron charges: a minimum contract signed by a free agent with few years counts at the two-year veteran minimum.
+# Minimum-contract charges: a minimum contract signed by a free agent with few years counts at the two-year veteran minimum.
+# Part of team salary for the cap, the tax and both aprons (with them Denver is $9.5M over the tax after the Gordon trade,
+# as Bobby Marks has it, Dec 16, 2026).
 APRON_EXTRA = {'BKN': 260_173, 'CHA': 260_173, 'DAL': 264_304, 'DEN': 1_091_658, 'MIA': 260_173, 'SAC': 260_173, 'TOR': 264_304, 'UTA': 346_895}

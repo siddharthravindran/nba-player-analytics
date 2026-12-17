@@ -2692,8 +2692,10 @@ def cba_data():
     c["TEAM"] = c["Player"].map(name_key).map(moved).fillna(c["TEAM"])
     pay = (c.groupby("TEAM")["Salary"].sum() / 1e6).round(4).to_dict()      # a trade can miss by $100K: no rounding
     import cap_fixes as X                                                  # the aprons also count bonuses unlikely to be earned
+    for t, v in X.APRON_EXTRA.items():                                     # minimum-contract charges count everywhere
+        pay[t] = round(pay.get(t, 0.0) + v / 1e6, 4)
     on = dict(zip(c["Player"], c["TEAM"]))
-    extra = pd.Series(X.APRON_EXTRA, dtype=float)
+    extra = pd.Series(dtype=float)
     for n, v in X.BONUSES.items():
         if n in on:
             extra[on[n]] = extra.get(on[n], 0.0) + v

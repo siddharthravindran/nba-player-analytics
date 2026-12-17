@@ -524,6 +524,8 @@ def trade_context(model, df_master, proj, absences=None, curve=None, odds=None, 
     pay = contracts[contracts["SEASON"] == SEASON].copy()
     pay["TEAM"] = pay["Tm"].replace(T.BBR_TEAM)
     teams["PAYROLL_M"] = pay.groupby("TEAM")["Salary"].sum().reindex(teams.index).fillna(0) / 1e6
+    from cap_fixes import APRON_EXTRA                                     # minimum-contract charges: team salary for everything
+    teams["PAYROLL_M"] += pd.Series(APRON_EXTRA).reindex(teams.index).fillna(0) / 1e6
     # every season's payroll, option years as the model expects them to go
     counted = y[~y["RESIGN"]].set_index(["BBR_ID", "SEASON"])["COUNTED"]
     allc = contracts.copy()
