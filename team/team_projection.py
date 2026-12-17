@@ -96,7 +96,9 @@ RETURNING = {"Jimmy Butler III": ("GSW", "2027-01-15")}     # torn ACL; reported
 # every projection moves them here (a moves= argument overrides). An entry is harmless once he has played there.
 KNOWN_MOVES = {"Jalen Green": "NOP", "Dejounte Murray": "PHX",
                # Dec 10, 2026 (ESPN): MPJ, Mann, 2027 NYK 1st (top-16), 2029 worst of DAL/PHX/HOU 1st, two 2nds for Murphy, Poole
-               "Michael Porter Jr.": "NOP", "Terance Mann": "NOP", "Trey Murphy III": "BKN", "Jordan Poole": "BKN"}
+               "Michael Porter Jr.": "NOP", "Terance Mann": "NOP", "Trey Murphy III": "BKN", "Jordan Poole": "BKN",
+               # Dec 16, 2026 (ESPN; agreed, not official yet): Gordon, Nnaji, CLE's unprotected 2031 1st, SAC's 2032 2nd for these three
+               "Aaron Gordon": "LAC", "Zeke Nnaji": "LAC", "Rui Hachimura": "DEN", "Derrick Jones Jr.": "DEN", "Kris Dunn": "DEN"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 

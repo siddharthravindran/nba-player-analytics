@@ -116,6 +116,11 @@ TRADES_SINCE = [
     # Dec 3, 2026, Suns-Pelicans (Hoops Rumors). Not entered: the swap rights on 2032 2nds that went with it.
     ("2026-12-03", "NOP", 2033, 2, "Own", ""),
     ("2026-12-03", "PHX", 2033, 2, "", "NOP"),
+    # Dec 16, 2026, Nuggets-Clippers (Hoops Rumors): the Gordon trade
+    ("2026-12-16", "DEN", 2031, 1, "CLE", ""),
+    ("2026-12-16", "LAC", 2031, 1, "", "CLE"),
+    ("2026-12-16", "DEN", 2032, 2, "SAC", ""),
+    ("2026-12-16", "LAC", 2032, 2, "", "SAC"),
 ]
 
 

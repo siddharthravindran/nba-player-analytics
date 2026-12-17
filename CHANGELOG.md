@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **The Aaron Gordon trade** (agreed, not official yet): Gordon and Zeke Nnaji are on the Clippers, and Rui Hachimura, Derrick
+  Jones Jr. and Kris Dunn on the Nuggets, on every page. The Clippers also get Cleveland's 2031 1st and Sacramento's 2032 2nd.
+  Payrolls, projections and the trade machine all count it.
 - **Betting market, fixed:** outside MVP, few people are betting on awards, and the placeholder prices on everyone else were
   watering down the real ones (Wembanyama's Defensive Player price is 77%, not the 46% we showed; Davion Mitchell's Most
   Improved price is 32%, not 24%). Now only prices with real betting behind them are shown, and Sixth Man has no market
