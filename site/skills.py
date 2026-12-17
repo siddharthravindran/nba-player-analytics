@@ -131,6 +131,22 @@ NOTE = ("Each rate is pulled toward the league's by a set number of league-avera
         "games and 12 minutes a game.")
 
 
+# the column heads sort the table: best first on the first click (lowest first where lower is better), reversed on the second
+SORT_JS = """<script>
+document.querySelectorAll('.tbl.sortable').forEach((t) => {
+  const btns = t.querySelectorAll('button.sort');
+  btns.forEach((b) => b.addEventListener('click', () => {
+    const col = +b.dataset.col, rows = [...t.querySelectorAll('.trow.body')], low = 'low' in b.dataset;
+    const flip = b.classList.contains('on') && !b.classList.contains('up');
+    btns.forEach((o) => o.classList.remove('on', 'up')); b.classList.add('on'); if (flip) b.classList.add('up');
+    const val = (r) => +r.querySelectorAll('[data-v]')[col].dataset.v, ok = (v) => v > -1e8;
+    rows.sort((a, c) => { const x = val(a), y = val(c); if (ok(x) !== ok(y)) return ok(x) ? -1 : 1;
+      return (flip !== low) ? x - y : y - x; }).forEach((r) => t.appendChild(r));
+  }));
+});
+</script>"""
+
+
 def path(slug):
     return f"{FOLDER}/{slug}.html"
 
@@ -206,7 +222,7 @@ def skill_page(B, d, spec, t):
     h = f"{last} is the NBA's best {noun} this season"
     second = top.iloc[1]
     sub = (f"{B.show(lead.Player)} leads at {rank_fmt(lead.VAL)}"
-           + (" points a game" if "Pts" in rank_head else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}). {define}")
+           + (" points a game" if "Pts" in rank_head else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}).")
     card = {"colors": [side, side],
             "tiles": [[f"{B.last_name(B.show(r.Player))} · {rank_head.lower()}", rank_fmt(r.VAL), side if i == 0 else None]
                       for i, r in enumerate(top.head(3).itertuples())]}
@@ -220,19 +236,24 @@ def skill_page(B, d, spec, t):
     n = len(heads)
     grid = "34px minmax(0, 1fr) " + " ".join(["84px"] * n)
     # on a phone: the ranking column and the first extra; the rest (.opt) hidden
+    low = {"Opp FG% at rim"}                 # lower is better: sorted that way first
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {grid}"><span role="columnheader">#</span>'
             f'<span role="columnheader">Player</span>'
-            + "".join(f'<span role="columnheader" class="r{" opt" if 0 < i < n - 1 else ""}">{B.e(x)}</span>' for i, x in enumerate(heads)) + "</div>")
+            + "".join(f'<span role="columnheader" class="r{" opt" if 0 < i < n - 1 else ""}"><button class="sort{" on" if i == n - 1 else ""}" '
+                      f'data-col="{i}"{" data-low" if x in low else ""} style="--accent: {side}">{B.e(x)}<span class="arrow" aria-hidden="true"></span></button></span>'
+                      for i, x in enumerate(heads)) + "</div>")
+    num = lambda v: "-1e9" if pd.isna(v) else f"{float(v):.6g}"
     rows = ""
     for i, r in enumerate(top.itertuples(), 1):
-        cells = "".join(f'<span role="cell" class="num r{" opt" if 0 < j < n - 1 else ""}" style="color: {B.MUTED}">{B.e(fmt(getattr(r, col)))}</span>'
+        cells = "".join(f'<span role="cell" class="num r{" opt" if 0 < j < n - 1 else ""}" data-v="{num(getattr(r, col))}" style="color: {B.MUTED}">{B.e(fmt(getattr(r, col)))}</span>'
                         for j, (_, col, fmt) in enumerate(cols))
-        cells += f'<span role="cell" class="num r" style="color: {B.INK}">{B.e(rank_fmt(r.VAL))}</span>'
+        cells += f'<span role="cell" class="num r" data-v="{num(r.VAL)}" style="color: {B.INK}">{B.e(rank_fmt(r.VAL))}</span>'
         rows += (f'<div role="row" class="trow body" style="grid-template-columns: {grid}">'
                  f'<span role="cell" class="num" style="color: {B.DIM}; font-size: 12px">{i}</span>'
                  + B.name_cell(r.Player, r.TEAM) + cells + "</div>")
     lg = t.attrs["league"]
-    lg_line = {"rim-protection": f"League-wide, shots at the rim go in {lg * 100:.1f}% of the time.",
+    lg_line = {"rim-protection": f"League-wide, shots at the rim go in {lg * 100:.1f}% of the time. "
+                                 "A saved/shot of +0.20 is about 2 points saved for every 10 shots he faces.",
                "offensive-rebounding": f"The league average is {lg * 100:.1f}%.",
                "catch-and-shoot": f"League-wide, catch-and-shoot threes go in {lg * 100:.1f}% of the time.",
                "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
@@ -248,10 +269,10 @@ def skill_page(B, d, spec, t):
 {_skillnav(slug)}
 <section class="card" style="gap: 14px">
 {B.section_head(f"The top {SHOW}", f"{define} {lg_line}", side)}
-<div role="table" class="tbl sk" style="--n: 2" aria-label="{B.e(title)}">{head}{rows}</div>
+<div role="table" class="tbl sk sortable" style="--n: 2" aria-label="{B.e(title)}">{head}{rows}</div>
 <p class="sub" style="margin: 0; font-size: 12px">{B.e(NOTE)} <a href="method.html#m-skills" style="text-decoration: underline">How these work</a>.</p>
 </section>
-{_foot(B, d, image)}"""
+{_foot(B, d, image + SORT_JS)}"""
 
 
 def hub_page(B, d, tables):

@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 17, 2026
+- **Skill pages sort:** click any column (shots faced, opponents' FG%, blocks...) to sort by it; again for the other way.
+  The top paragraph is one sentence now; the table has the definition.
 - **Rim protection, per shot:** a Saved/shot column next to points saved a game. Kessler saves the most a game because he
   faces the most shots; Wembanyama saves the most per shot.
 - **Save image for the standings:** each conference's projected standings, all fifteen teams, as a picture: record now,
