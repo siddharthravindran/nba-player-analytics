@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 16, 2026
+- **Save image (trade machine):** turns the trade on screen into a picture to post: who gets whom, value, projected wins, payroll
+  and whether it passes the cap check. The headline says what the trade does, so when a team wins on value without getting
+  better, it says that.
 - **Award chances, tested at this point of the last ten seasons (21 for coaches) and fixed:** a coding mistake on Nov 24 dropped
   how sure each award's model should be, so Sixth Man, Most Improved and Rookie chances were too flat (Sixth Man's leader showed
   about 8%). They're restored: Cam Spencer 62%, Davion Mitchell 24%, Darius Acuff Jr. 37%. Coach of the Year had a different

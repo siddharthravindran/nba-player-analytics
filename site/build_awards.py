@@ -1722,6 +1722,7 @@ TEAM_COLORS = {          # (main, accent); where a main color is too dark to see
     "POR": ("#E03A3E", "#E5E5E5"), "SAC": ("#7A4CB0", "#63727A"), "SAS": ("#C4CED4", "#707271"), "TOR": ("#CE1141", "#A1A1A4"),
     "UTA": ("#753BBD", "#E5E5E5"), "WAS": ("#E31837", "#1D4F91"),
 }
+IMAGE_COLORS = {**TEAM_COLORS, "GSW": TEAM_COLORS["GSW"][::-1]}     # the trade picture: the Warriors in blue
 
 
 def team_tag(abbr, style=None):
@@ -2798,7 +2799,7 @@ html,body{{overflow-anchor:none}}
 <div id="deal" hidden></div>
 <p id="verdict" style="margin: 0; font-size: 22px; line-height: 1.4; max-width: 760px">Check players or picks on either side below.</p>
 <div id="fix" style="max-width: 760px"></div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><button id="edit" class="pill" style="display: none; color: {INK}; border-color: #6EA8FF">Edit trade ↓</button><button id="share" class="pill" style="display: none">Copy link to this trade</button><button id="reset" class="pill" style="display: none">Start over</button><button id="back" class="pill" style="display: none">Bring the trade back</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button id="edit" class="pill" style="display: none; color: {INK}; border-color: #6EA8FF">Edit trade ↓</button><button id="share" class="pill" style="display: none">Copy link to this trade</button><button id="saveimg" class="pill" style="display: none">Save image</button><button id="reset" class="pill" style="display: none">Start over</button><button id="back" class="pill" style="display: none">Bring the trade back</button></div>
 <div id="sticky" style="display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #1A1D24; border-top: 2px solid {INK};
 box-shadow: 0 -8px 24px rgba(0,0,0,.5); padding: 16px 24px; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; font-weight: 500">
 <span id="sticky-text"></span><a href="#verdict" style="font-size: 14px; color: {INK}; background: #2A2E37; border-radius: 6px; padding: 8px 12px; text-decoration: none; white-space: nowrap">See the full verdict ↑</a></div>
@@ -2850,6 +2851,7 @@ const slots = () => $("tc").value ? ["a", "b", "c"] : ["a", "b"];
 const goes = (key, s) => {{ const d = DEST[key]; return $("tc").value && d && d !== s ? d : s === "a" ? "b" : "a"; }};
 const teamsNow = () => Object.fromEntries(slots().map(s => [s, $("t" + s).value]));
 let open3 = false;
+let LAST = null;                         // the verdict on screen, for Save image
 let touched = null, cleared = null;      // the last row changed (Edit trade goes back to it); the trade Start over took away
 function layout() {{
   const on = open3 || !!$("tc").value;
@@ -3178,7 +3180,7 @@ function showFix(sides, bad, its, tm) {{
 }}
 function calc() {{
   const res = $("res"), tm = teamsNow(), ss = slots(), its = items(), three = ss.length === 3;
-  const stop = m => {{ $("verdict").textContent = m; $("deal").hidden = true; $("fix").innerHTML = ""; res.innerHTML = ""; undo = null; saveLink(); }};
+  const stop = m => {{ $("verdict").textContent = m; $("deal").hidden = true; $("fix").innerHTML = ""; res.innerHTML = ""; undo = null; LAST = null; saveLink(); }};
   $("fix").innerHTML = "";
   if (new Set(Object.values(tm)).size < ss.length) return stop(`Pick ${{three ? "three" : "two"}} different teams.`);
   if (!its.length) return stop("Check players or picks on any side below.");
@@ -3240,9 +3242,42 @@ ${{C.hard[x.t] ? `<div class="kv"><span>Hard cap</span><b class="num">${{fmt(C.h
   res.innerHTML = sides.map(card).join("");
   res.querySelectorAll(".rm").forEach(el => el.onclick = () => {{ sel[el.dataset.s].delete(el.dataset.k); touched = el.dataset.k; drawAll(); calc(); }});
   $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : three && by >= 5 ? `<span style="font-size:16px">${{rank.map(x => `${{x.T.name}} <b>${{fmt(x.net, 1)}}</b>`).join(", ")}}</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
+  LAST = {{sides, ok: !bad.length, three}};
   saveLink();
   if (window.trackVerdict) trackVerdict();
 }}
+// Save image: the trade on screen as a picture (trade_image.js). A phone gets its share sheet, which can save or post it; a computer downloads it.
+
+const TEAM_INK = {json.dumps(IMAGE_COLORS)};
+{(Path(__file__).parent / "trade_image.js").read_text()}
+async function tradeCanvas() {{
+  await Promise.all(["700 40px Inter", "600 40px Inter", "400 40px Inter", '500 40px "JetBrains Mono"'].map(f => document.fonts.load(f, "Aņģ$→")));
+  const {{sides, ok, three}} = LAST, inks = teamInks(sides.map(x => TEAM_INK[x.t] || ["#6EA8FF", "#EEF0F3"]));
+  const from = (x, g) => {{ const o = sides.find(y => y.give.some(q => q.name === g.name && q.p === g.p)); return three && o ? "from the " + o.T.name : ""; }};
+  return tradeImage({{
+    head: tradeHead(sides.map(x => ({{name: x.T.name, net: x.net, dw: x.dw}})), ok, fmt),
+    sub: "Value: what each is worth from here on, minus what’s owed." + (PW === 1 ? " Picks as our model values them." : ""),
+    sides: sides.map((x, i) => ({{name: x.T.name, c: inks[i], net: x.net, netText: fmt(x.net, 1), wins: `${{x.T.proj.toFixed(1)}} → ${{x.after.toFixed(1)}}`, pay: "$" + (payroll(x.t) - x.out + x.inn).toFixed(1) + "M",
+      items: x.get.map(g => {{
+        const [name, small] = g.p ? [g.name, `$${{g.p.sal.toFixed(1)}}M this season`] : splitPick(g.name);
+        return {{name, val: fmt(g.val, 1), note: [small, from(x, g), g.p && g.p.gone ? "stepped away, counts for $0" : g.p && g.p.un ? "not rated yet, counts for $0" : ""].filter(Boolean).join(" · ")}};
+      }})}})),
+    ok, legal: ok ? "Passes our salary cap check" : sides.filter(x => x.why.length).map(x => `The ${{x.T.name}} ${{x.why[0]}}`)[0], through: "Games through {day(d['today'])}"}});
+}}
+$("saveimg").onclick = async () => {{
+  if (!LAST) return;
+  const b = $("saveimg"), say = m => {{ b.textContent = m; setTimeout(() => b.textContent = "Save image", 2000); }};
+  if (window.goatcounter && goatcounter.count) goatcounter.count({{path: "share/trade-image", title: "share/trade-image", event: true}});
+  try {{
+    const file = LAST.sides.map(x => x.T.name.toLowerCase().replace(/ /g, "-")).join("-") + "-trade.png", cv = await tradeCanvas();
+    const blob = await new Promise(r => cv.toBlob(r, "image/png")), f = new File([blob], file, {{type: "image/png"}});
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({{files: [f]}})) {{
+      try {{ await navigator.share({{files: [f]}}); return; }} catch (e) {{ if (e.name === "AbortError") return; }}
+    }}
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000); say("Image saved");
+  }} catch (e) {{ say("Couldn’t make the image"); }}
+}};
 // The trade lives in the address (?a=GSW&b=ORL&ga=...&gb=..., and c, gc with a third team), so a link reopens it. Players by name and picks by
 // their label, not by position in today's lists, so a link still works after the lists change; anything no longer
 // on that team is dropped. A pick: "K:label~protected~fallback~fallback~the first fallback's protection"; a swap: "S:label~protected".
@@ -3260,6 +3295,7 @@ function saveLink() {{
   const any = slots().some(s => sel[s].size);
   for (const id of ["edit", "share", "reset"]) $(id).style.display = any ? "" : "none";
   $("back").style.display = !any && cleared ? "" : "none";
+  $("saveimg").style.display = LAST ? "" : "none";
 }}
 function loadLink(q) {{
   const pk = (t, lab) => {{ const j = (D.picks[t] || []).findIndex(x => x[0] === lab); return j < 0 ? null : `k${{t}}|${{j}}`; }};
