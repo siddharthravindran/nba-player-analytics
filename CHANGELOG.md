@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 17, 2026
+- **Rim protection, per shot:** a Saved/shot column next to points saved a game. Kessler saves the most a game because he
+  faces the most shots; Wembanyama saves the most per shot.
 - **Save image for the standings:** each conference's projected standings, all fifteen teams, as a picture: record now,
   projected record and playoff chance.
 - **Save image for the team awards:** All-Star, All-NBA, All-Defensive and All-Rookie now have Save image too. Pick a

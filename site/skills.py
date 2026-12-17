@@ -46,7 +46,7 @@ def _rim(c):
     fga, fgm = c.DEF_RIM_FGA.fillna(0), c.DEF_RIM_FGM.fillna(0)
     lg = (fgm * c.GP).sum() / (fga * c.GP).sum()
     shr = _shrink(fgm * c.GP, fga * c.GP, lg, 80)
-    return pd.DataFrame({"VAL": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "BLK": c.BLK}), lg
+    return pd.DataFrame({"VAL": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "PER": (lg - shr) * 2, "BLK": c.BLK}), lg
 
 
 def _oreb(c):
@@ -91,8 +91,9 @@ sg = lambda v: f"{v:+.2f}"
 POSS_COLS = [("Poss/g", "POSS", f1), ("Pts/poss", "PPP", f2)]
 SKILLS = [
     ("rim-protection", "Rim protection", "rim protector", DEF, _rim,
-     "Points saved at the rim a game: shots at the rim with him the nearest defender, made less often than against an average defender.",
-     [("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Pts saved/g", sg)),
+     "Points saved at the rim a game: shots at the rim with him the nearest defender, made less often than against an average defender. "
+     "Saved/shot is the same per shot he faces: who is best one shot at a time, whatever his volume.",
+     [("Saved/shot", "PER", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Pts saved/g", sg)),
     ("offensive-rebounding", "Offensive rebounding", "offensive rebounder", OFF, _oreb,
      "The share of his team's misses he rebounds while he's on the floor.",
      [("Off reb/g", "OREB", f1), ("Putback pts/g", "PUT", f1)], ("Off reb %", pc)),
@@ -122,7 +123,7 @@ SKILLS = [
 ]
 # the saved picture's column heads: shorter, and in plain words
 IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Points added", "Pts saved/g": "Points saved",
-              "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
+              "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
               "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "of them 3s": "Threes",
               "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game"}
 NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
