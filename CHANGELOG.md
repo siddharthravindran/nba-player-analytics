@@ -10,6 +10,7 @@ Code-level detail is in the git history; this is the readable version.
   column until there is one.
 - **Save image (award races):** the same button on the awards chart: the top five, how far each has moved in a week, and the
   season so far.
+- **Save image:** the 11 skill pages, the player rankings and the lineups page save their top 10 as a picture, like the trade machine and award races.
 - **Preview cards:** the player rankings and lineups cards show their top three, and the skills card no longer runs past its box. Short names keep both parts ("da Silva").
 - **Visit counts:** opening any page with `?nocount` stops counting that browser from then on (`?count` turns it back on).
 - **Phones:** the menu is one line you swipe, with the trade machine second, and the team picker moved below the chart, so the headline and the chart come sooner.

@@ -76,6 +76,7 @@ CSS = """
 
 JS = r"""
 const G = __ROWS__, P = __PLAYERS__, FLOOR = __FLOOR__, NOUN = __NOUN__, TEAM = __TEAM__, SUB = __SUB__, $ = id => document.getElementById(id);
+let SHOWN = [];              // the rows on screen, best first, for the saved picture
 const st = {n: 2, by: "adj", dir: "best", team: "", all: false};
 // a row: [size, team, player numbers, minutes, games, adjusted, net, offense, defense, expected]
 const COL = {adj: ["Adjusted", r => r[5], 1], net: ["Net rating", r => r[6], 1], off: ["Offense", r => r[7], 1], def: ["Defense", r => r[8], -1],
@@ -106,7 +107,7 @@ function draw() {
   $("lnote").textContent = one ? `Groups under ${floor} minutes together are marked: their numbers are mostly luck.` : st.team ? `Each team’s ${st.dir === "best" ? "top" : "bottom"} group with at least ${floor} minutes together.` : `${rows.length} groups with at least ${floor} minutes together.`;
   if (!st.team) { const t = new Set(rows.map(r => r[1])).size; if (t < 30) $("lnote").textContent += ` They come from ${t} teams; the other ${30 - t} don’t have one yet.`; }
   $("lwhy").hidden = st.by !== "adj";
-  head(rows[0]);
+  head(rows[0]); SHOWN = rows; $("savetop").hidden = !rows.length;
   $("lrows").innerHTML = `<div class="lrow h"><span>#</span><span>Group</span><span class="r">${label}</span><span class="r">${COL[other][0]}</span></div>` +
     rows.slice(0, cap).map((r, i) => `<div class="lrow"><span class="num rk">${i + 1}</span><div><div class="nm">${names(r)}</div><div class="meta">${r[1]} · ${Math.round(r[3]).toLocaleString("en-US")} min in ${r[4]} games` +
       `${r[3] < floor ? " · small sample" : ""}<br>Offense ${r[7].toFixed(1)} · Defense ${r[8].toFixed(1)}<br>${sg(r[6] - r[9])} vs. expected</div></div>` +
@@ -120,6 +121,18 @@ function draw() {
   if (st.n !== 2) u.set("n", st.n); if (st.by !== "adj") u.set("by", st.by); if (st.dir !== "best") u.set("show", st.dir); if (st.team) u.set("team", st.team);
   history.replaceState(null, "", location.pathname + (u.size ? "?" + u : ""));
 }
+const WHAT = {adj: "Adjusted net rating: our best guess from here at how many points per 100 possessions they outscore teams by.",
+  net: "Points scored minus points allowed per 100 possessions with the group on the floor.", off: "Points scored per 100 possessions with the group on the floor.",
+  def: "Points allowed per 100 possessions with the group on the floor.", exp: "Net rating above or below what the players’ ratings predict, per 100 possessions.",
+  min: "Minutes played together this season."};
+// Save image: the first ten groups on screen, under the page's own headline
+function topLineups() {
+  const [label, f] = COL[st.by], small = st.n < 4, flat = st.by === "off" || st.by === "def", other = st.by === "net" ? "adj" : "net", sn = i => small && st.n === 2 ? P[i][0] : P[i][1];
+  return topImage({race: "NBA lineups", head: $("lh1").textContent + ({net: " by net rating", off: " on offense", def: " on defense", exp: " vs. expected"}[st.by] || ""), sub: WHAT[st.by], accent: "#6EA8FF", through: "Games through __THROUGH__", unit: label, flat,
+    cols: st.n === 2 ? ["Minutes"] : [], rows: SHOWN.slice(0, 10).map(r => ({name: r[2].map(sn).join(st.n === 2 ? " + " : " · "), team: r[1], v: show(st.by, f(r)), val: Math.abs(f(r)),
+      more: st.n === 2 ? [Math.round(r[3]).toLocaleString("en-US")] : []}))});
+}
+$("savetop").onclick = function () { saveButton(this, "lineups", () => [topLineups(), "nba-" + NOUN[st.n].replace(/ /g, "-") + "s.png"]); };
 document.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { st.n = +b.dataset.n; st.all = false; draw(); });
 document.querySelectorAll("[data-dir]").forEach(b => b.onclick = () => { st.dir = b.dataset.dir; st.all = false; draw(); });
 $("lby").onchange = e => { st.by = e.target.value; st.all = false; draw(); };
@@ -167,7 +180,7 @@ def page(d, B, master):
     js = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     script = JS
     for k, v in (("__ROWS__", js(rows)), ("__PLAYERS__", js(players)), ("__FLOOR__", js(floor)), ("__NOUN__", js(NOUN)), ("__SUB__", js(SUB)),
-                 ("__TEAM__", js({t: B.team_name(t) for t in x["TEAM"].unique()}))):
+                 ("__THROUGH__", B.day(through)), ("__TEAM__", js({t: B.team_name(t) for t in x["TEAM"].unique()}))):
         script = script.replace(k, v)
     sizes = "".join(f'<button type="button" class="pill" data-n="{n}" aria-pressed="false">{NAMES[n]}</button>' for n in NAMES)
     teams = "".join(f'<option value="{t}">{B.e(B.team_name(t))}</option>' for t in sorted(x["TEAM"].unique(), key=B.team_name))
@@ -190,7 +203,7 @@ def page(d, B, master):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Lineups · {B.SEASON} · games through {B.day(through)}</div>
 <h1 id="lh1">{B.e(h)}</h1>
 <p id="lsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
-<div>{B.share_button()}</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">{B.share_button()}{B.save_button()}</div>
 </header>
 <section style="max-width: 820px; display: flex; flex-direction: column; gap: 14px">
 <div class="lctl"><div role="group" aria-label="Group size">{sizes}</div>
@@ -209,7 +222,7 @@ def page(d, B, master):
 <footer style="font-size: 12px; color: {B.DIM}; line-height: 1.6; border-top: 1px solid {B.LINE}; padding-top: 20px">
 Lineup stats from NBA.com. Games through {B.day(through)}.</footer>
 </div></div>
-<script>{script}</script>
+<script>{B.top_js()}{script}</script>
 </body>
 </html>
 """

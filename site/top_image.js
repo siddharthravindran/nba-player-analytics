@@ -1,0 +1,36 @@
+// A top-10 list as a picture to save or share, drawn in the browser from what the page shows.
+// flat: no bars, when a longer one would mislead (offense and defense). t: {race, head, sub, accent, through, unit, cols: [head, ...], rows: [{name, team, v, val, more: [text, ...]}]}
+function topImage(t) {
+  const W = 1080, H = 1350, M = 64, BG = "#0C0D10", LINE = "#23262D", INK = "#EEF0F3", MUTED = "#A3A8B2", DIM = "#7C828D", A = t.accent;
+  const cv = document.createElement("canvas"), x = cv.getContext("2d"); cv.width = W; cv.height = H;
+  const font = (w, s, mono) => { x.font = `${w} ${s}px ${mono ? '"JetBrains Mono", monospace' : 'Inter, system-ui, sans-serif'}`; };
+  const wrap = (s, w) => { const out = []; let cur = ""; for (const q of s.split(" ")) { const n = cur ? cur + " " + q : q; if (cur && x.measureText(n).width > w) { out.push(cur); cur = q; } else cur = n; } return cur ? out.concat(cur) : out; };
+  const put = (s, px, py, col, al) => { x.fillStyle = col; x.textAlign = al || "left"; x.fillText(s, px, py); return x.measureText(s).width; };
+  x.fillStyle = BG; x.fillRect(0, 0, W, H); x.fillStyle = A; x.fillRect(0, 0, W, 12);
+  let y = 92;
+  font(700, 26); put(t.race.toUpperCase(), M, y, A); font(600, 24); put(t.through, W - M, y, MUTED, "right");
+  let hs = 70; font(700, hs); while (wrap(t.head, W - 2 * M).length > 2 && hs > 48) font(700, hs -= 2);
+  y += 20; for (const l of wrap(t.head, W - 2 * M)) { y += hs * 1.1; put(l, M, y, INK); }
+  font(400, 25); y += 14; for (const l of wrap(t.sub, W - 2 * M)) { y += 35; put(l, M, y, MUTED); }
+  // columns from the right: the ranking number, then the extras
+  const n = t.cols.length, cV = W - M, cx = i => cV - 170 - (n - 1 - i) * 150, nameEnd = n ? cx(0) - 110 : cV - 150;
+  y += 54; font(600, 21); put(t.unit, cV, y, INK, "right"); t.cols.forEach((c, i) => put(c, cx(i), y, DIM, "right"));
+  y += 14; const foot = H - 104, rh = Math.min(96, (foot - 22 - y) / t.rows.length), top = Math.max(...t.rows.map(r => r.val)) || 1;
+  t.rows.forEach((r, i) => {
+    const lead = !i, b = y + rh * (i + 1) - 16, base = b - 17;
+    font(700, 26, true); put(String(i + 1), M + 32, base, lead ? A : DIM, "right");
+    font(400, 23); const tw = r.team ? x.measureText(r.team).width + 12 : 0;
+    let ns = lead ? 38 : 34; const w = lead ? 700 : 600; font(w, ns); while (x.measureText(r.name).width + tw > nameEnd - M - 54 && ns > 27) font(w, ns -= 1);
+    let line = r.name, up = "";                         // a long group of names: two lines rather than tiny type
+    if (x.measureText(line).width + tw > nameEnd - M - 54 && line.includes(" · ")) { const ps = line.split(" · "), k = Math.ceil(ps.length / 2); up = ps.slice(0, k).join(" · ") + " ·"; line = ps.slice(k).join(" · "); }
+    while (x.measureText(line).width + tw > nameEnd - M - 54 && ns > 20) font(w, ns -= 1);
+    if (up) put(up, M + 54, base - ns - 5, INK);
+    const nw = put(line, M + 54, base, INK); if (r.team) { font(400, 23); put(r.team, M + 54 + nw + 12, base, DIM); }
+    font(500, 27, true); r.more.forEach((m, j) => put(m, cx(j), base, MUTED, "right"));
+    font(700, lead ? 40 : 34, true); put(r.v, cV, base, lead ? A : INK, "right");
+    x.fillStyle = LINE; x.fillRect(M + 54, b, W - 2 * M - 54, t.flat ? 2 : 5); if (t.flat) return; x.fillStyle = lead ? A : "#8B919C"; x.fillRect(M + 54, b, Math.max(5, (W - 2 * M - 54) * Math.max(0, r.val) / top), 5);
+  });
+  x.fillStyle = "#2A2E37"; x.fillRect(M, foot, W - 2 * M, 2);
+  font(700, 36); put("nothingbutnumbers.net", M, H - 46, INK); font(400, 26); put("Updated every night", W - M, H - 46, MUTED, "right");
+  return cv;
+}

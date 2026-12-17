@@ -2144,6 +2144,11 @@ def players_page(d):
            + (f", and has added the most so far ({top['WINS']:.1f})" if most["Player"] == top["Player"]
               else f"; {show(most['Player'])} has added the most wins so far ({most['WINS']:.1f})")
            + f". All {len(t)} rotation players, ranked.")
+    shown = lambda p: ACCENTS.get(show(p), show(p))
+    image = top_script(dict(race="Player rankings", head=h, sub="Wins added for every 82 games he plays, over a replacement-level player. Rating is points per 100 possessions over an average player.",
+                            accent="#6EA8FF", through=f"Games through {day(d['today'])}", unit="Wins per 82", cols=["Games", "Rating"],
+                            rows=[dict(name=shown(r.Player), team=r.TEAM, v=one(r.PER_82), val=round(float(r.PER_82), 3), more=[str(int(r.GP)), sg(r.RATING)])
+                                  for r in t.head(10).itertuples()]), "players", "nba-top-10-players")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -2171,7 +2176,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Player rankings · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<div>{share_button()}</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">{share_button()}{save_button()}</div>
 </header>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
@@ -2228,6 +2233,7 @@ btns.forEach(b => b.addEventListener('click', () => {{
   rows.sort((a, c) => flip ? val(a) - val(c) : val(c) - val(a)).forEach(r => tb.appendChild(r));
 }}));
 </script>
+{image}
 </body>
 </html>
 """
@@ -3941,6 +3947,23 @@ def share_button(text_from="h1", label="Share"):
     return (f'<button type="button" class="share-btn" data-from="{text_from}" style="cursor: pointer; font: inherit; '
             f'font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; '
             f'padding: 5px 12px; white-space: nowrap">↗ {label}</button>')
+
+
+def save_button(id="savetop"):
+    """The button beside Share that saves the page's list as a picture (top_script wires it up)."""
+    return (f'<button type="button" id="{id}" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; '
+            f'border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button>')
+
+
+def top_js():
+    return "".join((Path(__file__).parent / f).read_text() for f in ("save_image.js", "top_image.js"))
+
+
+def top_script(spec, what, name):
+    """The script that draws a fixed top-10 list (top_image.js's t) when Save image is pressed."""
+    t = json.dumps(spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return (f"<script>{top_js()}\nconst TOP = {t};\n"
+            f"document.getElementById('savetop').onclick = function () {{ saveButton(this, '{what}', () => [topImage(TOP), '{name}.png']); }};</script>")
 
 
 SHARE_JS = """<script>

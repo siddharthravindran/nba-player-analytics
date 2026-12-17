@@ -120,6 +120,11 @@ SKILLS = [
     ("cutting", "Cutting", "cutter", OFF, _playtype("CUT", 30),
      "Points added a game on cuts to the basket he finishes.", POSS_COLS, ("Pts added/g", sg)),
 ]
+# the saved picture's column heads: shorter, and in plain words
+IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Points added", "Pts saved/g": "Points saved",
+              "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
+              "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "of them 3s": "Threes",
+              "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game"}
 NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
         "small sample can't top the list: it takes volume and efficiency both. Players with at least half their team's "
         "games and 12 minutes a game.")
@@ -187,9 +192,9 @@ def _skillnav(here):
             + "".join(f'<a href="{path(s)}"{on(s == here)}>{t}</a>' for s, t, *_ in SKILLS) + "</nav>")
 
 
-def _foot(B, d):
+def _foot(B, d, script=""):
     return (f'<footer style="font-size: 12px; color: {B.DIM}; line-height: 1.6; border-top: 1px solid {B.LINE}; padding-top: 20px">'
-            f'Tracking and play-type stats from NBA.com. Games through {B.day(d["today"])}.</footer>\n</div></div>\n</body>\n</html>\n')
+            f'Tracking and play-type stats from NBA.com. Games through {B.day(d["today"])}.</footer>\n</div></div>\n{script}</body>\n</html>\n')
 
 
 def skill_page(B, d, spec, t):
@@ -204,6 +209,12 @@ def skill_page(B, d, spec, t):
     card = {"colors": [side, side],
             "tiles": [[f"{B.last_name(B.show(r.Player))} · {rank_head.lower()}", rank_fmt(r.VAL), side if i == 0 else None]
                       for i, r in enumerate(top.head(3).itertuples())]}
+    ih = lambda x: IMAGE_HEAD.get(x, x)
+    shown = lambda p: B.ACCENTS.get(B.show(p), B.show(p))
+    image = B.top_script(dict(race=title, head=f"{last} is the NBA's best {noun}", sub=define, accent=side, through=f"Games through {B.day(d['today'])}",
+                              unit=ih(rank_head), cols=[ih(c[0]) for c in cols[:2]],
+                              rows=[dict(name=shown(r.Player), team=r.TEAM, v=rank_fmt(r.VAL), val=round(float(r.VAL), 4),
+                                         more=[fmt(getattr(r, col)) for _, col, fmt in cols[:2]]) for r in top.head(10).itertuples()]), "skill", f"nba-{slug}-top-10")
     heads = [c[0] for c in cols] + [rank_head]
     n = len(heads)
     grid = "34px minmax(0, 1fr) " + " ".join(["84px"] * n)
@@ -231,7 +242,7 @@ def skill_page(B, d, spec, t):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Skill rankings · {B.e(title)} · games through {B.day(d['today'])}</div>
 <h1>{B.e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
-<div>{B.share_button()}</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">{B.share_button()}{B.save_button()}</div>
 </header>
 {_skillnav(slug)}
 <section class="card" style="gap: 14px">
@@ -239,7 +250,7 @@ def skill_page(B, d, spec, t):
 <div role="table" class="tbl sk" style="--n: 2" aria-label="{B.e(title)}">{head}{rows}</div>
 <p class="sub" style="margin: 0; font-size: 12px">{B.e(NOTE)} <a href="method.html#m-skills" style="text-decoration: underline">How these work</a>.</p>
 </section>
-{_foot(B, d)}"""
+{_foot(B, d, image)}"""
 
 
 def hub_page(B, d, tables):
