@@ -1811,7 +1811,7 @@ def your_team(d):
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in sorted(d["standings"]["TEAM"], key=team_name))
     return f"""<section id="yourteam" class="card" style="display: none; flex-direction: column; gap: 8px"></section>
 <div id="pickteam" class="sub" style="display: none; align-items: center; gap: 10px; flex-wrap: wrap">
-<span id="picklabel">Follow your team to see it here first</span>
+<span id="picklabel">Follow your team to see it at the top of this page</span>
 <select id="followpick" aria-label="Follow a team" style="background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px"><option value="">Pick a team</option>{opts}</select></div>
 <script>
 (function () {{
@@ -1822,7 +1822,7 @@ def your_team(d):
   function draw() {{
     let t = null; try {{ t = localStorage.getItem(KEY); }} catch (e) {{}}
     const box = document.getElementById("yourteam"), pick = document.getElementById("pickteam");
-    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; document.getElementById("picklabel").textContent = "Follow your team to see it here first";
+    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; pick.style.order = ""; document.getElementById("picklabel").textContent = "Follow your team to see it at the top of this page";
       document.getElementById("followpick").value = ""; return; }}
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
     const mv = x.mv ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw >= 0;
@@ -1839,7 +1839,7 @@ def your_team(d):
 ${{mv ? `<div class="sub" style="line-height:1.5">${{mv}}</div>` : ""}}
 ${{pl ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.7">${{pl}}</div>` : ""}}
 <a href="${{x.page}}" style="font-size:13px;color:#7C828D;text-decoration:underline">The ${{esc(x.name)}} page</a>`;
-    document.getElementById("changeteam").onclick = () => {{ pick.style.display = "flex"; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
+    document.getElementById("changeteam").onclick = () => {{ pick.style.display = "flex"; pick.style.order = -1; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
       document.getElementById("followpick").focus(); }};
     document.getElementById("unfollow").onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }};
   }}
@@ -3464,13 +3464,18 @@ background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px
 NAV_ON = [False]            # the search box, with the player pages
 
 
+# On phones the menu is one line that swipes: bring the open page's name into view when it starts off the edge.
+NAV_HERE = """<script>(function () { var l = document.querySelector(".navl"), a = l && l.querySelector('[aria-current]');
+  if (a && l.scrollWidth > l.clientWidth && a.offsetLeft + a.offsetWidth - l.offsetLeft > l.clientWidth - 40) l.scrollLeft = a.offsetLeft - l.offsetLeft - 60; })();</script>"""
+
+
 def nav(here):
-    link = lambda href, name, key: f'<a href="{href}"' + (f' style="color: {INK}"' if key == here else "") + f">{name}</a>"
+    link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: center">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
-            f'{link("trade.html", "Trade machine", "trade")}{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>')
+            f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
 
 # ---------------------------------------------------------------- page
@@ -3481,6 +3486,7 @@ a{color:#A3A8B2;text-decoration:none}a:hover{color:#EEF0F3}
 a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,168,178,.35);text-underline-offset:3px}a.plink:hover{text-decoration-color:currentColor}
 @media (min-width:900px){html{scroll-padding-top:64px}.page{overflow:clip !important}.wrap>nav{position:sticky;top:0;z-index:25;padding:12px 0;margin:-12px 0}
 .wrap>nav::before{content:"";position:absolute;inset:0 calc(50% - 50vw);background:rgba(12,13,16,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:-1}}
+.navl{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center}
 .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .page{font-family:Inter,system-ui,sans-serif;color:#EEF0F3;background:#0C0D10;padding:40px 24px 64px;box-sizing:border-box}
 .wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
@@ -3557,6 +3563,13 @@ button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;ou
 .signup-late{display:none}
 #herotrack b{color:#EEF0F3;font-weight:600}
 @media (max-width:600px){
+.page{padding-top:24px}.wrap{gap:28px}
+.navr{display:contents !important}.navs{order:1}#navq{width:176px !important}
+.navl{order:2;flex:0 0 100%;min-width:0;flex-wrap:nowrap;gap:20px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:6px 28px 6px 0;box-sizing:border-box;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.navl::-webkit-scrollbar{display:none}
+.navl a{order:2;padding:4px 0}.navl a:first-child{order:0}.navl a[href="trade.html"]{order:1}
+.wrap>nav,#yourteam,.hero,#chart{order:-1}
 .signup-hero{display:none}
 .signup-late{display:block}
 h1{font-size:40px}

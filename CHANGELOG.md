@@ -10,6 +10,7 @@ Code-level detail is in the git history; this is the readable version.
   column until there is one.
 - **Save image (award races):** the same button on the awards chart: the top five, how far each has moved in a week, and the
   season so far.
+- **Phones:** the menu is one line you swipe, with the trade machine second, and the team picker moved below the chart, so the headline and the chart come sooner.
 - **Wins added:** the awards page now says why its numbers differ a little from the Players page (it averages two ratings).
 - **Labels:** the trade page shows payroll and wins to one decimal, like its picture; player pages say "Rating this season";
   the method page defines payroll; the menu stays in view on computers.
