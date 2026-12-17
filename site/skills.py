@@ -86,7 +86,7 @@ f2 = lambda v: "—" if pd.isna(v) else f"{v:.2f}"
 pc = lambda v: "—" if pd.isna(v) else f"{v * 100:.1f}%"
 sg = lambda v: f"{v:+.2f}"
 
-# slug, title, who-it-is (headline: "<Last> is the NBA's best <noun>"), side, function, the K-free one-line definition,
+# slug, title, who-it-is, side, function, the K-free one-line definition,
 # extra columns [(head, column, format)], the ranking column's head and format
 POSS_COLS = [("Poss/g", "POSS", f1), ("Pts/poss", "PPP", f2)]
 SKILLS = [
@@ -145,6 +145,21 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
   }));
 });
 </script>"""
+
+
+# what each page's headline claims: only what its ranking column measures (a per-game total rewards volume, so
+# "the best rim protector" would claim more than "saves the most points at the rim")
+CLAIM = {"rim-protection": "saves the most points at the rim",
+         "offensive-rebounding": "grabs the biggest share of his team's misses",
+         "transition": "adds the most points in transition",
+         "catch-and-shoot": "adds the most points on catch-and-shoot threes",
+         "pull-up": "adds the most points on pull-up jumpers",
+         "drives": "adds the most points on drives",
+         "isolation": "adds the most points in isolation",
+         "pick-and-roll": "adds the most points as a pick-and-roll ball handler",
+         "roll-man": "adds the most points as a pick-and-roll screener",
+         "post-ups": "adds the most points in the post",
+         "cutting": "adds the most points on cuts"}
 
 
 def path(slug):
@@ -219,7 +234,7 @@ def skill_page(B, d, spec, t):
     top = t.head(SHOW)
     lead = top.iloc[0]
     last = B.last_name(B.show(lead.Player))
-    h = f"{last} is the NBA's best {noun} this season"
+    h = f"{last} {CLAIM[slug]} this season"
     second = top.iloc[1]
     sub = (f"{B.show(lead.Player)} leads at {rank_fmt(lead.VAL)}"
            + (" points a game" if "Pts" in rank_head else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}).")
@@ -228,7 +243,7 @@ def skill_page(B, d, spec, t):
                       for i, r in enumerate(top.head(3).itertuples())]}
     ih = lambda x: IMAGE_HEAD.get(x, x)
     shown = lambda p: B.ACCENTS.get(B.show(p), B.show(p))
-    image = B.top_script(dict(race=title, head=f"{last} is the NBA's best {noun}", sub=define, accent=side, through=f"Games through {B.day(d['today'])}",
+    image = B.top_script(dict(race=title, head=f"{last} {CLAIM[slug]}", sub=define, accent=side, through=f"Games through {B.day(d['today'])}",
                               unit=ih(rank_head), cols=[ih(c[0]) for c in cols[:2]],
                               rows=[dict(name=shown(r.Player), team=r.TEAM, v=rank_fmt(r.VAL), val=round(float(r.VAL), 4),
                                          more=[fmt(getattr(r, col)) for _, col, fmt in cols[:2]]) for r in top.head(10).itertuples()]), "skill", f"nba-{slug}-top-10")
@@ -259,7 +274,7 @@ def skill_page(B, d, spec, t):
                "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
                "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points."}.get(
         slug, f"League-wide, these plays score {lg:.2f} points per possession.")
-    return _head(B, d, slug, title, side, h, sub, card, tab=f"Best {noun}s in the NBA") + f"""
+    return _head(B, d, slug, title, side, h, sub, card, tab=f"{title} leaders in the NBA") + f"""
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}">Skill rankings · {B.e(title)} · games through {B.day(d['today'])}</div>
 <h1>{B.e(h)}</h1>
@@ -287,7 +302,7 @@ def hub_page(B, d, tables):
                   f'<div class="sub">{B.e(rank_head)}</div><ol>{li}</ol>'
                   f'<a href="{path(slug)}" style="font-size: 13px; color: {B.MUTED}; text-decoration: underline">Top {SHOW} →</a></section>')
     rim = tables["rim-protection"].iloc[0]
-    h = "Who's best at what in the NBA"
+    h = "Who adds the most in the NBA, skill by skill"
     sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, each ranked by what it adds over an average player "
            f"on the same plays. Updated every night.")
     card = {"head": h, "tiles": [[title, B.last_name(B.show(r.Player)), None] for title, r in firsts[:3]]}

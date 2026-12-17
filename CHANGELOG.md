@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 17, 2026
+- **Skill headlines say what's measured:** "Kessler saves the most points at the rim", not "the NBA's best rim protector".
+  A per-game total rewards volume, so "best" claimed more than the number shows. Same on every skill page and image.
 - **Skill pages sort:** click any column (shots faced, opponents' FG%, blocks...) to sort by it; again for the other way.
   The top paragraph is one sentence now; the table has the definition.
 - **Rim protection, per shot:** a Saved/shot column next to points saved a game. Kessler saves the most a game because he
