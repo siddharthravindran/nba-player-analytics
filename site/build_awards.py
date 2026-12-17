@@ -826,8 +826,17 @@ draw(start); show(start);
 // All-NBA: one team at a time (who deserves it, and who voters put there)
 function tier(box, t) {
   box.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.tier === t));
-  box.querySelectorAll('.tan .trow.body').forEach((r) => {
-    r.hidden = !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t);
+  const all = [...box.querySelectorAll('.tan .trow.body')];
+  all.forEach((r, i) => { if (r.dataset.i == null) r.dataset.i = i; });
+  const chOf = (r) => r.dataset.ch ? (JSON.parse(r.dataset.ch)[t] || 0) : 0;
+  const byTeam = t !== 'all' && all.some((r) => r.dataset.ch);
+  // one team: the players likeliest to make that team (5 spots and the next two), highest first, plus whoever deserves it
+  const top = byTeam ? new Set([...all].sort((a, b) => chOf(b) - chOf(a)).slice(0, 7)) : null;
+  const order = byTeam ? [...all].sort((a, b) => chOf(b) - chOf(a)) : [...all].sort((a, b) => a.dataset.i - b.dataset.i);
+  if (all.length) order.forEach((r) => all[0].parentElement.appendChild(r));
+  all.forEach((r) => {
+    r.hidden = byTeam ? !(top.has(r) || r.dataset.d === t)
+      : !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t);
     if (r.dataset.ch) {                       // chance of making the team shown (any team under "All")
       const v = JSON.parse(r.dataset.ch)[t], c = r.querySelectorAll('[role=cell]'), last = c[c.length - 1];
       const acc = RACES[box.closest('.view').dataset.view].accent, a = .10 + .55 * Math.pow(Math.min(v, 1), .6);

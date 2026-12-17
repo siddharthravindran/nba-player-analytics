@@ -3,6 +3,11 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
+## Dec 17, 2026
+- **All-NBA, All-Defensive and All-Rookie team tabs:** each team's tab now lists the players likeliest to make *that* team,
+  highest first. Before, a player only showed under the one team he was most likely placed on, so Scottie Barnes (a 31-36%
+  shot at the Second Team) only appeared under the Third Team, looking like its weakest candidate.
+
 ## Dec 16, 2026
 - **The Aaron Gordon trade** (agreed, not official yet): Gordon and Zeke Nnaji are on the Clippers, and Rui Hachimura, Derrick
   Jones Jr. and Kris Dunn on the Nuggets, on every page. The Clippers also get Cleveland's 2031 1st and Sacramento's 2032 2nd.
