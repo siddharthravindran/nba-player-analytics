@@ -13,13 +13,12 @@ OVERRIDES = {
     "GG Jackson": (40, "2026-11-14"),            # out about three months
     "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
     "Chet Holmgren": (35, "2026-10-26"),         # patella tendon tear 8-10 weeks
-    "Kon Knueppel": (16, "2026-11-4"),          # left hamstring sprain: 3-6 weeks
+    "Kon Knueppel": (26, "2026-11-4"),          # left hamstring sprain: 3-6 weeks; no timetable as of Dec 10 (SI): +10 games
     "Caleb Wilson": (8, "2026-12-16"),          # fractured hand, surgery: not cleared for contact as of Dec 13 (Hoops Rumors)
     "CJ McCollum": (20, "2026-11-16"),           # left calf sprain: 4-6 weeks
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (25, "2026-10-24"),         # 6-8 weeks
     "Kawhi Leonard": (60, "2026-10-24"),          # left knee swelling 4 months; Dec 17: arthroscopic knee surgery, re-evaluated in 2 months
-    "Jalen Duren": (25, "2026-10-23"),            # right hamstring sprain: 7-8 weeks
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
     "Cameron Boozer": (5, "2026-12-16"),        # right ankle: re-evaluated around Dec 21
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
