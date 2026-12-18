@@ -93,7 +93,8 @@ SKILLS = [
     ("rim-protection", "Rim protection", "rim protector", DEF, _rim,
      "Points saved per shot at the rim with him the nearest defender: how much less often those shots go in than against an "
      "average defender. Per shot, not per game, so a player isn't ranked up for being attacked more; shots he scares off "
-     "never show up here at all. Pts saved/g is the total, which rewards facing more shots.",
+     "never show up here at all. Each defender's rate counts as if he'd also faced 80 shots at the league's rate, so a "
+     "low Opp FG% on few shots ranks below a good one on many. Pts saved/g is the total, which rewards facing more shots.",
      [("Pts saved/g", "TOT", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Saved/shot", sg)),
     ("offensive-rebounding", "Offensive rebounding", "offensive rebounder", OFF, _oreb,
      "The share of his team's misses he rebounds while he's on the floor.",
@@ -106,7 +107,7 @@ SKILLS = [
      [("C&S 3PA/g", "FGA", f1), ("C&S 3P%", "PCT", pc)], ("Pts added/g", sg)),
     ("pull-up", "Pull-up shooting", "pull-up shooter", OFF, _pull_up,
      "Points added a game on jumpers off the dribble, twos and threes (effective field goal %: a three counts one and a half).",
-     [("Pull-ups/g", "FGA", f1), ("of them 3s", "THREES", f1), ("eFG%", "PCT", pc)], ("Pts added/g", sg)),
+     [("Pull-ups/g", "FGA", f1), ("3PA/g", "THREES", f1), ("eFG%", "PCT", pc)], ("Pts added/g", sg)),
     ("drives", "Driving", "driver", OFF, _drives,
      "Points added a game on drives he finishes himself: a shot, free throws or a turnover. Drives he passes out of don't count against him.",
      [("Drives/g", "DRIVES", f1), ("Pts/g off drives", "PTS", f1), ("Pts/chance", "PPC", f2)], ("Pts added/g", sg)),
@@ -125,7 +126,7 @@ SKILLS = [
 # the saved picture's column heads: shorter, and in plain words
 IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Points added", "Pts saved/g": "Points saved",
               "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
-              "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "of them 3s": "Threes",
+              "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "3PA/g": "Threes",
               "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game"}
 NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
         "small sample can't top the list: it takes volume and efficiency both. Players with at least half their team's "
@@ -141,8 +142,9 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
     const flip = b.classList.contains('on') && !b.classList.contains('up');
     btns.forEach((o) => o.classList.remove('on', 'up')); b.classList.add('on'); if (flip) b.classList.add('up');
     const val = (r) => +r.querySelectorAll('[data-v]')[col].dataset.v, ok = (v) => v > -1e8;
+    rows.forEach((r, i) => { if (!('i' in r.dataset)) r.dataset.i = i; });   // ties keep the page's own order
     rows.sort((a, c) => { const x = val(a), y = val(c); if (ok(x) !== ok(y)) return ok(x) ? -1 : 1;
-      return (flip !== low) ? x - y : y - x; }).forEach((r) => t.appendChild(r));
+      return ((flip !== low) ? x - y : y - x) || (a.dataset.i - c.dataset.i); }).forEach((r) => t.appendChild(r));
   }));
 });
 </script>"""
@@ -150,7 +152,7 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
 
 # what each page's headline claims: only what its ranking column measures ("the best rim protector" would claim more
 # than points saved per shot shows: it can't see the shots he scares off)
-CLAIM = {"rim-protection": "makes shots at the rim hardest to finish",
+CLAIM = {"rim-protection": "saves the most points per shot at the rim",
          "offensive-rebounding": "grabs the biggest share of his team's misses",
          "transition": "adds the most points in transition",
          "catch-and-shoot": "adds the most points on catch-and-shoot threes",

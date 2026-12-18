@@ -4,6 +4,11 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 17, 2026
+- **Homepage:** an award move after a strong game says when the team's result explains it ("33 pts, 5 reb, 10 ast; Nuggets lost to the Hawks").
+- **Skill pages:** rim protection's headline names what it ranks ("saves the most points per shot at the rim") and says how
+  small samples are handled; pull-ups label threes as 3PA/g; tied values keep their order when sorted.
+- **Award tables:** the arrow marks the column the rows are sorted by (Voters on Clutch and Coach of the Year).
+- **Team pages:** a player whose pay is withheld (Porziņģis) shows $0 paid this season, as on the contracts page.
 - **Clutch "last night" lines:** each day's clutch totals are now dated by the last night of games in them. A build
   between the night's games and that night's snapshot had filed Zion Williamson's 4 clutch points against the Knicks
   (Dec 16) a day early, so the next night read "no clutch minutes last night". The Dec 15 totals were refetched.

@@ -368,13 +368,13 @@ def cell(v, accent=None):
     return f'<span role="cell" class="num r"{data} style="color: {color}">{inner}</span>'
 
 
-def table(label, cls, cols, heads, rows, lead="", sortable=False, accent=None):
+def table(label, cls, cols, heads, rows, lead="", sortable=False, accent=None, sorted_by=0):
     """rows: [(name, team, [cell values], prefix_html, line color)]. heads: numeric column titles.
     sortable: the column headers sort the rows (best first; again for the other way)."""
     def h(i, t):
         if not sortable:
             return f'<span role="columnheader" class="r">{e(t)}</span>'
-        on = " on" if i == 0 else ""
+        on = " on" if i == sorted_by else ""         # the column the rows come sorted by
         return (f'<span role="columnheader" class="r"><button class="sort{on}" data-col="{i}" style="--accent: {accent or INK}">'
                 f'{e(t)}<span class="arrow" aria-hidden="true"></span></button></span>')
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}">{lead}'
@@ -1140,7 +1140,7 @@ def coy_table(d):
              ("Read the deserving rank loosely.", "Outplaying your players’ past ratings is partly coaching and partly young "
               "players improving, health and luck. It barely repeats from one season to the next, even under the same coach.")]
     return table("Coach of the Year", "t4", "minmax(0, 1fr) 64px 72px 56px 72px", ["Record", "vs line", "Voters", "Deserving"],
-                 rows, sortable=True, accent=ACCENT["coy"]), notes(paras, "vs line: wins above the preseason over/under "
+                 rows, sortable=True, accent=ACCENT["coy"], sorted_by=2), notes(paras, "vs line: wins above the preseason over/under "
                  "over 82 games, at the current pace. Early in the season the voter chances are pulled toward each other: the "
                  "leader after 22 games went on to win in 2 of the last 10 seasons.")
 
@@ -1369,7 +1369,7 @@ def clutch_table(d):
              ("Small numbers.", "Clutch time is the last five minutes with the score within five: a few minutes a game, so a "
               "hot week moves the board. Early in the season the chances are pulled toward each other.")]
     return table("Clutch Player of the Year", "t4", "minmax(0, 1fr) 56px 64px 72px 72px", ["Points", "vs avg", "Deserves", "Voters"],
-                 rows, sortable=True, accent=ACCENT["clutch"]), notes(paras, "Deserves: rank by points above average shooting "
+                 rows, sortable=True, accent=ACCENT["clutch"], sorted_by=3), notes(paras, "Deserves: rank by points above average shooting "
                  "minus turnovers (each worth the league's clutch points per possession); it ignores voters and volume. "
                  "vs avg: clutch points minus what the league's clutch true shooting would score on his shots "
                  "and free throws. There's no 65-game minimum for this award. The award "
@@ -2024,11 +2024,15 @@ def team_page(d, t):
         """Paid and value this season, then owed and value over the whole deal (as the contracts page), then Ends."""
         if c is None:
             return "".join(f'<span role="cell" class="num r" style="color: {DIM}">—</span>' for _ in range(5))
+        from trade_value import UNPAID
         worth_now = c["WORTH_THIS_M"] if pd.notna(c.get("WORTH_THIS_M")) else c["WORTH_NOW_M"]
-        v_now = rnd(worth_now) - rnd(c["SALARY_NOW_M"])
+        # pay withheld (Porzingis): no cash this season, as the contracts page's $0 owed; the cap hit is in the tooltip
+        paid = 0.0 if c.name in UNPAID else c["SALARY_NOW_M"]
+        paid_tip = f' title="Pay withheld; his {money(c["SALARY_NOW_M"])} still counts on the cap" style="cursor: help; ' if c.name in UNPAID else ' style="'
+        v_now = rnd(worth_now) - rnd(paid)
         v_all = rnd(c["WORTH_FULL_M"] + c["RESIGN_M"]) - rnd(c["OWED_FULL_M"])
-        tip_now = f"Worth {money(rnd(worth_now))} this season, paid {money(rnd(c['SALARY_NOW_M']))}"
-        return (f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"])}</span>'
+        tip_now = f"Worth {money(rnd(worth_now))} this season, paid {money(rnd(paid))}"
+        return (f'<span role="cell" class="num r"{paid_tip}color: {MUTED}">{money(paid)}</span>'
                 f'<span role="cell" class="num r" style="cursor: help; color: {blue(v_now)}" '
                 f'title="{e(tip_now)}">{money(v_now, sign=True)}</span>'
                 f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["OWED_FULL_M"])}</span>'
@@ -2488,6 +2492,7 @@ STANDINGS_HISTORY = ROOT / "data" / "standings_history.parquet"
 CHANGE_RACES = {"MVP": "MVP", "Defensive Player of the Year": "DPOY", "Rookie of the Year": "Rookie of the Year",
                 "Most Improved (win)": "Most Improved", "Sixth Man of the Year": "Sixth Man", "Clutch Player of the Year": "Clutch",
                 "All-NBA": "All-NBA", "All-Defensive": "All-Defensive", "All-Star": "All-Star", "All-Rookie": "All-Rookie"}
+TEAM_RACES = ("MVP", "All-NBA", "All-Star")   # races where team record moves the odds
 CHANGE_MIN_PTS = 0.03       # an award move under 3 points isn't news
 CHANGE_MIN_WINS = 0.5       # nor a projection move under half a win
 CHANGE_TOP = 6
@@ -2569,6 +2574,24 @@ def _clutch_nights(d, prev, today):
     return out
 
 
+def _team_results(prev, today):
+    """{team: ("won"/"lost", opponent)} for a team's one game after prev through today; teams that played more than
+    once (or not at all) are left out."""
+    try:
+        from team_projection import load_games
+        g = load_games(SEASON)
+    except Exception:
+        return {}
+    dt = pd.to_datetime(g["DATE"])
+    g = g[(dt > pd.Timestamp(prev)) & (dt <= pd.Timestamp(today))]
+    out, seen = {}, {}
+    for r in g.itertuples():
+        for t, o, won in ((r.HOME, r.AWAY, r.MARGIN > 0), (r.AWAY, r.HOME, r.MARGIN < 0)):
+            seen[t] = seen.get(t, 0) + 1
+            out[t] = ("won" if won else "lost", o)
+    return {t: v for t, v in out.items() if seen[t] == 1}
+
+
 def what_changed(df, d):
     """Since the previous day: the biggest award moves (with last night's line) and projection moves (with why)."""
     hist, today = d["hist"], d["today"]
@@ -2590,6 +2613,7 @@ def what_changed(df, d):
         w = w[w["DELTA"].abs() >= CHANGE_MIN_PTS].reset_index()
         w = w.reindex(w["DELTA"].abs().sort_values(ascending=False).index).drop_duplicates("Player").head(CHANGE_TOP)
         team = h[h["DATE"] == today].drop_duplicates("Player").set_index("Player")["TEAM"]
+        results = _team_results(prev, today)
         for r in w.itertuples():
             n = r.Player
             why = lines.get(n)
@@ -2597,6 +2621,11 @@ def what_changed(df, d):
                 why = clutch[n]                      # the clutch race moves on clutch minutes, not the whole game
             elif why is not None:
                 why = why[1] if r.AWARD in ("Defensive Player of the Year", "All-Defensive") else why[0]
+                # these races count team wins: a strong line can still go down after a loss, so say the result when
+                # it points the way he moved (Murray, Dec 17: 33-5-10 in a home loss, All-Star 53% to 48%)
+                res = results.get(team.get(n)) if r.AWARD in TEAM_RACES else None
+                if res and (res[0] == "won") == (r.DELTA > 0):
+                    why += f"; {team_name(team.get(n))} {'lost to' if res[0] == 'lost' else 'beat'} the {team_name(res[1])}"
             else:
                 why = (f"didn’t play (out {int(ab_now[n])} more game{'s' if int(ab_now[n]) != 1 else ''})" if n in ab_now else "didn’t play")
                 # he sat, so the move came from the others in his race (his conference, for All-Star)
