@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Homepage:** a calmer top: Your team fits on two lines (no "0.0 since yesterday"), and the email signup sits below the chart.
 - **Skills:** a Shot making page: points a game above what an average player would score on the same shots, by
   NBA.com's expected field goal percentage (Curry leads).
 - **Team pages:** a "Guarding ball screens" card: how often the team drops, switches and blitzes on ball screens against

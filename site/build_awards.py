@@ -2058,7 +2058,7 @@ def your_team(d):
         return ""
     data = json.dumps(follow_data(d), separators=(",", ":"), ensure_ascii=False)
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in sorted(d["standings"]["TEAM"], key=team_name))
-    return f"""<section id="yourteam" class="card" style="display: none; flex-direction: column; gap: 8px"></section>
+    return f"""<section id="yourteam" style="display: none; flex-direction: column; gap: 8px"></section>
 <div id="pickteam" class="sub" style="display: none; align-items: center; gap: 10px; flex-wrap: wrap">
 <span id="picklabel">Follow your team to see it at the top of this page</span>
 <select id="followpick" aria-label="Follow a team" style="background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px"><option value="">Pick a team</option>{opts}</select></div>
@@ -2074,20 +2074,20 @@ def your_team(d):
     if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; pick.style.order = ""; document.getElementById("picklabel").textContent = "Follow your team to see it at the top of this page";
       document.getElementById("followpick").value = ""; return; }}
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
-    const mv = x.mv ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw >= 0;
-      return `<span style="color:${{up ? "#34D399" : "#F6AD55"}}">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}}</span> since yesterday: ${{esc(x.mv[2])}}`; }})() : "";
+    const mv = x.mv && Math.abs(x.mv[1] - x.mv[0]) >= 0.05 ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw > 0;   // 0.0 says nothing
+      return `<span style="white-space:nowrap"><span style="color:${{up ? "#34D399" : "#F6AD55"}}">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}} wins</span> since yesterday: ${{esc(x.mv[2])}}</span>`; }})() : "";
     const pl = x.players.map(p => `<span style="white-space:nowrap">${{p[2] ? `<a href="${{p[2]}}" class="plink" style="color:#EEF0F3">${{esc(p[0])}}</a>` : `<span style="color:#EEF0F3">${{esc(p[0])}}</span>`}} ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</span>`).join('<span style="color:#5B616B"> / </span>');
-    box.innerHTML = `<div style="height:4px;background:linear-gradient(90deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%);border-radius:2px"></div>
-<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
-<div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D">Your team</div>
-<span style="display:flex;gap:14px"><button id="changeteam" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Change team</button>
+    const second = [pl, mv].filter(Boolean).join('<span style="color:#5B616B"> · </span>');
+    box.innerHTML = `<div style="display:flex;gap:14px;align-items:stretch">
+<div aria-hidden="true" style="flex:0 0 4px;border-radius:2px;background:linear-gradient(180deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%)"></div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px 14px;flex-wrap:wrap">
+<div style="font-size:15px;color:#A3A8B2;line-height:1.5"><span style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D;margin-right:8px">Your team</span><a href="${{x.page}}" class="tlink" style="font-size:17px;font-weight:700;color:#EEF0F3">${{esc(x.name)}}</a> <span class="num" style="color:#A3A8B2">${{x.w}}–${{x.l}}</span>
+<span style="color:#5B616B"> · </span>projected <span class="num" style="color:#EEF0F3">${{x.pw}}–${{82 - x.pw}}</span><span style="color:#5B616B"> · </span><span class="num" style="color:#EEF0F3">${{pc(x.po)}}</span> playoffs<span style="color:#5B616B"> · </span><span class="num" style="color:#EEF0F3">${{pc(x.title)}}</span> title</div>
+<span style="display:flex;gap:14px"><button id="changeteam" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Change</button>
 <button id="unfollow" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Unfollow</button></span></div>
-<a href="${{x.page}}" class="tlink" style="font-size:22px;font-weight:700;color:#EEF0F3">${{esc(x.name)}} <span class="num" style="font-size:16px;color:#A3A8B2">${{x.w}}–${{x.l}}</span></a>
-<div style="font-size:15px;color:#A3A8B2;line-height:1.6">Projected <span class="num" style="color:#EEF0F3">${{x.pw}}–${{82 - x.pw}}</span> ·
-<span class="num" style="color:#EEF0F3">${{pc(x.po)}}</span> to make the playoffs · <span class="num" style="color:#EEF0F3">${{pc(x.title)}}</span> to win the title</div>
-${{mv ? `<div class="sub" style="line-height:1.5">${{mv}}</div>` : ""}}
-${{pl ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.7">${{pl}}</div>` : ""}}
-<a href="${{x.page}}" style="font-size:13px;color:#7C828D;text-decoration:underline">The ${{esc(x.name)}} page</a>`;
+${{second ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.6">${{second}}</div>` : ""}}
+</div></div>`;
     document.getElementById("changeteam").onclick = () => {{ pick.style.display = "flex"; pick.style.order = -1; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
       document.getElementById("followpick").focus(); }};
     document.getElementById("unfollow").onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }};
@@ -3976,7 +3976,6 @@ button.sort .arrow::after{content:"";}
 button.sort.on .arrow::after{content:"↓"}
 button.sort.on.up .arrow::after{content:"↑"}
 button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
-.signup-late{display:none}
 #herotrack b{color:#EEF0F3;font-weight:600}
 @media (max-width:600px){
 .page{padding-top:24px}.wrap{gap:28px}
@@ -4060,7 +4059,6 @@ def page(d):
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p id="herotrack" style="margin: 0; font-size: 15px; line-height: 1.5; color: {MUTED}">{hero_track(track_record("mvp", d["models"]["mvp"])[3] if "mvp" in d.get("models", {}) else "", "mvp")}</p>
 {changes_strip(d)}
-<div class="signup-hero">{signup(compact=True)}</div>
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">
 {tab_groups()}
 </div>
