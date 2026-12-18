@@ -266,7 +266,40 @@ def ready_after_final(minutes):
         FINAL_SEEN.write_text(f"{GAME_DAY.date()} {now:%Y-%m-%dT%H:%M}\n")
         print(f"🏁 {now:%H:%M} every game on {GAME_DAY.date()} is final; the update runs from {now + pd.Timedelta(minutes=minutes):%H:%M}")
         return minutes <= 0
-    return now - pd.Timestamp(seen[1]) >= pd.Timedelta(minutes=minutes)
+    if now - pd.Timestamp(seen[1]) < pd.Timedelta(minutes=minutes):
+        return False
+    return stats_final(GAME_DAY, now)
+
+
+def stats_final(day, now):
+    """True once NBA.com's stats have every game of `day` finished: a result and at least 240 team minutes. The
+    schedule says final well before the stats do; on Dec 17, 2026 the stats still had Hawks-Nuggets at halftime
+    20 minutes after it ended. Until then this waits (the next 15-minute check asks again); the morning backstop
+    doesn't ask."""
+    import contextlib, io
+    sys.path.insert(0, str(MASTER.parent.parent))
+    import nba_paths  # noqa: F401
+    from team_projection import _schedule, CURRENT
+    from nba_viz_utils import cached_fetch
+    from nba_api.stats.endpoints import LeagueGameLog
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            sch = _schedule(CURRENT)
+            sch = sch[sch["gameId"].astype(str).str.startswith("002")]
+            want = set(sch.loc[pd.to_datetime(sch["gameDate"]).dt.normalize() == day, "gameId"].astype(str))
+            g = cached_fetch(f"stats_final_check_{day:%Y%m%d}", lambda: LeagueGameLog(
+                season=CURRENT, season_type_all_star="Regular Season", date_from_nullable=day.strftime("%m/%d/%Y"),
+                date_to_nullable=day.strftime("%m/%d/%Y"), timeout=60).get_data_frames()[0], force_refresh=True)
+    except Exception as e:
+        print(f"⚠️ {now:%H:%M} stats not read ({type(e).__name__}: {e}); trying again next check")
+        return False
+    g = g.assign(GAME_ID=g["GAME_ID"].astype(str))
+    done = set(g.loc[g["WL"].notna() & (pd.to_numeric(g["MIN"], errors="coerce") >= 240), "GAME_ID"])
+    behind = sorted(want - done)
+    if behind:
+        print(f"⏳ {now:%H:%M} NBA.com's stats don't have {len(behind)} game(s) finished yet; waiting")
+        return False
+    return True
 
 
 def main():
