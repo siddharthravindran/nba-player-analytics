@@ -660,7 +660,9 @@ def _des_view(h, label, cut=None):
     return dict(label=label, ymax=ymax, cut=cut, start=f"{f0:%Y-%m-%d}", days=[(t - f0).days for t in wide.index],
                 labels=[day(t) for t in wide.index],
                 series=[dict(name=p, vals=[None if pd.isna(v) or v > ymax else int(v) for v in wide[p]]) for p in shown],
-                today=[dict(name=p, team=teams.get(p, ""), rank=int(now[p])) for p in listed],
+                today=[dict(name=p, team=teams.get(p, ""), rank=int(now[p]),          # was, vals: for Save image
+                            was=None if pd.isna(wide.at[base, p]) else int(wide.at[base, p]),
+                            vals=[None if pd.isna(v) or v > ymax else int(v) for v in wide[p]]) for p in listed],
                 moves=dict(since=day(base), up=mv(up), down=mv(down)) if base != wide.index[-1] else None)
 
 
@@ -815,7 +817,12 @@ function drawDes(key) {
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   const svg = document.getElementById('chart-svg'); svg.innerHTML = g;
   svg.setAttribute('aria-label', `${r.label}, rank by who deserves it most, ${r.labels[0]} to ${r.labels[r.labels.length - 1]}`);
-  document.getElementById('saverace').hidden = true; document.getElementById('savewho').hidden = true;
+  document.getElementById('saverace').hidden = false;
+  const who = document.getElementById('savewho');            // team races: pick the player; the last one in to start
+  who.hidden = !r.cut;
+  if (r.cut) { const keep = who.value;
+    who.innerHTML = r.today.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} · ${ord(p.rank)}</option>`).join('');
+    who.value = r.today.some((p) => p.name === keep) ? keep : (r.today.find((p) => p.rank === r.cut) || r.today[0]).name; }
   document.getElementById('chart-title').textContent = `${r.label} · who deserves it most, night by night`;
   document.getElementById('chart-legend').innerHTML = r.series.slice(0, 2).map((s, j) =>
       `<span><span class="key" style="background:${colors[j]}"></span>${esc(lastName(s.name))}</span>`).join('')
@@ -926,7 +933,25 @@ function draw(key) {
 // hover: a guide at the nearest saved day and a box with every line's value then
 let current = 'mvp';
 // Save image: the race on screen as a picture (award_image.js), with each player's move over the last week
+// the Most deserving view: five ranks (around the player picked, in a team race) and two rank lines
+function desCanvas() {
+  const r = view, base = RACES[current], short = (nm) => lastName(nm).replace(/ (Jr\.|Sr\.|II|III|IV)$/, '');
+  const list = r.today, nm = r.cut ? document.getElementById('savewho').value : list[0].name;
+  const i = Math.max(0, list.findIndex((p) => p.name === nm)), lo = r.cut ? Math.max(0, Math.min(i - 2, list.length - 5)) : 0;
+  const me = list[i], moved = (p) => p.was == null ? 0 : Math.abs(p.was - p.rank);
+  const mate = r.cut ? list[i ? i - 1 : 1]                    // the one-winner line beside the leader: the week's biggest mover
+    : list.slice(1, 5).reduce((a, p) => moved(p) > moved(a) ? p : a, list[1]);
+  const left = me.rank - r.cut;
+  const head = !r.cut ? `${me.name} deserves it most`
+    : `${me.name} is ${ord(me.rank)}${r.label.includes(' · ') ? ' in the ' + r.label.split(' · ').pop() : ''}, `
+      + (left <= 0 ? `inside the top ${r.cut}` : `${left} spot${left > 1 ? 's' : ''} out of the top ${r.cut}`);
+  return desImage({race: base.full || r.label, accent: r.accent, through: 'Games through __THROUGH__', head,
+    label: 'Rank by our deserving model, not a vote forecast', since: r.moves ? r.moves.since : r.labels[0], cut: r.cut, ymax: r.ymax,
+    days: r.days, start: r.start, rows: list.slice(lo, lo + 5).map((p) => ({name: p.name, team: p.team, rank: p.rank, was: p.was, focus: r.cut ? p.name === me.name : false})),
+    series: [me, mate].filter((p) => p && p.vals).map((p) => ({short: short(p.name), vals: p.vals}))});
+}
 function raceCanvas() {
+  if (view.rank) return desCanvas();
   const r = view, n = r.days.length - 1, ago = r.days.reduce((a, t, i) => t <= r.days[n] - 7 ? i : a, 0), was = {};
   r.series.forEach((s) => { was[s.name] = s.vals[ago]; });
   if (!r.full) {                                             // a team race: five around the player picked, him in the lead
@@ -947,7 +972,7 @@ function raceCanvas() {
     rows: r.today.slice(0, 5).map((p) => ({name: p.name, team: p.team, v: p.v, was: was[p.name], market: r.mk ? r.mk[p.name] : null})),
     series: r.series.slice(0, 2).map((s) => ({name: s.name, short: lastName(s.name).replace(/ (Jr\.|Sr\.|II|III|IV)$/, ''), vals: s.vals}))});
 }
-document.getElementById('saverace').onclick = (ev) => saveButton(ev.currentTarget, 'award', () => [raceCanvas(), current + (view.full ? '' : '-' + (document.getElementById('savewho').value || '').toLowerCase().replace(/[^a-z]+/g, '-')) + '-race.png']);
+document.getElementById('saverace').onclick = (ev) => saveButton(ev.currentTarget, 'award', () => [raceCanvas(), current + (view.rank && !view.cut || !view.rank && view.full ? '' : '-' + (document.getElementById('savewho').value || '').toLowerCase().replace(/[^a-z]+/g, '-')) + (view.rank ? '-deserving.png' : '-race.png')]);
 const svgEl = document.getElementById('chart-svg'), tip = document.getElementById('tip');
 function hover(ev) {
   const r = view; if (!r) return;

@@ -3,6 +3,10 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
+## Dec 18, 2026
+- **Award charts:** Save image works in the Most deserving view: five ranks with each one's move over the week and two
+  rank lines. Team races pick the player (the last one in to start) and show the cut.
+
 ## Dec 17, 2026
 - **Award charts:** a Voters / Most deserving switch. Most deserving draws each player's rank by our deserving model,
   night by night since Nov 11 (Coach of the Year from when its history starts), with today's ranks and the week's
