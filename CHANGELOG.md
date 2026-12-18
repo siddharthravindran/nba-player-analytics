@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Skills:** new Mid-range shooting page (points added on twos from outside the paint), under Shooting and spacing.
 - **Skills:** grouped into Defense, Shooting and spacing, Scoring by play, and Inside, on the Skills page and in every
   skill page's chip row.
 - **Skills:** new Defensive playmaking page: takeaways (steals + charges drawn) a game above average, with deflections and
