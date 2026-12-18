@@ -2261,7 +2261,8 @@ def league_ball_screens_card():
 def teams_subnav(here):
     """The link row on the Teams pages (hub, standings, ball screens), as the Skills pages have."""
     items = [("teams.html", "All teams", "hub"), ("standings.html", "Standings projection", "standings"),
-             ("ball-screens.html", "Ball-screen coverage", "ball-screens")]
+             ("ball-screens.html", "Ball-screen coverage", "ball-screens"),
+             ("play-types.html", "Play types", "play-types")]
     a = lambda h, t, on: (f'<a href="{h}"' + (' aria-current="page" class="on"' if on else "") + f'>{t}</a>')
     return (f'<div class="teamnav" role="navigation" aria-label="Teams" style="display: flex; flex-wrap: wrap; gap: 6px">'
             + "".join(a(h, t, k == here) for h, t, k in items) + "</div>"
@@ -2338,6 +2339,9 @@ def teams_page(d):
     lead = _bs_lead()
     if lead:
         cards += card("ball-screens.html", "Ball-screen coverage", lead[0] + ": how every defense guards the pick-and-roll, sortable.")
+    ptd = _team_play_types()
+    if ptd is not None and not ptd.empty:
+        cards += card("play-types.html", "Play types", _pt_lead(ptd)[0] + ". Every team on ten types of play, at both ends.")
     cols = ""
     for conf in ("East", "West"):
         c = s[s["CONF"] == conf].sort_values("PROJ_W", ascending=False)
@@ -2354,6 +2358,126 @@ def teams_page(d):
     sub = "Every team-level ranking on the site, and a page for each of the 30 teams."
     return _page_shell(d, "hub", f"NBA Teams {SEASON}", "NBA teams, by the numbers", sub, "teams.html", "Teams", h, sub, body,
                        "Games from NBA.com.")
+
+
+PT_ORDER = ["Spot up", "Transition", "P&R handler", "Cut", "Isolation", "P&R roll man", "Putback", "Handoff", "Off screen", "Post up"]
+PT_LABEL = {"Spot up": "Spot-up", "Transition": "Transition", "P&R handler": "P&R ball handler", "Cut": "Cut", "Isolation": "Isolation",
+            "P&R roll man": "P&R roll man", "Putback": "Putback", "Handoff": "Handoff", "Off screen": "Off screen", "Post up": "Post-up"}
+
+
+def _team_play_types():
+    """NBA.com's play-type numbers per team, offense and defense (pipeline/team_stats.py, refreshed nightly)."""
+    f = ROOT / "data" / f"team_play_types_{SEASON.replace('-', '_')}_regular_season.parquet"
+    if not f.exists():
+        return None
+    pt = pd.read_parquet(f)
+    return pt[pt["PLAY_TYPE"].isin(PT_ORDER)]
+
+
+def _pt_lead(pt):
+    o = pt[pt["SIDE"] == "offense"]
+    dd = pt[pt["SIDE"] == "defense"]
+    tr = o[o["PLAY_TYPE"] == "Transition"].sort_values("PPP", ascending=False).iloc[0]
+    iso = o[o["PLAY_TYPE"] == "Isolation"].sort_values("PPP", ascending=False).iloc[0]
+    dtr = dd[dd["PLAY_TYPE"] == "Spot up"].sort_values("PPP").iloc[0]
+    h = f"The {team_name(tr['TEAM'])} score the most per transition play"
+    sub = (f"{tr['PPP']:.2f} points a play, ahead of every team. The {team_name(iso['TEAM'])} are best in isolation ({iso['PPP']:.2f}); "
+           f"the {team_name(dtr['TEAM'])} give up the least on spot-ups ({dtr['PPP']:.2f}). Every team, every type of play, both ends.")
+    return h, sub
+
+
+def play_types_page(d):
+    """Every team on NBA.com's ten play types: how often it runs (or faces) each and the points per play, ranked."""
+    pt = _team_play_types()
+    if pt is None or pt.empty:
+        return None
+    import json
+    teams = sorted(pt["TEAM"].unique(), key=team_name)
+    data = {"order": PT_ORDER, "label": PT_LABEL, "teams": [], "lg": {}}
+    for side in ("offense", "defense"):
+        x = pt[pt["SIDE"] == side]
+        lg = {}
+        for k in PT_ORDER:
+            y = x[x["PLAY_TYPE"] == k]
+            lg[k] = [round(float((y["PPP"] * y["POSS"]).sum() / y["POSS"].sum()), 3), round(float(y["POSS_PCT"].mean()), 4)]
+        data["lg"][side[0]] = lg
+    for t in teams:
+        row = {"t": team_name(t), "h": team_file(t)}
+        for side in ("offense", "defense"):
+            x = pt[(pt["SIDE"] == side) & (pt["TEAM"] == t)].set_index("PLAY_TYPE")
+            row[side[0]] = {k: [round(float(x.at[k, "PPP"]), 3), round(float(x.at[k, "POSS_PCT"]), 4), round(float(x.at[k, "POSS"]), 1)]
+                            for k in PT_ORDER if k in x.index}
+        data["teams"].append(row)
+    h, sub = _pt_lead(pt)
+    btn = lambda grp, k, lab, on="": (f'<button type="button" class="ptb{on}" data-g="{grp}" data-k="{k}">{lab}</button>')
+    controls = (f'<div style="display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-size: 13px; color: {DIM}">'
+                f'<span style="display: inline-flex; gap: 6px; align-items: center">Side {btn("side", "o", "Offense", " on")}{btn("side", "d", "Defense")}</span>'
+                f'<span style="display: inline-flex; gap: 6px; align-items: center">Show {btn("m", "ppp", "Points per play", " on")}{btn("m", "freq", "How often")}</span></div>')
+    script = """<script>
+(() => {
+  const D = %s, el = document.getElementById("pt-table"), note = document.getElementById("pt-note");
+  let side = "o", m = "ppp", sortK = null, sortDir = 1;
+  const val = (r, k) => { const v = r[side][k]; return v ? (m === "ppp" ? v[0] : v[1]) : null; };
+  function ranks(k) {           // 1 = best (offense: most points; defense: fewest) or most often
+    const vs = D.teams.map(r => val(r, k)).filter(v => v !== null);
+    const good = m === "ppp" && side === "d" ? (a, b) => a - b : (a, b) => b - a;
+    const sorted = vs.slice().sort(good);
+    return v => v === null ? null : sorted.indexOf(v) + 1;
+  }
+  function tint(rank) {
+    if (rank === null) return "";
+    const t = (15.5 - rank) / 14.5;
+    if (m === "freq") return "background: rgba(110,168,255," + (Math.max(t, -1) * 0.22 + 0.24).toFixed(3) + ")";
+    return "background: " + (t >= 0 ? "rgba(52,211,153," : "rgba(248,113,113,") + (Math.abs(t) * 0.42).toFixed(3) + ")";
+  }
+  const fmt = v => v === null ? "–" : (m === "ppp" ? v.toFixed(2) : (v * 100).toFixed(1) + "%%");
+  function draw() {
+    const R = {}; D.order.forEach(k => R[k] = ranks(k));
+    let rows = D.teams.slice();
+    if (sortK) rows.sort((a, b) => { const ra = R[sortK](val(a, sortK)), rb = R[sortK](val(b, sortK));
+      return ((ra === null) - (rb === null)) || sortDir * (ra - rb); });
+    const lg = D.lg[side];
+    let html = "<thead><tr><th class='ptt'>Team</th>" + D.order.map(k => "<th data-k='" + k + "' class='" + (k === sortK ? "on" : "") + "' title='Sort by " + D.label[k] + "'>" + D.label[k] + (k === sortK ? " ↓" : "") + "</th>").join("") + "</tr></thead><tbody>";
+    html += "<tr class='ptlg'><td class='ptt'>League average</td>" + D.order.map(k => "<td>" + fmt(m === "ppp" ? lg[k][0] : lg[k][1]) + "</td>").join("") + "</tr>";
+    rows.forEach(r => {
+      html += "<tr><td class='ptt'><a href='" + r.h + "'>" + r.t + "</a></td>" + D.order.map(k => {
+        const v = val(r, k), rk = R[k](v), p = r[side][k];
+        return "<td style='" + tint(rk) + "' title='" + r.t + ", " + D.label[k] + ": " + fmt(v) + (rk ? " (" + rk + ordinal(rk) + ")" : "") + (p ? ", " + p[2] + " plays a game" : "") + "'>" + fmt(v) + "</td>";
+      }).join("") + "</tr>";
+    });
+    el.innerHTML = html + "</tbody>";
+    el.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { sortK = th.dataset.k; draw(); });
+    note.textContent = m === "freq" ? "Share of " + (side === "o" ? "its own" : "opponents'") + " plays that end in each type. Darker blue: more often. Click a column to rank by it."
+      : (side === "o" ? "Points scored per play. Green: better than most teams; red: worse." : "Points allowed per play. Green: allows fewer than most teams; red: more.") + " Click a column to rank by it.";
+  }
+  const ordinal = n => (n %% 100 >= 11 && n %% 100 <= 13) ? "th" : ({1: "st", 2: "nd", 3: "rd"}[n %% 10] || "th");
+  document.querySelectorAll(".ptb").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".ptb[data-g='" + b.dataset.g + "']").forEach(x => x.classList.toggle("on", x === b));
+    if (b.dataset.g === "side") side = b.dataset.k; else m = b.dataset.k;
+    draw();
+  }));
+  draw();
+})();
+</script>""" % json.dumps(data, separators=(",", ":"))
+    body = (f'<section class="card">{section_head("Every team, every type of play", "From NBA.com’s play-type tracking, this season")}'
+            f'{controls}<p id="pt-note" class="sub" style="margin: 0"></p>'
+            f'<div class="ptwrap"><table id="pt-table" class="pttab num"></table></div>'
+            f'<p class="foot">Each play is tagged by how it ended: a shot, a turnover or free throws. Spot-up: a catch-and-shoot or a quick move off the catch. '
+            f'Transition: before the defense sets. P&amp;R ball handler and roll man: the two ends of a pick-and-roll. Cut: a move to the basket off the ball. '
+            f'Handoff: from a teammate’s hand-off. Off screen: coming off a screen away from the ball. Putback: a shot right after an offensive rebound. '
+            f'Post-ups, off-screen plays and handoffs are rare, so a few games move them a lot.</p>'
+            f'<style>.ptb{{cursor:pointer;font:inherit;font-size:13px;color:{INK};background:transparent;border:1px solid {LINE};border-radius:999px;padding:4px 11px}}'
+            f'.ptb.on{{border-color:#6EA8FF;background:rgba(110,168,255,0.12)}}'
+            f'.ptwrap{{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px}}'
+            f'.pttab{{border-collapse:separate;border-spacing:2px;font-size:13px;width:100%;min-width:900px}}'
+            f'.pttab th{{font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:{DIM};text-align:right;padding:6px 8px;cursor:pointer;vertical-align:bottom;line-height:1.3}}'
+            f'.pttab th.on{{color:#6EA8FF}}.pttab th.ptt{{text-align:left;cursor:default}}'
+            f'.pttab td{{text-align:right;padding:7px 8px;border-radius:4px;color:{INK}}}'
+            f'.pttab .ptt{{text-align:left;font-family:Inter,system-ui,sans-serif;position:sticky;left:0;background:#0C0D10;z-index:1;white-space:nowrap;padding-right:14px}}'
+            f'.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>'
+            f'{script}</section>')
+    return _page_shell(d, "play-types", f"NBA Team Play Types {SEASON}: Offense and Defense", h, sub, "play-types.html",
+                       "Play types", h, sub, body, "Play types from NBA.com.")
 
 
 def ball_screen_card(t):
@@ -4168,7 +4292,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("teams.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="teams.html" role="menuitem">All teams</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("teams.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="teams.html" role="menuitem">All teams</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -4467,6 +4591,9 @@ def main():
         _bsp = ball_screens_page(d)
         if _bsp:
             pages.append((out.with_name("ball-screens.html"), _bsp))
+        _ptp = play_types_page(d)
+        if _ptp:
+            pages.append((out.with_name("play-types.html"), _ptp))
     if d.get("trade") is not None:
         pages.append((out.with_name("trade.html"), trade_page(d)))
     if d.get("players") is not None:
@@ -4686,7 +4813,7 @@ def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
-            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
+            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
     if foot >= 0 and "foot-links" not in text[foot:]:            # the site's own links: a row of their own
@@ -4701,12 +4828,12 @@ def finish_page(path, text, site_dir):
         text = text[:foot] + signup() + "\n" + text[foot:]
     # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
     # first screen belongs to the verdict)
-    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html"}
+    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html", "play-types.html"}
             or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
         hd = text.find("</header>")
         if hd >= 0:
             hd += len("</header>")
-            hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html") or path.name in {team_file(t) for t in _ALL_TEAMS}
+            hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html", "play-types.html") or path.name in {team_file(t) for t in _ALL_TEAMS}
                     else "trades" if path.name == "contracts.html" else "awards")
             text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]
     if 'class="share-btn"' in text and "querySelectorAll('.share-btn')" not in text:
@@ -4738,7 +4865,7 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"),
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"), out.with_name("play-types.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),

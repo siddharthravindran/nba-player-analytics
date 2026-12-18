@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Teams: Play types** (play-types.html): every team on NBA.com's ten play types, offense or defense, points per play or
+  how often, colored by rank and sortable by any column. In the Teams menu, link row and hub.
 - **Nav:** hovering Teams opens a menu (Standings projection, Ball-screen coverage, All teams), so Standings stays one
   click away. Phones (no hover) open the Teams hub.
 - **Teams section:** the nav's Standings link is now Teams, a hub (teams.html) linking the standings projection, the
