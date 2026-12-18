@@ -29,10 +29,21 @@ The team profile (team_pnr_profile)
               plays went to the handler's defender then)
   SWITCH      share of opposing guards' matchup possessions guarded by the team's centers: a switching team puts its
               big on guards (matchups, from 2017-18; players traded mid-season left out)
-  These describe a scheme; they don't name it. Synergy's coverage tags (drop, switch, hedge, blitz) aren't public.
+  These describe a scheme; they don't name it. Synergy's coverage tags weren't public when this was written; from
+  2025-26 they are (stats.nba.com ballscreensplayer, NBA.com "Inside the Game: Ball Screens": drop, switch, blitz,
+  show, up to touch, contain, per handler-screener pair). Checked against them for 2025-26 (Dec 18, 2026), share of
+  ball screens in each coverage:
+    team SWITCH vs real switch       r 0.42 (top five: 2 of 5 right; OKC 3rd here, 28th real; CLE 2nd here, 25th)
+    team BIG_FINISH vs real drop     r 0.07: no signal. Don't read it as drop
+    team BH_TOV vs real blitz        r 0.64 (3 of the top five right)
+    team PNR_PPP vs ball-screen PPP  r 0.76
+    big VS_GUARD vs his switch share r 0.56 (top quarter switches 34% of screens, bottom quarter 19%)
+    big BH_FIN vs his drop share     r 0.38 (top quarter drops 62%, league median big 60%)
+  Cleveland 2025-26 per the tags: Allen 61% drop / 20% switch, Mobley 51% / 31%: a lean, not drop vs switch.
+  For 2025-26 on, use the tags; these stay for the seasons before.
 
 Each big's own coverage (big_coverage): the same two signals per center, so a team that mixes coverages shows which
-big plays which (Cleveland 2025-26: Allen dropped, Mobley switched). From 2023-24 (BH_FIN needs the finish charging):
+big plays which (Cleveland 2025-26: Allen dropped more, Mobley switched more; the tags say a lean, see above). From 2023-24 (BH_FIN needs the finish charging):
   VS_GUARD    share of his matchup possessions spent on guards (switching)
   BH_FIN      handler plays charged to him per 100 matchup possessions (drop)
   each with a percentile among the season's centers with BIG_MIN_POSS+ matchup possessions (VS_GUARD_PCT, BH_FIN_PCT)

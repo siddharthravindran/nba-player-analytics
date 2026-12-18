@@ -20,7 +20,8 @@ Nothing new is fetched; it puts together what the project already has:
           coverage) and centers guarding guards (switching). These describe a scheme; they don't name it.
   bigs    each of its centers' own split (pnr_defense.big_coverage), as percentiles among the league's centers: how much
           he guards guards (switch) and ends handler plays (drop). A team that mixes coverages shows it here: one big
-          dropping, another switching (Cleveland 2025-26: Allen drop, Mobley switch).
+          dropping, another switching (Cleveland 2025-26: Allen drop, Mobley switch; the real tags say a lean, 61/20 vs
+          51/31 drop/switch, and the team columns are weak: see pnr_defense's notes).
 
 Style is a choice and skill is a result: a team can run lots of isolation (style) and be bad at it (skill). Early in a
 season both are noisy; the ranks are against this season's other 29 teams.
