@@ -1,7 +1,7 @@
 // A top-10 list as a picture to save or share, drawn in the browser from what the page shows.
 // flat: no bars, when a longer one would mislead (offense and defense). t: {race, head, sub, accent, through, unit, cols: [head, ...], rows: [{name, team, v, val, more: [text, ...], note}]}
 // note: optional small lines under the name, a string or a list (the name moves up to make room)
-// focus: the row(s) to light up instead of the first; cut: a line under that many rows (the places that make it)
+// focus: the row(s) to light up instead of the first; cut: a line under that many rows (the places that make it); rank: a row's own number, for a slice of a longer list
 function topImage(t) {
   const W = 1080, H = 1350, M = 64, BG = "#0C0D10", LINE = "#23262D", INK = "#EEF0F3", MUTED = "#A3A8B2", DIM = "#7C828D", A = t.accent;
   const cv = document.createElement("canvas"), x = cv.getContext("2d"); cv.width = W; cv.height = H;
@@ -20,7 +20,7 @@ function topImage(t) {
   y += 14; const foot = H - 104, notes = r => r.note ? [].concat(r.note) : [], gap = t.cut ? 16 : 0, rh = Math.min(t.rows.some(r => r.note) ? 150 : 96, (foot - 22 - y - gap) / t.rows.length), top = Math.max(...t.rows.map(r => r.val)) || 1;
   t.rows.forEach((r, i) => {
     const lead = t.rows.some(q => q.focus) ? !!r.focus : !i, b = y + rh * (i + 1) - 16 + (t.cut && i >= t.cut ? gap : 0), base = b - 17;
-    font(700, 26, true); put(String(i + 1), M + 32, base, lead ? A : DIM, "right");
+    font(700, 26, true); put(String(r.rank || i + 1), M + 32, base, lead ? A : DIM, "right");
     font(400, 23); const tw = r.team ? x.measureText(r.team).width + 12 : 0;
     let ns = lead ? 38 : 34; const w = lead ? 700 : 600; font(w, ns); while (x.measureText(r.name).width + tw > nameEnd - M - 54 && ns > 27) font(w, ns -= 1);
     let line = r.name, up = "";                         // a long group of names: two lines rather than tiny type
