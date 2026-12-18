@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Team pages:** the ball screens card adds how the team runs them: screens a game, points per possession, what its
+  screeners do (roll, pop, slip, ghost) and its four most-used pairs. A projected-wins move that rounds to 0.0 is no longer shown.
 - **Homepage:** a calmer top: Your team fits on two lines (no "0.0 since yesterday"), and the email signup sits below the chart.
 - **Skills:** a Shot making page: points a game above what an average player would score on the same shots, by
   NBA.com's expected field goal percentage (Curry leads).

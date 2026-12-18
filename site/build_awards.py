@@ -2136,17 +2136,20 @@ def TEAM_NAMES_ALL():
 
 # Ball screens on team pages: NBA.com's coverage tags (pipeline/ball_screens.py), fetched once a day
 BS_COLORS = {"Drop": "#6EA8FF", "Switch": "#F6AD55", "Blitz": "#F472B6", "Level": "#2DD4BF", "Other": "#5B616B"}
+ACT_COLORS = {"SC_ROLL": "#A78BFA", "SC_POP": "#FBBF24", "SC_SLIP": "#34D399", "SC_GHOST": "#E879F9", "SC_OTHER": "#5B616B"}
 BS_NAMES = {"Drop": "Drop", "Switch": "Switch", "Blitz": "Blitz", "Level": "Up to touch, show or contain", "Other": "Other"}
 _BS = []
 
 
 def _ball_screens():
-    """(team table, bigs table, league average shares) for this season, or None if the data can't be had."""
+    """(team coverage table, bigs table, offense pairs or None) for this season, or None if the data can't be had."""
     if not _BS:
         try:
             import ball_screens as BS
             p = BS.load_pairs(SEASON)
-            _BS.append(None if p is None or p.empty else (BS.team_coverage(p), BS.big_coverage_tags(p)))
+            o = BS.load_pairs(SEASON, side="offense")
+            _BS.append(None if p is None or p.empty else (BS.team_coverage(p), BS.big_coverage_tags(p),
+                                                          None if o is None or o.empty else o))
         except Exception as ex:
             print(f"⚠️ ball screens left out ({type(ex).__name__}: {ex})")
             _BS.append(None)
@@ -2158,19 +2161,19 @@ def ball_screen_card(t):
     got = _ball_screens()
     if not got or t not in got[0].index:
         return ""
-    tm, bigs = got
+    tm, bigs, off = got
     import ball_screens as BS
     r = tm.loc[t]
     league = tm[BS.GROUP_ORDER].mean()
 
-    def bar(shares):
+    def bar(shares, order=BS.GROUP_ORDER, colors=BS_COLORS, names=BS_NAMES):
         segs = ""
-        for g in BS.GROUP_ORDER:
+        for g in order:
             v = float(shares[g])
             if v < 0.5:
                 continue
             lab = f"{v:.0f}%" if v >= 9 else ""
-            segs += (f'<span title="{e(BS_NAMES[g])}: {v:.0f}%" style="flex: {v:.2f} 1 0; min-width: 2px; height: 22px; background: {BS_COLORS[g]}; '
+            segs += (f'<span title="{e(names[g])}: {v:.0f}%" style="flex: {v:.2f} 1 0; min-width: 2px; height: 22px; background: {colors[g]}; '
                      f'border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; '
                      f'color: #0C0D10; overflow: hidden">{lab}</span>')
         return f'<div class="bsbar" style="display: flex; gap: 2px; min-width: 0">{segs}</div>'
@@ -2190,14 +2193,49 @@ def ball_screen_card(t):
     sent = (f"The {team_name(t)} drop on {r['Drop']:.0f}% of ball screens ({rk('Drop')} most of 30), switch on {r['Switch']:.0f}% "
             f"({rk('Switch')}) and blitz on {r['Blitz']:.0f}% ({rk('Blitz')}). They allow {r['PPP']:.2f} points per possession "
             f"on them, {ordinal(int(r['PPP_RANK']))[0]} fewest.")
-    return (f'<section class="card">{section_head("Guarding ball screens", "What the screener’s defender does on each ball screen (dribble handoffs count), from NBA.com’s tracking tags this season. Each big’s row is the screens he defended here; the small number is how many")}'
+    # running them: the team's most-used pairs and what its screeners do
+    run = ""
+    if off is not None:
+        to = BS.team_offense(off)
+        if t in to.index:
+            o = to.loc[t]
+            pairs = BS.top_pairs(off, t)
+            ork = lambda c: ordinal(int(o[c + "_RANK"]))[0]
+            osent = (f"They run {o['SCREENS_G']:.0f} ball screens a game ({ork('SCREENS')} most) and score {o['PPP']:.2f} points "
+                     f"per possession with them ({ork('PPP')} best). Their screeners roll {o['SC_ROLL']:.0f}% of the time, pop "
+                     f"{o['SC_POP']:.0f}% ({ork('SC_POP')} most) and slip {o['SC_SLIP']:.0f}%.")
+            lo = to[BS.ACTIONS].mean()
+            obar = lambda sh: bar(sh, BS.ACTIONS, ACT_COLORS, BS.ACTION_NAMES)
+            orow = lambda who, sh, ppp, strong=False: (
+                f'<div class="trow body tbs" style="{grid}; align-items: center"><span class="who" style="{"font-weight: 600" if strong else f"color: {MUTED}"}">{who}</span>'
+                f'{obar(sh)}<span class="num r" style="color: {INK if strong else MUTED}">{"" if ppp is None else f"{ppp:.2f}"}</span></div>')
+            orows = orow(e(team_name(t)), o, o["PPP"], True) + orow("League average", lo, float(to["PPP"].mean()))
+            for q in pairs.itertuples():
+                who = (f'<span title="{e(show(q.HANDLER))} and {e(show(q.SCREENER))}">{e(last_name(show(q.HANDLER)))} '
+                       f'<span style="color: {DIM}">+</span> {e(last_name(show(q.SCREENER)))}</span> '
+                       f'<span class="sub" title="Ball screens a game they played together">{q.SCREENS_G:.1f}/g</span>')
+                orows += orow(who, q._asdict(), q.PPP)
+            ohead = (f'<div class="trow thead tbs" style="{grid}"><span>Who</span><span class="bsh">What the screener did</span>'
+                     f'<span class="r" title="Points per possession scored with these ball screens">PPP</span></div>')
+            olegend = "".join(f'<span><span class="key" style="background: {ACT_COLORS[c]}"></span>{BS.ACTION_NAMES[c]}</span>' for c in BS.ACTIONS)
+            run = (f'<h3 style="margin: 10px 0 0; font-size: 15px">Running them</h3>'
+                   f'<p style="margin: 0; font-size: 15px; color: {INK}; max-width: 720px">{e(osent)}</p>'
+                   f'<div class="legend" style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: {MUTED}">{olegend}</div>'
+                   f'<div class="tbl">{ohead}{orows}</div>'
+                   f'<p class="foot">Its four most-used ball handler and screener pairs; the small number is ball screens a game they '
+                   f'played together. In NBA.com’s words: roll, the screener moved toward the basket after the screen (short rolls '
+                   f'included); pop, moved away toward the three-point line; slip, cut to the basket instead of stopping to set it; '
+                   f'ghost, came as if to set it, then left for the three-point line. PPP: points per possession with at least one ball screen.</p>')
+    return (f'<section class="card">{section_head("Ball screens", "How it guards them and how it runs them, from NBA.com’s tracking tags this season (dribble handoffs count)")}'
+            f'<h3 style="margin: 0; font-size: 15px">Guarding them</h3>'
             f'<p style="margin: 0; font-size: 15px; color: {INK}; max-width: 720px">{e(sent)}</p>'
             f'<div class="legend" style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: {MUTED}">{legend}</div>'
             f'<div class="tbl">{head}{rows}</div>'
             f'<p class="foot">What the screener’s defender did, in NBA.com’s words: drop, sat back toward the basket; switch, '
             f'took the ball handler; blitz, left the screener to trap the ball handler above the screen; up to touch, up close at '
             f'the level of the screen; show, stepped up toward the ball handler, then recovered; contain, stayed between the ball '
-            f'handler and the screener. PPP: points allowed per possession with at least one ball screen.</p></section>')
+            f'handler and the screener. Each big’s row is the screens he defended here; the small number is how many. '
+            f'PPP: points allowed per possession with at least one ball screen.</p>{run}</section>')
 
 
 def team_page(d, t):
@@ -2220,7 +2258,7 @@ def team_page(d, t):
 
     # today's move
     mv = ((d.get("changes") or {}).get("teams") or {}).get(t)
-    if mv:
+    if mv and abs(mv["after"] - mv["before"]) >= 0.05:        # a move that rounds to 0.0 says nothing
         dw = mv["after"] - mv["before"]
         blocks.append(f'<section class="card" style="gap: 8px">{section_head("Since yesterday", "Projected wins, and why they moved")}'
                       f'<p style="font-size: 15px; color: {INK}"><span class="num">{mv["before"]:.1f} → {mv["after"]:.1f}</span> wins '
