@@ -1988,6 +1988,7 @@ def standings_page(d):
 {changes_card(d, "standings")}
 <section class="grid2">{"".join(blocks)}</section>
 {style_card(d)}
+{league_ball_screens_card()}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
 pulled toward its roster (last season's player ratings at this season's minutes; a player who has been traded is rated on
@@ -2178,6 +2179,85 @@ def _ball_screens():
     return _BS[0]
 
 
+def bs_bar(shares, order=None, colors=None, names=None):
+    """A stacked bar of shares (percent): ball-screen coverage by default, or any order/colors/names."""
+    import ball_screens as BS
+    order, colors, names = order or BS.GROUP_ORDER, colors or BS_COLORS, names or BS_NAMES
+    segs = ""
+    for g in order:
+        v = float(shares[g])
+        if v < 0.5:
+            continue
+        lab = f"{v:.0f}%" if v >= 9 else ""
+        segs += (f'<span title="{e(names[g])}: {v:.0f}%" style="flex: {v:.2f} 1 0; min-width: 2px; height: 22px; background: {colors[g]}; '
+                 f'border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; '
+                 f'color: #0C0D10; overflow: hidden">{lab}</span>')
+    return f'<div class="bsbar" style="display: flex; gap: 2px; min-width: 0">{segs}</div>'
+
+
+def league_ball_screens_card():
+    """The standings page's card: every team's ball-screen coverage mix, sortable, so they can be compared at once."""
+    got = _ball_screens()
+    if not got:
+        return ""
+    tm = got[0]
+    import ball_screens as BS
+    order = ["Switch", "Drop", "Blitz", "Level", "Other"]
+    lg = tm[BS.GROUP_ORDER].mean()
+    grid = "grid-template-columns: minmax(96px, 170px) minmax(0, 1fr) 46px"
+    def row(name, shares, ppp, attrs="", strong=False):
+        return (f'<div class="trow body tbs" {attrs} style="{grid}; align-items: center"><span class="who" style="{"font-weight: 600" if strong else ""}">{name}</span>'
+                f'{bs_bar(shares, order)}<span class="num r" style="color: {MUTED}">{ppp:.2f}</span></div>')
+    rows = ""
+    for t, r in tm.sort_values("Switch", ascending=False).iterrows():
+        attrs = " ".join(f'data-{k.lower()}="{float(r[k]):.3f}"' for k in ("Switch", "Drop", "Blitz")) + f' data-ppp="{-float(r["PPP"]):.4f}"'
+        rows += row(f'<a href="{team_file(t)}#s-ball-screens">{e(team_name(t))}</a>', r, float(r["PPP"]), attrs)
+    lgrow = row("League average", lg, float(tm["PPP"].mean()), 'data-avg="1"', True)
+    legend = "".join(f'<span><span class="key" style="background: {BS_COLORS[g]}"></span>{e(BS_NAMES[g])}</span>' for g in order)
+    btn = lambda k, lab, on="": (f'<button type="button" class="bss{on}" data-k="{k}" style="cursor: pointer; font: inherit; font-size: 13px; '
+                                 f'color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 4px 11px">{lab}</button>')
+    sorts = (f'<div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; color: {DIM}">Sort by '
+             + btn("switch", "Switch", " on") + btn("drop", "Drop") + btn("blitz", "Blitz") + btn("ppp", "Fewest points allowed") + "</div>")
+    head = (f'<div class="trow thead tbs" style="{grid}"><span>Team</span><span class="bsh">Coverage, share of ball screens</span>'
+            f'<span class="r" title="Points per possession allowed on these ball screens">PPP</span></div>')
+    script = """<script>
+(() => {
+  const box = document.getElementById("lbs-rows"), avg = box.querySelector("[data-avg]");
+  document.querySelectorAll(".bss").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".bss").forEach(x => x.classList.toggle("on", x === b));
+    const k = b.dataset.k, rows = [...box.querySelectorAll(".trow[data-switch]")];
+    rows.sort((a, c) => parseFloat(c.dataset[k]) - parseFloat(a.dataset[k]));
+    avg.remove(); rows.forEach(r => box.appendChild(r));
+    // the league average sits where it falls in this order
+    const v = parseFloat(avg.dataset[k] || "NaN"), at = rows.find(r => parseFloat(r.dataset[k]) < v);
+    box.insertBefore(avg, at || null);
+  }));
+})();
+</script>"""
+    # the average's own sort keys, so it lands in place under any order
+    keys = {"switch": lg["Switch"], "drop": lg["Drop"], "blitz": lg["Blitz"], "ppp": -float(tm["PPP"].mean())}
+    lgrow = lgrow.replace('data-avg="1"', 'data-avg="1" ' + " ".join(f'data-{k}="{v:.4f}"' for k, v in keys.items()))
+    # place it in the default (switch) order
+    lines = rows.split('<div class="trow body tbs" ')[1:]
+    out, placed = "", False
+    for ln in lines:
+        v = float(ln.split('data-switch="')[1].split('"')[0])
+        if not placed and v < lg["Switch"]:
+            out += lgrow; placed = True
+        out += '<div class="trow body tbs" ' + ln
+    rows = out + ("" if placed else lgrow)
+    return (f'<section class="card" id="ball-screens" style="scroll-margin-top: 80px">'
+            f'{section_head("How every team guards ball screens", "What the screener’s defender does on each ball screen, from NBA.com’s tracking tags this season. Click a team for its bigs and how it runs them")}'
+            f'<div class="legend" style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: {MUTED}">{legend}</div>'
+            f'{sorts}<div class="tbl" id="lbs-rows">{head}{rows}</div>'
+            f'<p class="foot">In NBA.com’s words: switch, the screener’s defender took the ball handler; drop, sat back toward the basket; '
+            f'blitz, left the screener to trap the ball handler above the screen; up to touch, show and contain stay level with it. '
+            f'PPP: points allowed per possession with at least one ball screen.</p>'
+            f'<style>.bss.on{{border-color:#6EA8FF !important;background:rgba(110,168,255,0.12) !important}}'
+            f'@media (max-width:600px){{.tbs{{grid-template-columns:minmax(0,1fr) 46px !important;row-gap:6px !important}}'
+            f'.tbs .bsbar{{grid-column:1/-1;grid-row:2}}.tbs .bsh{{display:none}}}}</style>{script}</section>')
+
+
 def ball_screen_card(t):
     """A team page's card: its coverage mix on ball screens against the league's, each big's own mix, points allowed."""
     got = _ball_screens()
@@ -2188,17 +2268,7 @@ def ball_screen_card(t):
     r = tm.loc[t]
     league = tm[BS.GROUP_ORDER].mean()
 
-    def bar(shares, order=BS.GROUP_ORDER, colors=BS_COLORS, names=BS_NAMES):
-        segs = ""
-        for g in order:
-            v = float(shares[g])
-            if v < 0.5:
-                continue
-            lab = f"{v:.0f}%" if v >= 9 else ""
-            segs += (f'<span title="{e(names[g])}: {v:.0f}%" style="flex: {v:.2f} 1 0; min-width: 2px; height: 22px; background: {colors[g]}; '
-                     f'border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; '
-                     f'color: #0C0D10; overflow: hidden">{lab}</span>')
-        return f'<div class="bsbar" style="display: flex; gap: 2px; min-width: 0">{segs}</div>'
+    bar = bs_bar
 
     grid = "grid-template-columns: minmax(96px, 190px) minmax(0, 1fr) 46px"
     row = lambda who, shares, ppp, strong=False: (
@@ -2275,7 +2345,7 @@ def ball_screen_card(t):
             f'took the ball handler; blitz, left the screener to trap the ball handler above the screen; up to touch, up close at '
             f'the level of the screen; show, stepped up toward the ball handler, then recovered; contain, stayed between the ball '
             f'handler and the screener. Each big’s row is the screens he defended here; the small number is how many. '
-            f'PPP: points allowed per possession with at least one ball screen.</p>{run}</section>')
+            f'PPP: points allowed per possession with at least one ball screen. <a href="standings.html#ball-screens" style="text-decoration: underline">Every team, side by side</a>.</p>{run}</section>')
 
 
 def team_page(d, t):
