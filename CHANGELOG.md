@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 17, 2026
+- **Award charts:** a Voters / Most deserving switch. Most deserving draws each player's rank by our deserving model,
+  night by night since Nov 11 (Coach of the Year from when its history starts), with today's ranks and the week's
+  biggest climbs and drops; team races show the players around the cut and a line at it, All-Star by conference.
 - **Homepage:** an award move after a strong game says when the team's result explains it ("33 pts, 5 reb, 10 ast; Nuggets lost to the Hawks").
 - **Skill pages:** rim protection's headline names what it ranks ("saves the most points per shot at the rim") and says how
   small samples are handled; pull-ups label threes as 3PA/g; tied values keep their order when sorted.

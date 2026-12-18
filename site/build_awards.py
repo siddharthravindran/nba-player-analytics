@@ -613,6 +613,70 @@ def conference_views(d, wide, teams, label, hl):
     return views or None
 
 
+# Most deserving, day by day: each chart's other view, from the ranks saved each night (data/deserving_history/)
+DES_CODE = {"mvp": "mvp", "roy": "rook", "allrookie": "rook", "mip": "mip", "dpoy": "dpoy", "smoy": "smoy",
+            "allstar": "star", "coy": "coy", "clutch": "clutch", "allnba": "nba", "alldef": "def"}
+DES_CUT = {"allstar": 12, "allnba": 15, "alldef": 10, "allrookie": 10}     # team races: how many make it
+_DES = None
+
+
+def _des_history():
+    """Every saved night's deserving ranks: AWARD, RANK, NAME, TEAM, CONF, DATE."""
+    global _DES
+    if _DES is None:
+        parts = []
+        for f in sorted((Path(__file__).parent.parent / "data" / "deserving_history").glob("*.csv")):
+            x = pd.read_csv(f, usecols=lambda c: c in ("AWARD", "RANK", "Player", "COACH", "TEAM", "CONF"))
+            name = x["Player"] if "COACH" not in x else x["Player"].fillna(x["COACH"])
+            parts.append(pd.DataFrame({"AWARD": x["AWARD"], "RANK": x["RANK"], "NAME": name.map(show), "TEAM": x["TEAM"],
+                                       "CONF": x["CONF"] if "CONF" in x else None, "DATE": pd.Timestamp(f.stem)}))
+        _DES = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    return _DES
+
+
+def _des_view(h, label, cut=None):
+    """One chart of deserving ranks: a line per player (current top five, or for a team race the players either side
+    of the cut), the top eight or the bubble today, and the week's biggest rank moves."""
+    wide = h.pivot_table(index="DATE", columns="NAME", values="RANK", aggfunc="min").sort_index()
+    if len(wide) < 2:
+        return None
+    now = wide.iloc[-1].dropna().sort_values()
+    teams = h.sort_values("DATE").drop_duplicates("NAME", keep="last").set_index("NAME")["TEAM"].to_dict()
+    if cut:                                   # the last two in and the first three out, plus one more above
+        shown = [p for p in now.index if cut - 2 <= now[p] <= cut + 3]
+        first = [p for p in shown if now[p] == cut][:1] + [p for p in shown if now[p] == cut + 1][:1]
+        shown = first + [p for p in shown if p not in first]
+        ymax, listed = cut + 8, [p for p in now.index if cut - 4 <= now[p] <= cut + 4]
+    else:
+        shown, ymax, listed = list(now.index[:5]), 10, list(now.index[:8])
+    f0 = wide.index[0]
+    base = [t for t in wide.index if t <= wide.index[-1] - pd.Timedelta(days=7)]
+    base = base[-1] if base else wide.index[0]
+    pool = [p for p in now.index if now[p] <= (cut or 10) + 5]
+    ch = {p: wide.at[base, p] - now[p] for p in pool if pd.notna(wide.at[base, p])}       # positive: climbed
+    mv = lambda ps: [dict(name=p, team=teams.get(p, ""), was=int(wide.at[base, p]), now=int(now[p])) for p in ps]
+    up = sorted([p for p in ch if ch[p] >= 2], key=lambda p: -ch[p])[:3]
+    down = sorted([p for p in ch if ch[p] <= -2], key=lambda p: ch[p])[:3]
+    return dict(label=label, ymax=ymax, cut=cut, start=f"{f0:%Y-%m-%d}", days=[(t - f0).days for t in wide.index],
+                labels=[day(t) for t in wide.index],
+                series=[dict(name=p, vals=[None if pd.isna(v) or v > ymax else int(v) for v in wide[p]]) for p in shown],
+                today=[dict(name=p, team=teams.get(p, ""), rank=int(now[p])) for p in listed],
+                moves=dict(since=day(base), up=mv(up), down=mv(down)) if base != wide.index[-1] else None)
+
+
+def deserving_data(key, label):
+    """The chart's Most deserving view for a race, or None before two nights are saved."""
+    h = _des_history()
+    if h.empty or key not in DES_CODE:
+        return None
+    h = h[h["AWARD"] == DES_CODE[key]]
+    if key == "allstar":
+        confs = {c: _des_view(h[h["CONF"] == c], f"{label} · {c}", DES_CUT[key]) for c in ("East", "West")}
+        confs = {c: v for c, v in confs.items() if v}
+        return dict(teams=confs) if confs else None
+    return _des_view(h, label, DES_CUT.get(key))
+
+
 IMAGE_RACES = {"mvp": "Most Valuable Player", "roy": "Rookie of the Year", "mip": "Most Improved Player", "dpoy": "Defensive Player of the Year",
                "smoy": "Sixth Man of the Year", "coy": "Coach of the Year", "clutch": "Clutch Player of the Year"}    # one-winner races get a Save image button
 
@@ -679,7 +743,8 @@ def race_data(d, heads=None):
                         today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(v), 4)) for p, v in latest.head(8).items()])
         mk = d.get("markets", {}).get(key, ({},))[0]
         real = {show(p): round(float(mk[A.norm_name(p)]), 4) for p in latest.index[:5] if A.norm_name(p) in mk}
-        out[key].update(full=IMAGE_RACES.get(key), mk=real if len(real) >= 3 else None)     # for Save image: no market column for one price
+        out[key].update(full=IMAGE_RACES.get(key), mk=real if len(real) >= 3 else None)
+        out[key]["des"] = deserving_data(key, label)     # for Save image: no market column for one price
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -693,8 +758,89 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt
 const lastName = (n) => { const p = n.split(' '); return ['Jr.', 'Sr.', 'II', 'III', 'IV'].includes(p[p.length - 1]) && p.length > 2 ? p[p.length - 2] + ' ' + p[p.length - 1] : p[p.length - 1]; };
 const pick = {};                                   // team shown in a team award's chart
 let view = null;
+let mode = 'voters';                               // the chart: voter chances, or the most-deserving ranks
+const desPick = {};                                // All-Star's conference in the deserving view
+function modeSeg(key) {
+  const m = document.getElementById('modeseg'), base = RACES[key];
+  m.hidden = !base.des; if (!base.des) mode = 'voters';
+  m.querySelectorAll('.segb').forEach((b) => { b.classList.toggle('on', b.dataset.m === mode);
+    b.style.setProperty('--tc', base.accent); b.style.setProperty('--tb', base.accent + '24'); });
+}
+function tabsOn(key) {
+  document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.race === key;
+    if (on && b.parentElement.scrollWidth > b.parentElement.clientWidth)        // a phone's scrolling row: keep it in view
+      b.parentElement.scrollTo({left: b.offsetLeft - b.parentElement.offsetLeft - 40, behavior: 'smooth'});
+    b.setAttribute('aria-selected', on); b.style.background = on ? RACES[b.dataset.race].accent + '26' : '';
+    b.style.borderColor = on ? RACES[b.dataset.race].accent : ''; b.style.color = on ? '#EEF0F3' : ''; });
+}
+const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// Most deserving: each player's rank by our deserving model, night by night (1 at the top); team races show the cut
+function drawDes(key) {
+  const base = RACES[key], D = base.des;
+  const confs = D.teams ? Object.keys(D.teams) : null;
+  const c = confs ? (desPick[key] = desPick[key] || ((pick[key] || '').split(' ')[0] in D.teams ? pick[key].split(' ')[0] : confs[0])) : null;
+  const r = Object.assign({accent: base.accent, rank: true}, confs ? D.teams[c] : D);
+  view = r; current = key;
+  const seg = document.getElementById('chart-seg');
+  seg.hidden = !confs;
+  seg.innerHTML = confs ? confs.map((k) => `<button class="segb${k === c ? ' on' : ''}" data-ct="${k}" style="--tc:${base.accent};--tb:${base.accent}24">${k}</button>`).join('') : '';
+  seg.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => { desPick[key] = b.dataset.ct; drawDes(key); }));
+  const span = Math.max(1, r.days[r.days.length - 1]);
+  const x = (d) => X0 + d / span * (X1 - X0), y = (v) => 20 + (v - 1) / (r.ymax - 1) * 240;
+  r.y = y;
+  const path = (vals) => { let a = '', on = false;
+    vals.forEach((v, i) => { if (v == null) { on = false; return; }
+      a += (on ? ' L' : ' M') + x(r.days[i]).toFixed(1) + ' ' + y(v).toFixed(1); on = true; });
+    return a || 'M0 0'; };
+  let g = '';
+  const ticks = [1, ...[5, 10, 15, 20].filter((t) => t < r.ymax)];
+  for (const t of ticks) g += `<line x1="${X0}" x2="${X1}" y1="${y(t)}" y2="${y(t)}" stroke="#23262D"/><text x="36" y="${y(t) + 4}" fill="#7C828D" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${ord(t)}</text>`;
+  for (let d = 0; d <= span; d += 7) {
+    const first = new Date(r.start + 'T12:00:00'); first.setDate(first.getDate() + d);
+    g += `<text x="${x(d)}" y="290" fill="#7C828D" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${first.toLocaleString('en-US', {month: 'short'}) + ' ' + first.getDate()}</text>`;
+  }
+  if (r.cut) { const yc = y(r.cut + .5);
+    g += `<line x1="${X0}" x2="${X1}" y1="${yc}" y2="${yc}" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="4 4"/>`; }
+  r.series.slice(2).forEach((s) => { g += `<path d="${path(s.vals)}" fill="none" stroke="#5B616B" stroke-width="1.25"/>`; });
+  const colors = [r.accent, '#E4E7EC'];
+  r.series.slice(0, 2).reverse().forEach((s, j) => { const col = colors[1 - j];
+    g += `<path d="${path(s.vals)}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+    const v = s.vals[s.vals.length - 1];
+    if (v != null) g += `<circle cx="${x(span)}" cy="${y(v)}" r="4" fill="${col}" stroke="#0C0D10" stroke-width="2"/>`; });
+  let last = -99;
+  r.series.map((s) => s.vals[s.vals.length - 1]).filter((v) => v != null).sort((a, b) => a - b).forEach((v) => {
+    const yv = Math.max(y(v), last + 14); last = yv;
+    g += `<text x="650" y="${yv + 4}" fill="${r.series.findIndex((s) => s.vals[s.vals.length - 1] === v) < 2 ? '#EEF0F3' : '#7C828D'}" font-size="12" font-family="JetBrains Mono, monospace">${ord(v)}</text>`; });
+  g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
+  g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
+  const svg = document.getElementById('chart-svg'); svg.innerHTML = g;
+  svg.setAttribute('aria-label', `${r.label}, rank by who deserves it most, ${r.labels[0]} to ${r.labels[r.labels.length - 1]}`);
+  document.getElementById('saverace').hidden = true; document.getElementById('savewho').hidden = true;
+  document.getElementById('chart-title').textContent = `${r.label} · who deserves it most, night by night`;
+  document.getElementById('chart-legend').innerHTML = r.series.slice(0, 2).map((s, j) =>
+      `<span><span class="key" style="background:${colors[j]}"></span>${esc(lastName(s.name))}</span>`).join('')
+    + (r.series.length > 2 ? `<span><span class="key" style="background:#5B616B;height:1px"></span>${r.cut ? 'Others near the cut' : 'Next ' + ['', 'one', 'two', 'three'][r.series.length - 2]}</span>` : '')
+    + (r.cut ? `<span><svg width="16" height="4" style="vertical-align:middle;margin-right:6px" aria-hidden="true"><line x1="0" y1="2" x2="16" y2="2" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="4 4"/></svg>Top ${r.cut} make it</span>` : '');
+  document.getElementById('today-title').innerHTML = `<span class="mark" style="background:${r.accent}"></span>${esc(r.label)} · most deserving today`;
+  document.getElementById('today-sub').textContent = r.cut ? `Rank by our deserving model, around the ${ord(r.cut)} spot. It ignores what voters will do.`
+    : 'Rank by our deserving model. It ignores what voters will do.';
+  document.getElementById('today-bars').innerHTML = r.today.map((p) =>
+    `<div class="barline"${r.cut && p.rank === r.cut ? ' style="border-bottom:1px solid #A3A8B2;padding-bottom:10px"' : ''}><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${ord(p.rank)}</span></div>`).join('');
+  document.getElementById('track').innerHTML = `<a href="method.html#${key}">How who deserves it is measured</a>`;
+  const m = r.moves, mrow = (p, col) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span>`
+    + `<span class="num" style="font-size:12px;color:#A3A8B2">${ord(p.was)} → <span style="color:${col}">${ord(p.now)}</span></span></div>`;
+  document.getElementById('movers').innerHTML = !m || !(m.up.length + m.down.length) ? '' :
+    `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">Biggest climbs and drops in a week</div></div>`
+    + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Climbing</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
+    + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Dropping</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
+  document.getElementById('injnote').hidden = true;      // about the voter chances only
+  modeSeg(key); tabsOn(key);
+}
 function draw(key) {
   const base = RACES[key]; if (!base) return;
+  modeSeg(key);
+  if (mode === 'des' && base.des) return drawDes(key);
+  document.getElementById('injnote').hidden = false;
   const t = base.teams ? (pick[key] = pick[key] || Object.keys(base.teams)[0]) : null;
   const r = t && base.teams[t] ? Object.assign({}, base, base.teams[t]) : base;
   view = r;
@@ -775,11 +921,7 @@ function draw(key) {
     `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">Biggest moves in a week</div></div>`
     + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Rising</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
     + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Falling</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
-  document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.race === key;
-    if (on && b.parentElement.scrollWidth > b.parentElement.clientWidth)        // a phone's scrolling row: keep it in view
-      b.parentElement.scrollTo({left: b.offsetLeft - b.parentElement.offsetLeft - 40, behavior: 'smooth'});
-    b.setAttribute('aria-selected', on); b.style.background = on ? RACES[b.dataset.race].accent + '26' : '';
-    b.style.borderColor = on ? RACES[b.dataset.race].accent : ''; b.style.color = on ? '#EEF0F3' : ''; });
+  tabsOn(key);
 }
 // hover: a guide at the nearest saved day and a box with every line's value then
 let current = 'mvp';
@@ -816,14 +958,16 @@ function hover(ev) {
   let i = 0; xs.forEach((v, j) => { if (Math.abs(v - vx) < Math.abs(xs[i] - vx)) i = j; });
   const peak = Math.max(...r.series.flatMap((s) => s.vals));
   const top = [.1, .2, .4, .6, .8, 1].find((t) => t >= peak * 1.08) || 1;
-  const yv = (v) => 260 - v / top * 240;
+  const yv = r.rank ? r.y : (v) => 260 - v / top * 240;
+  const fmt = r.rank ? ord : pc;
   const col = (j) => j === 0 ? r.accent : j === 1 ? '#E4E7EC' : '#7C828D';
   const guide = document.getElementById('guide'); guide.setAttribute('x1', xs[i]); guide.setAttribute('x2', xs[i]); guide.setAttribute('opacity', '.6');
-  document.getElementById('dots').innerHTML = r.series.map((s, j) =>
+  document.getElementById('dots').innerHTML = r.series.map((s, j) => s.vals[i] == null ? '' :
     `<circle cx="${xs[i]}" cy="${yv(s.vals[i])}" r="${j < 2 ? 3.5 : 2.5}" fill="${col(j)}" stroke="#0C0D10" stroke-width="1.5"/>`).join('');
-  const rows = r.series.map((s, j) => [s, j]).sort((a, b) => b[0].vals[i] - a[0].vals[i]);
+  const rows = r.series.map((s, j) => [s, j]).filter(([s]) => s.vals[i] != null)
+    .sort((a, b) => r.rank ? a[0].vals[i] - b[0].vals[i] : b[0].vals[i] - a[0].vals[i]);
   tip.innerHTML = `<div class="tipd">${esc(r.labels[i])}</div>` + rows.map(([s, j]) =>
-    `<div class="tipr"><span><span class="tipk" style="background:${col(j)}"></span>${esc(s.name)}</span><span class="num">${pc(s.vals[i])}</span></div>`).join('');
+    `<div class="tipr"><span><span class="tipk" style="background:${col(j)}"></span>${esc(s.name)}</span><span class="num">${fmt(s.vals[i])}</span></div>`).join('');
   tip.hidden = false;
   const px = box.left - wrap.left + xs[i] / W * box.width, py = ev.clientY - wrap.top;
   const w = tip.offsetWidth, h = tip.offsetHeight;
@@ -841,6 +985,7 @@ svgEl.addEventListener('pointerleave', unhover);
 function show(key) {
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== key; });
 }
+document.querySelectorAll('#modeseg .segb').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.m; draw(current); }));
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   show(b.dataset.race);
   draw(b.dataset.race); history.replaceState(null, '', '#' + b.dataset.race); }));
@@ -3825,11 +3970,11 @@ def page(d):
 <div style="flex: 999 1 560px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px"><h2 id="chart-title">MVP · chance of winning, day by day</h2>
-<div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div>{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button><select id="savewho" aria-label="Player on the saved image" hidden style="font: inherit; font-size: 13px; color: {INK}; background: #0C0D10; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 10px; max-width: 190px"></select></div><div class="legend" id="chart-legend">{legend}</div>
+<div class="seg cseg" id="modeseg" role="group" aria-label="What the chart shows"><button type="button" class="segb on" data-m="voters">Voters</button><button type="button" class="segb" data-m="des">Most deserving</button></div><div class="seg cseg" id="chart-seg" role="group" aria-label="Team shown in the chart" hidden></div>{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button><select id="savewho" aria-label="Player on the saved image" hidden style="font: inherit; font-size: 13px; color: {INK}; background: #0C0D10; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 10px; max-width: 190px"></select></div><div class="legend" id="chart-legend">{legend}</div>
 </div>
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
-<p class="sub" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The dotted line is Dec 9, when the model started counting
+<p class="sub" id="injnote" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The dotted line is Dec 9, when the model started counting
 the injury report. There are no saved reports from before, so on earlier days a player sitting out a few games still
 counts as available.</p>
 </div>
