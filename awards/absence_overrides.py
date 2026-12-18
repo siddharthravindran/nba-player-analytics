@@ -35,7 +35,7 @@ OVERRIDES = {
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
     "Damian Lillard": (10, "2026-11-26"), # right calf tightness: 2-3 weeks; Dec 17: fitness-to-play panel reviewing a possible blood clot, ruling expected soon (ESPN)
-    "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
+    # "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
     "Franz Wagner": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 7-10 days (ESPN); 10 is my estimate, not back at re-eval
