@@ -100,6 +100,24 @@ def _shot_making(c):
     return pd.DataFrame({"VAL": per_shot * att / c.GP, "FGA": att / c.GP, "XFG": g("AVGSHOTQUALITY"), "PCT": g("FGPCT")}), lg
 
 
+def _gravity(c):
+    """NBA.com's gravity (Inside the Game): defensive pressure drawn above what the floor spacing predicts, averaged over
+    the moments it's measured (all ten players and the ball in the frontcourt, not rebounds). 0 is what spacing
+    predicts. NBA.com doesn't publish the scale, so the score is shown as it is, not converted to points. A rate, so a
+    player needs GRAV_MIN tracked minutes to be ranked (Kispert was 9th on 52 in Dec 2026)."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "data" / "inside_the_game" / f"gravity_{c.SEASON.iloc[0]}_regular_season.parquet"
+    g = pd.read_parquet(f).assign(_ID=lambda x: x.PLAYERID.astype(str)).set_index("_ID")
+    ids = c.PLAYER_ID.astype(str)
+    m = lambda col: ids.map(g[col])
+    mins = m("FRAMES") / 600                  # NBA.com's gravity minutes (GV-MP)
+    val = m("AVGGRAVITYSCORE").where(mins >= GRAV_MIN)
+    out = pd.DataFrame({"VAL": val, "ONP": m("AVGONBALLPERIMETERGRAVITYSCORE"), "OFFP": m("AVGOFFBALLPERIMETERGRAVITYSCORE"),
+                        "GMIN": mins})
+    return out, float(g["AVGGRAVITYSCORE"].mean())
+
+
+GRAV_MIN = 80               # tracked gravity minutes to be ranked
 SHOT_K = 150                # shots at the expected rate added to each shooter's, so a hot month on few shots can't top it
 
 
@@ -107,6 +125,8 @@ f1 = lambda v: "—" if pd.isna(v) else f"{v:.1f}"
 f2 = lambda v: "—" if pd.isna(v) else f"{v:.2f}"
 pc = lambda v: "—" if pd.isna(v) else f"{v * 100:.1f}%"
 sg = lambda v: f"{v:+.2f}"
+g1 = lambda v: "—" if pd.isna(v) else f"{v:+.1f}"
+f0 = lambda v: "—" if pd.isna(v) else f"{v:.0f}"
 
 # slug, title, who-it-is, side, function, the K-free one-line definition,
 # extra columns [(head, column, format)], the ranking column's head and format
@@ -135,6 +155,12 @@ SKILLS = [
      "each shot's chance of going in for an average player, given its player-tracking details. Twos and threes, not free throws. "
      "Expected FG% is the average of his shots' chances, so lower means harder shots. NBA.com rates qualified shooters only.",
      [("Shots/g", "FGA", f1), ("Expected FG%", "XFG", pc), ("FG%", "PCT", pc)], ("Pts added/g", sg)),
+    ("gravity", "Gravity", "player who draws the defense", OFF, _gravity,
+     "NBA.com's gravity: how much a player pulls defenders toward him beyond what the spacing on the floor predicts, "
+     "averaged over the time it's measured (all ten players and the ball in the frontcourt). 0 is what the spacing "
+     "predicts, and most big men score below 0. NBA.com doesn't publish the "
+     "scale, so this is their score as it is. On and off the ball split it for 20+ feet from the basket.",
+     [("On ball, 20+ ft", "ONP", g1), ("Off ball, 20+ ft", "OFFP", g1), ("Tracked min", "GMIN", f0)], ("Gravity", g1)),
     ("drives", "Driving", "driver", OFF, _drives,
      "Points added a game on drives he finishes himself: a shot, free throws or a turnover. Drives he passes out of don't count against him.",
      [("Drives/g", "DRIVES", f1), ("Pts/g off drives", "PTS", f1), ("Pts/chance", "PPC", f2)], ("Pts added/g", sg)),
@@ -155,7 +181,7 @@ IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Poi
               "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
               "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "3PA/g": "Threes",
               "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game", "Shots/g": "Shots/game",
-              "Expected FG%": "Expected"}
+              "Expected FG%": "Expected", "On ball, 20+ ft": "On ball", "Off ball, 20+ ft": "Off ball", "Tracked min": "Minutes"}
 NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
         "small sample can't top the list: it takes volume and efficiency both. Players with at least half their team's "
         "games and 12 minutes a game.")
@@ -187,6 +213,7 @@ CLAIM = {"rim-protection": "saves the most points per shot at the rim",
          "pull-up": "adds the most points on pull-up jumpers",
          "drives": "adds the most points on drives",
          "shot-making": "scores the most above expected on his shots",
+         "gravity": "draws the most defensive attention",
          "isolation": "adds the most points in isolation",
          "pick-and-roll": "adds the most points as a pick-and-roll ball handler",
          "roll-man": "adds the most points as a pick-and-roll screener",
@@ -305,6 +332,8 @@ def skill_page(B, d, spec, t):
                "catch-and-shoot": f"League-wide, catch-and-shoot threes go in {lg * 100:.1f}% of the time.",
                "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
                "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points.",
+               "gravity": f"The average player NBA.com lists is {lg:+.1f}. A player needs {GRAV_MIN} tracked minutes to be "
+                          "ranked, so a few hot weeks off the bench can't top it.",
                "shot-making": "Each player's total counts as if he'd also taken 150 shots at exactly the expected rate, so a "
                               "hot stretch on few shots can't top the list."}.get(
         slug, f"League-wide, these plays score {lg:.2f} points per possession.")
@@ -337,8 +366,8 @@ def hub_page(B, d, tables):
                   f'<a href="{path(slug)}" style="font-size: 13px; color: {B.MUTED}; text-decoration: underline">Top {SHOW} →</a></section>')
     rim = tables["rim-protection"].iloc[0]
     h = "Who adds the most in the NBA, skill by skill"
-    sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, each ranked by what it adds over an average player "
-           f"on the same plays. Updated every night.")
+    sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, most ranked by what they add over an "
+           f"average player on the same plays. Updated every night.")
     card = {"head": h, "tiles": [[title, B.last_name(B.show(r.Player)), None] for title, r in firsts[:3]]}
     return _head(B, d, None, "Skill rankings", OFF, h, sub, card, tab="NBA Skill Rankings") + f"""
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">

@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Skills:** new Gravity page, NBA.com's measure of how much defensive attention a player draws beyond what the spacing
+  predicts (on and off the ball, 80 tracked minutes to qualify). Method page explains it.
 - **Award charts:** Share this race and Save image moved below the chart, on the right.
 - **Team pages:** the ball screens card adds how the team runs them: screens a game, points per possession, what its
   screeners do (roll, pop, slip, ghost) and its four most-used pairs. A projected-wins move that rounds to 0.0 is no longer shown.

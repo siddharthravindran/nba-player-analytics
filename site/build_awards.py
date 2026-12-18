@@ -1684,6 +1684,10 @@ shot, free throws or a turnover.</p>
 would score on the same shots, using NBA.com's expected field goal percentage for each shot (from player tracking),
 twos and threes each against their own. It covers the shooters NBA.com qualifies, about 130 of them, and each player's
 total counts as if he'd also taken 150 shots at the expected rate.</p>
+<p class="prose">Gravity is NBA.com's own score, shown as it is: how much defensive attention a player draws beyond what the
+spacing on the floor predicts, measured when all ten players and the ball are in the frontcourt. 0 is what the spacing
+predicts. NBA.com doesn't publish the scale or the full method, so it isn't converted to points, and a player needs 80
+tracked minutes to be ranked.</p>
 <p>They measure one skill each, not how good a player is: that's the Players page. Rim protection can't see shots a
 defender scares off, and some of it is the team's scheme: a center in drop coverage faces more shots at the rim.</p>
 </section>
