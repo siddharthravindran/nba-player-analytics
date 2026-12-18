@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Skills:** a Shot making page: points a game above what an average player would score on the same shots, by
+  NBA.com's expected field goal percentage (Curry leads).
 - **Team pages:** a "Guarding ball screens" card: how often the team drops, switches and blitzes on ball screens against
   the league average, each big's own mix, and points allowed per possession, from NBA.com's coverage tags.
 - **Award charts:** Save image works in the Most deserving view: five ranks with each one's move over the week and two

@@ -81,6 +81,28 @@ def _drives(c):
                          "PPC": (pts / ch).where(ch > 0)}), lg
 
 
+def _shot_making(c):
+    """Points scored over what an average player would score on the same shots: NBA.com's shot quality (Inside the Game,
+    pipeline/inside_the_game.py) is each shot's chance of going in for an average player, given its player-tracking details
+    (NBA.com doesn't list the inputs). Twos and threes each against their own expected rate. NBA.com lists qualified shooters only (about
+    130); everyone else is left off. Pulled toward expected by SHOT_K shots."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "data" / "inside_the_game" / f"shot_difficulty_{c.SEASON.iloc[0]}_regular_season.parquet"
+    sd = pd.read_parquet(f).assign(_ID=lambda x: x.PLAYERID.astype(str)).set_index("_ID")
+    ids = c.PLAYER_ID.astype(str)
+    g = lambda col: ids.map(sd[col])
+    fga2, fga3 = g("FG2A"), g("FG3A")
+    act = 2 * g("FG2M") + 3 * g("FG3M")
+    exp = 2 * g("AVGSHOTQUALITY2PT") * fga2 + 3 * g("AVGSHOTQUALITY3PT") * fga3
+    att = fga2 + fga3
+    per_shot = (act - exp) / (att + SHOT_K)                  # shrunk toward expected
+    lg = float((act.sum() - exp.sum()) / att.sum()) if att.notna().any() else 0.0
+    return pd.DataFrame({"VAL": per_shot * att / c.GP, "FGA": att / c.GP, "XFG": g("AVGSHOTQUALITY"), "PCT": g("FGPCT")}), lg
+
+
+SHOT_K = 150                # shots at the expected rate added to each shooter's, so a hot month on few shots can't top it
+
+
 f1 = lambda v: "—" if pd.isna(v) else f"{v:.1f}"
 f2 = lambda v: "—" if pd.isna(v) else f"{v:.2f}"
 pc = lambda v: "—" if pd.isna(v) else f"{v * 100:.1f}%"
@@ -108,6 +130,11 @@ SKILLS = [
     ("pull-up", "Pull-up shooting", "pull-up shooter", OFF, _pull_up,
      "Points added a game on jumpers off the dribble, twos and threes (effective field goal %: a three counts one and a half).",
      [("Pull-ups/g", "FGA", f1), ("3PA/g", "THREES", f1), ("eFG%", "PCT", pc)], ("Pts added/g", sg)),
+    ("shot-making", "Shot making", "shot maker", OFF, _shot_making,
+     "Points scored a game above what an average player would score on the same shots, by NBA.com's expected FG%: "
+     "each shot's chance of going in for an average player, given its player-tracking details. Twos and threes, not free throws. "
+     "Expected FG% is the average of his shots' chances, so lower means harder shots. NBA.com rates qualified shooters only.",
+     [("Shots/g", "FGA", f1), ("Expected FG%", "XFG", pc), ("FG%", "PCT", pc)], ("Pts added/g", sg)),
     ("drives", "Driving", "driver", OFF, _drives,
      "Points added a game on drives he finishes himself: a shot, free throws or a turnover. Drives he passes out of don't count against him.",
      [("Drives/g", "DRIVES", f1), ("Pts/g off drives", "PTS", f1), ("Pts/chance", "PPC", f2)], ("Pts added/g", sg)),
@@ -127,7 +154,8 @@ SKILLS = [
 IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Points added", "Pts saved/g": "Points saved",
               "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
               "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "3PA/g": "Threes",
-              "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game"}
+              "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game", "Shots/g": "Shots/game",
+              "Expected FG%": "Expected"}
 NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
         "small sample can't top the list: it takes volume and efficiency both. Players with at least half their team's "
         "games and 12 minutes a game.")
@@ -158,6 +186,7 @@ CLAIM = {"rim-protection": "saves the most points per shot at the rim",
          "catch-and-shoot": "adds the most points on catch-and-shoot threes",
          "pull-up": "adds the most points on pull-up jumpers",
          "drives": "adds the most points on drives",
+         "shot-making": "scores the most above expected on his shots",
          "isolation": "adds the most points in isolation",
          "pick-and-roll": "adds the most points as a pick-and-roll ball handler",
          "roll-man": "adds the most points as a pick-and-roll screener",
@@ -275,7 +304,9 @@ def skill_page(B, d, spec, t):
                "offensive-rebounding": f"The league average is {lg * 100:.1f}%.",
                "catch-and-shoot": f"League-wide, catch-and-shoot threes go in {lg * 100:.1f}% of the time.",
                "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
-               "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points."}.get(
+               "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points.",
+               "shot-making": "Each player's total counts as if he'd also taken 150 shots at exactly the expected rate, so a "
+                              "hot stretch on few shots can't top the list."}.get(
         slug, f"League-wide, these plays score {lg:.2f} points per possession.")
     return _head(B, d, slug, title, side, h, sub, card, tab=f"{title} leaders in the NBA") + f"""
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">

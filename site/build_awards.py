@@ -1680,6 +1680,10 @@ pulled toward the league's by a set number of league-average attempts (more for 
 fewer for cuts). Offensive rebounding is ranked by rate instead: the share of his team's misses he grabs while on the
 floor. The numbers are NBA.com's tracking and play-type stats; a play only counts as his when he finishes it with a
 shot, free throws or a turnover.</p>
+<p class="prose">Shot making is measured against the shots themselves: points scored above what an average player
+would score on the same shots, using NBA.com's expected field goal percentage for each shot (from player tracking),
+twos and threes each against their own. It covers the shooters NBA.com qualifies, about 130 of them, and each player's
+total counts as if he'd also taken 150 shots at the expected rate.</p>
 <p>They measure one skill each, not how good a player is: that's the Players page. Rim protection can't see shots a
 defender scares off, and some of it is the team's scheme: a center in drop coverage faces more shots at the rim.</p>
 </section>
