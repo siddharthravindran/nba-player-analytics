@@ -2140,6 +2140,7 @@ def TEAM_NAMES_ALL():
 
 # Ball screens on team pages: NBA.com's coverage tags (pipeline/ball_screens.py), fetched once a day
 BS_COLORS = {"Drop": "#6EA8FF", "Switch": "#F6AD55", "Blitz": "#F472B6", "Level": "#2DD4BF", "Other": "#5B616B"}
+ZONE_MIN = 100        # zone possessions before points allowed in zone are shown
 ACT_COLORS = {"SC_ROLL": "#A78BFA", "SC_POP": "#FBBF24", "SC_SLIP": "#34D399", "SC_GHOST": "#E879F9", "SC_OTHER": "#5B616B"}
 BS_NAMES = {"Drop": "Drop", "Switch": "Switch", "Blitz": "Blitz", "Level": "Up to touch, show or contain", "Other": "Other"}
 _BS = []
@@ -2197,6 +2198,24 @@ def ball_screen_card(t):
     sent = (f"The {team_name(t)} drop on {r['Drop']:.0f}% of ball screens ({rk('Drop')} most of 30), switch on {r['Switch']:.0f}% "
             f"({rk('Switch')}) and blitz on {r['Blitz']:.0f}% ({rk('Blitz')}). They allow {r['PPP']:.2f} points per possession "
             f"on them, {ordinal(int(r['PPP_RANK']))[0]} fewest.")
+    # zone: NBA.com's zone-defense tags. Most teams play it on 1% of possessions or less, so points allowed in zone
+    # only show with ZONE_MIN possessions (Charlotte's 1.29 was on 14 in Dec 2026). NBA.com's own PPP ranks run
+    # most-allowed first; ours here are by share. Its possessions differ from ours, so PPP is only compared inside it.
+    try:
+        zf = pd.read_parquet(ROOT / "data" / "inside_the_game" / f"zone_defense_{SEASON}_regular_season.parquet").set_index("TEAM_ABBREVIATION")
+        z = zf.loc[t]
+        zr = int((zf["PCT_POSS_ZONE"] > z["PCT_POSS_ZONE"]).sum()) + 1
+        zp = z["PCT_POSS_ZONE"] * 100
+        if zr <= 10:
+            sent += f" They play zone on {zp:.1f}% of possessions ({'the most' if zr == 1 else ordinal(zr)[0] + ' most'})"
+            sent += (f", allowing {z['PTS_PER_POSS_ZONE']:.2f} points per possession in it and {z['PTS_PER_POSS_NO_ZONE']:.2f} "
+                     f"otherwise, by NBA.com's count." if z["POSS_ZONE"] >= ZONE_MIN else ".")
+        elif zr >= 21:
+            sent += f" They almost never play zone ({zp:.1f}% of possessions)."
+        else:
+            sent += f" They play some zone ({zp:.1f}% of possessions, {ordinal(zr)[0]} most)."
+    except Exception:
+        pass
     # running them: the team's most-used pairs and what its screeners do
     run = ""
     if off is not None:
@@ -2461,6 +2480,15 @@ def players_page(d):
     t["PER_82"] = t["WINS"] / t["GP"].clip(lower=1) * 82
     t = t.sort_values(["PER_82", "RATING"], ascending=False).reset_index(drop=True)
     t["N"] = range(1, len(t) + 1)
+    # NBA.com's Leverage (Inside the Game) as a second opinion, shown x10 as NBA.com shows it. Their own win-probability
+    # model, not ours: r = 0.85 with our wins per 82 (Dec 2026). They're higher on high-usage guards, we're higher on
+    # low-minute players. NBA.com lists only players with most of their team's games (18+ of 26 in Dec 2026, so
+    # Curry at 14 was missing); the rest show a dash and sort last.
+    try:
+        lv = pd.read_parquet(ROOT / "data" / "inside_the_game" / f"leverage_{SEASON}_regular_season.parquet")
+        t["LVG"] = t["PLAYER_ID"].astype(str).map(lv.assign(_ID=lv["PLAYERID"].astype(str)).set_index("_ID")["FULL"] * 10)
+    except Exception:
+        t["LVG"] = np.nan
     # one row per player holds every view's cells; the view (class on the table) decides which show.
     # (header, view, width, value, color, sort key); view "all" shows everywhere
     sg = signed
@@ -2484,6 +2512,7 @@ def players_page(d):
                 ("Per 82", "r", "64px", one(r.PER_82), INK, round(r.PER_82, 2)),
                 ("Rating", "r", "64px", sg(r.RATING), INK, round(r.RATING, 2)), ("Off", "r", "56px", sg(r.O_RATING), MUTED, round(r.O_RATING, 2)),
                 ("Def", "r", "56px", sg(r.D_RATING), MUTED, round(r.D_RATING, 2)), ("Wins", "r", "64px", one(r.WINS), MUTED, round(r.WINS, 2)),
+                ("Leverage", "r", "76px", "—" if pd.isna(r.LVG) else f"{r.LVG:.2f}", MUTED, key(r.LVG)),
                 ("PTS", "b", "52px", f1(r.PTS), INK, key(r.PTS)), ("REB", "b", "52px", f1(r.REB), MUTED, key(r.REB)),
                 ("AST", "b", "52px", f1(r.AST), MUTED, key(r.AST)), ("STL", "b", "48px", f1(r.STL), MUTED, key(r.STL)),
                 ("BLK", "b", "48px", f1(r.BLK), MUTED, key(r.BLK)), ("TOV", "b", "48px", f1(r.TOV), MUTED, key(r.TOV)),
@@ -2540,9 +2569,10 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 .views{{display:flex;gap:6px}}
 .views .pill.on{{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}}
 @media (max-width:600px){{.tpl .v-all{{display:none}}
-.tpl.view-r .trow{{grid-template-columns:26px minmax(0,1fr) 54px 54px 54px !important}}.tpl.view-r .trow>:nth-child(7),.tpl.view-r .trow>:nth-child(8){{display:none}}
-.tpl.view-b .trow{{grid-template-columns:26px minmax(0,1fr) 42px 42px 42px 46px !important}}.tpl.view-b .trow>:nth-child(13),.tpl.view-b .trow>:nth-child(14),.tpl.view-b .trow>:nth-child(15){{display:none}}
-.tpl.view-s .trow{{grid-template-columns:26px minmax(0,1fr) 48px 48px 48px 48px !important}}.tpl.view-s .trow>:nth-child(17),.tpl.view-s .trow>:nth-child(19),.tpl.view-s .trow>:nth-child(21),.tpl.view-s .trow>:nth-child(23){{display:none}}}}</style>
+.tpl.view-r .trow{{grid-template-columns:26px minmax(0,1fr) 50px 50px 66px !important}}.tpl.view-r .trow>:nth-child(7),.tpl.view-r .trow>:nth-child(8),.tpl.view-r .trow>:nth-child(9){{display:none}}
+.tpl.view-b .trow{{grid-template-columns:26px minmax(0,1fr) 42px 42px 42px 46px !important}}.tpl.view-b .trow>:nth-child(14),.tpl.view-b .trow>:nth-child(15),.tpl.view-b .trow>:nth-child(16){{display:none}}
+.tpl.view-s .trow{{grid-template-columns:26px minmax(0,1fr) 48px 48px 48px 48px !important}}.tpl.view-s .trow>:nth-child(18),.tpl.view-s .trow>:nth-child(20),.tpl.view-s .trow>:nth-child(22),.tpl.view-s .trow>:nth-child(24){{display:none}}}}
+/* phone columns are picked by position: 1 #, 2 player, 3 GP, 4 Min, 5-10 ratings (Per 82 .. Leverage), 11-17 box, 18-25 shooting */</style>
 </head>
 <body>
 <div class="page"><div class="wrap">
@@ -2574,6 +2604,11 @@ trained to match LEBRON, a published impact metric, on this season so far (a tea
 into the two ends. It's this site's player model: the standings projection, the contract values and the award models all
 start from it.</p>
 <p><span style="color: {INK}">Wins.</span> Wins added so far, so games missed do count here.</p>
+<p><span style="color: {INK}">Leverage.</span> A second opinion, not ours: NBA.com's Leverage score, which credits each
+player for how every play he's part of moved his team's chance to win, using its player tracking and matchups. Shown
+as NBA.com shows it. It agrees with Per 82 more often than not, but rates high-usage guards higher and low-minute
+players lower. NBA.com only lists players who have played most of their team's games, so a few, like Stephen Curry right
+now, show a dash.</p>
 <p>Early in a season a few games move these a lot, especially for players new to their role.
 <a href="method.html#m-players" style="text-decoration: underline">How the models work</a>.</p>
 </section>

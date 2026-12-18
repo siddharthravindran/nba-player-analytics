@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Team pages:** the ball screens card says how often the team plays zone (NBA.com's tags), with points allowed in it once a
+  team has 100+ zone possessions.
+- **Players:** Leverage column in the Ratings view, NBA.com's win-probability score as a second opinion, explained below the table.
 - **Skills:** new Gravity page, NBA.com's measure of how much defensive attention a player draws beyond what the spacing
   predicts (on and off the ball, 80 tracked minutes to qualify). Method page explains it.
 - **Award charts:** Share this race and Save image moved below the chart, on the right.
