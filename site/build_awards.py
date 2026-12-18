@@ -1713,7 +1713,9 @@ def standings_script(specs):
     t = json.dumps(specs, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return (f"<script>{top_js()}\nconst CONF_IMG = {t};\n"
             "['East', 'West'].forEach((c) => { const b = document.getElementById('save' + c); if (b) b.onclick = function () { "
-            "saveButton(this, 'standings', () => [topImage(CONF_IMG[c]), c.toLowerCase() + '-projected-standings.png']); }; });</script>")
+            "saveButton(this, 'standings', () => [topImage(CONF_IMG[c]), c.toLowerCase() + '-projected-standings.png']); }; });\n"
+            "{ const b = document.getElementById('saveStyle'); if (b && typeof STYLE_IMG !== 'undefined') b.onclick = function () { "
+            "saveButton(this, 'standings', () => [topImage(STYLE_IMG), 'play-style-changes.png']); }; }</script>")
 
 
 def standings_page(d):
@@ -2637,6 +2639,7 @@ def what_changed(df, d):
 
 
 STYLE_SHOW = 8              # teams in the "plays differently" section
+STYLE_IMAGE = 5             # of them in its saved picture (three lines each)
 
 
 def style_card(d):
@@ -2647,20 +2650,37 @@ def style_card(d):
     if st is None or not len(st):
         return ""
     lab = st.attrs.get("labels", {})
+    def plain(k, z):                             # the same words, for the saved picture
+        name = lab.get(k, k).replace(" (lower is better)", "")
+        size = "way " if abs(z) >= 2.5 else "" if abs(z) >= 1.5 else "a bit "
+        return f'{name[0].upper() + name[1:]} {"▲" if z > 0 else "▼"} {size}{"up" if z > 0 else "down"}'
     def word(k, z):
         name = lab.get(k, k).replace(" (lower is better)", "")
         size = "way " if abs(z) >= 2.5 else "" if abs(z) >= 1.5 else "a bit "
         return f'{e(name[0].upper() + name[1:])} <span style="color: {INK}">{"▲" if z > 0 else "▼"} {size}{"up" if z > 0 else "down"}</span>'
-    rows = []
+    rows, img = [], []
     for t, r in st.head(STYLE_SHOW).iterrows():
         z = r.drop(["CHANGE", "BIGGEST"]).dropna().astype(float)
+        top3 = z.reindex(z.abs().sort_values(ascending=False).index[:3])
+        img.append(dict(name=team_name(t), team="", v=f"{r['CHANGE']:.1f}", val=round(float(r["CHANGE"]), 2), more=[],
+                        note=[plain(k, v) for k, v in top3.items()]))
         top = z.reindex(z.abs().sort_values(ascending=False).index[:3])
         rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px">'
                     f'<a href="{team_file(t)}" class="tlink" style="font-weight: 600">{e(team_name(t))}</a>'
                     f'<span class="sub">{r["CHANGE"]:.1f} change</span></div>'
                     f'<div class="sub" style="margin-top: 4px; line-height: 1.6">{"<br>".join(word(k, v) for k, v in top.items())}</div></div>')
+    lead = st.index[0]
+    spec = dict(race="Play style · change since last season", accent=STANDINGS_ACCENT, through=f"Games through {day(d['today'])}",
+                head=f"The {team_name(lead)} play the most differently this year",
+                sub="The biggest changes in style since last season: shot diet, pace, play types, rebounding, turnovers. "
+                    "Each stat is compared with the league in the same season.",
+                unit="Change", cols=[], flat=False, rows=img[:STYLE_IMAGE])
+    spec_js = json.dumps(spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>'
+            f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
             f'{section_head("Who plays differently this year", f"The {STYLE_SHOW} biggest changes in style since last season: shot diet, pace, play types, rebounding, turnovers. Not results, which mostly follow the players")}'
+            f'{save_button("saveStyle")}</div>'
+            f'<script>const STYLE_IMG = {spec_js};</script>'
             f'<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 28px">{"".join(rows)}</div>'
             f'<p class="foot" style="margin: 0">Each stat is compared with the rest of the league in the same season, so a league-wide trend '
             f'doesn’t count as a change. “Way” is a move of 2.5 standard deviations or more. Early in a season a few games move these a lot.</p></section>')

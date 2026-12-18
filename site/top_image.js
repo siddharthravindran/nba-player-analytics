@@ -1,5 +1,6 @@
 // A top-10 list as a picture to save or share, drawn in the browser from what the page shows.
-// flat: no bars, when a longer one would mislead (offense and defense). t: {race, head, sub, accent, through, unit, cols: [head, ...], rows: [{name, team, v, val, more: [text, ...]}]}
+// flat: no bars, when a longer one would mislead (offense and defense). t: {race, head, sub, accent, through, unit, cols: [head, ...], rows: [{name, team, v, val, more: [text, ...], note}]}
+// note: optional small lines under the name, a string or a list (the name moves up to make room)
 function topImage(t) {
   const W = 1080, H = 1350, M = 64, BG = "#0C0D10", LINE = "#23262D", INK = "#EEF0F3", MUTED = "#A3A8B2", DIM = "#7C828D", A = t.accent;
   const cv = document.createElement("canvas"), x = cv.getContext("2d"); cv.width = W; cv.height = H;
@@ -15,7 +16,7 @@ function topImage(t) {
   // columns from the right: the ranking number, then the extras
   const n = t.cols.length, cV = W - M, cx = i => cV - 170 - (n - 1 - i) * 150, nameEnd = n ? cx(0) - 110 : cV - 150;
   y += 54; font(600, 21); put(t.unit, cV, y, INK, "right"); t.cols.forEach((c, i) => put(c, cx(i), y, DIM, "right"));
-  y += 14; const foot = H - 104, rh = Math.min(96, (foot - 22 - y) / t.rows.length), top = Math.max(...t.rows.map(r => r.val)) || 1;
+  y += 14; const foot = H - 104, notes = r => r.note ? [].concat(r.note) : [], rh = Math.min(t.rows.some(r => r.note) ? 150 : 96, (foot - 22 - y) / t.rows.length), top = Math.max(...t.rows.map(r => r.val)) || 1;
   t.rows.forEach((r, i) => {
     const lead = !i, b = y + rh * (i + 1) - 16, base = b - 17;
     font(700, 26, true); put(String(i + 1), M + 32, base, lead ? A : DIM, "right");
@@ -24,8 +25,10 @@ function topImage(t) {
     let line = r.name, up = "";                         // a long group of names: two lines rather than tiny type
     if (x.measureText(line).width + tw > nameEnd - M - 54 && line.includes(" · ")) { const ps = line.split(" · "), k = Math.ceil(ps.length / 2); up = ps.slice(0, k).join(" · ") + " ·"; line = ps.slice(k).join(" · "); }
     while (x.measureText(line).width + tw > nameEnd - M - 54 && ns > 20) font(w, ns -= 1);
-    if (up) put(up, M + 54, base - ns - 5, INK);
-    const nw = put(line, M + 54, base, INK); if (r.team) { font(400, 23); put(r.team, M + 54 + nw + 12, base, DIM); }
+    const nl = notes(r), nb = base - 28 * nl.length;    // notes sit under the name, the last in the name's old place
+    if (up) put(up, M + 54, nb - ns - 5, INK);
+    const nw = put(line, M + 54, nb, INK); if (r.team) { font(400, 23); put(r.team, M + 54 + nw + 12, nb, DIM); }
+    nl.forEach((q, k) => { let fs = 24; font(400, fs); while (x.measureText(q).width > cV - 130 - M - 54 && fs > 17) font(400, fs -= 1); put(q, M + 54, base - 28 * (nl.length - 1 - k), MUTED); });
     font(500, 27, true); r.more.forEach((m, j) => put(m, cx(j), base, MUTED, "right"));
     font(700, lead ? 40 : 34, true); put(r.v, cV, base, lead ? A : INK, "right");
     x.fillStyle = LINE; x.fillRect(M + 54, b, W - 2 * M - 54, t.flat ? 2 : 5); if (t.flat) return; x.fillStyle = lead ? A : "#8B919C"; x.fillRect(M + 54, b, Math.max(5, (W - 2 * M - 54) * Math.max(0, r.val) / top), 5);
