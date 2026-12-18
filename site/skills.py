@@ -49,6 +49,19 @@ def _rim(c):
     return pd.DataFrame({"VAL": (lg - shr) * 2, "TOT": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "BLK": c.BLK}), lg
 
 
+def _takeaways(c):
+    """Takeaways (steals plus charges drawn: both end the other team's possession) a game above an average player in
+    his minutes. His rate per minute is pulled toward the league's by 300 minutes at the league rate, as offensive
+    rebounding. Deflections are shown, not counted: many tip the ball without a change of possession, and they track
+    steals closely (r 0.76, Dec 2026). Defensive speed likewise: shown, not counted."""
+    mins = c.MIN * c.GP
+    ta = (c.STL.fillna(0) + c.CHARGES_DRAWN.fillna(0)) * c.GP
+    lg = ta.sum() / mins.sum()
+    shr = (ta + 300 * lg) / (mins + 300)
+    return pd.DataFrame({"VAL": (shr - lg) * c.MIN, "STL": c.STL, "DEFL": c.DEFLECTIONS, "CHG": c.CHARGES_DRAWN,
+                         "P36": c.STL.fillna(0).add(c.CHARGES_DRAWN.fillna(0)) * 36 / c.MIN, "MPH": c.AVG_SPEED_DEF}), lg
+
+
 def _oreb(c):
     mins = c.MIN * c.GP
     lg = (c.OREB_PCT.fillna(0) * mins).sum() / mins.sum()
@@ -138,6 +151,14 @@ SKILLS = [
      "never show up here at all. Each defender's rate counts as if he'd also faced 80 shots at the league's rate, so a "
      "low Opp FG% on few shots ranks below a good one on many. Pts saved/g is the total, which rewards facing more shots.",
      [("Pts saved/g", "TOT", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Saved/shot", sg)),
+    ("defensive-playmaking", "Defensive playmaking", "defensive playmaker", DEF, _takeaways,
+     "Takeaways a game above an average player in his minutes: steals plus charges drawn, the two ways a defender ends "
+     "the other team's possession himself. Each player's rate counts as if he'd also played 300 minutes at the league's "
+     "rate, so a hot few games off the bench can't top it. Deflections and defensive speed (NBA.com tracking: how fast he "
+     "moves on defense, in miles an hour) are shown but not counted: many deflections don't change possession, and "
+     "speed is effort and role, not the ball.",
+     [("Steals/g", "STL", f1), ("Deflect/g", "DEFL", f1), ("Charges/g", "CHG", f2), ("Def speed", "MPH", f2),
+      ("Takeaways/36", "P36", f1)], ("Extra/g", sg)),
     ("offensive-rebounding", "Offensive rebounding", "offensive rebounder", OFF, _oreb,
      "The share of his team's misses he rebounds while he's on the floor.",
      [("Off reb/g", "OREB", f1), ("Putback pts/g", "PUT", f1)], ("Off reb %", pc)),
@@ -181,7 +202,7 @@ IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Poi
               "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
               "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "3PA/g": "Threes",
               "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game", "Shots/g": "Shots/game",
-              "Expected FG%": "Expected", "On ball, 20+ ft": "On ball", "Off ball, 20+ ft": "Off ball", "Tracked min": "Minutes"}
+              "Expected FG%": "Expected", "Deflect/g": "Deflect", "Takeaways/36": "Per 36", "On ball, 20+ ft": "On ball", "Off ball, 20+ ft": "Off ball", "Tracked min": "Minutes"}
 NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
         "small sample can't top the list: it takes volume and efficiency both. Players with at least half their team's "
         "games and 12 minutes a game.")
@@ -214,6 +235,7 @@ CLAIM = {"rim-protection": "saves the most points per shot at the rim",
          "drives": "adds the most points on drives",
          "shot-making": "scores the most above expected on his shots",
          "gravity": "draws the most defensive attention",
+         "defensive-playmaking": "takes the ball away the most",
          "isolation": "adds the most points in isolation",
          "pick-and-roll": "adds the most points as a pick-and-roll ball handler",
          "roll-man": "adds the most points as a pick-and-roll screener",
@@ -332,6 +354,7 @@ def skill_page(B, d, spec, t):
                "catch-and-shoot": f"League-wide, catch-and-shoot threes go in {lg * 100:.1f}% of the time.",
                "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
                "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points.",
+               "defensive-playmaking": f"An average player gets {lg * 36:.1f} takeaways per 36 minutes.",
                "gravity": f"The average player NBA.com lists is {lg:+.1f}. A player needs {GRAV_MIN} tracked minutes to be "
                           "ranked, so a few hot weeks off the bench can't top it.",
                "shot-making": "Each player's total counts as if he'd also taken 150 shots at exactly the expected rate, so a "

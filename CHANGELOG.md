@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Skills:** new Defensive playmaking page: takeaways (steals + charges drawn) a game above average, with deflections and
+  defensive speed shown alongside.
 - **Team pages:** an "On this page" row of jump links (Awards, Roster, Lineups, Ball screens, Picks, Style).
 - **Team pages:** the ball screens card says how often the team plays zone (NBA.com's tags), with points allowed in it once a
   team has 100+ zone possessions.
