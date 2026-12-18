@@ -4168,7 +4168,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("teams.html", "Teams", "teams")}'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("teams.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="teams.html" role="menuitem">All teams</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -4182,6 +4182,10 @@ a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,1
 @media (min-width:900px){html{scroll-padding-top:64px}.page{overflow:clip !important}.wrap>nav{position:sticky;top:0;z-index:25;padding:12px 0;margin:-12px 0}
 .wrap>nav::before{content:"";position:absolute;inset:0 calc(50% - 50vw);background:rgba(12,13,16,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:-1}}
 .navl{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center}
+.navdd{position:relative;display:inline-flex}.ddm{display:none;position:absolute;top:100%;left:-14px;padding-top:10px;z-index:40}
+.ddm::before{content:"";position:absolute;inset:10px 0 0;background:#15171C;border:1px solid #2A2E36;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:-1}
+.ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
+@media (hover:hover){.navdd:hover .ddm,.navdd:focus-within .ddm{display:block}}
 .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .page{font-family:Inter,system-ui,sans-serif;color:#EEF0F3;background:#0C0D10;padding:40px 24px 64px;box-sizing:border-box}
 .wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:40px}

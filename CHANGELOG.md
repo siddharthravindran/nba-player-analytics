@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Nav:** hovering Teams opens a menu (Standings projection, Ball-screen coverage, All teams), so Standings stays one
+  click away. Phones (no hover) open the Teams hub.
 - **Teams section:** the nav's Standings link is now Teams, a hub (teams.html) linking the standings projection, the
   new Ball-screen coverage page (ball-screens.html, moved off the bottom of standings) and all 30 team pages with projected
   records. A link row ties the three together; team pages' top line links to Teams.
