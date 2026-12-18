@@ -51,9 +51,11 @@ def frozen_dates(root=FROZEN_DIR):
     return sorted(p.parent.name for p in root.glob("*/meta.json"))
 
 
-def freeze_predictions(df_master, model, proj, every=7, absences=None, root=FROZEN_DIR):
-    """Save today's copy, unless the last one is under `every` days old (every=0: any day without a copy). Returns its folder, or None."""
-    today = pd.Timestamp.today().normalize()
+def freeze_predictions(df_master, model, proj, every=7, absences=None, root=FROZEN_DIR, today=None):
+    """Save today's copy, unless the last one is under `every` days old (every=0: any day without a copy). Returns its folder, or None.
+    `today`: the date to file it under. The nightly build passes the award history's date, which the run that saved it
+    dated, so a run that crosses midnight still files tonight's copy under the night's date."""
+    today = pd.Timestamp(today if today is not None else pd.Timestamp.today()).normalize()
     done = frozen_dates(root)
     if done:
         age = (today - pd.Timestamp(done[-1])).days

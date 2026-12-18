@@ -203,6 +203,18 @@ def gather():
             print(f"🗂️ ratings saved: {saved.name}")
     except Exception as ex:
         print(f"⚠️ daily ratings not saved ({type(ex).__name__}: {ex})")
+    if FREEZE[0]:                                 # the weekly locked copy to grade in April (team/frozen.py): nightly runs only
+        try:
+            from frozen import freeze_predictions
+            hist_day = pd.Timestamp(pd.read_parquet(A.AWARD_HISTORY)["DATE"].max()).normalize()
+            if (pd.Timestamp.today().normalize() - hist_day).days > 1:
+                print(f"🧊 no frozen copy tonight: the award history stops at {hist_day.date()}")
+            else:
+                got = freeze_predictions(df, model, proj, absences=dict(A.KNOWN_ABSENCES), today=hist_day)
+                if got:
+                    print(f"🧊 frozen copy saved: {got.name}")
+        except Exception as ex:
+            print(f"⚠️ frozen copy not saved ({type(ex).__name__}: {ex})")
     try:                                          # the contracts page: same rule, never sinks the awards
         from trade_value import trade_value
         d["contracts"] = _quiet(trade_value, model, df, absences=dict(A.KNOWN_ABSENCES), verbose=False)
@@ -4245,6 +4257,9 @@ Early in the season a hot or cold week moves these a lot.
 """
 
 
+FREEZE = [False]          # set by --publish: only the nightly run makes the weekly frozen copy
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=str(SITE / "index.html"))
@@ -4253,6 +4268,7 @@ def main():
     args = ap.parse_args()
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    FREEZE[0] = args.publish
     d = gather()
     import cards as CARD_LIB
     CARDS[0] = CARD_LIB.Cards(out.parent, pd.Timestamp(d["today"]))
