@@ -39,6 +39,9 @@ ENDPOINTS = {
     "zone_defense": ("zonedefenseteamleaders", {"type": "defense"}, "teamZoneDefense"),
 }
 FIRST_SEASON = "2025-26"
+# saved each night under daily/ as well: Leverage ignores DateFrom/DateTo, Month, LastNGames and SeasonSegment
+# (checked Dec 18, 2026), so testing it against our rating on part of a season needs our own dated copies
+DAILY = ("leverage",)
 
 
 def _path(name, season, season_type):
@@ -76,6 +79,10 @@ def fetch_inside_the_game(season=ACTIVE_SEASON, season_type=ACTIVE_SEASON_TYPE, 
             d.insert(0, "SEASON", season)
             d.insert(1, "SEASON_TYPE", season_type)
             d.to_parquet(_path(name, season, season_type), index=False)
+            if name in DAILY:                    # a dated copy too: the endpoint has no date filter, so this is the
+                day = FOLDER / "daily"            # only way to know what it said partway through a season
+                day.mkdir(exist_ok=True)
+                d.to_parquet(day / f"{name}_{season}_{pd.Timestamp.now():%Y-%m-%d}.parquet", index=False)
             saved[name] = len(d)
         except Exception as e:
             print(f"⚠️ inside the game: {name} {season} not saved ({type(e).__name__}: {e})")
