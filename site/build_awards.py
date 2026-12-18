@@ -2130,6 +2130,72 @@ def TEAM_NAMES_ALL():
     return _ALL_TEAMS
 
 
+# Ball screens on team pages: NBA.com's coverage tags (pipeline/ball_screens.py), fetched once a day
+BS_COLORS = {"Drop": "#6EA8FF", "Switch": "#F6AD55", "Blitz": "#F472B6", "Level": "#2DD4BF", "Other": "#5B616B"}
+BS_NAMES = {"Drop": "Drop", "Switch": "Switch", "Blitz": "Blitz", "Level": "Up to touch, show or contain", "Other": "Other"}
+_BS = []
+
+
+def _ball_screens():
+    """(team table, bigs table, league average shares) for this season, or None if the data can't be had."""
+    if not _BS:
+        try:
+            import ball_screens as BS
+            p = BS.load_pairs(SEASON)
+            _BS.append(None if p is None or p.empty else (BS.team_coverage(p), BS.big_coverage_tags(p)))
+        except Exception as ex:
+            print(f"⚠️ ball screens left out ({type(ex).__name__}: {ex})")
+            _BS.append(None)
+    return _BS[0]
+
+
+def ball_screen_card(t):
+    """A team page's card: its coverage mix on ball screens against the league's, each big's own mix, points allowed."""
+    got = _ball_screens()
+    if not got or t not in got[0].index:
+        return ""
+    tm, bigs = got
+    import ball_screens as BS
+    r = tm.loc[t]
+    league = tm[BS.GROUP_ORDER].mean()
+
+    def bar(shares):
+        segs = ""
+        for g in BS.GROUP_ORDER:
+            v = float(shares[g])
+            if v < 0.5:
+                continue
+            lab = f"{v:.0f}%" if v >= 9 else ""
+            segs += (f'<span title="{e(BS_NAMES[g])}: {v:.0f}%" style="flex: {v:.2f} 1 0; min-width: 2px; height: 22px; background: {BS_COLORS[g]}; '
+                     f'border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; '
+                     f'color: #0C0D10; overflow: hidden">{lab}</span>')
+        return f'<div class="bsbar" style="display: flex; gap: 2px; min-width: 0">{segs}</div>'
+
+    grid = "grid-template-columns: minmax(96px, 190px) minmax(0, 1fr) 46px"
+    row = lambda who, shares, ppp, strong=False: (
+        f'<div class="trow body tbs" style="{grid}; align-items: center"><span class="who" style="{"font-weight: 600" if strong else f"color: {MUTED}"}">{who}</span>'
+        f'{bar(shares)}<span class="num r" style="color: {INK if strong else MUTED}">{"" if ppp is None else f"{ppp:.2f}"}</span></div>')
+    head = (f'<div class="trow thead tbs" style="{grid}"><span>Who</span><span class="bsh">Coverage, share of ball screens</span>'
+            f'<span class="r" title="Points per possession allowed on these ball screens">PPP</span></div>')
+    rows = row(e(team_name(t)), r, r["PPP"], True) + row("League average", league, float(tm["PPP"].mean()))
+    mine = bigs[bigs["TEAM"] == t].head(4)
+    for b in mine.itertuples():
+        rows += row(f'{plink(show(b.NAME))} <span class="sub">{int(b.SCREENS)}</span>', b._asdict(), b.PPP)
+    legend = "".join(f'<span><span class="key" style="background: {BS_COLORS[g]}"></span>{e(BS_NAMES[g])}</span>' for g in BS.GROUP_ORDER)
+    rk = lambda g: ordinal(int(r[g + "_RANK"]))[0]
+    sent = (f"The {team_name(t)} drop on {r['Drop']:.0f}% of ball screens ({rk('Drop')} most of 30), switch on {r['Switch']:.0f}% "
+            f"({rk('Switch')}) and blitz on {r['Blitz']:.0f}% ({rk('Blitz')}). They allow {r['PPP']:.2f} points per possession "
+            f"on them, {ordinal(int(r['PPP_RANK']))[0]} fewest.")
+    return (f'<section class="card">{section_head("Guarding ball screens", "What the screener’s defender does on each ball screen (dribble handoffs count), from NBA.com’s tracking tags this season. Each big’s row is the screens he defended here; the small number is how many")}'
+            f'<p style="margin: 0; font-size: 15px; color: {INK}; max-width: 720px">{e(sent)}</p>'
+            f'<div class="legend" style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: {MUTED}">{legend}</div>'
+            f'<div class="tbl">{head}{rows}</div>'
+            f'<p class="foot">What the screener’s defender did, in NBA.com’s words: drop, sat back toward the basket; switch, '
+            f'took the ball handler; blitz, left the screener to trap the ball handler above the screen; up to touch, up close at '
+            f'the level of the screen; show, stepped up toward the ball handler, then recovered; contain, stayed between the ball '
+            f'handler and the screener. PPP: points allowed per possession with at least one ball screen.</p></section>')
+
+
 def team_page(d, t):
     """One team: projection and today's move, award candidates, roster with contracts, picks held, style change."""
     st = d["standings"].copy()
@@ -2257,6 +2323,10 @@ def team_page(d, t):
         import lineup_cards as LC
         blocks.append(LC.team_card(sys.modules[__name__], d["lineups"], t))
 
+    bs = ball_screen_card(t)
+    if bs:
+        blocks.append(bs)
+
     # picks
     pk = ((d.get("trade") or {}).get("picks") or {}).get(t) or []
     if pk:
@@ -2294,7 +2364,8 @@ def team_page(d, t):
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{_rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{_rgba(c2, 0.26)},transparent)}}
 @media (max-width:600px){{.tcand{{grid-template-columns:1fr !important;gap:2px !important}}
 .tteam .trow{{grid-template-columns:minmax(0,1fr) 48px 62px 62px !important}}
-.tteam .trow>:nth-child(2),.tteam .trow>:nth-child(3),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(7),.tteam .trow>:nth-child(9){{display:none}}}}</style>
+.tteam .trow>:nth-child(2),.tteam .trow>:nth-child(3),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(7),.tteam .trow>:nth-child(9){{display:none}}
+.tbs{{grid-template-columns:minmax(0,1fr) 46px !important;row-gap:6px !important}}.tbs .bsbar{{grid-column:1/-1;grid-row:2}}.tbs .bsh{{display:none}}}}</style>
 </head>
 <body>
 <div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
