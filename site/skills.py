@@ -79,6 +79,15 @@ def _catch_shoot(c):
     return pd.DataFrame({"VAL": (shr - lg) * 3 * a, "FGA": a, "PCT": c.CATCH_SHOOT_FG3_PCT}), lg
 
 
+def _finishing(c):
+    """Points added a game on shots in the restricted area (the 4-foot arc under the basket), pulled toward the league
+    by 150 shots. NBA.com's expected FG% isn't split by zone, so this is against the league rate, not each shot's."""
+    a, m = c.Restricted_Area_FGA.fillna(0), c.Restricted_Area_FGM.fillna(0)
+    lg = (m * c.GP).sum() / (a * c.GP).sum()
+    shr = _shrink(m * c.GP, a * c.GP, lg, 150)
+    return pd.DataFrame({"VAL": (shr - lg) * 2 * a, "FGA": a, "PCT": c.Restricted_Area_FG_PCT}), lg
+
+
 def _mid_range(c):
     """Points added a game on mid-range shots (NBA.com's zone: twos from outside the paint), pulled toward the league
     by 150 shots, as catch-and-shoot."""
@@ -172,6 +181,10 @@ SKILLS = [
      "about zero. Speed is effort and role, not the ball.",
      [("Steals/g", "STL", f1), ("Deflect/g", "DEFL", f1), ("Charges/g", "CHG", f2), ("Def speed", "MPH", f2),
       ("Takeaways/36", "P36", f1)], ("Extra/g", sg)),
+    ("finishing", "Finishing", "finisher", OFF, _finishing,
+     "Points added a game on shots in the restricted area, the arc right under the basket: layups, dunks, tip-ins and "
+     "short hooks, however he got there.",
+     [("At-rim FGA/g", "FGA", f1), ("At-rim FG%", "PCT", pc)], ("Pts added/g", sg)),
     ("offensive-rebounding", "Offensive rebounding", "offensive rebounder", OFF, _oreb,
      "The share of his team's misses he rebounds while he's on the floor.",
      [("Off reb/g", "OREB", f1), ("Putback pts/g", "PUT", f1)], ("Off reb %", pc)),
@@ -218,7 +231,7 @@ IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Poi
               "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
               "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "3PA/g": "Threes",
               "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game", "Shots/g": "Shots/game",
-              "Expected FG%": "Expected", "Deflect/g": "Deflect", "Mid-range FGA/g": "Mid FGA", "Mid-range FG%": "Mid FG%", "Takeaways/36": "Per 36", "On ball, 20+ ft": "On ball", "Off ball, 20+ ft": "Off ball", "Tracked min": "Minutes"}
+              "Expected FG%": "Expected", "Deflect/g": "Deflect", "Mid-range FGA/g": "Mid FGA", "At-rim FGA/g": "Rim FGA", "At-rim FG%": "Rim FG%", "Mid-range FG%": "Mid FG%", "Takeaways/36": "Per 36", "On ball, 20+ ft": "On ball", "Off ball, 20+ ft": "Off ball", "Tracked min": "Minutes"}
 NOTE = ("Each rate is pulled toward the league's by a set number of league-average attempts, so a few hot games on a "
         "small sample can't top the list: it takes volume and efficiency both. Players with at least half their team's "
         "games and 12 minutes a game.")
@@ -248,7 +261,7 @@ CATEGORIES = [
     ("Defense", ["rim-protection", "defensive-playmaking"]),
     ("Shooting and spacing", ["catch-and-shoot", "pull-up", "mid-range", "shot-making", "gravity"]),
     ("Scoring by play", ["isolation", "pick-and-roll", "roll-man", "post-ups", "cutting", "transition"]),
-    ("Inside", ["drives", "offensive-rebounding"]),
+    ("Inside", ["drives", "finishing", "offensive-rebounding"]),
 ]
 _in = [x for _, xs in CATEGORIES for x in xs]
 assert sorted(_in) == sorted(s for s, *_ in SKILLS), "every skill in exactly one category"
@@ -262,6 +275,7 @@ CLAIM = {"rim-protection": "saves the most points per shot at the rim",
          "shot-making": "scores the most above expected on his shots",
          "gravity": "draws the most defensive attention",
          "mid-range": "adds the most from mid-range",
+         "finishing": "finishes best at the rim",
          "defensive-playmaking": "takes the ball away the most",
          "isolation": "adds the most points in isolation",
          "pick-and-roll": "adds the most points as a pick-and-roll ball handler",
@@ -384,6 +398,8 @@ def skill_page(B, d, spec, t):
                "catch-and-shoot": f"League-wide, catch-and-shoot threes go in {lg * 100:.1f}% of the time.",
                "pull-up": f"League-wide, pull-up jumpers make an effective {lg * 100:.1f}%.",
                "drives": f"League-wide, a drive a player finishes himself scores {lg:.2f} points.",
+               "finishing": f"League-wide, shots in the restricted area go in {lg * 100:.1f}% of the time. Each player's "
+                            "rate counts as if he'd also taken 150 at that rate.",
                "mid-range": f"League-wide, mid-range shots go in {lg * 100:.1f}% of the time. Each player's rate counts as "
                             "if he'd also taken 150 at that rate.",
                "defensive-playmaking": f"An average player gets {lg * 36:.1f} takeaways per 36 minutes.",

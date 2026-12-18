@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Skills:** new Finishing page (points added on shots in the restricted area), under Inside.
 - **Standings:** "How every team guards ball screens": all 30 teams' coverage side by side, sortable by switch, drop, blitz
   or points allowed. Each team page's ball screens card links to it.
 - **Skills:** new Mid-range shooting page (points added on twos from outside the paint), under Shooting and spacing.
