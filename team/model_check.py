@@ -82,9 +82,11 @@ def calibration(g):
     t = pd.DataFrame({"P": fav, "WON": won})
     t["BIN"] = pd.cut(t["P"], [0.5, 0.6, 0.7, 0.8, 1.0], include_lowest=True)
     table = t.groupby("BIN", observed=True).agg(GAMES=("P", "size"), PREDICTED=("P", "mean"), WON=("WON", "mean"))
-    home_rate = g["HOME_WON"].mean()
+    # home court alone: the home edge each copy knew (from games before it), with no team ratings. Not this stretch's
+    # own home record, which nobody knew in advance (the first version used that, and flattered the baseline)
+    p_home = norm.cdf(g["HOME_EDGE"] / _sigma())
     brier = {"model": float(((g["P_HOME"] - g["HOME_WON"]) ** 2).mean()), "coin flip": 0.25,
-             "home court alone": float(((home_rate - g["HOME_WON"]) ** 2).mean())}
+             "home court alone": float(((p_home - g["HOME_WON"]) ** 2).mean())}
     return table, brier
 
 
