@@ -2,7 +2,7 @@
 
     python3 site/preview.py --snapshot              # gather today's data once (~5 min) and save it
     python3 site/preview.py standings               # then build pages from it: index, standings, trade, players,
-    python3 site/preview.py skills/rim-protection   #   contracts, method, skills, skills/<slug>
+    python3 site/preview.py skills/rim-protection   #   contracts, method, skills, skills/<slug>, a team (warriors)
     python3 site/preview.py index --out /tmp/look   # somewhere else (default: data/preview/site)
 
 The snapshot is data/preview/snapshot.pkl (about 20MB). It lives in a regular folder so a restart doesn't wipe it, and
@@ -36,6 +36,9 @@ def builders(d):
     import skills as K
     master = lambda: pd.read_parquet(HERE.parent / "data" / "df_master_current.parquet")
     out["skills"] = ("skills.html", lambda: dict(K.build(d, B, master()))["skills.html"])
+    for t in d["standings"]["TEAM"]:                 # team pages by their file name: warriors, lakers, ...
+        f = B.team_file(t)
+        out[f.replace(".html", "")] = (f, lambda t=t: B.accent_names(B.team_page(d, t)))
     for spec in K.SKILLS:
         rel = K.path(spec[0])
         out[rel.replace(".html", "")] = (rel, lambda rel=rel: dict(K.build(d, B, master()))[rel])

@@ -2015,7 +2015,7 @@ def team_page(d, t):
     con = tv.drop_duplicates("Player").set_index("Player") if tv is not None else pd.DataFrame()
     cols = "minmax(0, 1fr) 40px 52px 56px 72px 56px 80px"
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">Player</span>'
-            + "".join(f'<span role="columnheader" class="r">{x}</span>' for x in ("Age", "Min", "Proj. rating", "Paid", "Ends", "Value")) + "</div>")
+            + "".join(f'<span role="columnheader" class="r">{x}</span>' for x in ("Age", "Min", "Proj. rating", "Paid this season", "Ends", "Value, whole deal")) + "</div>")
     rows = ""
     for x in ro.itertuples():
         c = con.loc[x.NAME] if x.NAME in con.index else None
@@ -2063,7 +2063,7 @@ def team_page(d, t):
         sums = tvt.groupby("T")["V"].sum().sort_values(ascending=False)
         if t in sums.index:
             tot = f"Contracts add up to {money(sums[t], sign=True)}, {ordinal(list(sums.index).index(t) + 1)[0]} of 30."
-    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the standings projection expects from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Value: his contract, as on the contracts page")}'
+    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the standings projection expects from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Paid this season: his salary this season. Value, whole deal: what he’s projected to be worth over the rest of his contract, minus what he’s owed, as on the contracts page")}'
                   f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
                   + (f'<p class="foot">{e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.</p>' if tot else "") + "</section>")
 
@@ -2525,17 +2525,27 @@ CLUTCH_DAILY = ROOT / "data" / "clutch_daily.parquet"
 
 def _clutch_nights(d, prev, today):
     """{player: what changed in his clutch numbers since prev}: last night's clutch points, minutes and points added,
-    from the season totals saved each day (data/clutch_daily.parquet); "no clutch minutes last night" when they
-    didn't move. Empty until two days are saved."""
+    from the season totals saved each day (data/clutch_daily.parquet), dated by the last night of games they include;
+    "no clutch minutes last night" when they didn't move. Empty until two days are saved, or when the totals run past
+    the award day (a build after games, before that night's snapshot)."""
     c = d.get("clutch")
     if c is None or not len(c):
         return {}
-    now = c[["Player", "GP", "MIN", "PTS", "PTS_ADDED"]].assign(DATE=pd.Timestamp(today))
+    # dated by the last night of games in the totals, not the award day: a build after the night's games and before
+    # that night's snapshot used to file the night under the day before, and the next night then saw no change
+    try:
+        from team_projection import load_games
+        g = load_games(SEASON)
+        through = pd.to_datetime(g["DATE"]).max().normalize()
+    except Exception:
+        through = pd.Timestamp(today)
+    now = c[["Player", "GP", "MIN", "PTS", "PTS_ADDED"]].assign(DATE=through)
     old = pd.read_parquet(CLUTCH_DAILY) if CLUTCH_DAILY.exists() else now.iloc[:0]
-    pd.concat([old[old["DATE"] != pd.Timestamp(today)], now], ignore_index=True).to_parquet(CLUTCH_DAILY, index=False)
-    was = old[old["DATE"] == pd.Timestamp(prev)].set_index("Player") if prev is not None else old.iloc[:0]
-    if was.empty:
+    pd.concat([old[old["DATE"] != through], now], ignore_index=True).to_parquet(CLUTCH_DAILY, index=False)
+    before = old.loc[old["DATE"] < through, "DATE"]
+    if through != pd.Timestamp(today) or before.empty:       # the lines describe the award day's night, or nothing
         return {}
+    was = old[old["DATE"] == before.max()].set_index("Player")
     out = {}
     for r in now.itertuples():
         if r.Player not in was.index:
