@@ -7,7 +7,8 @@ Code-level detail is in the git history; this is the readable version.
 - **Clutch "last night" lines:** each day's clutch totals are now dated by the last night of games in them. A build
   between the night's games and that night's snapshot had filed Zion Williamson's 4 clutch points against the Knicks
   (Dec 16) a day early, so the next night read "no clutch minutes last night". The Dec 15 totals were refetched.
-- **Team pages:** the roster's money columns say what they are: "Paid this season" and "Value, whole deal".
+- **Team pages:** the roster's money columns come in pairs: paid and value this season, owed and value over the whole
+  deal (as on the contracts page). On phones, the rating and both values.
 - **Save image for "Who plays differently this year"** (standings page): the five teams whose style changed most, each
   with its three biggest changes.
 - **Rim protection ranks per shot:** points saved per rim shot faced, not per game. A per-game total ranked a player up

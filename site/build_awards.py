@@ -2013,9 +2013,28 @@ def team_page(d, t):
     ro = ro[ro["TEAM"] == t].sort_values(["MIN_PLAYED", "MPG"] if "MIN_PLAYED" in ro else "MPG", ascending=False, na_position="last")
     tv = d.get("contracts")
     con = tv.drop_duplicates("Player").set_index("Player") if tv is not None else pd.DataFrame()
-    cols = "minmax(0, 1fr) 40px 52px 56px 72px 56px 80px"
+    cols = "minmax(0, 1fr) 40px 52px 56px 68px 68px 72px 72px 56px"
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">Player</span>'
-            + "".join(f'<span role="columnheader" class="r">{x}</span>' for x in ("Age", "Min", "Proj. rating", "Paid this season", "Ends", "Value, whole deal")) + "</div>")
+            + "".join(f'<span role="columnheader" class="r">{x}</span>' for x in ("Age", "Min", "Proj. rating", "Paid this season",
+                      "Value this season", "Owed, whole deal", "Value, whole deal", "Ends")) + "</div>")
+    rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)          # money()'s precision, so the rows subtract
+    blue = lambda v: "#6EA8FF" if v >= 0 else "#F6AD55"
+
+    def money_cells(c):
+        """Paid and value this season, then owed and value over the whole deal (as the contracts page), then Ends."""
+        if c is None:
+            return "".join(f'<span role="cell" class="num r" style="color: {DIM}">—</span>' for _ in range(5))
+        worth_now = c["WORTH_THIS_M"] if pd.notna(c.get("WORTH_THIS_M")) else c["WORTH_NOW_M"]
+        v_now = rnd(worth_now) - rnd(c["SALARY_NOW_M"])
+        v_all = rnd(c["WORTH_FULL_M"] + c["RESIGN_M"]) - rnd(c["OWED_FULL_M"])
+        tip_now = f"Worth {money(rnd(worth_now))} this season, paid {money(rnd(c['SALARY_NOW_M']))}"
+        return (f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"])}</span>'
+                f'<span role="cell" class="num r" style="cursor: help; color: {blue(v_now)}" '
+                f'title="{e(tip_now)}">{money(v_now, sign=True)}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["OWED_FULL_M"])}</span>'
+                f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {blue(v_all)}" '
+                f'title="{e(value_tip(c["WORTH_FULL_M"] + c["RESIGN_M"], c["OWED_FULL_M"], int(c["YEARS"])))}">{money(v_all, sign=True)}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}">{c["THROUGH"]}</span>')
     rows = ""
     for x in ro.itertuples():
         c = con.loc[x.NAME] if x.NAME in con.index else None
@@ -2029,11 +2048,7 @@ def team_page(d, t):
                  f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if c is not None and pd.notna(c["AGE"]) else "—"}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{"—" if pd.isna(getattr(x, "MIN_PLAYED", np.nan)) else f"{x.MIN_PLAYED:.0f}"}</span>'
                  f'<span role="cell" class="num r">{signed(x.R)}</span>'
-                 f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"]) if c is not None else "—"}</span>'
-                 f'<span role="cell" class="num r" style="color: {MUTED}">{c["THROUGH"] if c is not None else "—"}</span>'
-                 + (f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if val >= 0 else "#F6AD55"}" '
-                    f'title="{e(value_tip(c["WORTH_FULL_M"] + c["RESIGN_M"], c["OWED_FULL_M"], int(c["YEARS"])))}">{money(val, sign=True)}</span>'
-                    if val is not None else f'<span role="cell" class="num r" style="color: {DIM}">—</span>') + "</div>")
+                 + money_cells(c) + "</div>")
     from trade_value import NOT_RETURNING
     # under contract with this team (after known trades) but not in this season's minutes: hurt before he played
     # (Moses Moody, Dec 2026), or not yet in a game. The projection counts nothing for them until they play.
@@ -2051,10 +2066,7 @@ def team_page(d, t):
                      f'<span role="cell" class="who">{plink(n)} <span class="sub">{note}</span></span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if pd.notna(c["AGE"]) else "—"}</span>'
                      f'<span role="cell" class="num r" style="color: {DIM}">—</span><span role="cell" class="num r" style="color: {DIM}">—</span>'
-                     f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["SALARY_NOW_M"])}</span>'
-                     f'<span role="cell" class="num r" style="color: {MUTED}">{c["THROUGH"]}</span>'
-                     f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if val >= 0 else "#F6AD55"}" '
-                     f'title="{e(value_tip(c["WORTH_FULL_M"] + c["RESIGN_M"], c["OWED_FULL_M"], int(c["YEARS"])))}">{money(val, sign=True)}</span></div>')
+                     + money_cells(c) + "</div>")
     tot = None
     if tv is not None:
         tvt = tv.assign(V=tv["WORTH_FULL_M"] + tv["RESIGN_M"] - tv["OWED_FULL_M"])
@@ -2063,7 +2075,7 @@ def team_page(d, t):
         sums = tvt.groupby("T")["V"].sum().sort_values(ascending=False)
         if t in sums.index:
             tot = f"Contracts add up to {money(sums[t], sign=True)}, {ordinal(list(sums.index).index(t) + 1)[0]} of 30."
-    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the standings projection expects from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Paid this season: his salary this season. Value, whole deal: what he’s projected to be worth over the rest of his contract, minus what he’s owed, as on the contracts page")}'
+    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the standings projection expects from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Value: what he’s projected to be worth minus what he’s paid, this season and over the whole deal (worth over the rest of his contract minus what he’s owed, as on the contracts page)")}'
                   f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
                   + (f'<p class="foot">{e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.</p>' if tot else "") + "</section>")
 
@@ -2107,8 +2119,8 @@ def team_page(d, t):
 <style>{CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{_rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{_rgba(c2, 0.26)},transparent)}}
 @media (max-width:600px){{.tcand{{grid-template-columns:1fr !important;gap:2px !important}}
-.tteam .trow{{grid-template-columns:minmax(0,1fr) 40px 48px 62px !important}}
-.tteam .trow>:nth-child(2),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(6){{display:none}}}}</style>
+.tteam .trow{{grid-template-columns:minmax(0,1fr) 48px 62px 62px !important}}
+.tteam .trow>:nth-child(2),.tteam .trow>:nth-child(3),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(7),.tteam .trow>:nth-child(9){{display:none}}}}</style>
 </head>
 <body>
 <div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
