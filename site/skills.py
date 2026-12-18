@@ -227,6 +227,16 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
 
 # what each page's headline claims: only what its ranking column measures ("the best rim protector" would claim more
 # than points saved per shot shows: it can't see the shots he scares off)
+# groups for the skill chips and the hub, so the list stays readable as it grows (every skill in exactly one)
+CATEGORIES = [
+    ("Defense", ["rim-protection", "defensive-playmaking"]),
+    ("Shooting and spacing", ["catch-and-shoot", "pull-up", "shot-making", "gravity"]),
+    ("Scoring by play", ["isolation", "pick-and-roll", "roll-man", "post-ups", "cutting", "transition"]),
+    ("Inside", ["drives", "offensive-rebounding"]),
+]
+_in = [x for _, xs in CATEGORIES for x in xs]
+assert sorted(_in) == sorted(s for s, *_ in SKILLS), "every skill in exactly one category"
+
 CLAIM = {"rim-protection": "saves the most points per shot at the rim",
          "offensive-rebounding": "grabs the biggest share of his team's misses",
          "transition": "adds the most points in transition",
@@ -284,11 +294,11 @@ def _head(B, d, slug, title, side, h, sub, card, tab=None):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
-.skillnav{{display:flex;flex-wrap:wrap;gap:6px}}
+.skillnav{{display:flex;flex-direction:column;gap:8px}}.skrow{{display:flex;flex-wrap:wrap;gap:6px;align-items:center}}.sklab{{font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:{B.DIM};min-width:150px}}@media (max-width:600px){{.sklab{{min-width:0;width:100%}}}}
 .skillnav a{{font-size:13px;border:1px solid {B.LINE};border-radius:999px;padding:4px 11px;color:{B.MUTED}}}
 .skillnav a.on{{color:{B.INK};border-color:{side};background:{B._rgba(side, 0.12)}}}
 .hub{{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}}
-.hub .card{{gap:10px}}
+.hub .card{{gap:10px}}.skgroup{{margin:8px 0 -4px;font-size:13px;letter-spacing:0.1em;text-transform:uppercase;color:{B.MUTED}}}
 .hub ol{{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}}
 .hub li{{display:flex;justify-content:space-between;gap:10px;font-size:14px}}
 @media (max-width:600px){{.sk .trow{{grid-template-columns:24px minmax(0,1fr) repeat(var(--n),56px) !important;font-size:13px}}
@@ -301,8 +311,11 @@ def _head(B, d, slug, title, side, h, sub, card, tab=None):
 
 def _skillnav(here):
     on = lambda x: ' class="on"' if x else ""
-    return ('<nav class="skillnav" aria-label="Skills">' + f'<a href="skills.html"{on(here is None)}>All skills</a>'
-            + "".join(f'<a href="{path(s)}"{on(s == here)}>{t}</a>' for s, t, *_ in SKILLS) + "</nav>")
+    title = {s: t for s, t, *_ in SKILLS}
+    rows = "".join(f'<div class="skrow"><span class="sklab">{g}</span>' + "".join(f'<a href="{path(x)}"{on(x == here)}>{title[x]}</a>' for x in xs)
+                   + "</div>" for g, xs in CATEGORIES)
+    return (f'<div class="skillnav" role="navigation" aria-label="Skills"><div class="skrow"><a href="skills.html"{on(here is None)}>All skills</a></div>'
+            + rows + "</div>")
 
 
 def _foot(B, d, script=""):
@@ -377,16 +390,19 @@ def skill_page(B, d, spec, t):
 
 
 def hub_page(B, d, tables):
-    cards, firsts = "", []
+    cards_by, firsts = {}, []
+    by_slug = {sp[0]: sp for sp in SKILLS}
     for spec in SKILLS:
         slug, title, noun, side, _, define, _, (rank_head, rank_fmt) = spec
         t = tables[slug].head(HUB_SHOW)
         firsts.append((title, t.iloc[0]))
         li = "".join(f'<li><span>{B.plink(r.Player)} {B.team_tag(r.TEAM)}</span><span class="num" style="color: {B.MUTED}">{B.e(rank_fmt(r.VAL))}</span></li>'
                      for r in t.itertuples())
-        cards += (f'<section class="card"><h2><span class="mark" style="background: {side}"></span>{B.e(title)}</h2>'
+        cards_by[slug] = (f'<section class="card"><h2><span class="mark" style="background: {side}"></span>{B.e(title)}</h2>'
                   f'<div class="sub">{B.e(rank_head)}</div><ol>{li}</ol>'
                   f'<a href="{path(slug)}" style="font-size: 13px; color: {B.MUTED}; text-decoration: underline">Top {SHOW} →</a></section>')
+    cards = "".join(f'<h2 class="skgroup">{g}</h2><div class="hub">' + "".join(cards_by[x] for x in xs) + "</div>"
+                    for g, xs in CATEGORIES)
     rim = tables["rim-protection"].iloc[0]
     h = "Who adds the most in the NBA, skill by skill"
     sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, most ranked by what they add over an "
@@ -400,7 +416,7 @@ def hub_page(B, d, tables):
 <div>{B.share_button()}</div>
 </header>
 {_skillnav(None)}
-<div class="hub">{cards}</div>
+{cards}
 <p class="sub" style="margin: 0; font-size: 12px">{B.e(NOTE)} <a href="method.html#m-skills" style="text-decoration: underline">How these work</a>.</p>
 {_foot(B, d)}"""
 
