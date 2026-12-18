@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Team pages:** an "On this page" row of jump links (Awards, Roster, Lineups, Ball screens, Picks, Style).
 - **Team pages:** the ball screens card says how often the team plays zone (NBA.com's tags), with points allowed in it once a
   team has 100+ zone possessions.
 - **Players:** Leverage column in the Ratings view, NBA.com's win-probability score as a second opinion, explained below the table.

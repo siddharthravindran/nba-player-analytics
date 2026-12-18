@@ -2416,6 +2416,20 @@ def team_page(d, t):
         blocks.append(f'<section class="card">{section_head("How its style changed", f"Since last season, in standard deviations against the league. {ordinal(rank)[0]} of 30 in how much it changed overall")}'
                       f'<div style="display: flex; flex-direction: column; gap: 8px; max-width: 520px">{items}</div></section>')
 
+    # jump links: long team pages bury their lower cards, so a row up top links to each one (Since yesterday is
+    # right under it and left out). Titles come from each card's h2, so a renamed card keeps working.
+    JUMP = {"Award candidates": "Awards", "Roster": "Roster", "Lineups": "Lineups", "Ball screens": "Ball screens",
+            "Draft picks it holds": "Picks", "How its style changed": "Style"}
+    links = []
+    for k, b in enumerate(blocks):
+        m = re.search(r"<h2>(?:<span[^>]*></span>)?([^<]+)</h2>", b)
+        lab = JUMP.get(html.unescape(m.group(1))) if m else None
+        if lab and b.startswith("<section"):
+            sid = "s-" + re.sub(r"[^a-z]+", "-", lab.lower()).strip("-")
+            blocks[k] = f'<section id="{sid}"' + b[len("<section"):]
+            links.append(f'<a href="#{sid}">{e(lab)}</a>')
+    jumps = (f'<div class="jumps" role="navigation" aria-label="On this page"><span style="color: {DIM}">On this page</span>{"".join(links)}</div>'
+             if len(links) >= 3 else "")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -2427,6 +2441,8 @@ def team_page(d, t):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{_rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{_rgba(c2, 0.26)},transparent)}}
+.jumps{{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:14px}}.jumps a{{color:{MUTED};text-decoration:underline;text-underline-offset:3px;text-decoration-color:{LINE}}}.jumps a:hover{{color:{INK}}}
+section[id^="s-"]{{scroll-margin-top:80px}}
 @media (max-width:600px){{.tcand{{grid-template-columns:1fr !important;gap:2px !important}}
 .tteam .trow{{grid-template-columns:minmax(0,1fr) 48px 62px 62px !important}}
 .tteam .trow>:nth-child(2),.tteam .trow>:nth-child(3),.tteam .trow>:nth-child(5),.tteam .trow>:nth-child(7),.tteam .trow>:nth-child(9){{display:none}}
@@ -2441,6 +2457,7 @@ def team_page(d, t):
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{share_button()}{team_jump(t, "Another team")}</div>
 </header>
+{jumps}
 {"".join(blocks)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Games and stats from NBA.com; injuries from Basketball-Reference's injury report; contracts from public contract data.
