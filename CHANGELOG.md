@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Teams section:** the nav's Standings link is now Teams, a hub (teams.html) linking the standings projection, the
+  new Ball-screen coverage page (ball-screens.html, moved off the bottom of standings) and all 30 team pages with projected
+  records. A link row ties the three together; team pages' top line links to Teams.
 - **Skills:** new Finishing page (points added on shots in the restricted area), under Inside.
 - **Standings:** "How every team guards ball screens": all 30 teams' coverage side by side, sortable by switch, drop, blitz
   or points allowed. Each team page's ball screens card links to it.

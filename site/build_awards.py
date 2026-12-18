@@ -1823,7 +1823,7 @@ def about_page(d):
     """Who's behind the site, in brand terms only: what it is, what's on it, where the numbers come from, what it isn't."""
     link = lambda href, t: f'<a href="{href}" style="color: {INK}; text-decoration: underline">{t}</a>'
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
-             ("standings.html", "Standings", "projected records, playoff odds and title odds for all 30 teams"),
+             ("teams.html", "Teams", "the standings projection (records, playoff and title odds), how every defense guards ball screens, and a page for each team"),
              ("players.html", "Players", "every rotation player, ranked by the wins he adds per game played"),
              ("compare.html", "Compare", "any two players side by side: ratings, stats, shooting, skills, award chances and contracts"),
              ("lineups.html", "Lineups", "the best and worst pairs, trios, 4-man groups and 5-man lineups, and which beat expectations"),
@@ -1978,17 +1978,17 @@ def standings_page(d):
 </head>
 <body>
 <div class="page"><div class="wrap">
-{nav("standings")}
+{nav("teams")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Standings projection · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{share_button()}{team_jump()}</div>
+{teams_subnav("standings")}
 </header>
 {changes_card(d, "standings")}
 <section class="grid2">{"".join(blocks)}</section>
 {style_card(d)}
-{league_ball_screens_card()}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
 pulled toward its roster (last season's player ratings at this season's minutes; a player who has been traded is rated on
@@ -2247,7 +2247,7 @@ def league_ball_screens_card():
         out += '<div class="trow body tbs" ' + ln
     rows = out + ("" if placed else lgrow)
     return (f'<section class="card" id="ball-screens" style="scroll-margin-top: 80px">'
-            f'{section_head("How every team guards ball screens", "What the screener’s defender does on each ball screen, from NBA.com’s tracking tags this season. Click a team for its bigs and how it runs them")}'
+            f'{section_head("Every team", "What the screener’s defender does on each ball screen, from NBA.com’s tracking tags this season. Click a team for its bigs and how it runs them")}'
             f'<div class="legend" style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: {MUTED}">{legend}</div>'
             f'{sorts}<div class="tbl" id="lbs-rows">{head}{rows}</div>'
             f'<p class="foot">In NBA.com’s words: switch, the screener’s defender took the ball handler; drop, sat back toward the basket; '
@@ -2256,6 +2256,104 @@ def league_ball_screens_card():
             f'<style>.bss.on{{border-color:#6EA8FF !important;background:rgba(110,168,255,0.12) !important}}'
             f'@media (max-width:600px){{.tbs{{grid-template-columns:minmax(0,1fr) 46px !important;row-gap:6px !important}}'
             f'.tbs .bsbar{{grid-column:1/-1;grid-row:2}}.tbs .bsh{{display:none}}}}</style>{script}</section>')
+
+
+def teams_subnav(here):
+    """The link row on the Teams pages (hub, standings, ball screens), as the Skills pages have."""
+    items = [("teams.html", "All teams", "hub"), ("standings.html", "Standings projection", "standings"),
+             ("ball-screens.html", "Ball-screen coverage", "ball-screens")]
+    a = lambda h, t, on: (f'<a href="{h}"' + (' aria-current="page" class="on"' if on else "") + f'>{t}</a>')
+    return (f'<div class="teamnav" role="navigation" aria-label="Teams" style="display: flex; flex-wrap: wrap; gap: 6px">'
+            + "".join(a(h, t, k == here) for h, t, k in items) + "</div>"
+            f'<style>.teamnav a{{font-size:13px;border:1px solid {LINE};border-radius:999px;padding:4px 11px;color:{MUTED}}}'
+            f'.teamnav a.on{{color:{INK};border-color:#6EA8FF;background:rgba(110,168,255,0.12)}}</style>')
+
+
+def _page_shell(d, here, title_tag, share_h, share_sub, path, eyebrow, h, sub, body, foot):
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{share_meta(share_h, share_sub, path, eyebrow=eyebrow)}
+<title>{title_tag} · Nothing But Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>{CSS}</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+{nav("teams")}
+<header class="hero" style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">{eyebrow} · {SEASON} · games through {day(d['today'])}</div>
+<h1>{e(h)}</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+<div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{share_button()}{team_jump()}</div>
+{teams_subnav(here)}
+</header>
+{body}
+<footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
+{foot} Games through {day(d['today'])}.</footer>
+</div></div>
+</body>
+</html>
+"""
+
+
+def _bs_lead():
+    got = _ball_screens()
+    if not got:
+        return None
+    sw = got[0].sort_values("Switch", ascending=False)
+    a, b = sw.index[0], sw.index[1]
+    lg = got[0]["Switch"].mean()
+    return (f"{team_name(a)} and {team_name(b)} switch the most ball screens",
+            f"The {team_name(a)} switch on {sw['Switch'].iloc[0]:.0f}% of ball screens and the {team_name(b)} on "
+            f"{sw['Switch'].iloc[1]:.0f}%; the league average is {lg:.0f}%. Sort by any coverage, or click a team for its bigs.")
+
+
+def ball_screens_page(d):
+    """Every team's ball-screen coverage side by side, on a page of its own under Teams."""
+    lead = _bs_lead()
+    if not lead:
+        return None
+    h, sub = lead
+    return _page_shell(d, "ball-screens", f"How every NBA team guards ball screens {SEASON}", h, sub, "ball-screens.html",
+                       "Ball-screen coverage", h, sub, league_ball_screens_card(),
+                       "Ball-screen tags from NBA.com's tracking data.")
+
+
+def teams_page(d):
+    """The Teams hub: the team-level pages, then every team's own page by conference with its projected record."""
+    s = d["standings"].copy()
+    s["PW"] = np.floor(s["PROJ_W"] + 0.5).astype(int)
+    best = s.sort_values("PROJ_W", ascending=False).iloc[0]
+    card = lambda href, title, line: (f'<a href="{href}" class="tcard" style="display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; '
+                                      f'border: 1px solid {LINE}; border-radius: 12px; background: #111318">'
+                                      f'<span style="font-size: 17px; font-weight: 600; color: {INK}">{title} →</span>'
+                                      f'<span style="font-size: 14px; line-height: 1.5; color: {MUTED}">{e(line)}</span></a>')
+    cards = card("standings.html", "Standings projection",
+                 f"Projected records, playoff and title odds for all 30 teams. The {team_name(best['TEAM'])} are headed for the best record, "
+                 f"{best['PW']}–{82 - best['PW']}.")
+    lead = _bs_lead()
+    if lead:
+        cards += card("ball-screens.html", "Ball-screen coverage", lead[0] + ": how every defense guards the pick-and-roll, sortable.")
+    cols = ""
+    for conf in ("East", "West"):
+        c = s[s["CONF"] == conf].sort_values("PROJ_W", ascending=False)
+        rows = "".join(f'<a href="{team_file(r.TEAM)}" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid {LINE}">'
+                       f'<span style="color: {INK}">{e(team_name(r.TEAM))}</span><span class="num" style="color: {MUTED}">{r.PW}–{82 - r.PW}</span></a>'
+                       for r in c.itertuples())
+        cols += (f'<div style="flex: 1 1 300px; min-width: 0"><div style="display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.1em; '
+                 f'text-transform: uppercase; color: {DIM}; padding-bottom: 8px"><span>{conf}</span><span>Projected</span></div>{rows}</div>')
+    body = (f'<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; border-top: 0; padding-top: 0">{cards}</section>'
+            f'<section>{section_head("Team pages", "Roster, lineups, ball screens, draft picks, award candidates and how each team’s style changed")}'
+            f'<div style="display: flex; flex-wrap: wrap; gap: 24px 48px; margin-top: 16px">{cols}</div></section>'
+            f'<style>.tcard:hover{{border-color:#3A3F48 !important}}</style>')
+    h = "Teams"
+    sub = "Every team-level ranking on the site, and a page for each of the 30 teams."
+    return _page_shell(d, "hub", f"NBA Teams {SEASON}", "NBA teams, by the numbers", sub, "teams.html", "Teams", h, sub, body,
+                       "Games from NBA.com.")
 
 
 def ball_screen_card(t):
@@ -2345,7 +2443,7 @@ def ball_screen_card(t):
             f'took the ball handler; blitz, left the screener to trap the ball handler above the screen; up to touch, up close at '
             f'the level of the screen; show, stepped up toward the ball handler, then recovered; contain, stayed between the ball '
             f'handler and the screener. Each big’s row is the screens he defended here; the small number is how many. '
-            f'PPP: points allowed per possession with at least one ball screen. <a href="standings.html#ball-screens" style="text-decoration: underline">Every team, side by side</a>.</p>{run}</section>')
+            f'PPP: points allowed per possession with at least one ball screen. <a href="ball-screens.html" style="text-decoration: underline">Every team, side by side</a>.</p>{run}</section>')
 
 
 def team_page(d, t):
@@ -2537,9 +2635,9 @@ section[id^="s-"]{{scroll-margin-top:80px}}
 </head>
 <body>
 <div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
-{nav("standings")}
+{nav("teams")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Standings</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · games through {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="teams.html" style="color: {DIM}">Teams</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{share_button()}{team_jump(t, "Another team")}</div>
@@ -4070,7 +4168,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("standings.html", "Standings", "standings")}'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("teams.html", "Teams", "teams")}'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -4361,6 +4459,10 @@ def main():
         pages.append((out.with_name("contracts.html"), accent_names(contracts_page(d))))
     if d.get("standings") is not None:
         pages.append((out.with_name("standings.html"), standings_page(d)))
+        pages.append((out.with_name("teams.html"), teams_page(d)))
+        _bsp = ball_screens_page(d)
+        if _bsp:
+            pages.append((out.with_name("ball-screens.html"), _bsp))
     if d.get("trade") is not None:
         pages.append((out.with_name("trade.html"), trade_page(d)))
     if d.get("players") is not None:
@@ -4580,7 +4682,7 @@ def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
-            "trade.html": "m-trades", "skills.html": "m-skills"}.get(path.name, "m-players" if path.parent.name == "players" else
+            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
     if foot >= 0 and "foot-links" not in text[foot:]:            # the site's own links: a row of their own
@@ -4595,12 +4697,12 @@ def finish_page(path, text, site_dir):
         text = text[:foot] + signup() + "\n" + text[foot:]
     # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
     # first screen belongs to the verdict)
-    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html"}
+    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html"}
             or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
         hd = text.find("</header>")
         if hd >= 0:
             hd += len("</header>")
-            hook = ("standings" if path.name == "standings.html" or path.name in {team_file(t) for t in _ALL_TEAMS}
+            hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html") or path.name in {team_file(t) for t in _ALL_TEAMS}
                     else "trades" if path.name == "contracts.html" else "awards")
             text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]
     if 'class="share-btn"' in text and "querySelectorAll('.share-btn')" not in text:
@@ -4632,7 +4734,7 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"),
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),

@@ -28,6 +28,8 @@ def builders(d):
     """{page name: (relative path, function returning its html)}."""
     out = {"index": ("index.html", lambda: B.accent_names(B.page(d))),
            "standings": ("standings.html", lambda: B.standings_page(d)),
+           "teams": ("teams.html", lambda: B.teams_page(d)),
+           "ball-screens": ("ball-screens.html", lambda: B.ball_screens_page(d)),
            "trade": ("trade.html", lambda: B.trade_page(d)),
            "players": ("players.html", lambda: B.accent_names(B.players_page(d))),
            "contracts": ("contracts.html", lambda: B.accent_names(B.contracts_page(d))),
