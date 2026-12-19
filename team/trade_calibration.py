@@ -14,7 +14,8 @@ How a side is priced (all as a share of the cap, then in $M at the cap of the tr
     A trade during the season counts only the share of that season left.
   - A player traded on draft night: the value of the slot he was just picked at.
   - A pick: the slot curve over the slots the original team could land, from its record the season before the
-    trade, mixed toward an average team by draft_picks' carry-over once per year ahead. Protections are ignored.
+    trade, mixed toward an average team by draft_picks' carry-over once per year ahead. Protections are ignored
+    unless terms=True (Wikipedia's, via pick_terms_wiki).
   - Cash, draft rights to players abroad, trade exceptions: 0.
 Unpriced players (no forecast: two-way and non-guaranteed deals, players abroad) count 0 and are counted in UNPRICED.
 
@@ -30,8 +31,10 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     (the gap is the same under the cap, over it and in the tax), the shape of the slot curve (a "typical outcome" curve
     shrinks pick values but the gap only closes when picks are worth ~0, which can't be right), who pick-payers bought
     (younger, better rotation players on fair contracts, no reputation lag, and they played as projected), and tax
-    savings (below). Left: protections and swap terms the pages don't record (115 of 161 traded firsts have no terms
-    noted), and teams paying for good players on fair contracts, which this model values at about zero.
+    savings (below), and protections: with Wikipedia's terms on 139 of 161 traded firsts (price_trades(terms=True),
+    Dec 19, 2026) sides with $5M+ more pick value still come out +$9.5M at the median and "win" 84% (86% without),
+    83% with swap rights at 30% or 0. Left: teams paying for good players on fair contracts, which this model values
+    at about zero.
   - Salary dumps into cap room: teams under the cap took on salary for far less than face value (-$13M median for the
     absorbers). trade_fit.ROOM_DISCOUNT now counts this season's salary absorbed into room at half.
   - Tax: counting the luxury tax a side saves (in-season trades only; an offseason dump changes the roster the tax is
@@ -148,8 +151,9 @@ def _team_records(df_master):
     return d.groupby(["SEASON", "TEAM_ABBREVIATION"])["W_PCT"].median()
 
 
-def _pick_value(team, pick_year, rnd, start, records, curve, carry):
-    """A pick's value (share of the cap), seen from the season-end `start`."""
+def _pick_value(team, pick_year, rnd, start, records, curve, carry, lo=1, hi=30):
+    """A pick's value (share of the cap), seen from the season-end `start`. lo/hi: the slots at which it conveys
+    (protections); at other slots it's worth nothing here (a rollover to a later year isn't followed)."""
     season_end = int(start[:4]) + 1                       # the draft that season decided
     rec = records.get(start)
     slots = np.arange(1, 31)
@@ -163,14 +167,21 @@ def _pick_value(team, pick_year, rnd, start, records, curve, carry):
     keep = carry ** max(pick_year - season_end - 1, 0) if pick_year > season_end else 1.0
     p = keep * now + (1 - keep) * np.full(30, 1 / 30)
     vals = curve.loc[slots + (30 if rnd == 2 else 0), "VALUE"].to_numpy()
+    vals = np.where((slots >= lo) & (slots <= hi), vals, 0.0)
     return float(p @ vals) * (1 + CAP_GROWTH) ** -ahead
 
 
-def price_trades(df_master, curve, trades=None, carry=0.58, full=True):
-    """One row per team per trade: RECEIVED / SENT (players, picks), NET in $M, and what's in it (ages, picks)."""
+def price_trades(df_master, curve, trades=None, carry=0.58, full=True, terms=False, swap_share=1.0):
+    """One row per team per trade: RECEIVED / SENT (players, picks), NET in $M, and what's in it (ages, picks).
+
+    terms=True: first-round picks get Wikipedia's terms (pick_terms_wiki): protected picks count only the slots at
+    which they convey, and swap rights count swap_share of a full pick."""
     from draft_picks import _draft_history
     from trade_history import load_trades
     t = load_trades() if trades is None else trades
+    if terms:
+        from pick_terms_wiki import add_wiki_terms
+        t = add_wiki_terms(t)
     vals = _player_values(full)
     by = {k: g for k, g in vals.groupby(["START", "name_key"])}
     records = {s: g for s, g in _team_records(df_master).groupby(level=0)}
@@ -198,7 +209,10 @@ def price_trades(df_master, curve, trades=None, carry=0.58, full=True):
             else:
                 unpriced = 1
         elif kind == "pick":
-            v = _pick_value(a["PICK_TEAM"], int(a["PICK_YEAR"]), int(a["ROUND"]), start, records, curve, carry)
+            lo, hi = (int(a["CONVEY_LO"]), int(a["CONVEY_HI"])) if terms else (1, 30)
+            v = _pick_value(a["PICK_TEAM"], int(a["PICK_YEAR"]), int(a["ROUND"]), start, records, curve, carry, lo, hi)
+            if terms and a.get("WIKI_KIND") == "swap":
+                v *= swap_share
             wins_part = v                                   # a pick's surplus is almost all wins (rookie pay is small)
         rows.append({"TRADE_ID": a["TRADE_ID"], "SEASON_END": y, "DATE": a["DATE"], "FROM": a["FROM"], "TO": a["TO"],
                      "KIND": kind, "NAME": a.get("NAME"), "VALUE": v, "WINS_PART": wins_part, "AGE": age, "UNPRICED": unpriced,
