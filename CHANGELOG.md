@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Projection moves read the right way round.** A team that rose after a win with two players newly out now says "won, despite X and Y out", instead of listing the injuries as if they were why it rose.
 - **"Standings projection" is now "Projected standings"** everywhere (nav, page title, headings).
 - **News between nightly runs counts right away in the standings.** An absence set after the nightly run (Ajay Mitchell, out for the season) now goes into the next daytime publish: projections, playoff and title odds, contract values. Award odds still update at night.
 - **Award chart: no empty space under the chart in the long deserving views** (All-Star, All-NBA and the other team races). When the list beside the chart runs long, "Since …" (the week's climbs and drops) moves under the chart, in two columns.

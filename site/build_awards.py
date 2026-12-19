@@ -3706,8 +3706,12 @@ def what_changed(df, d):
             for t in dw.abs().sort_values(ascending=False).index:
                 why = []
                 gw, gl = int(b.at[t, "W"] - a.at[t, "W"]), int(b.at[t, "L"] - a.at[t, "L"])
+                up = b.at[t, "PROJ_W"] >= a.at[t, "PROJ_W"]
+                against = []                                  # reasons that pull the other way: "despite ..."
                 if gw or gl:
                     why.append("won" if (gw, gl) == (1, 0) else "lost" if (gw, gl) == (0, 1) else f"went {gw}–{gl}")
+                    if (gw > gl) != up and gw != gl:
+                        against.append(why.pop())
                 ins = [last_name(show(n)) for n, to in moves_now.items() if moves_then.get(n) != to and to == t]
                 outs = [last_name(show(n)) for n, to in moves_now.items() if moves_then.get(n) != to and to != t and home.get(n) == t]
                 if ins or outs:
@@ -3716,22 +3720,22 @@ def what_changed(df, d):
                 if (ab["DATE"] == p_day).any():                       # injuries only when that day's list was saved
                     for n, g in ab_now.items():
                         if where.get(n) == t and n not in ab_then:
-                            why.append(f"{show(n)} out {int(g)} game{'s' if int(g) != 1 else ''}")
+                            (against if up else why).append(f"{show(n)} out {int(g)} game{'s' if int(g) != 1 else ''}")
                     for n in ab_then:
                         if where.get(n) == t and n not in ab_now:
-                            why.append(f"{show(n)} no longer listed out")
+                            (why if up else against).append(f"{show(n)} no longer listed out")
                     # still out, but the expected absence changed by more than the day's games count it down
                     # (Kawhi Leonard, Dec 17: 11 more games to 36 after knee surgery read as "results around the league")
                     for n, g in ab_now.items():
                         if where.get(n) == t and n in ab_then:
                             left = ab_then[n] - (gw + gl)
                             if g - left >= 3:
-                                why.append(f"{show(n)} now out {int(g)} more games (was {int(ab_then[n])})")
+                                (against if up else why).append(f"{show(n)} now out {int(g)} more games (was {int(ab_then[n])})")
                             elif left - g >= 3:
-                                why.append(f"{show(n)} due back sooner: {int(g)} more game{'s' if int(g) != 1 else ''} (was {int(ab_then[n])})")
+                                (why if up else against).append(f"{show(n)} due back sooner: {int(g)} more game{'s' if int(g) != 1 else ''} (was {int(ab_then[n])})")
                 standings.append(dict(team=t, name=team_name(t), before=float(a.at[t, "PROJ_W"]), after=float(b.at[t, "PROJ_W"]),
                                       record=f'{int(b.at[t, "W"])}–{int(b.at[t, "L"])}',
-                                      why=", ".join(why) or "results around the league"))
+                                      why=(", ".join(why) or "results around the league") + (f", despite {' and '.join(against)}" if against else "")))
     every = {x["team"]: x for x in standings}                                    # each team's own move, for its page
     standings = [x for x in standings if abs(x["after"] - x["before"]) >= CHANGE_MIN_WINS][:CHANGE_TOP]
     return dict(since=prev, awards=awards, standings=standings, teams=every)
