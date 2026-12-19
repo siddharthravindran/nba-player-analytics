@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Teams: Shot profile** (shots.html): where every team's shots come from (rim, paint, mid-range, corner three, above the
+  break) by share, FG% and points per shot, and how open they are (nearest defender), offense and defense, sortable.
+  The heatmap is now a shared component (heat_card).
 - **Projection moves:** a player still out whose expected absence grows or shrinks (beyond the day's countdown) is now named
   ("Kawhi Leonard now out 36 more games (was 11)"), not "results around the league". The homepage strip links to the
   projection moves on Standings when it lists one.

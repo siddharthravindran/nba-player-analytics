@@ -2262,7 +2262,7 @@ def teams_subnav(here):
     """The link row on the Teams pages (hub, standings, ball screens), as the Skills pages have."""
     items = [("teams.html", "All teams", "hub"), ("standings.html", "Standings projection", "standings"),
              ("ball-screens.html", "Ball-screen coverage", "ball-screens"),
-             ("play-types.html", "Play types", "play-types")]
+             ("play-types.html", "Play types", "play-types"), ("shots.html", "Shot profile", "shots")]
     a = lambda h, t, on: (f'<a href="{h}"' + (' aria-current="page" class="on"' if on else "") + f'>{t}</a>')
     return (f'<div class="teamnav" role="navigation" aria-label="Teams" style="display: flex; flex-wrap: wrap; gap: 6px">'
             + "".join(a(h, t, k == here) for h, t, k in items) + "</div>"
@@ -2342,6 +2342,10 @@ def teams_page(d):
     ptd = _team_play_types()
     if ptd is not None and not ptd.empty:
         cards += card("play-types.html", "Play types", _pt_lead(ptd)[0] + ". Every team on ten types of play, at both ends.")
+    zz, cc = _team_table("zones"), _team_table("contest")
+    if zz is not None and cc is not None:
+        cards += card("shots.html", "Shot profile", _shots_lead(zz[zz["ZONE"].isin(ZONES)], cc[cc["CONTEST"].isin(CONTESTS)])[0]
+                      + ". Where every team shoots from, and how open, at both ends.")
     cols = ""
     for conf in ("East", "West"):
         c = s[s["CONF"] == conf].sort_values("PROJ_W", ascending=False)
@@ -2478,6 +2482,160 @@ def play_types_page(d):
             f'{script}</section>')
     return _page_shell(d, "play-types", f"NBA Team Play Types {SEASON}: Offense and Defense", h, sub, "play-types.html",
                        "Play types", h, sub, body, "Play types from NBA.com.")
+
+
+HEAT_JS = """<script>
+(() => {
+  document.querySelectorAll(".heat").forEach(box => {
+    const D = JSON.parse(box.querySelector("script[type='application/json']").textContent);
+    const el = box.querySelector("table"), note = box.querySelector(".heatnote");
+    let side = "o", mi = 0, sortK = null;
+    const M = () => D.metrics[mi];
+    const val = (r, k) => { const v = r[side] && r[side][k]; return v ? v[M().i] : null; };
+    const fmt = v => v === null || v === undefined ? "–" : (M().fmt === "pct" ? (v * 100).toFixed(1) + "%" : v.toFixed(2));
+    const ordinal = n => (n % 100 >= 11 && n % 100 <= 13) ? "th" : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th");
+    function ranker(k) {
+      const vs = D.teams.map(r => val(r, k)).filter(v => v !== null);
+      const low = M().kind === "perf" && side === "d";
+      const sorted = vs.slice().sort(low ? (a, b) => a - b : (a, b) => b - a);
+      return v => v === null ? null : sorted.indexOf(v) + 1;
+    }
+    function tint(rank) {
+      if (rank === null) return "";
+      const t = (15.5 - rank) / 14.5;
+      if (M().kind === "freq") return "background: rgba(110,168,255," + (t * 0.22 + 0.24).toFixed(3) + ")";
+      return "background: " + (t >= 0 ? "rgba(52,211,153," : "rgba(248,113,113,") + (Math.abs(t) * 0.42).toFixed(3) + ")";
+    }
+    function draw() {
+      const R = {}; D.order.forEach(k => R[k] = ranker(k));
+      const rows = D.teams.slice();
+      if (sortK) rows.sort((a, b) => { const ra = R[sortK](val(a, sortK)), rb = R[sortK](val(b, sortK)); return ((ra === null) - (rb === null)) || (ra - rb); });
+      const lg = D.lg[side];
+      let h = "<thead><tr><th class='ptt'>Team</th>" + D.order.map(k => "<th data-k='" + k + "' class='" + (k === sortK ? "on" : "") + "' title='Rank by " + D.label[k] + "'>" + D.label[k] + (k === sortK ? " ↓" : "") + "</th>").join("") + "</tr></thead><tbody>";
+      h += "<tr class='ptlg'><td class='ptt'>League average</td>" + D.order.map(k => "<td>" + fmt(lg[k] ? lg[k][M().i] : null) + "</td>").join("") + "</tr>";
+      rows.forEach(r => {
+        h += "<tr><td class='ptt'><a href='" + r.h + "'>" + r.t + "</a></td>" + D.order.map(k => {
+          const v = val(r, k), rk = R[k](v);
+          return "<td style='" + tint(rk) + "' title='" + r.t + ", " + D.label[k] + ": " + fmt(v) + (rk ? " (" + rk + ordinal(rk) + ")" : "") + "'>" + fmt(v) + "</td>";
+        }).join("") + "</tr>";
+      });
+      el.innerHTML = h + "</tbody>";
+      el.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => { sortK = th.dataset.k; draw(); });
+      note.textContent = (M().note[side] || "") + " Click a column to rank by it.";
+    }
+    box.querySelectorAll(".ptb").forEach(b => b.addEventListener("click", () => {
+      box.querySelectorAll(".ptb[data-g='" + b.dataset.g + "']").forEach(x => x.classList.toggle("on", x === b));
+      if (b.dataset.g === "side") side = b.dataset.k; else mi = +b.dataset.k;
+      draw();
+    }));
+    draw();
+  });
+})();
+</script>"""
+
+HEAT_CSS = (f'<style>.ptb{{cursor:pointer;font:inherit;font-size:13px;color:{INK};background:transparent;border:1px solid {LINE};border-radius:999px;padding:4px 11px}}'
+            f'.ptb.on{{border-color:#6EA8FF;background:rgba(110,168,255,0.12)}}'
+            f'.ptwrap{{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px}}'
+            f'.pttab{{border-collapse:separate;border-spacing:2px;font-size:13px;width:100%}}'
+            f'.pttab th{{font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:{DIM};text-align:right;padding:6px 8px;cursor:pointer;vertical-align:bottom;line-height:1.3}}'
+            f'.pttab th.on{{color:#6EA8FF}}.pttab th.ptt{{text-align:left;cursor:default}}'
+            f'.pttab td{{text-align:right;padding:7px 8px;border-radius:4px;color:{INK}}}'
+            f'.pttab .ptt{{text-align:left;font-family:Inter,system-ui,sans-serif;position:sticky;left:0;background:#0C0D10;z-index:1;white-space:nowrap;padding-right:14px}}'
+            f'.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>')
+
+
+def heat_card(title, subtitle, data, metrics, foot, min_width=640):
+    """A sortable team x column heatmap with Offense/Defense and metric toggles (play types, shot zones, contests).
+    data: {order, label, teams: [{t, h, o: {col: [values]}, d: {...}}], lg: {o: {col: [values]}, d: {...}}};
+    metrics: [{name, i (index into the values), kind ('perf' colors good/bad, 'freq' neutral), fmt ('pct'|'f2'), note: {o, d}}]."""
+    import json
+    payload = dict(data, metrics=metrics)
+    btn = lambda grp, k, lab, on: f'<button type="button" class="ptb{" on" if on else ""}" data-g="{grp}" data-k="{k}">{lab}</button>'
+    controls = (f'<div style="display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-size: 13px; color: {DIM}">'
+                f'<span style="display: inline-flex; gap: 6px; align-items: center">Side {btn("side", "o", "Offense", True)}{btn("side", "d", "Defense", False)}</span>'
+                f'<span style="display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap">Show '
+                + "".join(btn("m", j, m["name"], j == 0) for j, m in enumerate(metrics)) + "</span></div>")
+    blob = json.dumps(payload, separators=(",", ":")).replace("</", "<" + chr(92) + "/")
+    return (f'<section class="card heat">{section_head(title, subtitle)}{controls}<p class="heatnote sub" style="margin: 0"></p>'
+            f'<div class="ptwrap"><table class="pttab num" style="min-width: {min_width}px"></table></div><p class="foot">{foot}</p>'
+            f'<script type="application/json">{blob}</script></section>')
+
+
+ZONES = ["Rim", "Paint (non-rim)", "Mid-range", "Corner 3", "Above-break 3"]
+ZONE_LABEL = {"Rim": "At the rim", "Paint (non-rim)": "Paint, not rim", "Mid-range": "Mid-range", "Corner 3": "Corner three",
+              "Above-break 3": "Above-the-break three"}
+CONTESTS = ["Very tight (0-2 ft)", "Tight (2-4 ft)", "Open (4-6 ft)", "Wide open (6+ ft)"]
+CONTEST_LABEL = {"Very tight (0-2 ft)": "Very tight, 0–2 ft", "Tight (2-4 ft)": "Tight, 2–4 ft", "Open (4-6 ft)": "Open, 4–6 ft",
+                 "Wide open (6+ ft)": "Wide open, 6+ ft"}
+
+
+def _team_table(name):
+    f = ROOT / "data" / f"team_{name}_{SEASON.replace('-', '_')}_regular_season.parquet"
+    return pd.read_parquet(f) if f.exists() else None
+
+
+def _heat_data(df, key, order, label, fields, weight="FGA"):
+    """Rows per team and side from a long table (TEAM, SIDE, key, fields...); league rows weighted by attempts."""
+    teams = sorted(df["TEAM"].unique(), key=team_name)
+    out = {"order": order, "label": label, "teams": [], "lg": {}}
+    for side in ("offense", "defense"):
+        x = df[df["SIDE"] == side]
+        lg = {}
+        for k in order:
+            y = x[x[key] == k]
+            if len(y):
+                lg[k] = [round(float(np.average(y[f], weights=y[weight])), 4) if f != "SHARE" else round(float(y[f].mean()), 4) for f in fields]
+        out["lg"][side[0]] = lg
+    for t in teams:
+        row = {"t": team_name(t), "h": team_file(t)}
+        for side in ("offense", "defense"):
+            x = df[(df["SIDE"] == side) & (df["TEAM"] == t)].set_index(key)
+            row[side[0]] = {k: [round(float(x.at[k, f]), 4) for f in fields] for k in order if k in x.index}
+        out["teams"].append(row)
+    return out
+
+
+def _shots_lead(z, c):
+    o = z[z["SIDE"] == "offense"]
+    three = o[o["ZONE"].isin(["Corner 3", "Above-break 3"])].groupby("TEAM")["SHARE"].sum().sort_values(ascending=False)
+    rim_d = z[(z["SIDE"] == "defense") & (z["ZONE"] == "Rim")].sort_values("SHARE").iloc[0]
+    wo = c[(c["SIDE"] == "defense") & (c["CONTEST"] == "Wide open (6+ ft)")].sort_values("SHARE", ascending=False).iloc[0]
+    h = f"The {team_name(three.index[0])} take the most threes"
+    sub = (f"{three.iloc[0] * 100:.0f}% of their shots, against {three.mean() * 100:.0f}% for the average team. The {team_name(rim_d['TEAM'])} "
+           f"let opponents get to the rim least ({rim_d['SHARE'] * 100:.0f}% of shots); the {team_name(wo['TEAM'])} give up the most wide-open looks "
+           f"({wo['SHARE'] * 100:.0f}%).")
+    return h, sub
+
+
+def shots_page(d):
+    """Every team's shot profile, offense and defense: where the shots come from and how open they are."""
+    z, c = _team_table("zones"), _team_table("contest")
+    if z is None or c is None:
+        return None
+    z = z[z["ZONE"].isin(ZONES)]
+    c = c[c["CONTEST"].isin(CONTESTS)]
+    zones = heat_card("Where the shots come from", "Share of shots from each spot, and how often they go in, from NBA.com’s shot tracking",
+                      _heat_data(z, "ZONE", ZONES, ZONE_LABEL, ["SHARE", "FG_PCT", "PPS"]),
+                      [{"name": "Share of shots", "i": 0, "kind": "freq", "fmt": "pct",
+                        "note": {"o": "Share of its own shots from each spot. Darker blue: more often.", "d": "Share of opponents’ shots from each spot. Darker blue: more often."}},
+                       {"name": "FG%", "i": 1, "kind": "perf", "fmt": "pct",
+                        "note": {"o": "How often its shots go in. Green: better than most teams; red: worse.", "d": "How often opponents’ shots go in. Green: lower than most teams; red: higher."}},
+                       {"name": "Points per shot", "i": 2, "kind": "perf", "fmt": "f2",
+                        "note": {"o": "Points per shot from each spot (threes count three). Green: better than most teams.", "d": "Points per shot allowed. Green: fewer than most teams."}}],
+                      "Rim: within about 4 feet of the basket (the restricted area). Paint, not rim: the rest of the lane. Mid-range: other twos. "
+                      "Corner three: the short threes along the baseline. Free throws aren’t shots here.")
+    open_ = heat_card("How open the shots are", "Share of shots by the nearest defender’s distance, and the effective FG% on them",
+                      _heat_data(c, "CONTEST", CONTESTS, CONTEST_LABEL, ["SHARE", "EFG_PCT"]),
+                      [{"name": "Share of shots", "i": 0, "kind": "freq", "fmt": "pct",
+                        "note": {"o": "Share of its own shots at each distance. Darker blue: more often.", "d": "Share of opponents’ shots at each distance. Darker blue: more often."}},
+                       {"name": "Effective FG%", "i": 1, "kind": "perf", "fmt": "pct",
+                        "note": {"o": "Effective FG% (a three counts 1.5 makes). Green: better than most teams.", "d": "Effective FG% allowed. Green: lower than most teams."}}],
+                      "Distance from the shooter to the closest defender when the shot goes up, from NBA.com’s player tracking. "
+                      "Most wide-open shots are threes and most very tight ones are near the rim, so the two views go together.")
+    h, sub = _shots_lead(z, c)
+    body = zones + open_ + HEAT_CSS + HEAT_JS
+    return _page_shell(d, "shots", f"NBA Team Shot Profiles {SEASON}: Offense and Defense", h, sub, "shots.html",
+                       "Shot profile", h, sub, body, "Shot locations and defender distance from NBA.com.")
 
 
 def ball_screen_card(t):
@@ -4305,7 +4463,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("teams.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="teams.html" role="menuitem">All teams</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("teams.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a><a href="teams.html" role="menuitem">All teams</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -4607,6 +4765,9 @@ def main():
         _ptp = play_types_page(d)
         if _ptp:
             pages.append((out.with_name("play-types.html"), _ptp))
+        _shp = shots_page(d)
+        if _shp:
+            pages.append((out.with_name("shots.html"), _shp))
     if d.get("trade") is not None:
         pages.append((out.with_name("trade.html"), trade_page(d)))
     if d.get("players") is not None:
@@ -4826,7 +4987,7 @@ def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
-            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
+            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
     if foot >= 0 and "foot-links" not in text[foot:]:            # the site's own links: a row of their own
@@ -4841,12 +5002,12 @@ def finish_page(path, text, site_dir):
         text = text[:foot] + signup() + "\n" + text[foot:]
     # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
     # first screen belongs to the verdict)
-    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html", "play-types.html"}
+    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html"}
             or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
         hd = text.find("</header>")
         if hd >= 0:
             hd += len("</header>")
-            hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html", "play-types.html") or path.name in {team_file(t) for t in _ALL_TEAMS}
+            hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html") or path.name in {team_file(t) for t in _ALL_TEAMS}
                     else "trades" if path.name == "contracts.html" else "awards")
             text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]
     if 'class="share-btn"' in text and "querySelectorAll('.share-btn')" not in text:
@@ -4878,7 +5039,7 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"), out.with_name("play-types.html"),
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"), out.with_name("play-types.html"), out.with_name("shots.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
