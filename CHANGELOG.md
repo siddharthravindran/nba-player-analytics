@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Projection moves:** a player still out whose expected absence grows or shrinks (beyond the day's countdown) is now named
+  ("Kawhi Leonard now out 36 more games (was 11)"), not "results around the league". The homepage strip links to the
+  projection moves on Standings when it lists one.
 - **Teams: Play types** (play-types.html): every team on NBA.com's ten play types, offense or defense, points per play or
   how often, colored by rank and sortable by any column. In the Teams menu, link row and hub.
 - **Nav:** hovering Teams opens a menu (Standings projection, Ball-screen coverage, All teams), so Standings stays one

@@ -1986,7 +1986,7 @@ def standings_page(d):
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{share_button()}{team_jump()}</div>
 {teams_subnav("standings")}
 </header>
-{changes_card(d, "standings")}
+<div id="proj-moves" style="scroll-margin-top: 80px">{changes_card(d, "standings")}</div>
 <section class="grid2">{"".join(blocks)}</section>
 {style_card(d)}
 <section class="side" style="max-width: 760px">
@@ -3329,6 +3329,15 @@ def what_changed(df, d):
                     for n in ab_then:
                         if where.get(n) == t and n not in ab_now:
                             why.append(f"{show(n)} back")
+                    # still out, but the expected absence changed by more than the day's games count it down
+                    # (Kawhi Leonard, Dec 17: 11 more games to 36 after knee surgery read as "results around the league")
+                    for n, g in ab_now.items():
+                        if where.get(n) == t and n in ab_then:
+                            left = ab_then[n] - (gw + gl)
+                            if g - left >= 3:
+                                why.append(f"{show(n)} now out {int(g)} more games (was {int(ab_then[n])})")
+                            elif left - g >= 3:
+                                why.append(f"{show(n)} due back sooner: {int(g)} more game{'s' if int(g) != 1 else ''} (was {int(ab_then[n])})")
                 standings.append(dict(team=t, name=team_name(t), before=float(a.at[t, "PROJ_W"]), after=float(b.at[t, "PROJ_W"]),
                                       record=f'{int(b.at[t, "W"])}–{int(b.at[t, "L"])}',
                                       why=", ".join(why) or "results around the league"))
@@ -3411,7 +3420,11 @@ def changes_strip(d):
     return (f'<div style="display: flex; flex-direction: column; gap: 6px; border-left: 2px solid {LINE}; padding-left: 14px">'
             f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">What changed: {e(span)}</div>'
             f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
-            f'<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px"><a href="#changes" style="color: {DIM}; text-decoration: underline">Why they moved</a>'
+            f'<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px">'
+            + (f'<a href="#changes" style="color: {DIM}; text-decoration: underline">Why the award odds moved</a>'
+               f'<a href="standings.html#proj-moves" style="color: {DIM}; text-decoration: underline">Why the projections moved</a>'
+               if any("race" not in it for it in pick) else
+               f'<a href="#changes" style="color: {DIM}; text-decoration: underline">Why they moved</a>')
             + '</div></div>')
 
 
