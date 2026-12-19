@@ -8,8 +8,9 @@ Edit and save; the next notebook run or morning job reads it fresh (awards.load_
 """
 
 OVERRIDES = {
-    "Jalen Williams": (79, "2026-10-25"),        # ankle/fibula surgery: out for the season
-    "Cason Wallace": (79, "2026-10-25"),         # labrum surgery: out for the season
+    "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
+    "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
+    "Ajay Mitchell": (55, "2026-12-19"),         # torn left ACL + MCL (Thunder, Dec 19): out for the season, OKC 14-13
     "GG Jackson": (40, "2026-11-14"),            # out about three months
     "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
     "Chet Holmgren": (35, "2026-10-26"),         # patella tendon tear 8-10 weeks
