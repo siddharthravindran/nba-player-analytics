@@ -40,3 +40,4 @@ data/preview/
 data/pbp/
 data/wiki_transactions/
 data/win_prob_model.pkl
+data/wp_stories.pkl

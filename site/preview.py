@@ -31,7 +31,8 @@ def builders(d):
            "ball-screens": ("ball-screens.html", lambda: B.ball_screens_page(d)),
            "play-types": ("play-types.html", lambda: B.play_types_page(d)),
            "shots": ("shots.html", lambda: B.shots_page(d)),
-           "last-night": ("last-night.html", lambda: B.last_night_page(d)),
+           "latest-games": ("latest-games.html", lambda: B.night_page(d, list(B._night()[0])[-1], latest=True)),
+           "games-dec17": ("games/2026-12-17.html", lambda: B.night_page(d, B.pd.Timestamp("2026-12-17"))),
            "trade": ("trade.html", lambda: B.trade_page({**d, "trade": {**d["trade"], "cba": B.cba_data()}})),   # cap rules fresh
            "players": ("players.html", lambda: B.accent_names(B.players_page(d))),
            "contracts": ("contracts.html", lambda: B.accent_names(B.contracts_page(d))),
