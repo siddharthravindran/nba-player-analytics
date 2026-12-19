@@ -2557,6 +2557,7 @@ def _award_pool(df_master, rating_model, award):
         d["STARTS"] = found["GS"].to_numpy()
         d["STARTER"] = found["STARTER"].fillna(False).astype(bool).to_numpy()
         d = d[(~d["STARTER"]) & (d["MINUTES_PG"] >= 15) & (d["GAMES"] >= 0.244 * season_games.loc[d.index])]
+        d["START_SHARE"] = (d["STARTS"].fillna(0) / d["GAMES"]).clip(0, 1)     # spot starts: voters favor a true reserve
         d = d[d["SEASON"] >= "2016-17"]
         votes = _vote_shares("smoy", range(2016, int(max(SEASONS)[:4]) + 2)).set_index(["name_key", "SEASON"]).share
     d["SHARE"] = [votes.get((k, s), 0.0) for k, s in zip(d["key"], d["SEASON"])]
@@ -2565,7 +2566,10 @@ def _award_pool(df_master, rating_model, award):
 
 _VOTE_STATS = {
     "roy": ["PTS", "MINUTES_PG", "TS_PCT", "USG_PCT", "RATING", "AST", "REB", "W_PCT", "GAMES"],
-    "smoy": ["PTS", "MINUTES_PG", "TS_PCT", "USG_PCT", "RATING", "AST", "REB", "W_PCT", "GAMES"],
+    # START_SHARE (Dec 18, 2026): share of his games he started. Top-3 finishers who started a third of their games
+    # (Gordon 2018, Ingles 2021, Quickley 2023) all came second. Held out over 10 seasons it lifts the winner's chance
+    # from 62% to 69% (same 9 of 10 first; weight -0.35). Bench-only points and minutes instead did worse (7 of 10).
+    "smoy": ["PTS", "MINUTES_PG", "TS_PCT", "USG_PCT", "RATING", "AST", "REB", "W_PCT", "GAMES", "START_SHARE"],
 }
 
 

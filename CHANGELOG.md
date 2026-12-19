@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Sixth Man voter model counts spot starts.** Share of games started is now an input (weight -0.35): top-3 finishers
+  who started a third of their games all came second. Held out over 10 seasons the winner's chance rises from 62% to 69%.
+  Cam Spencer (10 starts in 29) 82% -> 65%, Jrue Holiday 4% -> 13%. Tonight's saved odds restated, so tomorrow's changes
+  show games, not the model change.
 - **Trade machine: trade exceptions.** All 57 live traded player exceptions (capsheets.com, Dec 18) now count: one takes in a
   player whose salary fits, outside matching, for a team ending at or under the first apron. Post-trade cap figures for
   Gordon (LAC, with his trade bonus) and Derrick Jones Jr. (DEN, $10.83M; Basketball-Reference had $10.48M, which made the
