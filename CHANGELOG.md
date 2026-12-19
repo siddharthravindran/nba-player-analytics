@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Phone nav:** Players now sits before Trade machine (Awards, Teams, Players, Trade machine, then the rest).
 - **Deserving numbers under the ranks** on every award table: wins added (MVP, All-Star, All-NBA, All-Rookie), bench wins
   (Sixth Man), defensive wins (DPOY, All-Defensive, two decimals), wins beyond the roster (Coach), and league rank before ->
   now (Most Improved). Clutch already showed its number.

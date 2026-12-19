@@ -4790,7 +4790,7 @@ button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;ou
 .navl{order:2;flex:0 0 100%;min-width:0;flex-wrap:nowrap;gap:20px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:6px 28px 6px 0;box-sizing:border-box;
   -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .navl::-webkit-scrollbar{display:none}
-.navl a{order:2;padding:4px 0}.navl a:first-child{order:0}.navl a[href$="trade.html"]{order:1}
+.navl a{order:2;padding:4px 0}.navl a:first-child{order:0}.navl a[href$="players.html"],.navl a[href$="trade.html"]{order:1}
 .wrap>nav,#yourteam,.hero,#chart{order:-1}
 .signup-hero{display:none}
 .signup-late{display:block}
