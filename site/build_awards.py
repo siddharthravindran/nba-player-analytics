@@ -2938,10 +2938,19 @@ def team_page(d, t):
     rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)          # money()'s precision, so the rows subtract
     blue = lambda v: "#6EA8FF" if v >= 0 else "#F6AD55"
 
-    def money_cells(c):
+    def money_cells(c, name=None):
         """Paid and value this season, then owed and value over the whole deal (as the contracts page), then Ends."""
         if c is None:
-            return "".join(f'<span role="cell" class="num r" style="color: {DIM}">—</span>' for _ in range(5))
+            # not valued: a standard deal too small a sample to project (Bronny James) shows its salary; no salary at all is
+            # almost always a two-way deal, which Basketball-Reference's salary list leaves out (Pat Spencer). Muse, Dec 18
+            dash = f'<span role="cell" class="num r" style="color: {DIM}">—</span>'
+            sal = _season_salaries().get(A.norm_name(name)) if name else None
+            if sal:
+                tip = "Not valued: too few NBA minutes to project what he's worth"
+                return (f'<span role="cell" class="num r" style="color: {MUTED}">{money(sal / 1e6)}</span>'
+                        f'<span role="cell" class="num r" style="color: {DIM}; cursor: help" title="{tip}">n/a</span>' + dash * 3)
+            tip = "No salary listed: almost always a two-way contract, which Basketball-Reference's salary list leaves out"
+            return (f'<span role="cell" class="r" style="color: {DIM}; font-size: 12px; cursor: help" title="{tip}">Two-way</span>' + dash * 4)
         from trade_value import UNPAID
         worth_now = c["WORTH_THIS_M"] if pd.notna(c.get("WORTH_THIS_M")) else c["WORTH_NOW_M"]
         # pay withheld (Porzingis): no cash this season, as the contracts page's $0 owed; the cap hit is in the tooltip
@@ -2955,7 +2964,7 @@ def team_page(d, t):
                 f'title="{e(tip_now)}">{money(v_now, sign=True)}</span>'
                 f'<span role="cell" class="num r" style="color: {MUTED}">{money(c["OWED_FULL_M"])}</span>'
                 f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {blue(v_all)}" '
-                f'title="{e(value_tip(c["WORTH_FULL_M"] + c["RESIGN_M"], c["OWED_FULL_M"], int(c["YEARS"])))}">{money(v_all, sign=True)}</span>'
+                f'title="{e(value_tip(c["WORTH_FULL_M"] + c["RESIGN_M"], c["OWED_FULL_M"], int(c["YEARS"]), c["RESIGN_M"]))}">{money(v_all, sign=True)}</span>'
                 f'<span role="cell" class="num r" style="color: {MUTED}">{c["THROUGH"]}</span>')
     rows = ""
     for x in ro.itertuples():
@@ -2970,7 +2979,7 @@ def team_page(d, t):
                  f'<span role="cell" class="num r" style="color: {MUTED}">{int(c["AGE"]) if c is not None and pd.notna(c["AGE"]) else "—"}</span>'
                  f'<span role="cell" class="num r" style="color: {MUTED}">{"—" if pd.isna(getattr(x, "MIN_PLAYED", np.nan)) else f"{x.MIN_PLAYED:.0f}"}</span>'
                  f'<span role="cell" class="num r">{signed(x.R)}</span>'
-                 + money_cells(c) + "</div>")
+                 + money_cells(c, x.NAME) + "</div>")
     from trade_value import NOT_RETURNING
     # under contract with this team (after known trades) but not in this season's minutes: hurt before he played
     # (Moses Moody, Dec 2026), or not yet in a game. The projection counts nothing for them until they play.
@@ -3288,12 +3297,33 @@ def money(v, sign=False):
     return (("+" if v >= 0 else "−") + s) if sign else s
 
 
-def value_tip(worth, owed, years):
-    """The hover on a contract's Value: the two totals, and each as an average per season (AAV for the salary)."""
+_SAL = {}
+
+
+def _season_salaries():
+    """This season's salaries by normalized name, from Basketball-Reference's contracts list (standard deals only)."""
+    if not _SAL:
+        f = ROOT / "data" / "bbref_contracts_current.parquet"
+        if f.exists():
+            c = pd.read_parquet(f)
+            c = c[c["SEASON"] == SEASON]
+            _SAL.update({A.norm_name(n): float(v) for n, v in zip(c["Player"], c["Salary"]) if pd.notna(v)})
+        _SAL.setdefault("", 0.0)
+    return _SAL
+
+
+def value_tip(worth, owed, years, rights=0.0):
+    """The hover on a contract's Value: the two totals, and each as an average per season (AAV for the salary). rights:
+    the part of worth that is the team's edge in re-signing him when the deal ends, said out loud so an expiring deal
+    worth more than one season isn't read as a mistake (Muse)."""
     if years <= 1:
-        return f"This season: worth {money(worth)}, paid {money(owed)}."
-    return (f"Over {years} seasons: worth {money(worth)} ({money(worth / years)} a year), owed {money(owed)} "
-            f"(average salary {money(owed / years)} a year).")
+        out = f"This season: worth {money(worth)}, paid {money(owed)}."
+    else:
+        out = (f"Over {years} seasons: worth {money(worth)} ({money(worth / years)} a year), owed {money(owed)} "
+               f"(average salary {money(owed / years)} a year).")
+    if abs(rights) >= 0.05:
+        out += f" Worth includes {money(rights)} for the team's rights to re-sign him when the deal ends."
+    return out
 
 
 def contracts_page(d):
@@ -3354,7 +3384,7 @@ def contracts_page(d):
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(tip)}">{money(w)}</span>'
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(owed_tip)}">{money(o)}</span>'
                 f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if v >= 0 else "#F6AD55"}" '
-                f'title="{e(value_tip(w, o, yrs))}">{money(v, sign=True)}</span></div>')
+                f'title="{e(value_tip(w, o, yrs, r["RESIGN_M"]))}">{money(v, sign=True)}</span></div>')
 
     def tbl(rows, label, extra=lambda r: "", cls="tct"):
         return (f'<div role="table" class="tbl {cls}" aria-label="{e(label)}">{head}'
@@ -3689,8 +3719,8 @@ def style_card(d):
     spec = dict(race="Play style · change since last season", accent=STANDINGS_ACCENT, through=f"Games through {day(d['today'])}",
                 head=f"The {team_name(lead)} play the most differently this year",
                 sub="The biggest changes in style since last season: shot diet, pace, play types, rebounding, turnovers. "
-                    "Each stat is compared with the league in the same season.",
-                unit="Change", cols=[], flat=False, rows=img[:STYLE_IMAGE])
+                    "Change is in standard deviations against the league: 1 is a big shift.",
+                unit="Change (SDs)", cols=[], flat=False, noteSize=27, rows=img[:STYLE_IMAGE])
     spec_js = json.dumps(spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>'
             f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'

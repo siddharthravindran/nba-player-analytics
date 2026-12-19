@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Muse fixes:** a contract's Value hover says how much of it is the team's rights to re-sign him; roster players with no
+  valued contract show their salary and "n/a" (too few minutes to value) or "Two-way" (no salary listed); share images:
+  room under the headers on 15-row standings, bigger notes and "Change (SDs)" with a line on what an SD is on play style.
 - **Fix:** team pages and the homepage's Your team card showed only MVP, All-NBA and All-Star chances since Dec 17: a
   second list named TEAM_RACES (races where team wins matter) replaced the team pages' list. Renamed it WIN_RACES; DPOY,
   All-Defensive, ROY, Sixth Man, Most Improved, Clutch and All-Rookie are back (Dyson Daniels: All-Defensive 83%).
