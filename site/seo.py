@@ -17,6 +17,8 @@ def urls(site_dir):
     site_dir = Path(site_dir)
     out = []
     for page in sorted(site_dir.rglob("*.html")):
+        if 'name="robots" content="noindex"' in page.read_text(errors="ignore")[:600]:
+            continue
         rel = page.relative_to(site_dir)
         if rel.parts[0].startswith("."):                         # .git and the like
             continue

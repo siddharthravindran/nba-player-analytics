@@ -1823,7 +1823,7 @@ def about_page(d):
     """Who's behind the site, in brand terms only: what it is, what's on it, where the numbers come from, what it isn't."""
     link = lambda href, t: f'<a href="{href}" style="color: {INK}; text-decoration: underline">{t}</a>'
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
-             ("teams.html", "Teams", "the standings projection (records, playoff and title odds), how every defense guards ball screens, and a page for each team"),
+             ("standings.html", "Teams", "the standings projection (records, playoff and title odds), how every defense guards ball screens, and a page for each team"),
              ("players.html", "Players", "every rotation player, ranked by the wins he adds per game played"),
              ("compare.html", "Compare", "any two players side by side: ratings, stats, shooting, skills, award chances and contracts"),
              ("lineups.html", "Lineups", "the best and worst pairs, trios, 4-man groups and 5-man lineups, and which beat expectations"),
@@ -2260,7 +2260,7 @@ def league_ball_screens_card():
 
 def teams_subnav(here):
     """The link row on the Teams pages (hub, standings, ball screens), as the Skills pages have."""
-    items = [("teams.html", "All teams", "hub"), ("standings.html", "Standings projection", "standings"),
+    items = [("standings.html", "Standings projection", "standings"),
              ("ball-screens.html", "Ball-screen coverage", "ball-screens"),
              ("play-types.html", "Play types", "play-types"), ("shots.html", "Shot profile", "shots")]
     a = lambda h, t, on: (f'<a href="{h}"' + (' aria-current="page" class="on"' if on else "") + f'>{t}</a>')
@@ -2322,6 +2322,14 @@ def ball_screens_page(d):
     return _page_shell(d, "ball-screens", f"How every NBA team guards ball screens {SEASON}", h, sub, "ball-screens.html",
                        "Ball-screen coverage", h, sub, league_ball_screens_card(),
                        "Ball-screen tags from NBA.com's tracking data.")
+
+
+TEAMS_REDIRECT = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<link rel="canonical" href="https://nothingbutnumbers.net/standings.html">
+<meta http-equiv="refresh" content="0; url=standings.html"><title>Teams · Nothing But Numbers</title></head>
+<body><p><a href="standings.html">Teams: the standings projection</a></p></body></html>
+"""
 
 
 def teams_page(d):
@@ -2638,6 +2646,123 @@ def shots_page(d):
                        "Shot profile", h, sub, body, "Shot locations and defender distance from NBA.com.")
 
 
+SW_MIN_SHARE = 0.05          # a play type must be at least this share of a team's plays (or its opponents') to count
+SW_ZONE_SHARE = 0.08         # a shot zone, of its shots
+SW_SHOW = 4
+PT_DEF = {"Spot up": "Defending spot-ups", "Transition": "Transition defense", "P&R handler": "Defending the P&R ball handler",
+          "Cut": "Defending cuts", "Isolation": "Defending isolations", "P&R roll man": "Defending the roll man",
+          "Putback": "Defending putbacks", "Handoff": "Defending handoffs", "Off screen": "Defending off-screen plays", "Post up": "Defending post-ups"}
+PT_OFF = {"Spot up": "Spot-up offense", "Transition": "Transition offense", "P&R handler": "P&R ball-handler offense", "Cut": "Cutting",
+          "Isolation": "Isolation offense", "P&R roll man": "Roll-man offense", "Putback": "Putbacks", "Handoff": "Handoff offense",
+          "Off screen": "Off-screen offense", "Post up": "Post-up offense"}
+ZONE_OFF = {"Rim": "Finishing at the rim", "Paint (non-rim)": "Paint shots away from the rim", "Mid-range": "Mid-range shooting",
+            "Corner 3": "Corner threes", "Above-break 3": "Above-the-break threes"}
+ZONE_DEF = {"Rim": "Rim defense", "Paint (non-rim)": "Defending paint shots away from the rim", "Mid-range": "Defending mid-range shots",
+            "Corner 3": "Defending corner threes", "Above-break 3": "Defending above-the-break threes"}
+_SW = []
+
+
+def _sw_items():
+    """Every team's ranked items, built once: [(team, group, label, value text, rank 1 = best, link)]."""
+    if _SW:
+        return _SW[0]
+    items = []
+    rk = lambda ser, best_high: ser.rank(ascending=not best_high, method="min").astype(int)
+    pt = _team_play_types()
+    if pt is not None:
+        for side, names, high in (("offense", PT_OFF, True), ("defense", PT_DEF, False)):
+            for k in PT_ORDER:
+                x = pt[(pt["SIDE"] == side) & (pt["PLAY_TYPE"] == k)].set_index("TEAM")
+                if len(x) < 20:
+                    continue
+                r = rk(x["PPP"], high)
+                for t in x.index:
+                    if x.at[t, "POSS_PCT"] >= SW_MIN_SHARE:
+                        items.append((t, "pt_" + side[0], names[k], f'{x.at[t, "PPP"]:.2f} points a play' + ("" if high else " allowed"),
+                                      int(r[t]), "play-types.html"))
+    z = _team_table("zones")
+    if z is not None:
+        for side, names, high in (("offense", ZONE_OFF, True), ("defense", ZONE_DEF, False)):
+            for k in ZONES:
+                x = z[(z["SIDE"] == side) & (z["ZONE"] == k)].set_index("TEAM")
+                if len(x) < 20:
+                    continue
+                r = rk(x["FG_PCT"], high)
+                for t in x.index:
+                    if x.at[t, "SHARE"] >= SW_ZONE_SHARE:
+                        items.append((t, "zone_" + side[0], names[k], f'{x.at[t, "FG_PCT"] * 100:.1f}%' + ("" if high else " allowed"),
+                                      int(r[t]), "shots.html"))
+    c = _team_table("contest")
+    if c is not None:
+        x = c[(c["SIDE"] == "defense") & (c["CONTEST"] == "Wide open (6+ ft)")].set_index("TEAM")
+        if len(x) >= 20:
+            r = rk(x["SHARE"], False)
+            for t in x.index:
+                items.append((t, "open", "Limiting wide-open shots", f'{x.at[t, "SHARE"] * 100:.0f}% of opponents’ shots wide open', int(r[t]), "shots.html"))
+    tt = _team_table("teams")
+    if tt is not None:
+        tt = tt.set_index("TEAM")
+        ftr = tt["FTA"] / tt["FGA"]
+        for col, ser, label, fmt, high in (("EFG", tt["EFG_PCT"], "Shooting (effective FG%)", lambda v: f"{v * 100:.1f}%", True),
+                                           ("TOV", tt["TM_TOV_PCT"], "Taking care of the ball", lambda v: f"{v * 100:.1f}% of plays end in a turnover", False),
+                                           ("OREB", tt["OREB_PCT"], "Offensive rebounding", lambda v: f"{v * 100:.1f}% of its misses", True),
+                                           ("DREB", tt["DREB_PCT"], "Defensive rebounding", lambda v: f"{v * 100:.1f}% of opponents’ misses", True),
+                                           ("FTR", ftr, "Getting to the line", lambda v: f"{v * 100:.0f} free throws per 100 shots", True)):
+            r = rk(ser, high)
+            for t in tt.index:
+                items.append((t, "factor", label, fmt(float(ser[t])), int(r[t]), "standings.html"))
+    _SW.append(items)
+    return items
+
+
+def strengths_card(t):
+    """A team page's card: its overall offense and defense ranks, then its best and worst things across play types,
+    shot locations, open shots and the four factors (at most two from any one kind, so one strength isn't listed four ways)."""
+    items = [x for x in _sw_items() if x[0] == t]
+    if not items:
+        return ""
+    suf = lambda n: f"{n}{'th' if 11 <= n % 100 <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+    def pick(rows, ok_first, ok_then):
+        out, per = [], {}
+        for pool in (ok_first, ok_then):
+            for x in rows:
+                if len(out) >= SW_SHOW:
+                    break
+                if x in out or not pool(x[4]) or per.get(x[1], 0) >= 2:
+                    continue
+                out.append(x)
+                per[x[1]] = per.get(x[1], 0) + 1
+        return out
+    best = pick(sorted(items, key=lambda x: x[4]), lambda r: r <= 5, lambda r: r <= 8)
+    worst = pick(sorted(items, key=lambda x: -x[4]), lambda r: r >= 26, lambda r: r >= 23)
+
+    def col(title, rows, up):
+        arrow = f'<span style="color: {"#34D399" if up else "#F6AD55"}">{"▲" if up else "▼"}</span>'
+        if not rows:
+            return (f'<div style="flex: 1 1 300px; min-width: 0"><div class="sub" style="text-transform: uppercase; letter-spacing: 0.1em">{title}</div>'
+                    f'<p style="color: {MUTED}; font-size: 14px">Nothing near the {"top" if up else "bottom"} of the league.</p></div>')
+        lis = "".join(f'<li style="display: flex; gap: 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid {LINE}">{arrow}'
+                      f'<span style="flex: 1; min-width: 0"><a href="{h}" style="color: {INK}">{e(lab)}</a>'
+                      f'<span style="display: block; font-size: 13px; color: {MUTED}">{e(val)}</span></span>'
+                      f'<span class="num" style="color: {INK}">{suf(r)}</span></li>' for _, _, lab, val, r, h in rows)
+        return (f'<div style="flex: 1 1 300px; min-width: 0"><div class="sub" style="text-transform: uppercase; letter-spacing: 0.1em; padding-bottom: 6px">{title}</div>'
+                f'<ul style="margin: 0; padding: 0; list-style: none">{lis}</ul></div>')
+    tt = _team_table("teams")
+    line = ""
+    if tt is not None and t in set(tt["TEAM"]):
+        x = tt.set_index("TEAM")
+        o = int(x["OFF_RATING"].rank(ascending=False, method="min")[t])
+        dfn = int(x["DEF_RATING"].rank(ascending=True, method="min")[t])
+        n = int(x["NET_RATING"].rank(ascending=False, method="min")[t])
+        line = (f'<p style="margin: 0; font-size: 15px; color: {MUTED}">Offense <span style="color: {INK}">{suf(o)}</span>, defense '
+                f'<span style="color: {INK}">{suf(dfn)}</span> in points per 100 possessions; <span style="color: {INK}">{suf(n)}</span> in net rating.</p>')
+    return (f'<section class="card">{section_head("Strengths and weaknesses", "Where it ranks among the 30 teams this season: play types, shot locations, open shots and the four factors. Rare plays and spots it barely uses are left out")}'
+            f'{line}<div style="display: flex; flex-wrap: wrap; gap: 16px 48px">{col("Best at", best, True)}{col("Worst at", worst, False)}</div>'
+            f'<p class="foot">Every team side by side: <a href="play-types.html" style="text-decoration: underline">play types</a> and '
+            f'<a href="shots.html" style="text-decoration: underline">shot profile</a>.</p></section>')
+
+
 def ball_screen_card(t):
     """A team page's card: its coverage mix on ball screens against the league's, each big's own mix, points allowed."""
     got = _ball_screens()
@@ -2753,6 +2878,10 @@ def team_page(d, t):
         blocks.append(f'<section class="card" style="gap: 8px">{section_head("Since yesterday", "Projected wins, and why they moved")}'
                       f'<p style="font-size: 15px; color: {INK}"><span class="num">{mv["before"]:.1f} → {mv["after"]:.1f}</span> wins '
                       f'<span style="color: {MUTED}">({"+" if dw >= 0 else "−"}{abs(dw):.1f}): {e(mv["why"])}</span></p></section>')
+
+    sw = strengths_card(t)
+    if sw:
+        blocks.append(sw)
 
     # award candidates (today's snapshot)
     hist = d["hist"]
@@ -2885,7 +3014,7 @@ def team_page(d, t):
 
     # jump links: long team pages bury their lower cards, so a row up top links to each one (Since yesterday is
     # right under it and left out). Titles come from each card's h2, so a renamed card keeps working.
-    JUMP = {"Award candidates": "Awards", "Roster": "Roster", "Lineups": "Lineups", "Ball screens": "Ball screens",
+    JUMP = {"Strengths and weaknesses": "Strengths", "Award candidates": "Awards", "Roster": "Roster", "Lineups": "Lineups", "Ball screens": "Ball screens",
             "Draft picks it holds": "Picks", "How its style changed": "Style"}
     links = []
     for k, b in enumerate(blocks):
@@ -2919,7 +3048,7 @@ section[id^="s-"]{{scroll-margin-top:80px}}
 <div class="page"><div style="height: 6px; margin: -40px -24px 0; background: {c1}"></div><div style="height: 6px; margin: 0 -24px 30px; background: {c2}"></div><div class="wrap">
 {nav("teams")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="teams.html" style="color: {DIM}">Teams</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · games through {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Teams</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{share_button()}{team_jump(t, "Another team")}</div>
@@ -4463,7 +4592,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("teams.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a><a href="teams.html" role="menuitem">All teams</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -4758,7 +4887,7 @@ def main():
         pages.append((out.with_name("contracts.html"), accent_names(contracts_page(d))))
     if d.get("standings") is not None:
         pages.append((out.with_name("standings.html"), standings_page(d)))
-        pages.append((out.with_name("teams.html"), teams_page(d)))
+        pages.append((out.with_name("teams.html"), TEAMS_REDIRECT))     # the old hub (Dec 18): old links land on the standings
         _bsp = ball_screens_page(d)
         if _bsp:
             pages.append((out.with_name("ball-screens.html"), _bsp))

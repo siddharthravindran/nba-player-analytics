@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Team pages: Strengths and weaknesses** card up top: offense, defense and net rating ranks, then its four best and four
+  worst ranks across play types, shot zones, open shots allowed and the four factors (at most two of a kind; rare plays
+  and little-used zones left out). In the jump links as Strengths.
+- **Teams:** the hub is gone (it repeated the standings). Teams in the nav opens Standings; teams.html redirects there.
 - **Teams: Shot profile** (shots.html): where every team's shots come from (rim, paint, mid-range, corner three, above the
   break) by share, FG% and points per shot, and how open they are (nearest defender), offense and defense, sortable.
   The heatmap is now a shared component (heat_card).
