@@ -118,17 +118,42 @@ def evaluate(model, states):
                 calibration=cal.round(3))
 
 
+MODEL = ROOT / "data" / "win_prob_model.pkl"
+TRAIN = ["2022-23", "2023-24", "2024-25"]
+_PRE = {}
+
+
+def _pre(season):
+    if season not in _PRE:
+        _PRE[season] = _pregame(season)
+    return _PRE[season]
+
+
+def load_model():
+    """The fitted model, fitting and saving it first if it isn't on disk (about a minute)."""
+    import pickle
+    if not MODEL.exists():
+        pickle.dump(fit_model(load_states(TRAIN)), open(MODEL, "wb"))
+    return pickle.load(open(MODEL, "rb"))
+
+
+def _clock(p, t_left):
+    r = t_left - (4 - p) * 720
+    return f"Q{int(p)} {int(r // 60)}:{int(round(r % 60)) % 60:02d}"
+
+
 def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
-    """The stretch (at most max_sec of game clock) where win probability moved most: who it moved toward, when, the
-    run in points, and the home team's win probability before and after."""
-    from team_projection import load_games
+    """One game's story: the home team's win probability through regulation, the pregame chance, the winner's lowest
+    point, and the swing, the stretch (at most max_sec of game clock) where win probability moved most."""
     season = season or next(p.name for p in PBP.iterdir() if (p / f"{gid}.parquet").exists())
-    pre, games = _pregame(season)
-    st = game_states(pd.read_parquet(PBP / season / f"{gid}.parquet"), pre.get(gid, 0.0))
+    pre, games = _pre(season)
+    raw = pd.read_parquet(PBP / season / f"{gid}.parquet")
+    st = game_states(raw, pre.get(gid, 0.0))
+    ot = int(st["P"].max()) > 4
     st = st[st["P"] <= 4].reset_index(drop=True)
     wp = model.predict_proba(st[FEATURES])[:, 1]
-    t, best = st["T_LEFT"].to_numpy(), (0.0, 0, 0)
-    j0 = 0
+    t = st["T_LEFT"].to_numpy()
+    best, j0 = (0.0, 0, 0), 0
     for j in range(len(st)):                                   # window [i, j]: t[i] - t[j] <= max_sec
         while t[j0] - t[j] > max_sec:
             j0 += 1
@@ -138,13 +163,31 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
             best = (wp[j] - wp[i], i, j)
     dv, i, j = best
     g = games.loc[gid]
+    home_won = g.MARGIN > 0
     a, b = st.iloc[i], st.iloc[j]
-    run_h, run_a = int(b.scoreHome - a.scoreHome), int(b.scoreAway - a.scoreAway)
-    clock = lambda r: f"Q{int(r.P)} {int((r.T_LEFT - (4 - r.P) * 720) // 60)}:{int((r.T_LEFT - (4 - r.P) * 720) % 60):02d}"
-    team = g.HOME if dv > 0 else g.AWAY
-    return dict(game=gid, home=g.HOME, away=g.AWAY, final=f"{int(g.AWAY_PTS)}-{int(g.HOME_PTS)}", team=team,
-                run=f"{max(run_h, run_a) if dv else 0}-{min(run_h, run_a)}" if (run_h >= run_a) == (dv > 0) else f"{run_h}-{run_a}",
-                run_home=run_h, run_away=run_a, start=clock(a), end=clock(b),
-                wp_home_before=round(float(wp[i]), 3), wp_home_after=round(float(wp[j]), 3),
-                wp_team_before=round(float(wp[i] if dv > 0 else 1 - wp[i]), 3), wp_team_after=round(float(wp[j] if dv > 0 else 1 - wp[j]), 3),
-                curve=pd.DataFrame({"T_LEFT": t, "WP_HOME": wp, "MARGIN": st["MARGIN"]}))
+    rh, ra = int(b.scoreHome - a.scoreHome), int(b.scoreAway - a.scoreAway)
+    to_home = dv > 0
+    win_wp = wp if home_won else 1 - wp
+    keep = pd.DataFrame({"t": t, "wp": wp, "h": st["scoreHome"].astype(int), "a": st["scoreAway"].astype(int),
+                         "p": st["P"]}).drop_duplicates("t", keep="last")
+    if len(keep) > 260:                                        # enough points for a small chart
+        keep = keep.iloc[np.unique(np.linspace(0, len(keep) - 1, 260).astype(int))]
+    return dict(game=gid, date=g.DATE, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
+                ot=ot, winner=g.HOME if home_won else g.AWAY, loser=g.AWAY if home_won else g.HOME,
+                pre_home=float(wp[0]), pre_winner=float(win_wp[0]), low_winner=float(win_wp.min()),
+                team=g.HOME if to_home else g.AWAY, run_for=rh if to_home else ra, run_against=ra if to_home else rh,
+                start=_clock(a.P, a.T_LEFT), end=_clock(b.P, b.T_LEFT), t0=float(a.T_LEFT), t1=float(b.T_LEFT),
+                before=float(wp[i] if to_home else 1 - wp[i]), after=float(wp[j] if to_home else 1 - wp[j]),
+                curve=[[round(float(r.t), 1), round(float(r.wp), 3), int(r.h), int(r.a)] for r in keep.itertuples()])
+
+
+def stories(gids, season, model=None):
+    """swing() for several games; a game that fails is left out with a note."""
+    model = model or load_model()
+    out = []
+    for gid in gids:
+        try:
+            out.append(swing(model, gid, season))
+        except Exception as e:
+            print(f"win probability: {gid} skipped ({type(e).__name__}: {e})")
+    return out

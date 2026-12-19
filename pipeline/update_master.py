@@ -168,6 +168,7 @@ def extras():
                                                force_refresh=True),
     }
     jobs["lineups"] = lambda: lineups.refresh(GAME_DAY)
+    jobs["play-by-play"] = play_by_play             # before the site: the Last night page and team pages draw from it
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
     jobs["back up data/ to GitHub"] = backup_data    # last, so it carries today's snapshot
@@ -184,6 +185,14 @@ def extras():
     if failed:
         from health import notify
         notify("Nightly job: some steps failed", ", ".join(sorted(failed)) + " (see logs/update_master.log)")
+
+
+def play_by_play():
+    """Last night's play-by-play from NBA.com (only games not saved yet), for the win-probability charts."""
+    import pbp_backfill
+    failed = pbp_backfill.backfill(ACTIVE_SEASON)
+    if failed:
+        raise RuntimeError(f"{len(failed)} game(s) not fetched: {', '.join(failed[:5])}")
 
 
 def backup_data():

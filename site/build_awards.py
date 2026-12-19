@@ -2323,7 +2323,8 @@ def teams_subnav(here):
     """The link row on the Teams pages (hub, standings, ball screens), as the Skills pages have."""
     items = [("standings.html", "Projected standings", "standings"),
              ("ball-screens.html", "Ball-screen coverage", "ball-screens"),
-             ("play-types.html", "Play types", "play-types"), ("shots.html", "Shot profile", "shots")]
+             ("play-types.html", "Play types", "play-types"), ("shots.html", "Shot profile", "shots"),
+             ("last-night.html", "Last night", "last-night")]
     a = lambda h, t, on: (f'<a href="{h}"' + (' aria-current="page" class="on"' if on else "") + f'>{t}</a>')
     return (f'<div class="teamnav" role="navigation" aria-label="Teams" style="display: flex; flex-wrap: wrap; gap: 6px">'
             + "".join(a(h, t, k == here) for h, t, k in items) + "</div>"
@@ -2457,6 +2458,135 @@ def _pt_lead(pt):
     sub = (f"{tr['PPP']:.2f} points a play, ahead of every team. The {team_name(iso['TEAM'])} are best in isolation ({iso['PPP']:.2f}); "
            f"the {team_name(dtr['TEAM'])} give up the least on spot-ups ({dtr['PPP']:.2f}). Every team, every type of play, both ends.")
     return h, sub
+
+
+_NIGHT = None
+
+
+def _night():
+    """Win-probability stories: every game of the latest night with play-by-play, plus each team's latest game.
+    Returns (night_list, by_team) or None if the model or play-by-play isn't there."""
+    global _NIGHT
+    if _NIGHT is not None:
+        return _NIGHT or None
+    _NIGHT = False
+    try:
+        import win_prob as W
+        from team_projection import load_games
+        g = load_games(SEASON)
+        folder = W.PBP / SEASON
+        g = g[g["GAME_ID"].map(lambda x: (folder / f"{x}.parquet").exists())]
+        if g.empty:
+            return None
+        last = g[g["DATE"] == g["DATE"].max()]
+        latest = {}
+        for r in g.sort_values("DATE").itertuples():
+            latest[r.HOME] = r.GAME_ID
+            latest[r.AWAY] = r.GAME_ID
+        gids = list(dict.fromkeys(list(last["GAME_ID"]) + list(latest.values())))
+        got = {s["game"]: s for s in W.stories(gids, SEASON)}
+        night = sorted([got[x] for x in last["GAME_ID"] if x in got], key=lambda s: s["low_winner"])
+        _NIGHT = (night, {t: got[x] for t, x in latest.items() if x in got})
+    except Exception as ex:
+        print(f"last night not built ({type(ex).__name__}: {ex})")
+    return _NIGHT or None
+
+
+def _wpct(x):
+    return f"{min(99, max(1, int(round(x * 100))))}%"
+
+
+def game_card(s, link_teams=True):
+    """One game: final score, pregame chance, the win-probability chart with the swing marked, and the swing in words."""
+    import json
+    W_, L_ = team_name(s["winner"]), team_name(s["loser"])
+    wp_, lp_ = (s["home_pts"], s["away_pts"]) if s["winner"] == s["home"] else (s["away_pts"], s["home_pts"])
+    fav = s["home"] if s["pre_home"] >= 0.5 else s["away"]
+    fav_p = max(s["pre_home"], 1 - s["pre_home"])
+    tag = (f'<span style="font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #FBBF24; border: 1px solid rgba(251,191,36,0.4); '
+           f'border-radius: 999px; padding: 1px 8px">Upset</span>') if s["pre_winner"] < 0.35 else ""
+    # the chart: the home team's chance, top = home wins
+    X0, X1, Y0, Y1 = 62, 594, 10, 150
+    x = lambda t: X0 + (2880 - t) / 2880 * (X1 - X0)
+    y = lambda p: Y0 + (1 - p) * (Y1 - Y0)
+    pts = s["curve"]
+    path = " ".join(("M" if i == 0 else "L") + f"{x(t):.1f},{y(p):.1f}" for i, (t, p, _, _) in enumerate(pts))
+    sw = [q for q in pts if s["t1"] <= q[0] <= s["t0"]]
+    swp = " ".join(("M" if i == 0 else "L") + f"{x(t):.1f},{y(p):.1f}" for i, (t, p, _, _) in enumerate(sw))
+    qs = "".join(f'<line x1="{x(t):.1f}" x2="{x(t):.1f}" y1="{Y0}" y2="{Y1}" stroke="{LINE}" stroke-width="1"/>' for t in (2160, 1440, 720))
+    ql = "".join(f'<text x="{x(t - 360):.1f}" y="176" text-anchor="middle">Q{k}</text>' for k, t in enumerate((2880, 2160, 1440, 720), 1))
+    team = team_name(s["team"])
+    end = s["end"].split(" ", 1)[1] if s["end"].split(" ")[0] == s["start"].split(" ")[0] else s["end"]
+    run = (f'{s["run_for"]}–{s["run_against"]} {e(team)} run' if s["run_for"] > s["run_against"]
+           else f'{e(team)} stretch, outscored {s["run_for"]}–{s["run_against"]}')
+    label = (f'{W_} {wp_}, {L_} {lp_}. Win probability chart: the swing was a {s["run_for"]}-{s["run_against"]} {team} stretch from '
+             f'{s["start"]} to {s["end"]}, {_wpct(s["before"])} to {_wpct(s["after"])}.')
+    svg = (f'<svg class="wpc" viewBox="0 0 600 182" role="img" aria-label="{e(label)}" data-c="{e(json.dumps(pts, separators=(",", ":")))}" '
+           f'data-h="{s["home"]}" data-a="{s["away"]}" style="width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y">'
+           f'<rect x="{x(s["t0"]):.1f}" y="{Y0}" width="{max(2, x(s["t1"]) - x(s["t0"])):.1f}" height="{Y1 - Y0}" fill="rgba(110,168,255,0.12)"/>'
+           f'{qs}<line x1="{X0}" x2="{X1}" y1="{y(0.5):.1f}" y2="{y(0.5):.1f}" stroke="#3A3F4A" stroke-dasharray="3 4"/>'
+           f'<g fill="{DIM}" font-size="17" font-family="Inter, sans-serif">{ql}'
+           f'<text x="0" y="{Y0 + 14}">{s["home"]}</text><text x="0" y="{Y1}">{s["away"]}</text>'
+           f'<text x="0" y="{y(0.5) + 6:.1f}">50%</text></g>'
+           f'<path d="{path}" fill="none" stroke="{MUTED}" stroke-width="2.5" stroke-linejoin="round"/>'
+           f'<path d="{swp}" fill="none" stroke="#6EA8FF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>'
+           f'<g class="wph" style="display: none"><line y1="{Y0}" y2="{Y1}" stroke="{DIM}"/><circle r="6" fill="{INK}" stroke="#111318" stroke-width="2"/></g></svg>')
+    low = (f' The {e(W_)} were down to a {_wpct(s["low_winner"])} chance.' if s["low_winner"] < 0.25 else "")
+    ot = " The chart covers regulation; it went to overtime." if s["ot"] else ""
+    tl = (lambda t: f'<a href="{team_file(t)}" style="color: {MUTED}; text-decoration: underline">{e(team_name(t))}</a>') if link_teams else (lambda t: e(team_name(t)))
+    return (f'<article class="gcard" style="display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid {LINE}; '
+            f'border-radius: 12px; background: #111318; min-width: 0">'
+            f'<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap">'
+            f'<span style="font-size: 18px; font-weight: 600; color: {INK}">{e(W_)} <span class="num">{wp_}</span>, '
+            f'<span style="color: {MUTED}; font-weight: 500">{e(L_)} <span class="num">{lp_}</span></span>{" (OT)" if s["ot"] else ""}</span>{tag}</div>'
+            f'<div style="font-size: 13px; color: {MUTED}">{tl(s["away"])} at {tl(s["home"])} · before tip: {e(team_name(fav))} {_wpct(fav_p)}</div>'
+            f'{svg}<div class="wpcap" style="font-size: 12px; color: {DIM}; min-height: 16px">Hover or tap the chart for the score and chance at any point.</div>'
+            f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>The swing:</b> {run}, {s["start"]} to {end}: '
+            f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.'
+            f'<span style="color: {MUTED}">{low}{ot}</span></p></article>')
+
+
+GAME_JS = """<script>
+document.querySelectorAll('svg.wpc').forEach(function (sv) {
+  var c = JSON.parse(sv.dataset.c), h = sv.dataset.h, a = sv.dataset.a, hov = sv.querySelector('.wph'), cap = sv.parentNode.querySelector('.wpcap');
+  var X0 = 62, X1 = 594, Y0 = 10, Y1 = 150, base = cap.textContent;
+  function at(ev) {
+    var r = sv.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * 600, t = 2880 - (px - X0) / (X1 - X0) * 2880, b = c[0];
+    c.forEach(function (q) { if (Math.abs(q[0] - t) < Math.abs(b[0] - t)) b = q; });
+    var x = X0 + (2880 - b[0]) / 2880 * (X1 - X0), y = Y0 + (1 - b[1]) * (Y1 - Y0);
+    hov.style.display = ''; hov.querySelector('line').setAttribute('x1', x); hov.querySelector('line').setAttribute('x2', x);
+    hov.querySelector('circle').setAttribute('cx', x); hov.querySelector('circle').setAttribute('cy', y);
+    var p = Math.floor((2880 - b[0]) / 720) + 1, left = b[0] - (4 - Math.min(p, 4)) * 720; if (p > 4) { p = 4; left = 0; }
+    var lead = b[1] >= 0.5 ? h : a, pc = Math.min(99, Math.max(1, Math.round((b[1] >= 0.5 ? b[1] : 1 - b[1]) * 100)));
+    cap.textContent = 'Q' + p + ' ' + Math.floor(left / 60) + ':' + String(Math.round(left % 60) % 60).padStart(2, '0') + ' · ' + a + ' ' + b[3] + ', ' + h + ' ' + b[2] + ' · ' + lead + ' ' + pc + '% to win';
+  }
+  sv.addEventListener('pointermove', at); sv.addEventListener('pointerdown', at);
+  sv.addEventListener('pointerleave', function () { hov.style.display = 'none'; cap.textContent = base; });
+});
+</script>"""
+
+
+def last_night_page(d):
+    """Every game of the latest night: who was favored, the win-probability chart, and the stretch that swung it."""
+    n = _night()
+    if not n or not n[0]:
+        return None
+    night = n[0]
+    dt = night[0]["date"]
+    top = night[0]
+    if top["low_winner"] < 0.25:
+        h = f'The {team_name(top["winner"])} won after falling to a {_wpct(top["low_winner"])} chance against the {team_name(top["loser"])}'
+    else:
+        h = f"{len(night)} games, and the stretch that decided each"
+    sub = (f"Every game from {dt:%a}, {day(dt)}: the win probability through it from our own model, and the swing, the stretch of up to "
+           f"six minutes that moved the odds most. Biggest comebacks and upsets first.")
+    body = (f'<section style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px">'
+            + "".join(game_card(s) for s in night) + "</section>")
+    foot = ("Play-by-play from NBA.com. The model reads the score, time left, who has the ball, and how both teams had played "
+            "before tip. It learned from the 2022-23 to 2024-25 seasons and was checked on 2025-26, which it never saw: teams it gave "
+            "75% won 76% of the time. Overtime isn't charted.")
+    return _page_shell(d, "last-night", f"NBA Last Night: Win Probability for Every Game, {day(dt)}", h, sub, "last-night.html",
+                       "Last night", h, sub, body, foot)
 
 
 def play_types_page(d):
@@ -2940,6 +3070,13 @@ def team_page(d, t):
                       f'<p style="font-size: 15px; color: {INK}"><span class="num">{mv["before"]:.1f} → {mv["after"]:.1f}</span> wins '
                       f'<span style="color: {MUTED}">({"+" if dw >= 0 else "−"}{abs(dw):.1f}): {e(mv["why"])}</span></p></section>')
 
+    _n = _night()
+    if _n and t in _n[1]:
+        _g = _n[1][t]
+        _when = f"{_g['date']:%a}, {day(_g['date'])}. Win probability through the game, and the stretch that swung it"
+        blocks.append('<section class="card" style="gap: 12px">' + section_head("Last game", _when) + game_card(_g)
+                      + f'<p class="foot"><a href="last-night.html" style="text-decoration: underline">Every game of the latest night</a>.</p></section>')
+
     sw = strengths_card(t)
     if sw:
         blocks.append(sw)
@@ -3088,7 +3225,7 @@ def team_page(d, t):
 
     # jump links: long team pages bury their lower cards, so a row up top links to each one (Since yesterday is
     # right under it and left out). Titles come from each card's h2, so a renamed card keeps working.
-    JUMP = {"Strengths and weaknesses": "Strengths", "Award candidates": "Awards", "Roster": "Roster", "Lineups": "Lineups", "Ball screens": "Ball screens",
+    JUMP = {"Last game": "Last game", "Strengths and weaknesses": "Strengths", "Award candidates": "Awards", "Roster": "Roster", "Lineups": "Lineups", "Ball screens": "Ball screens",
             "Draft picks it holds": "Picks", "How its style changed": "Style"}
     links = []
     for k, b in enumerate(blocks):
@@ -4065,7 +4202,7 @@ at the odds of where it lands. A team gains when what it gets is worth more than
 it doesn't know that a rebuilding team cares more about picks, or that a contender needs a wing.</p>
 <p><span style="color: {INK}">Wins.</span> This season's projected wins with the players moved. A player who leaves hands his
 minutes to his old team's bench; one who arrives takes them from his new team's bench. It's a quick version of the
-<a href="standings.html" style="text-decoration: underline">standings</a> projection, and lands within about a win of it.</p>
+<a href="standings.html" style="text-decoration: underline">projected standings</a>, and lands within about a win of them.</p>
 <p><span style="color: {INK}">Salary.</span> Checked against the 2023 CBA: salary matching, cap room, the limits past each apron
 and teams' hard caps. Payroll after is this season's salaries once the trade is done, money owed to waived players included; the cap and the tax go by it. The aprons and hard caps also count bonuses a player isn't expected to earn. In a three-team trade, every team has to send something and deal with both of the others. When a trade doesn't work, “Make it work” lists the smallest changes that would pass. Trade exceptions count: one takes in a player whose salary fits in it, outside matching, if the team ends at or under the first apron.
 Not checked: trade bonuses, whether a player signed too recently to be traded, no-trade clauses, and roster spots.
@@ -4718,7 +4855,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a><a href="last-night.html" role="menuitem">Last night</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -5026,6 +5163,9 @@ def main():
         _shp = shots_page(d)
         if _shp:
             pages.append((out.with_name("shots.html"), _shp))
+        _lnp = last_night_page(d)
+        if _lnp:
+            pages.append((out.with_name("last-night.html"), _lnp))
     if d.get("trade") is not None:
         pages.append((out.with_name("trade.html"), trade_page(d)))
     if d.get("players") is not None:
@@ -5251,7 +5391,7 @@ def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
-            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
+            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings", "last-night.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
     if foot >= 0 and "foot-links" not in text[foot:]:            # the site's own links: a row of their own
@@ -5266,14 +5406,16 @@ def finish_page(path, text, site_dir):
         text = text[:foot] + signup() + "\n" + text[foot:]
     # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
     # first screen belongs to the verdict)
-    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html"}
+    if (path.parent.name in ("players", "skills") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html", "last-night.html"}
             or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
         hd = text.find("</header>")
         if hd >= 0:
             hd += len("</header>")
-            hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html") or path.name in {team_file(t) for t in _ALL_TEAMS}
+            hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html", "last-night.html") or path.name in {team_file(t) for t in _ALL_TEAMS}
                     else "trades" if path.name == "contracts.html" else "awards")
             text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]
+    if 'class="wpc"' in text and "svg.wpc" not in text:
+        text = text.replace("</body>", GAME_JS + "\n</body>", 1)
     if 'class="share-btn"' in text and "querySelectorAll('.share-btn')" not in text:
         text = text.replace("</body>", SHARE_JS + "\n</body>", 1)
     if path.parent != site_dir:
@@ -5303,7 +5445,7 @@ def accent_names(text):
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
-    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"), out.with_name("play-types.html"), out.with_name("shots.html"),
+    rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"), out.with_name("play-types.html"), out.with_name("shots.html"), out.with_name("last-night.html"),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
                                                        out.with_name("players.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),

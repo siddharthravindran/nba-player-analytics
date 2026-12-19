@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **New: Last night.** Every game from the latest night, comebacks and upsets first: the final score, who was favored at tip, a win-probability chart (hover or tap for the score and chance at any moment), and the swing, the stretch of up to six minutes that moved the odds most. Each team page now opens with its last game the same way. The win-probability model is our own, built from NBA.com play-by-play (score, time left, who has the ball, each team's form before tip), trained on 2022-23 to 2024-25 and checked on 2025-26: teams it gave 75% won 76% of the time.
 - **Skill pages: find any player, or show everyone who qualifies.** A search box and "Show all" above each ranking (the top 25 still show first), and the # column now follows the sort.
 - **Projection moves read the right way round.** A team that rose after a win with two players newly out now says "won, despite X and Y out", instead of listing the injuries as if they were why it rose.
 - **"Standings projection" is now "Projected standings"** everywhere (nav, page title, headings).
