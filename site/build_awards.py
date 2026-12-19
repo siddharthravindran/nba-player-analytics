@@ -2475,7 +2475,7 @@ def _night():
         import pickle
         import win_prob as W
         from team_projection import load_games
-        g = load_games(SEASON)
+        g = W._pre(SEASON)[1].reset_index()                 # standings games plus the NBA Cup final
         folder = W.PBP / SEASON
         g = g[g["GAME_ID"].map(lambda x: (folder / f"{x}.parquet").exists())].sort_values("DATE")
         if g.empty:
@@ -2526,6 +2526,8 @@ def game_card(s, link_teams=True):
     wp_, lp_ = (s["home_pts"], s["away_pts"]) if s["winner"] == s["home"] else (s["away_pts"], s["home_pts"])
     fav = s["home"] if s["pre_home"] >= 0.5 else s["away"]
     fav_p = max(s["pre_home"], 1 - s["pre_home"])
+    cup = (f'<span style="font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #6EA8FF; border: 1px solid rgba(110,168,255,0.45); '
+           f'border-radius: 999px; padding: 1px 8px">{e(s["label"])}</span>') if s.get("label") else ""
     tag = (f'<span style="font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #FBBF24; border: 1px solid rgba(251,191,36,0.4); '
            f'border-radius: 999px; padding: 1px 8px">Upset</span>') if s["pre_winner"] < 0.35 else ""
     # the chart: the home team's chance, top = home wins
@@ -2561,8 +2563,8 @@ def game_card(s, link_teams=True):
             f'border-radius: 12px; background: #111318; min-width: 0">'
             f'<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap">'
             f'<span style="font-size: 18px; font-weight: 600; color: {INK}">{e(W_)} <span class="num">{wp_}</span>, '
-            f'<span style="color: {MUTED}; font-weight: 500">{e(L_)} <span class="num">{lp_}</span></span>{" (OT)" if s["ot"] else ""}</span>{tag}</div>'
-            f'<div style="font-size: 13px; color: {MUTED}">{tl(s["away"])} at {tl(s["home"])} · before tip: {e(team_name(fav))} {_wpct(fav_p)}</div>'
+            f'<span style="color: {MUTED}; font-weight: 500">{e(L_)} <span class="num">{lp_}</span></span>{" (OT)" if s["ot"] else ""}</span><span style="display: flex; gap: 6px">{cup}{tag}</span></div>'
+            f'<div style="font-size: 13px; color: {MUTED}">{tl(s["away"])} {"vs." if s.get("city") else "at"} {tl(s["home"])}{(" in " + e(s["city"])) if s.get("city") else ""} · before tip: {e(team_name(fav))} {_wpct(fav_p)}</div>'
             f'{svg}<div class="wpcap" style="font-size: 12px; color: {DIM}; min-height: 16px">Hover or tap the chart for the score and chance at any point.</div>'
             f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>The swing:</b> {run}, {s["start"]} to {end}: '
             f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.'
@@ -2626,8 +2628,9 @@ def night_page(d, dt, latest=False):
     if latest:
         return _page_shell(d, "latest-games", f"NBA Latest Games: Win Probability for Every Game, {day(dt)}", h, sub, "latest-games.html",
                            "Latest games", h, sub, body, foot)
-    return _page_shell(d, "latest-games", f"NBA Games, {dt:%B} {dt.day}, {dt.year}: Win Probability and Swings", h, sub, night_file(dt),
-                       f"Games of {dt:%b} {dt.day}", h, sub, body, foot)
+    page_ = _page_shell(d, "latest-games", f"NBA Games, {dt:%B} {dt.day}, {dt.year}: Win Probability and Swings", h, sub, night_file(dt),
+                        f"Games of {dt:%b} {dt.day}", h, sub, body, foot)
+    return page_.replace(f"Games of {dt:%b} {dt.day} · {SEASON} · games through {day(d['today'])}", f"Games of {dt:%a}, {dt:%b} {dt.day} · {SEASON}", 1)
 
 
 LAST_NIGHT_REDIRECT = """<!doctype html>
@@ -3582,7 +3585,8 @@ def contracts_page(d):
     cols = "30px minmax(0, 1fr) 40px 40px 108px 108px 80px 80px 80px"
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
             f'<span role="columnheader">Player</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
-            for h in ("Age", "Years", "Paid / yr", "Worth / yr", "Worth", "Owed", "Value")) + "</div>")
+            for h in ("Age", "Years", '<span title="This season → the average per season after it">Paid / yr</span>',
+                      '<span title="This season → the average per season after it">Worth / yr</span>', "Worth", "Owed", "Value")) + "</div>")
     rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)          # money()'s precision
     cy = d.get("contract_years")
     pay = {} if cy is None else {n: g.sort_values("SEASON") for n, g in cy[cy["SEASON"] >= SEASON].groupby(cy["Player"].map(A.norm_name))}
@@ -3666,8 +3670,8 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
 </header>
 <section class="grid2">
-<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season")}{tbl(best, "Best contracts", cls="tct tcard")}</div>
-<div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season")}{tbl(worst, "Worst contracts", cls="tct tcard")}</div>
+<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it")}{tbl(best, "Best contracts", cls="tct tcard")}</div>
+<div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it")}{tbl(worst, "Worst contracts", cls="tct tcard")}</div>
 </section>
 <section class="card" id="every" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">

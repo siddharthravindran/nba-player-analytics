@@ -33,8 +33,24 @@ def _secs(clock):
     return int(m.group(1)) * 60 + float(m.group(2)) if m else np.nan
 
 
+def extra_games(season):
+    """Games outside the standings that still belong on the site: the NBA Cup final (game IDs 006...), on a neutral
+    court. GAME_ID, DATE, HOME, AWAY (as NBA.com lists them), LABEL, CITY. Scores come from the play-by-play."""
+    try:
+        from team_projection import _schedule
+        x = _schedule(season)
+        x = x[x["gameId"].astype(str).str.startswith("006") & (x["gameStatus"] == 3)]
+    except Exception as e:
+        print(f"win probability: NBA Cup games not read ({type(e).__name__}: {e})")
+        return pd.DataFrame(columns=["GAME_ID", "DATE", "HOME", "AWAY", "LABEL", "CITY"])
+    return pd.DataFrame([dict(GAME_ID=str(r.gameId), DATE=pd.Timestamp(str(r.gameDateEst)[:10]), AWAY=r.gameCode.split("/")[1][:3],
+                              HOME=r.gameCode.split("/")[1][3:6], LABEL="NBA Cup final", CITY=r.arenaCity) for r in x.itertuples()],
+                        columns=["GAME_ID", "DATE", "HOME", "AWAY", "LABEL", "CITY"])
+
+
 def _pregame(season):
-    """Each game's pregame edge for the home team: (home avg margin - away avg margin) so far, shrunk."""
+    """Each game's pregame edge for the home team: (home avg margin - away avg margin) so far, shrunk. Also returns
+    the games (standings games plus any NBA Cup final with play-by-play saved) indexed by GAME_ID."""
     from team_projection import load_games
     g = load_games(season).sort_values("DATE")
     tot, n, out = {}, {}, {}
@@ -45,6 +61,23 @@ def _pregame(season):
         for t, m in ((r.HOME, r.MARGIN), (r.AWAY, -r.MARGIN)):
             tot[t] = tot.get(t, 0.0) + m
             n[t] = n.get(t, 0) + 1
+    rows = []
+    for r in extra_games(season).itertuples():
+        f = PBP / season / f"{r.GAME_ID}.parquet"
+        if not f.exists():
+            continue
+        sc = pd.read_parquet(f)[["scoreHome", "scoreAway"]].replace("", np.nan).dropna().astype(int).iloc[-1]
+        before = g[g["DATE"] < r.DATE]
+        edge = lambda t: (before.loc[before["HOME"] == t, "MARGIN"].sum() - before.loc[before["AWAY"] == t, "MARGIN"].sum()) / (
+            (before["HOME"] == t).sum() + (before["AWAY"] == t).sum() + SHRINK_GAMES)
+        out[r.GAME_ID] = edge(r.HOME) - edge(r.AWAY)
+        rows.append(dict(GAME_ID=r.GAME_ID, DATE=r.DATE, HOME=r.HOME, AWAY=r.AWAY, HOME_PTS=int(sc.scoreHome), AWAY_PTS=int(sc.scoreAway),
+                         MARGIN=int(sc.scoreHome - sc.scoreAway), LABEL=r.LABEL, CITY=r.CITY))
+    if rows:
+        g = pd.concat([g, pd.DataFrame(rows)], ignore_index=True).sort_values("DATE")
+    for c in ("LABEL", "CITY"):
+        if c not in g.columns:
+            g[c] = None
     return out, g.set_index("GAME_ID")
 
 
@@ -119,7 +152,7 @@ def evaluate(model, states):
 
 
 MODEL = ROOT / "data" / "win_prob_model.pkl"
-STORY_VERSION = 2          # bump when swing() changes, so the site's saved stories are rebuilt
+STORY_VERSION = 3          # bump when swing() changes, so the site's saved stories are rebuilt
 TRAIN = ["2022-23", "2023-24", "2024-25"]
 _PRE = {}
 
@@ -153,6 +186,12 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
     ot = int(st["P"].max()) > 4
     st = st[st["P"] <= 4].reset_index(drop=True)
     wp = model.predict_proba(st[FEATURES])[:, 1]
+    neutral = isinstance(games.at[gid, "CITY"], str)
+    if neutral:                                                # no home court: average the game seen from both benches
+        flip = st[FEATURES].copy()
+        for c in ("MARGIN", "POSS", "PRE", "MARGIN_PER_T"):
+            flip[c] = -flip[c]
+        wp = (wp + 1 - model.predict_proba(flip)[:, 1]) / 2
     t = st["T_LEFT"].to_numpy()
     if not ot:                                                 # at the final buzzer the result is known
         wp[t <= 0] = 1.0 if games.at[gid, "MARGIN"] > 0 else 0.0
@@ -175,7 +214,7 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
                          "p": st["P"]}).drop_duplicates("t", keep="last")
     if len(keep) > 260:                                        # enough points for a small chart
         keep = keep.iloc[np.unique(np.linspace(0, len(keep) - 1, 260).astype(int))]
-    return dict(game=gid, date=g.DATE, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
+    return dict(game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
                 ot=ot, winner=g.HOME if home_won else g.AWAY, loser=g.AWAY if home_won else g.HOME,
                 pre_home=float(wp[0]), pre_winner=float(win_wp[0]), low_winner=float(win_wp.min()),
                 team=g.HOME if to_home else g.AWAY, run_for=rh if to_home else ra, run_against=ra if to_home else rh,

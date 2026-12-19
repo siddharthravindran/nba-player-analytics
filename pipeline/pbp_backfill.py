@@ -43,7 +43,9 @@ def backfill(season):
     games = load_games(season)
     folder = OUT / season
     folder.mkdir(parents=True, exist_ok=True)
-    todo = [g for g in games["GAME_ID"] if not (folder / f"{g}.parquet").exists()]
+    from win_prob import extra_games                       # the NBA Cup final: outside the standings' game log
+    ids = list(games["GAME_ID"]) + list(extra_games(season)["GAME_ID"])
+    todo = [g for g in ids if not (folder / f"{g}.parquet").exists()]
     print(f"{season}: {len(games)} games, {len(todo)} to fetch", flush=True)
     failed = []
     for i, gid in enumerate(todo, 1):

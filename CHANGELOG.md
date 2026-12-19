@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Skill pages: the heading says what's on screen** ("All 311", or "1 of 311 match 'davis'") when you search or show all.
+- **Contracts: Paid / yr and Worth / yr are defined under each table's heading** (this season → the average per season after it), not only in the notes below.
+- **Latest games: the NBA Cup final gets its night** (Dec 11, Celtics–Spurs), tagged and charted with no home-court edge; it still counts in no standings or season stats. Each past night's page now shows only its own date up top.
 - **Coach of the Year records now count the latest night.** The table, its pace line and the nightly odds were one game behind (Memphis showed 19–9, not 19–10).
 - **Latest games: a "How to read it" line** (which way the line runs, why a strong team can stay favored while trailing, what counts as an upset and how games are ordered), and the final buzzer now reads 100% instead of topping out at 94–99%.
 - **Standings moves say "now out N more games"** instead of "out N games", so a new absence doesn't read as games already missed.

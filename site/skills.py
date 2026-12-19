@@ -259,13 +259,19 @@ function renumber(t) {          // rank follows the sort; ties share a rank; the
 }
 document.querySelectorAll('.skctl').forEach((c) => {
   const t = c.nextElementSibling, box = c.querySelector('.skfind'), all = c.querySelector('.skall'), none = t.nextElementSibling;
+  const h2 = c.previousElementSibling && c.previousElementSibling.querySelector('h2'), base = h2 ? h2.textContent : '';
+  const total = t.querySelectorAll('.trow.body').length;
+  let n = 0;
+  const head = () => { if (!h2) return; const q = box.value.trim();      // the heading says what's on screen
+    h2.textContent = q ? (n + ' of ' + total + ' match “' + q + '”') : t.classList.contains('collapsed') ? base : 'All ' + total; };
   if (all) all.addEventListener('click', () => { const open = t.classList.toggle('collapsed');
-    all.textContent = open ? 'Show all ' + all.dataset.n : 'Show the top ' + SHOW; });
+    all.textContent = open ? 'Show all ' + all.dataset.n : 'Show the top ' + SHOW; head(); });
   box.addEventListener('input', () => {
-    const q = fold(box.value.trim()); let n = 0;
+    const q = fold(box.value.trim()); n = 0;
     t.classList.toggle('finding', !!q);
     t.querySelectorAll('.trow.body').forEach((r) => { const hit = !!q && fold(r.children[1].textContent).includes(q); r.classList.toggle('hit', hit); n += hit; });
     none.hidden = !q || n > 0;
+    head();
   });
 });
 document.querySelectorAll('.tbl.sortable').forEach((t) => {
