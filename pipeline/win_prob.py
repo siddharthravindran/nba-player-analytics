@@ -1,0 +1,150 @@
+"""Win probability from NBA.com play-by-play, and the stretch of each game that swung it most.
+
+    from win_prob import *
+    states = load_states(["2022-23", "2023-24", "2024-25"])    # one row per play: game state + whether home won
+    model = fit_model(states)                                     # gradient-boosted, monotone in the margin
+    evaluate(model, load_states(["2025-26"]))                     # held-out log loss, Brier, calibration by bin
+    swing(model, "0022600386")                                    # that game's biggest swing: who, when, the run, WP before/after
+
+Our own model (not ESPN's): the state at each play is time left, the home team's margin, who has the ball, and a
+pregame edge from both teams' point differential in the season's earlier games (shrunk toward even, plus home court).
+Play-by-play comes from pipeline/pbp_backfill.py (data/pbp/<season>/<GAME_ID>.parquet).
+"""
+import re
+import sys
+import warnings
+from pathlib import Path
+
+warnings.filterwarnings("ignore")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / x) for x in ("", "awards", "pipeline", "ratings", "salary", "site", "team")]
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+PBP = ROOT / "data" / "pbp"
+SHRINK_GAMES = 10          # pregame edge: a team's average margin so far, shrunk as if it had also played this many even games
+SWING_MAX_SEC = 6 * 60     # the swing: the biggest move in win probability over at most this much game clock
+FEATURES = ["T_LEFT", "MARGIN", "POSS", "PRE", "MARGIN_PER_T"]
+
+
+def _secs(clock):
+    m = re.match(r"PT(\d+)M([\d.]+)S", clock or "")
+    return int(m.group(1)) * 60 + float(m.group(2)) if m else np.nan
+
+
+def _pregame(season):
+    """Each game's pregame edge for the home team: (home avg margin - away avg margin) so far, shrunk."""
+    from team_projection import load_games
+    g = load_games(season).sort_values("DATE")
+    tot, n, out = {}, {}, {}
+    for r in g.itertuples():
+        h = tot.get(r.HOME, 0.0) / (n.get(r.HOME, 0) + SHRINK_GAMES)
+        a = tot.get(r.AWAY, 0.0) / (n.get(r.AWAY, 0) + SHRINK_GAMES)
+        out[r.GAME_ID] = h - a
+        for t, m in ((r.HOME, r.MARGIN), (r.AWAY, -r.MARGIN)):
+            tot[t] = tot.get(t, 0.0) + m
+            n[t] = n.get(t, 0) + 1
+    return out, g.set_index("GAME_ID")
+
+
+def game_states(d, pre=0.0):
+    """One game's plays as states: T_LEFT (seconds of regulation left; overtime counts down its own 5 minutes),
+    MARGIN (home minus away, after the play), POSS (+1 home ball, -1 away, 0 unclear), PRE, plus labels to show."""
+    d = d.copy()
+    d["P"] = d["period"].astype(int)
+    sec = d["clock"].map(_secs)
+    d["T_LEFT"] = np.where(d["P"] <= 4, (4 - d["P"]) * 720 + sec, sec)
+    for c in ("scoreHome", "scoreAway"):
+        d[c] = pd.to_numeric(d[c].replace("", np.nan), errors="coerce")
+    d[["scoreHome", "scoreAway"]] = d[["scoreHome", "scoreAway"]].ffill().fillna(0)
+    d["MARGIN"] = d["scoreHome"] - d["scoreAway"]
+    side = d["location"].map({"h": 1, "v": -1}).fillna(0).to_numpy()
+    kind, desc = d["actionType"].to_numpy(), d["description"].fillna("").to_numpy()
+    poss, cur = np.zeros(len(d)), 0
+    for i in range(len(d)):
+        k, s = kind[i], side[i]
+        if s:
+            if k == "Made Shot" or k == "Turnover":
+                cur = -s
+            elif k == "Rebound":
+                cur = s
+            elif k == "Free Throw":
+                m = re.search(r"(\d) of (\d)", desc[i])
+                if m and m.group(1) == m.group(2) and not desc[i].startswith("MISS"):
+                    cur = -s
+            elif k in ("Missed Shot", "Jump Ball"):
+                cur = s if k == "Missed Shot" else cur
+        if k == "period":
+            cur = 0
+        poss[i] = cur
+    d["POSS"] = poss
+    d["PRE"] = pre
+    d["MARGIN_PER_T"] = d["MARGIN"] / np.sqrt(d["T_LEFT"].clip(lower=0) + 30)
+    return d
+
+
+def load_states(seasons, every=1):
+    rows = []
+    for s in seasons:
+        pre, games = _pregame(s)
+        for f in sorted((PBP / s).glob("*.parquet")):
+            gid = f.stem
+            if gid not in games.index:
+                continue
+            st = game_states(pd.read_parquet(f), pre.get(gid, 0.0))
+            st = st[st["P"] <= 4].iloc[::every]                 # regulation states (overtime is close to a coin flip)
+            st = st.assign(GAME_ID=gid, SEASON=s, HOME_WON=int(games.at[gid, "MARGIN"] > 0))
+            rows.append(st[["GAME_ID", "SEASON", "T_LEFT", "MARGIN", "POSS", "PRE", "MARGIN_PER_T", "HOME_WON"]])
+    return pd.concat(rows, ignore_index=True).dropna(subset=["T_LEFT"])
+
+
+def fit_model(states):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    m = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05, max_leaf_nodes=31, min_samples_leaf=200,
+                                       monotonic_cst=[0, 1, 1, 1, 1], random_state=0)
+    return m.fit(states[FEATURES], states["HOME_WON"])
+
+
+def evaluate(model, states):
+    from sklearn.metrics import brier_score_loss, log_loss
+    p = model.predict_proba(states[FEATURES])[:, 1]
+    y = states["HOME_WON"].to_numpy()
+    bins = pd.cut(p, np.linspace(0, 1, 11), include_lowest=True)
+    cal = pd.DataFrame({"pred": p, "won": y}).groupby(bins, observed=True).agg(pred=("pred", "mean"), won=("won", "mean"), n=("won", "size"))
+    late = states["T_LEFT"].to_numpy() <= 300
+    return dict(log_loss=log_loss(y, p), brier=brier_score_loss(y, p),
+                brier_last5=brier_score_loss(y[late], p[late]), start_auc_proxy=float(np.mean((p[states["T_LEFT"] >= 2870] > .5) == y[states["T_LEFT"] >= 2870])),
+                calibration=cal.round(3))
+
+
+def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
+    """The stretch (at most max_sec of game clock) where win probability moved most: who it moved toward, when, the
+    run in points, and the home team's win probability before and after."""
+    from team_projection import load_games
+    season = season or next(p.name for p in PBP.iterdir() if (p / f"{gid}.parquet").exists())
+    pre, games = _pregame(season)
+    st = game_states(pd.read_parquet(PBP / season / f"{gid}.parquet"), pre.get(gid, 0.0))
+    st = st[st["P"] <= 4].reset_index(drop=True)
+    wp = model.predict_proba(st[FEATURES])[:, 1]
+    t, best = st["T_LEFT"].to_numpy(), (0.0, 0, 0)
+    j0 = 0
+    for j in range(len(st)):                                   # window [i, j]: t[i] - t[j] <= max_sec
+        while t[j0] - t[j] > max_sec:
+            j0 += 1
+        seg = wp[j0:j + 1]
+        i = j0 + (int(np.argmin(seg)) if wp[j] - seg.min() > seg.max() - wp[j] else int(np.argmax(seg)))
+        if abs(wp[j] - wp[i]) > abs(best[0]):
+            best = (wp[j] - wp[i], i, j)
+    dv, i, j = best
+    g = games.loc[gid]
+    a, b = st.iloc[i], st.iloc[j]
+    run_h, run_a = int(b.scoreHome - a.scoreHome), int(b.scoreAway - a.scoreAway)
+    clock = lambda r: f"Q{int(r.P)} {int((r.T_LEFT - (4 - r.P) * 720) // 60)}:{int((r.T_LEFT - (4 - r.P) * 720) % 60):02d}"
+    team = g.HOME if dv > 0 else g.AWAY
+    return dict(game=gid, home=g.HOME, away=g.AWAY, final=f"{int(g.AWAY_PTS)}-{int(g.HOME_PTS)}", team=team,
+                run=f"{max(run_h, run_a) if dv else 0}-{min(run_h, run_a)}" if (run_h >= run_a) == (dv > 0) else f"{run_h}-{run_a}",
+                run_home=run_h, run_away=run_a, start=clock(a), end=clock(b),
+                wp_home_before=round(float(wp[i]), 3), wp_home_after=round(float(wp[j]), 3),
+                wp_team_before=round(float(wp[i] if dv > 0 else 1 - wp[i]), 3), wp_team_after=round(float(wp[j] if dv > 0 else 1 - wp[j]), 3),
+                curve=pd.DataFrame({"T_LEFT": t, "WP_HOME": wp, "MARGIN": st["MARGIN"]}))

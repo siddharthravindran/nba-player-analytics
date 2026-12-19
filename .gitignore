@@ -39,3 +39,4 @@ data/preview/
 # play-by-play backfill and Wikipedia page cache: rebuilt by their scripts
 data/pbp/
 data/wiki_transactions/
+data/win_prob_model.pkl
