@@ -119,6 +119,7 @@ def evaluate(model, states):
 
 
 MODEL = ROOT / "data" / "win_prob_model.pkl"
+STORY_VERSION = 2          # bump when swing() changes, so the site's saved stories are rebuilt
 TRAIN = ["2022-23", "2023-24", "2024-25"]
 _PRE = {}
 
@@ -153,6 +154,8 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
     st = st[st["P"] <= 4].reset_index(drop=True)
     wp = model.predict_proba(st[FEATURES])[:, 1]
     t = st["T_LEFT"].to_numpy()
+    if not ot:                                                 # at the final buzzer the result is known
+        wp[t <= 0] = 1.0 if games.at[gid, "MARGIN"] > 0 else 0.0
     best, j0 = (0.0, 0, 0), 0
     for j in range(len(st)):                                   # window [i, j]: t[i] - t[j] <= max_sec
         while t[j0] - t[j] > max_sec:

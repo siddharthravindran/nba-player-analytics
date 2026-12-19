@@ -2161,7 +2161,7 @@ AWARD_ABSENCES = DATA_DIR / "award_absences.parquet"
 INJURIES_FROM = "2026-12-09"        # the first snapshot to count the injury report and keep this season's B-Ref stats; earlier days don't
 
 
-def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, injuries=True, bbref=True):
+def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, injuries=True, bbref=True, date=None):
     """Every player's chance in every award race today, long format: AWARD, Player, TEAM, GP, CHANCE, RANK.
 
     Measured the way the history is (_for_history). injuries=True (from INJURIES_FROM on) counts today's injury
@@ -2230,7 +2230,10 @@ def award_snapshot(df_master, rating_model, season="2026-27", penalties=None, in
     out.append(groups)
     coy_pen = None
     try:                                                  # team-level and its own data: never let it sink the rest
-        coy, coy_pen = coy_snapshot(df_master, rating_model, season, penalty=pen.get("Coach of the Year"))
+        # records through the night this snapshot covers: stats_asof counts games before its day (Dec 19: the 11:30pm
+        # run passed no day, so "today" left that night's games out and records ran a game behind)
+        thru = pd.Timestamp(date).normalize() + pd.Timedelta(days=1) if date is not None else None
+        coy, coy_pen = coy_snapshot(df_master, rating_model, season, day=thru, penalty=pen.get("Coach of the Year"))
         out.append(coy)
     except Exception as e:
         print(f"⚠️ Coach of the Year left out of the snapshot ({type(e).__name__}: {e})")
@@ -2272,7 +2275,7 @@ def race_snapshot(race, df_master, rating_model, season="2026-27", penalty=None,
 def save_award_snapshot(df_master, rating_model, date=None, season="2026-27", penalties=None, path=AWARD_HISTORY):
     """Add today's (or `date`'s) award chances to data/award_history.parquet, replacing that date if it's there."""
     date = pd.Timestamp(date or pd.Timestamp.today()).normalize()
-    snap = award_snapshot(df_master, rating_model, season, penalties)
+    snap = award_snapshot(df_master, rating_model, season, penalties, date=date)
     used = snap.attrs.get("absences", {})
     snap = snap.assign(DATE=date)
     pens = snap.attrs.get("penalties")

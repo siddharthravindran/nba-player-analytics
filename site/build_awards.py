@@ -143,7 +143,7 @@ def gather():
         print(f"⚠️ style changes left out ({type(ex).__name__}: {ex})")
     expect = _quiet(C.fetch_win_totals)                                # preseason betting lines: what voters judge against
     coy_v = _quiet(C.fit_coy_model, tstats, co, votes, verbose=False, expectations=expect)
-    asof = C.stats_asof(tstats, SEASON, today)                          # the same records the chart's last day used
+    asof = C.stats_asof(tstats, SEASON, today + pd.Timedelta(days=1))   # records through `today` (games before the next day)
     by_season = star_v.check.groupby("SEASON", as_index=False)[["RIGHT_OF_12", "TOP_SCORERS", "TOP_RATING"]].sum()
     star_v.check = by_season.rename(columns={"RIGHT_OF_12": "RIGHT_OF_24", "TOP_SCORERS": "BY_POINTS", "TOP_RATING": "BY_RATING"})
     models = dict(mvp=_quiet(A.fit_mvp_model, df, model, verbose=False), roy=_quiet(A.fit_roy_model, df, model, verbose=False),
@@ -2480,13 +2480,13 @@ def _night():
         g = g[g["GAME_ID"].map(lambda x: (folder / f"{x}.parquet").exists())].sort_values("DATE")
         if g.empty:
             return None
-        stamp = W.MODEL.stat().st_mtime if W.MODEL.exists() else None
+        stamp = (W.MODEL.stat().st_mtime, W.STORY_VERSION) if W.MODEL.exists() else None
         cache = pickle.load(open(WP_CACHE, "rb")) if WP_CACHE.exists() else {}
         got = cache.get("stories", {}) if cache.get("model") == stamp and stamp else {}
         need = [x for x in g["GAME_ID"] if x not in got]
         if need:
             got.update({s_["game"]: s_ for s_ in W.stories(need, SEASON)})
-            stamp = W.MODEL.stat().st_mtime
+            stamp = (W.MODEL.stat().st_mtime, W.STORY_VERSION)
             pickle.dump({"model": stamp, "stories": got}, open(WP_CACHE, "wb"))
         nights = {}
         for dt, x in g.groupby("DATE", sort=True):
@@ -2508,6 +2508,8 @@ def night_file(dt):
 
 
 def _wpct(x):
+    if x >= 0.9995 or x <= 0.0005:                    # only at the final buzzer
+        return "100%" if x > 0.5 else "0%"
     return f"{min(99, max(1, int(round(x * 100))))}%"
 
 
@@ -2578,7 +2580,7 @@ document.querySelectorAll('svg.wpc').forEach(function (sv) {
     hov.style.display = ''; hov.querySelector('line').setAttribute('x1', x); hov.querySelector('line').setAttribute('x2', x);
     hov.querySelector('circle').setAttribute('cx', x); hov.querySelector('circle').setAttribute('cy', y);
     var p = Math.floor((2880 - b[0]) / 720) + 1, left = b[0] - (4 - Math.min(p, 4)) * 720; if (p > 4) { p = 4; left = 0; }
-    var lead = b[1] >= 0.5 ? h : a, pc = Math.min(99, Math.max(1, Math.round((b[1] >= 0.5 ? b[1] : 1 - b[1]) * 100)));
+    var lead = b[1] >= 0.5 ? h : a, pw = b[1] >= 0.5 ? b[1] : 1 - b[1], pc = pw > 0.9995 ? 100 : Math.min(99, Math.max(1, Math.round(pw * 100)));
     cap.textContent = 'Q' + p + ' ' + Math.floor(left / 60) + ':' + String(Math.round(left % 60) % 60).padStart(2, '0') + ' · ' + a + ' ' + b[3] + ', ' + h + ' ' + b[2] + ' · ' + lead + ' ' + pc + '% to win';
   }
   sv.addEventListener('pointermove', at); sv.addEventListener('pointerdown', at);
@@ -2612,7 +2614,11 @@ def night_page(d, dt, latest=False):
            f'<select class="nightpick" style="font: inherit; color: {INK}; background: #111318; border: 1px solid {LINE}; border-radius: 8px; padding: 5px 8px">{opts}</select></label>{nxt}</nav>'
            '<script>document.querySelector(".nightpick").onchange = function () { '
            'location.href = (location.pathname.indexOf("/games/") >= 0 ? "../" : "") + this.value; };</script>')
-    body = (bar + f'<section style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px">'
+    how = (f'<p style="font-size: 13px; line-height: 1.55; color: {MUTED}; max-width: 860px; margin: 0"><b style="color: {INK}">How to read it:</b> '
+           "the line rises when the home team (the top label) is more likely to win, and the blue stretch is the swing. Before tip, "
+           "the chance comes from how both teams have played so far, so a strong team can stay the favorite while trailing early. "
+           "Upset: the winner had under a 35% chance at tip. Games are ordered by how low the winner’s chance fell.</p>")
+    body = (bar + how + f'<section style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px">'
             + "".join(game_card(s) for s in night) + "</section>")
     foot = ("Play-by-play from NBA.com. The model reads the score, time left, who has the ball, and how both teams had played "
             "before tip. It learned from the 2022-23 to 2024-25 seasons and was checked on 2025-26, which it never saw: teams it gave "
@@ -3911,7 +3917,7 @@ def what_changed(df, d):
                     for n, g in ab_now.items():
                         if where.get(n) == t and n not in ab_then:
                             left_t = 82 - int(b.at[t, "W"] + b.at[t, "L"])
-                            what = "out for the season" if int(g) >= left_t else f"out {int(g)} game{'s' if int(g) != 1 else ''}"
+                            what = "now out for the season" if int(g) >= left_t else f"now out {int(g)} more game{'s' if int(g) != 1 else ''}"
                             (against if up else why).append(f"{show(n)} {what}" + (f" ({injury[n]})" if n in injury else ""))
                     for n in ab_then:
                         if where.get(n) == t and n not in ab_now:

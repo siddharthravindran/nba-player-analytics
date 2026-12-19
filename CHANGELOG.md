@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Coach of the Year records now count the latest night.** The table, its pace line and the nightly odds were one game behind (Memphis showed 19–9, not 19–10).
+- **Latest games: a "How to read it" line** (which way the line runs, why a strong team can stay favored while trailing, what counts as an upset and how games are ordered), and the final buzzer now reads 100% instead of topping out at 94–99%.
+- **Standings moves say "now out N more games"** instead of "out N games", so a new absence doesn't read as games already missed.
 - **New: Latest games, with every night this season.** Every game from the latest night, comebacks and upsets first: the final score, who was favored at tip, a win-probability chart (hover or tap for the score and chance at any moment), and the swing, the stretch of up to six minutes that moved the odds most. Each team page now opens with its last game the same way. The win-probability model is our own, built from NBA.com play-by-play (score, time left, who has the ball, each team's form before tip), trained on 2022-23 to 2024-25 and checked on 2025-26: teams it gave 75% won 76% of the time. Previous/next links and an "Any night" menu reach every game night since opening night, each on its own page.
 - **Skill pages: find any player, or show everyone who qualifies.** A search box and "Show all" above each ranking (the top 25 still show first), and the # column now follows the sort.
 - **Projection moves read the right way round.** A team that rose after a win with two players newly out now says "won, despite X and Y out", instead of listing the injuries as if they were why it rose.
