@@ -1968,7 +1968,7 @@ def standings_page(d):
     s["PW"] = np.floor(s["PROJ_W"] + 0.5).astype(int)                 # halves round up (60.5 -> 61; Python's round gives 60)
     s["PL"] = 82 - s["PW"]
     blocks, heads, specs = [], {}, {}
-    cols = "20px minmax(0, 1fr) 50px 66px 52px 60px 40px"
+    cols = "20px minmax(0, 1fr) 50px 66px 70px 60px 40px"
     for conf in ("East", "West"):
         c = s[s["CONF"] == conf].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
         heads[conf] = c.iloc[0]
@@ -1990,12 +1990,12 @@ def standings_page(d):
                      f'<span role="cell" class="who"><a href="{team_file(r["TEAM"])}" class="tlink">{e(team_name(r["TEAM"]))}</a>{tag}</span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{r["W"]}–{r["L"]}</span>'
                      f'<span role="cell" class="num r" style="font-weight: 600">{r["PW"]}–{r["PL"]}</span>'
-                     f'<span role="cell" class="num r" style="color: {MUTED}">{r["LOW_80"]}–{r["HIGH_80"]}</span>'
+                     f'<span role="cell" class="num r" style="color: {MUTED}">{r["LOW_80"]} to {r["HIGH_80"]}</span>'
                      f'<span role="cell" class="num r">{pct(r["PLAYOFFS"])[0]}</span>'
                      f'<span role="cell" class="num r" style="color: {MUTED}">{pct(r["TITLE"])[0]}</span></div>')
         head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
                 f'<span role="columnheader">Team</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
-                for h in ("Now", "Projected", "Range", "Playoffs", "Title")) + "</div>")
+                for h in ("Now", "Projected", '<span title="Wins: the 80% range for the final total">Win range</span>', "Playoffs", "Title")) + "</div>")
         blocks.append(f'<div class="card" data-conf="{conf}"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
                       f'{section_head(conf, "Projected order: a line after 6th (straight to the playoffs) and 10th (the play-in)")}'
                       f'{save_button("save" + conf)}</div>'
@@ -2042,7 +2042,7 @@ def standings_page(d):
 pulled toward its roster (last season's player ratings at this season's minutes; a player who has been traded is rated on
 both seasons). Every remaining game is then played out
 10,000 times, with known injuries and each player's history of missing games moving a team's strength game by game.
-Projected is the average finish, wins rounded and the losses to 82; Range is the wins it lands between eight times out of ten.
+Projected is the average finish, wins rounded and the losses to 82; Win range is the wins it lands between eight times out of ten.
 Playoffs counts the top six and the play-in winners. Click a team for its own page: roster, contracts, picks and award candidates.</p>
 {check_p}
 </section>
@@ -4697,10 +4697,11 @@ NAV_HERE = """<script>(function () { var l = document.querySelector(".navl"), a 
 
 
 def nav(here):
+    teams_lbl = 'Teams<span class="ddc" aria-hidden="true">▾</span>'
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", "Teams", "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -4717,7 +4718,8 @@ a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,1
 .navdd{position:relative;display:inline-flex}.ddm{display:none;position:absolute;top:100%;left:-14px;padding-top:10px;z-index:40}
 .ddm::before{content:"";position:absolute;inset:10px 0 0;background:#15171C;border:1px solid #2A2E36;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:-1}
 .ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
-@media (hover:hover){.navdd:hover .ddm,.navdd:focus-within .ddm{display:block}}
+.ddc{display:none;margin-left:4px;font-size:10px;color:#6B7180}
+@media (hover:hover){.navdd:hover .ddm,.navdd:focus-within .ddm{display:block}.ddc{display:inline}}
 .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .page{font-family:Inter,system-ui,sans-serif;color:#EEF0F3;background:#0C0D10;padding:40px 24px 64px;box-sizing:border-box}
 .wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
@@ -4818,7 +4820,7 @@ h1{font-size:40px}
 .t3 .trow{grid-template-columns:minmax(0,1fr) 48px 48px 64px !important}
 .t4 .trow{grid-template-columns:minmax(0,1fr) 42px 44px 58px 64px !important}
 .tan .trow{grid-template-columns:20px minmax(0,1fr) 54px 54px 40px !important}
-.tst .trow{grid-template-columns:18px minmax(0,1fr) 44px 52px 46px 44px !important}
+.tst .trow{grid-template-columns:18px minmax(0,1fr) 40px 46px 64px 40px !important}.tst .trow>:nth-child(5),.tst .who{white-space:nowrap}.tst .who{overflow:hidden;text-overflow:ellipsis}.tst .who .sub{margin-left:4px !important}
 .tst .trow>:last-child{display:none}
 .tct .trow{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}
 .tct .trow>:nth-child(3),.tct .trow>:nth-child(4),.tct .trow>:nth-child(5),.tct .trow>:nth-child(6){display:none}
