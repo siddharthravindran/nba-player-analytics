@@ -4,6 +4,7 @@ and a copy of data/ off this folder.
     notify(title, message)          a macOS notification, also written to logs/alerts.log
     check_snapshot(hist)            (errors, warnings) for today's award snapshot against the day before
     check_standings(standings)      (errors, warnings) for the projected standings
+    check_site(site_dir, hist)      warnings: pages disagreeing with each other or the data, stale pages and data
     backup_to_github()              copy data/ to a private GitHub repo and push it (nightly)
     backup_data()                   copy all of data/ to iCloud Drive (by hand only: macOS blocks background jobs there)
 
@@ -97,6 +98,161 @@ def check_standings(st):
     if (st["PROJ_W"] < st["W"] - 0.01).any() or (st["PROJ_W"] > 82 - st["L"] + 0.01).any():
         errors.append("a projection outside what the team can still finish")
     return errors, warnings
+
+
+# ---------------------------------------------------------------- the built site, page against page (Dec 19, 2026)
+# What a fan screenshots: the same number reading differently on two pages, a player on two rosters, one page a day
+# behind, a stat that quietly stopped updating. Warnings only: holding the publish would leave yesterday's pages up,
+# which is wrong in more places. Each check reads the built HTML as text, so it sees what a visitor sees.
+NIGHTLY_DATA = ["df_master_current.parquet", "award_history.parquet", "award_absences.parquet", "bbref_injuries.parquet",
+                "lineups_current.parquet", "standings_history.parquet", "clutch_daily.parquet", "bbref_mvp_tracker.parquet",
+                "ball_screens_def_*.parquet", "ball_screens_off_*.parquet", "inside_the_game/*_regular_season.parquet",
+                "matchups/*_regular_season.parquet", "team_*_regular_season.parquet"]
+STALE_HOURS = 30             # the nightly run rewrites these; a daytime publish is under a day after it
+GP_LAG = 2                   # a stats table whose most games played trails the master's by this many stopped updating
+# tables where the most games played should match the master's (pair and clutch tables run lower by nature)
+GP_TABLES = {"award_history.parquet": "GP", "lineups_current.parquet": "GP", "coaches.parquet": "G",
+             "coaching_excess.parquet": "GAMES", "team_teams_{s_}_regular_season.parquet": "GP",
+             "inside_the_game/zone_defense_{s}_regular_season.parquet": "GP"}
+# pages show the win chance for Most Improved; the history's plain "Most Improved" is a top-five finish
+PAGE_RACE = {"Most Improved": "Most Improved (win)"}
+
+
+def _text(path):
+    import html as H, re
+    s = Path(path).read_text(errors="ignore")
+    s = re.sub(r"<script.*?</script>|<style.*?</style>|<nav.*?</nav>", "", s, flags=re.S)
+    return re.sub(r"\|[\s|]*", "|", H.unescape(re.sub(r"<[^>]+>", "|", s)))
+
+
+def _pct(x):
+    x = x.strip()
+    return 0.5 if x == "<1%" else 99.5 if x == ">99%" else float(x.rstrip("%"))
+
+
+def check_site(site, hist, data=ROOT / "data"):
+    import re, sys
+    from nba_viz_utils import norm_name
+    site, warn = Path(site), []
+    pages = [f for f in site.rglob("*.html") if f.name != "about.html"]
+    texts = {f: _text(f) for f in pages}
+
+    # 1. every page through the same day
+    dates = {f: m.group(1) for f, t in texts.items() if (m := re.search(r"games through (\w{3} \d{1,2})", t, re.I))}
+    if dates:
+        main = pd.Series(list(dates.values())).mode()[0]
+        off = sorted(str(f.relative_to(site)) for f, v in dates.items() if v != main)
+        if off:
+            warn.append(f"{len(off)} page(s) not through {main}: {', '.join(off[:5])}")
+
+    # 2. award chances on player and team pages against today's saved chances
+    today = hist[hist["DATE"] == hist["DATE"].max()]
+    truth = {(a, norm_name(p)): c * 100 for a, p, c in zip(today["AWARD"], today["Player"], today["CHANCE"])}
+    races = set(today["AWARD"])
+    bad = []
+    race_re = r"([A-Z][A-Za-z\- ]+?)(?: \(any team\))? ?\|(<1%|>99%|\d+%)"
+
+    def check(who, race, shown, where):
+        race = PAGE_RACE.get(race.strip(), race.strip())
+        if race not in races:
+            return
+        want = truth.get((race, norm_name(who)), 0.0)
+        if abs(_pct(shown) - want) > 1.01:
+            bad.append(f"{who} {race} {shown} on {where}, data {want:.0f}%")
+
+    for f, t in texts.items():
+        rel = str(f.relative_to(site))
+        if rel.startswith("players/") and "|Award races|" in t:
+            who = t.split(" Stats & Ratings")[0].strip("|")
+            sec = t.split("|Award races|", 1)[1].split("|MVP|Clutch|")[0][:600]
+            for race, shown in re.findall(race_re + r"\|· \d+", sec):
+                check(who, race, shown, rel)
+        elif "|Award candidates|" in t:
+            sec = t.split("|Award candidates|", 1)[1].split("|Roster|")[0]
+            for chunk in re.split(r"\|(?=[A-Z][^|]*\|[A-Z][^|]*? ?\|(?:<1%|>99%|\d+%))", "|" + sec.split("|", 1)[1]):
+                parts = chunk.strip("|").split("|", 1)
+                if len(parts) == 2:
+                    for race, shown in re.findall(race_re, parts[1].replace("· ", "")):
+                        check(parts[0], race, shown, rel)
+    if bad:
+        warn.append(f"{len(bad)} award chance(s) off the data: " + "; ".join(bad[:4]))
+
+    # 3. contract value: Contracts page vs player pages
+    import html as H
+    vals, diff = {}, []
+    c = site / "contracts.html"
+    if c.exists():
+        raw = c.read_text(errors="ignore")
+        for row in re.findall(r'role="row" class="trow body[^"]*".*?</div>', raw, flags=re.S):
+            name = re.search(r'class="who"[^>]*>(?:<[^>]+>)*([^<]+)', row)
+            money = re.findall(r">([+−]\$[\d.,]+M)</span>", H.unescape(row))
+            if name and money:
+                vals.setdefault(name.group(1).strip(), money[-1])
+    for f, t in texts.items():
+        if str(f.relative_to(site)).startswith("players/") and (m := re.search(r"\|Contract value\|([+−]\$[\d.,]+M)\|", t)):
+            who = t.split(" Stats & Ratings")[0].strip("|")
+            if who in vals and vals[who] != m.group(1):
+                diff.append(f"{who} {m.group(1)} on his page, {vals[who]} on Contracts")
+    if diff:
+        warn.append(f"{len(diff)} contract value(s) differ: " + "; ".join(diff[:4]))
+
+    # 4. rosters: nobody on two teams, and each player page's team matches the roster he's on
+    on = {}
+    for f in pages:
+        raw = f.read_text(errors="ignore")
+        if f.parent == site and 'aria-label="' in raw and " roster\"" in raw:
+            sec = raw.split(" roster\"", 1)[1].split("</section>", 1)[0]
+            for slug in set(re.findall(r'href="players/([^"]+)\.html"', sec)):
+                on.setdefault(slug, []).append(f.stem)
+    two = [f"{k} ({', '.join(v)})" for k, v in on.items() if len(v) > 1]
+    if two:
+        warn.append(f"{len(two)} player(s) on two rosters: " + "; ".join(two[:4]))
+    tag = {}
+    for f, t in texts.items():
+        if str(f.relative_to(site)).startswith("players/") and (m := re.search(r"\|Players\|· \|([A-Z]{3})\|", t)):
+            tag[f.stem] = m.group(1)
+    abbr = {}                              # each team page's abbreviation: what most of its roster's pages say
+    for slug, tms in on.items():
+        if len(tms) == 1 and slug in tag:
+            abbr.setdefault(tms[0], []).append(tag[slug])
+    team_abbr = {tm: pd.Series(v).mode()[0] for tm, v in abbr.items() if v}
+    wrong = [f"{slug} ({tag[slug]} on his page, {tms[0]} roster)" for slug, tms in on.items()
+             if len(tms) == 1 and slug in tag and team_abbr.get(tms[0]) not in (None, tag[slug])]
+    if wrong:
+        warn.append(f"{len(wrong)} player page team(s) differ from the roster: " + "; ".join(wrong[:4]))
+
+    # 5. data the nightly run should have rewritten, by file age and by games played inside it
+    try:
+        m = pd.read_parquet(data / "df_master_current.parquet", columns=["SEASON", "GP"])
+        season = m["SEASON"].max()
+        gp = m.loc[m["SEASON"] == season, "GP"].max()
+    except Exception as e:
+        warn.append(f"master not read for the data checks ({type(e).__name__})")
+        return [], warn
+    now, old = time.time(), []
+    other = lambda name: any(x not in (season, season.replace("-", "_")) for x in re.findall(r"20\d\d[-_]\d\d", name))
+    for pat in NIGHTLY_DATA:
+        for f in data.glob(pat):
+            h = (now - f.stat().st_mtime) / 3600
+            if h > STALE_HOURS and not other(f.name):
+                old.append(f"{f.relative_to(data)} ({h / 24:.1f} days)")
+    if old:
+        warn.append(f"{len(old)} data file(s) not updated: " + "; ".join(old[:5]))
+    lag = []
+    for pat, col in GP_TABLES.items():
+        for f in data.glob(pat.format(s=season, s_=season.replace("-", "_"))):
+            try:
+                x = pd.read_parquet(f)
+                x = x[x["DATE"] == x["DATE"].max()] if "DATE" in x else x
+                x = x[x["SEASON"] == x["SEASON"].max()] if "SEASON" in x else x
+                g = x[col].max()
+            except Exception:
+                continue
+            if pd.notna(g) and g < gp - GP_LAG:
+                lag.append(f"{f.relative_to(data)} (most games {g:.0f}, master {gp:.0f})")
+    if lag:
+        warn.append(f"{len(lag)} stats table(s) behind the master: " + "; ".join(lag[:4]))
+    return [], warn
 
 
 def backup_data():

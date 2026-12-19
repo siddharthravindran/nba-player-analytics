@@ -4,6 +4,11 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Nightly site check** (pipeline/health.py check_site): warns when a page isn't through the same day as the rest, an
+  award chance on a player/team page differs from the saved data, a contract value differs between a player page and
+  Contracts, a player is on two rosters or his page names another team, or a nightly data file stopped updating.
+- **Finishing headline** claims what it ranks ("adds the most points finishing at the rim"); play-style changes read
+  "SDs of change"; Porziņģis's Owed hover says the salary is withheld (Muse).
 - **Skill pages:** the line under each play-type headline says which plays count ("on drives he finishes himself",
   "on pick-and-rolls he finishes as the ball handler"...), not only the table intro (Muse).
 - **Team rosters:** a visible note under the table on re-sign rights, option years and what a dash means (Muse).
