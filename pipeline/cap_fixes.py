@@ -19,7 +19,9 @@ SALARIES = {
     'Coby White': 26_811_593,               # CHA; the page has 22,839,506
     'Nic Claxton': 23_320_738,              # CHI; the page has 23,147,727
     'Zach Collins': 8_500_000,              # CHI; the page has 8,292,683
-    'Aaron Gordon': 31_978_037,             # DEN; the page has 33,658,037
+    'Aaron Gordon': 32_818_618,             # LAC since Dec 16 (his trade bonus raised it from 31,978,037); the page has 33,658,037
+    'Derrick Jones Jr.': 10_828_407,        # DEN since Dec 16 (capsheets, Dec 18); the page has 10,476,190. With 10,476,190 the
+                                            # Clippers' side of the Gordon trade missed matching by $188K, though it went through
     'Kevin Huerter': 9_507_042,             # DET; the page has 8,333,333
     "De'Anthony Melton": 6_064_000,         # GSW; the page has 5,477,000
     'Tari Eason': 14_053_356,               # HOU; the page has 14,051,724
@@ -121,3 +123,37 @@ BONUSES = {
 # Part of team salary for the cap, the tax and both aprons (with them Denver is $9.5M over the tax after the Gordon trade,
 # as Bobby Marks has it, Dec 16, 2026).
 APRON_EXTRA = {'BKN': 260_173, 'CHA': 260_173, 'DAL': 264_304, 'DEN': 1_091_658, 'MIA': 260_173, 'SAC': 260_173, 'TOR': 264_304, 'UTA': 346_895}
+
+
+# Traded player exceptions: {team: [(the player whose trade made it, amount, expires)]}, from the 30 capsheets.com team pages,
+# read Dec 18, 2026. An exception takes in one player whose salary fits in it, with nothing sent back; it can't be combined
+# with a salary going out, using one hard-caps the team at the first apron, and a team over the second can't use one.
+# Review after any trade that makes or uses one.
+EXCEPTIONS_AS_OF = "2026-12-18"
+EXCEPTIONS = {
+    'ATL': [('Vit Krejci', 2_349_578, '2027-02-01'), ('Luke Kennard', 2_168_224, '2027-02-05'), ('Ryan Nembhard', 2_150_917, '2027-09-22'), ('Trae Young', 1_357_993, '2027-01-09')],
+    'BOS': [('Anfernee Simons', 27_678_571, '2027-02-05'), ('Jaylen Brown', 2_952_348, '2027-07-06'), ('Xavier Tillman', 2_546_674, '2027-02-05'), ('Josh Minott', 2_378_870, '2027-02-05'), ('Chris Boucher', 2_296_274, '2027-02-05')],
+    'CHA': [('LaMelo Ball', 40_770_520, '2027-07-06'), ('Buddy Hield', 9_658_536, '2027-09-26'), ('Collin Sexton', 8_200_962, '2027-02-04'), ('Dorian Finney-Smith', 4_538_438, '2027-09-22'), ('Mason Plumlee', 2_296_274, '2027-02-04'), ('Tyus Jones', 110_680, '2027-02-05')],
+    'CLE': [('Max Strus', 16_660_836, '2027-08-20'), ('Lonzo Ball', 10_000_000, '2027-02-05'), ("De'Andre Hunter", 1_439_674, '2027-02-01')],
+    'DAL': [('Anthony Davis', 7_004_114, '2027-02-05'), ('Jaden Hardy', 2_909_520, '2027-02-05'), ('Ryan Nembhard', 2_150_917, '2027-07-19')],
+    'DEN': [('Peyton Watson', 10_232_558, '2027-08-20'), ('Aaron Gordon', 7_501_847, '2027-12-16'), ('Hunter Tyson', 2_221_677, '2027-02-05'), ('Zeke Nnaji', 1_781_800, '2027-12-16')],
+    'DET': [('Isaiah Stewart', 15_000_000, '2027-07-08'), ('Marcus Sasser', 5_198_983, '2027-07-08')],
+    'GSW': [('Trayce Jackson-Davis', 2_221_677, '2027-02-05')],
+    'HOU': [('Dorian Finney-Smith', 13_335_000, '2027-07-06')],
+    'IND': [('Kam Jones', 1_075_459, '2027-06-24')],
+    'LAC': [('Kawhi Leonard', 3_168_490, '2027-09-14'), ('Kobe Brown', 2_654_880, '2027-02-05'), ('Ivica Zubac', 1_314_427, '2027-02-05'), ('John Collins', 339_164, '2027-07-08'), ('Chris Paul', 145_357, '2027-02-05')],
+    'MEM': [('Jaren Jackson Jr.', 28_872_920, '2027-02-03'), ('Ja Morant', 2_163_172, '2027-06-29')],
+    'MIL': [('Giannis Antetokounmpo', 25_456_566, '2027-07-06'), ('Bobby Portis', 85_673, '2027-07-06')],
+    'MIN': [('Mike Conley Jr.', 10_774_038, '2027-02-03'), ('Rob Dillingham', 6_576_120, '2027-02-05')],
+    'NOP': [('Trey Murphy', 11_500_000, '2027-12-11'), ('Jordan Hawkins', 7_021_895, '2027-09-08'), ('Jose Alvarado', 4_500_000, '2027-02-05')],
+    'NYK': [('Dalen Terry', 899_118, '2027-02-05'), ('Guerschon Yabusele', 100_882, '2027-02-05')],
+    'OKC': [('Luguentz Dort', 17_722_222, '2027-07-19'), ('Isaiah Joe', 11_323_006, '2027-07-06'), ('Ousmane Dieng', 6_670_882, '2027-02-04'), ('Aaron Wiggins', 5_764_638, '2027-07-06')],
+    'ORL': [('Tyus Jones', 7_000_000, '2027-02-04')],
+    'PHI': [('Jared McCain', 4_221_360, '2027-02-04'), ('Eric Gordon', 2_296_274, '2027-02-05'), ('Johni Broome', 2_150_917, '2027-07-28')],
+    'PHX': [('Nick Richards', 5_000_000, '2027-02-05'), ('Dejounte Murray', 3_466_095, '2027-12-04'), ('Nigel Hayes-Davis', 2_048_494, '2027-02-05')],
+    'POR': [('Kris Murray', 3_132_000, '2027-02-04')],
+    'SAC': [('Dario Saric', 5_426_400, '2027-02-01'), ('Devin Carter', 5_173_720, '2027-06-30'), ('Nique Clifford', 3_263_400, '2027-11-08')],
+    'TOR': [('Ochai Agbaji', 6_383_525, '2027-02-05')],
+    'UTA': [('Walker Kessler', 15_056_444, '2027-07-08'), ('Jock Landale', 2_296_274, '2027-02-05')],
+    'WAS': [('Jaden Hardy', 6_000_000, '2027-07-07'), ("D'Angelo Russell", 5_969_250, '2027-07-08')],
+}

@@ -3313,6 +3313,13 @@ def _season_salaries():
     return _SAL
 
 
+def _live_exceptions(X):
+    """Traded player exceptions not yet expired: {team: [[$M, the player whose trade made it], ...]}, biggest first."""
+    today = pd.Timestamp.today().strftime("%Y-%m-%d")
+    return {t: [[round(v / 1e6, 4), n] for n, v, end in sorted(xs, key=lambda q: -q[1]) if end >= today]
+            for t, xs in getattr(X, "EXCEPTIONS", {}).items()}
+
+
 def value_tip(worth, owed, years, rights=0.0):
     """The hover on a contract's Value: the two totals, and each as an average per season (AAV for the salary). rights:
     the part of worth that is the team's edge in re-signing him when the deal ends, said out loud so an expiring deal
@@ -3834,7 +3841,7 @@ def cba_data():
             extra[on[n]] = extra.get(on[n], 0.0) + v
     return dict(extra=(extra / 1e6).round(4).to_dict(),
                 cap=round(F.CAP_M, 3), tax=F.TAX_M, apron1=F.FIRST_APRON_M, apron2=F.SECOND_APRON_M, band=round(F.BAND_M, 3),
-                pay=pay, hard=F.HARD_CAPS)
+                pay=pay, hard=F.HARD_CAPS, tpe=_live_exceptions(X))
 
 
 def unrated_players(df, tv, years, teams):
@@ -4011,8 +4018,8 @@ it doesn't know that a rebuilding team cares more about picks, or that a contend
 minutes to his old team's bench; one who arrives takes them from his new team's bench. It's a quick version of the
 <a href="standings.html" style="text-decoration: underline">standings</a> projection, and lands within about a win of it.</p>
 <p><span style="color: {INK}">Salary.</span> Checked against the 2023 CBA: salary matching, cap room, the limits past each apron
-and teams' hard caps. Payroll after is this season's salaries once the trade is done, money owed to waived players included; the cap and the tax go by it. The aprons and hard caps also count bonuses a player isn't expected to earn. In a three-team trade, every team has to send something and deal with both of the others. When a trade doesn't work, “Make it work” lists the smallest changes that would pass. Not checked: trade bonuses, trade
-exceptions, whether a player signed too recently to be traded, no-trade clauses, and roster spots.
+and teams' hard caps. Payroll after is this season's salaries once the trade is done, money owed to waived players included; the cap and the tax go by it. The aprons and hard caps also count bonuses a player isn't expected to earn. In a three-team trade, every team has to send something and deal with both of the others. When a trade doesn't work, “Make it work” lists the smallest changes that would pass. Trade exceptions count: one takes in a player whose salary fits in it, outside matching, if the team ends at or under the first apron.
+Not checked: trade bonuses, whether a player signed too recently to be traded, no-trade clauses, and roster spots.
 Pick lists follow public ownership data and can lag a new trade.</p>
 <p><span style="color: {INK}">Two ways to value picks.</span> The model values a pick by what that slot has produced over a rookie
 deal. But in real trades teams have given picks far less weight than that: across 222 two-team trades since 2020, a dollar of
@@ -4209,9 +4216,25 @@ function delta(team, moves) {{
 const aproned = t => payroll(t) + (C.extra[t] || 0);
 const hardLimit = t => Math.max(C.hard[t] === "second" ? C.apron2 : C.apron1, aproned(t));
 // fits: the salary part alone, as a fast yes or no, for searching thousands of fixes; cbaCheck gives the reasons.
-function fits(t, out, inn, bon) {{       // bon: bonuses coming in minus going out
+// Traded player exceptions: each takes in one incoming player whose salary fits, outside matching. Using one hard-caps the
+// team at the first apron, so only a team ending at or under it can. Biggest player into the smallest exception that holds him.
+function absorbed(t, ins, ap) {{
+  if (ap > C.apron1 + 1e-6 || !(C.tpe[t] || []).length) return [0, []];
+  const free = C.tpe[t].slice(), used = [];
+  let a = 0;
+  for (const s of ins.slice().sort((x, y) => y - x)) {{
+    const j = free.map((e, i) => [e[0], i]).filter(e => e[0] >= s - 1e-6).sort((x, y) => x[0] - y[0])[0];
+    if (j) {{ a += s; used.push(free[j[1]]); free.splice(j[1], 1); }}
+  }}
+  return [a, used];
+}}
+const matchRoom = (out, ap) => ap > C.apron1 ? out : Math.max(Math.min(2 * out + 0.25, out + C.band), 1.25 * out + 0.25);   // trade_fit.max_incoming
+function fits(t, out, inn, bon, ins) {{   // bon: bonuses coming in minus going out; ins: incoming players' salaries
   const after = payroll(t) - out + inn, ap = aproned(t) - out + inn + bon, hc = C.hard[t];
-  if (after > C.cap && inn > out + 1e-6 && inn > (ap > C.apron1 ? out : Math.max(Math.min(2 * out + 0.25, out + C.band), 1.25 * out + 0.25)) + 1e-6) return false;
+  if (after > C.cap && inn > out + 1e-6 && inn > matchRoom(out, ap) + 1e-6) {{
+    const n2 = inn - absorbed(t, ins || [], ap)[0];
+    if (n2 > out + 1e-6 && n2 > matchRoom(out, ap) + 1e-6) return false;
+  }}
   return !(hc && ap > hardLimit(t) + 1e-6);
 }}
 const C = D.cba, payroll = t => C.pay[t] != null ? C.pay[t] : P.filter(p => p.team === t).reduce((a, p) => a + p.sal, 0);
@@ -4219,12 +4242,12 @@ const tier = (x, ap) => ap > C.apron2 ? "over the 2nd apron" : ap > C.apron1 ? "
 function cbaCheck(t, give, get, out, inn) {{
   let near = fmt;                                  // a miss under $1M: two decimals, so the two sides don’t read the same
   const why = [], after = payroll(t) - out + inn, ap = aproned(t) - out + inn + total(get, "bon") - total(give, "bon"), ps = xs => xs.filter(x => x.p).map(x => x.p.sal);
-  if (after > C.cap && inn > out + 1e-6) {{
-    let room;
-    if (ap > C.apron1) room = out;
-    else room = Math.max(Math.min(2 * out + 0.25, out + C.band), 1.25 * out + 0.25);   // trade_fit.max_incoming
+  if (after > C.cap && inn > out + 1e-6 && inn > matchRoom(out, ap) + 1e-6) {{
+    const room = matchRoom(out, ap), [a, used] = absorbed(t, ps(get), ap);
     if (inn - room < 1) near = v => "$" + v.toFixed(2) + "M";
-    if (inn > room + 1e-6) why.push(ap > C.apron1
+    if (inn - a > out + 1e-6 && inn - a > room + 1e-6) why.push(used.length
+      ? `can take back at most ${{near(room)}} for ${{near(out)}} sent, and this brings in ${{near(inn - a)}} even after ${{fmt(a)}} goes into trade exceptions.`
+      : ap > C.apron1
       ? `would end ${{tier(after, ap)}}, where a team can’t take back more salary than it sends (${{two(inn, out, " in, ")}} out).`
       : out < 0.05 ? `are over the cap after this, so they can’t take on salary (${{fmt(inn)}}) without sending some back.`
       : `can take back at most ${{near(room)}} for ${{near(out)}} sent, and this brings in ${{near(inn)}}.`);
@@ -4271,7 +4294,7 @@ function touch(its, s, tm) {{
   return met.size < 2 ? [`only deal with the ${{D.teams[tm[[...met][0]]].name}}, and in a three-team trade each team has to deal with both of the others.`] : [];
 }}
 const whyNot = (its, s, tm) => {{ const g = sent(its, s), r = got(its, s); return [...cbaCheck(tm[s], g, r, total(g, "sal"), total(r, "sal")), ...touch(its, s, tm)]; }};
-const legal = (its, tm) => Object.keys(tm).every(s => fits(tm[s], total(sent(its, s), "sal"), total(got(its, s), "sal"), total(got(its, s), "bon") - total(sent(its, s), "bon")))
+const legal = (its, tm) => Object.keys(tm).every(s => fits(tm[s], total(sent(its, s), "sal"), total(got(its, s), "sal"), total(got(its, s), "bon") - total(sent(its, s), "bon"), got(its, s).filter(x => x.p).map(x => x.p.sal)))
   && Object.keys(tm).every(s => !whyNot(its, s, tm).length);
 // "Make it work": when a trade breaks a rule, the smallest changes that pass every check: one more player from any
 // team, one each from two teams, sending someone to the other team instead, leaving a pick out, or (two teams, nothing
@@ -4282,7 +4305,7 @@ const lastPick = t => {{ const j = (D.picks[t] || []).map((q, j) => [q[1], j, q]
 function fixes(its, tm) {{
   const ss = Object.keys(tm), three = ss.length === 3, found = [], base = Object.fromEntries(ss.map(s => [s, netOf(its, s)]));
   const shift = its2 => ss.reduce((a, s) => a + Math.abs(netOf(its2, s) - base[s]), 0) / 2;
-  const flow = Object.fromEntries(ss.map(s => [s, [total(sent(its, s), "sal"), total(got(its, s), "sal"), total(got(its, s), "bon") - total(sent(its, s), "bon")]]));
+  const flow = Object.fromEntries(ss.map(s => [s, [total(sent(its, s), "sal"), total(got(its, s), "sal"), total(got(its, s), "bon") - total(sent(its, s), "bon"), got(its, s).filter(x => x.p).map(x => x.p.sal)]]));
   const pool = ss.flatMap(s => {{
     const own = P.filter(p => p.team === tm[s] && !p.gone && !sel[s].has("p" + p.i)).map(p => "p" + p.i), last = three && lastPick(tm[s]);
     if (last && !sel[s].has(last) && !isFallback(last)) own.push(last);
@@ -4290,9 +4313,10 @@ function fixes(its, tm) {{
   }});
   const trial = add => {{
     for (const s of ss) {{
-      let [o, n, b] = flow[s];
-      for (const x of add) {{ if (x.s === s) {{ o += x.z.sal; b -= x.z.bon; }} if (x.d === s) {{ n += x.z.sal; b += x.z.bon; }} }}
-      if (!fits(tm[s], o, n, b)) return;
+      let [o, n, b, ins] = flow[s];
+      ins = ins.slice();
+      for (const x of add) {{ if (x.s === s) {{ o += x.z.sal; b -= x.z.bon; }} if (x.d === s) {{ n += x.z.sal; b += x.z.bon; if (x.z.p) ins.push(x.z.p.sal); }} }}
+      if (!fits(tm[s], o, n, b, ins)) return;
     }}
     const its2 = [...its, ...add];
     if (!legal(its2, tm)) return;
@@ -4330,8 +4354,8 @@ let undo = null;            // the selection before a fix was tapped
 const apAfter = x => aproned(x.t) - x.out + x.inn + total(x.get, "bon") - total(x.give, "bon");
 function gap(x) {{         // how far off one side is, in dollars
   const after = payroll(x.t) - x.out + x.inn, ap = apAfter(x), g = [], hc = C.hard[x.t], cap = hardLimit(x.t);
-  const room = ap > C.apron1 ? x.out : Math.max(Math.min(2 * x.out + 0.25, x.out + C.band), 1.25 * x.out + 0.25);
-  if (after > C.cap && x.inn > room + 1e-6) g.push(`The ${{x.T.name}} take back <b>${{amt(x.inn - room)}}</b> too much.`);
+  const room = matchRoom(x.out, ap), inn = x.inn - absorbed(x.t, x.get.filter(y => y.p).map(y => y.p.sal), ap)[0];
+  if (after > C.cap && x.inn > room + 1e-6 && inn > x.out + 1e-6 && inn > room + 1e-6) g.push(`The ${{x.T.name}} take back <b>${{amt(inn - room)}}</b> too much.`);
   if (hc && ap > cap + 1e-6) g.push(`The ${{x.T.name}} would be <b>${{amt(ap - cap)}}</b> over their hard cap.`);
   return g;
 }}

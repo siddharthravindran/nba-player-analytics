@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Trade machine: trade exceptions.** All 57 live traded player exceptions (capsheets.com, Dec 18) now count: one takes in a
+  player whose salary fits, outside matching, for a team ending at or under the first apron. Post-trade cap figures for
+  Gordon (LAC, with his trade bonus) and Derrick Jones Jr. (DEN, $10.83M; Basketball-Reference had $10.48M, which made the
+  real Gordon trade fail our check by $188K).
 - **"n/a" value hover** says why: no season at 10+ minutes a game, the cutoff for a player rating (Bronny James).
 - **Muse fixes:** a contract's Value hover says how much of it is the team's rights to re-sign him; roster players with no
   valued contract show their salary and "n/a" (too few minutes to value) or "Two-way" (no salary listed); share images:
