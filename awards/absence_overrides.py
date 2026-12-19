@@ -21,6 +21,7 @@ OVERRIDES = {
     "Kawhi Leonard": (60, "2026-10-24"),          # left knee swelling 4 months; Dec 17: arthroscopic knee surgery, re-evaluated in 2 months
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
     "Cameron Boozer": (5, "2026-12-16"),        # right ankle: re-evaluated around Dec 21
+    "Tyrese Haliburton": (17, "2026-12-18"),     # re-aggravated left hamstring strain (Shams, Dec 18): "several weeks"; same strain cost 5 weeks earlier; Dec 18: rehab with Dr. Heiderscheit, update in ~3 weeks: re-check ~Jan 8
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
     "Cade Cunningham": (20 ,"2026-11-23", "2026-12-10"), # right knee tendinopathy, 4-6 weeks; length not announced until about Dec 10
     "Donte DiVincenzo": (45, "2026-10-20"), # torn achilles: 8-9 months
