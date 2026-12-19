@@ -38,6 +38,8 @@ __all__ = ["slot_values", "pick_odds", "pick_value", "all_picks", "carry_over"]
 
 DRAFTS = range(2015, 2023)            # drafts whose rookie deals have played out in the data
 CONTROL_YEARS = 4                     # rookie-scale seasons; second-rounders are counted over the same span
+BY_YEAR = False                       # slot_values: average each season of the deal over every draft that has it (see there)
+BANDWIDTH = 0.25                      # ... pooling slots with a Gaussian kernel this wide in log(pick)
 CAP_GROWTH = 0.07
 CURRENT = max(SEASONS)
 DRAFT_NOW = int(CURRENT[:4]) + 1      # the draft this season's results decide
@@ -52,11 +54,17 @@ def _draft_history():
     return d
 
 
-def slot_values(model, df_master, drafts=DRAFTS, years=CONTROL_YEARS, price=None, verbose=True, title_value=None, title_odds=None):
+def slot_values(model, df_master, drafts=DRAFTS, years=CONTROL_YEARS, price=None, verbose=True, title_value=None, title_odds=None,
+                by_year=BY_YEAR, bandwidth=BANDWIDTH):
     """What each pick slot (1-60) has been worth: surplus over the first `years` seasons, as a share of the cap.
 
     Columns: RAW (that slot's average), VALUE (smoothed, never rising with a
     later pick), N (picks averaged), HIT (share who produced any surplus).
+
+    by_year=True (Dec 19, 2026): each season of the rookie deal is averaged over every draft whose season k is in the
+    data (year 1: the 2015-2025 drafts; year 4: 2012-2022), about 11 drafts a year instead of the 8 that played out
+    all four inside it, and the slots are pooled with a Gaussian kernel in log(pick) (`bandwidth`) before the
+    never-rising fit, so one star at one slot can't make a spike. by_year=False: the old way (DRAFTS, rolling 5).
     """
     from sklearn.isotonic import IsotonicRegression
     from player_ranking import rank_players
@@ -79,6 +87,8 @@ def slot_values(model, df_master, drafts=DRAFTS, years=CONTROL_YEARS, price=None
             wins[s] = value
         pay = load_salaries(save=False)
     paid = pay.set_index(["name_key", "SEASON"])["pct_cap"]
+    if by_year:
+        return _slot_values_by_year(wins, paid, years, price, title_value, bandwidth, verbose)
     dh = _draft_history()
     dh = dh[dh["SEASON"].isin(list(drafts)) & dh["OVERALL_PICK"].between(1, 60)]
     rows = []
@@ -103,6 +113,51 @@ def slot_values(model, df_master, drafts=DRAFTS, years=CONTROL_YEARS, price=None
     if verbose:
         cap = SALARY_CAP[CURRENT]
         print(f"Pick values from the {min(drafts)}-{max(drafts)} drafts, surplus over {years} seasons "
+              f"(a win priced at {price:.2%} of the cap): " + ", ".join(
+                  f"#{k} ${curve.at[k, 'VALUE'] * cap / 1e6:.0f}M" for k in (1, 3, 5, 10, 15, 20, 30, 45, 60)) + " at this season's cap")
+    return curve
+
+
+def _slot_values_by_year(wins, paid, years, price, title_value, bandwidth, verbose):
+    from sklearn.isotonic import IsotonicRegression
+    have = sorted(wins)                                                   # seasons with ratings
+    first, last = int(have[0][:4]), int(have[-1][:4])
+    dh = _draft_history()
+    dh = dh[dh["OVERALL_PICK"].between(1, 60) & dh["SEASON"].between(first - years + 1, last)]
+    rows = []
+    for _, p in dh.iterrows():
+        for k in range(years):
+            y = int(p["SEASON"]) + k
+            s = f"{y}-{str(y + 1)[2:]}"
+            if s not in wins:
+                continue
+            w = float(wins[s].get(int(p["PERSON_ID"]), 0.0))
+            cost = float(paid.get((norm_name(p["PLAYER_NAME"]), s), 0.0)) if w else 0.0
+            rows.append({"PICK": int(p["OVERALL_PICK"]), "DRAFT": int(p["SEASON"]), "YEAR": k + 1, "Player": p["PLAYER_NAME"],
+                         "SURPLUS": max(w, 0.0) - cost})
+    seasons = pd.DataFrame(rows)
+    slots = np.arange(1, 61)
+    lx = np.log(slots)
+    curve = pd.DataFrame(index=pd.Index(slots, name="PICK"))
+    curve["RAW"] = 0.0
+    curve["VALUE_SUM"] = 0.0
+    for k, g in seasons.groupby("YEAR"):                                  # each season of the deal on its own drafts
+        m = g.groupby("PICK")["SURPLUS"].agg(["mean", "size"]).reindex(slots)
+        curve["RAW"] += m["mean"].fillna(0).to_numpy()
+        wts = np.exp(-0.5 * ((lx[:, None] - lx[None, :]) / bandwidth) ** 2) * m["size"].fillna(0).to_numpy()[None, :]
+        curve["VALUE_SUM"] += (wts @ m["mean"].fillna(0).to_numpy()) / wts.sum(axis=1)
+        curve[f"N{k}"] = m["size"].fillna(0).astype(int).to_numpy()
+    iso = IsotonicRegression(increasing=False).fit(slots, curve["VALUE_SUM"])
+    curve["VALUE"] = iso.predict(slots)
+    curve["N"] = curve[[c for c in curve if c.startswith("N") and c[1:].isdigit()]].min(axis=1)
+    tot = seasons.groupby(["DRAFT", "PICK"])["SURPLUS"].sum().reset_index()
+    curve["HIT"] = tot.assign(H=tot["SURPLUS"] > 0).groupby("PICK")["H"].mean().reindex(slots).to_numpy()
+    curve = curve.drop(columns="VALUE_SUM")
+    curve.attrs.update(price=price, drafts=f"{seasons['DRAFT'].min()}-{seasons['DRAFT'].max()} by season", years=years,
+                       picks=seasons, title_value=title_value)
+    if verbose:
+        cap = SALARY_CAP[CURRENT]
+        print(f"Pick values by season of the deal ({curve.attrs['drafts']}), surplus over {years} seasons "
               f"(a win priced at {price:.2%} of the cap): " + ", ".join(
                   f"#{k} ${curve.at[k, 'VALUE'] * cap / 1e6:.0f}M" for k in (1, 3, 5, 10, 15, 20, 30, 45, 60)) + " at this season's cap")
     return curve

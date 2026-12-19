@@ -33,8 +33,11 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     (younger, better rotation players on fair contracts, no reputation lag, and they played as projected), and tax
     savings (below), and protections: with Wikipedia's terms on 139 of 161 traded firsts (price_trades(terms=True),
     Dec 19, 2026) sides with $5M+ more pick value still come out +$9.5M at the median and "win" 84% (86% without),
-    83% with swap rights at 30% or 0. Left: teams paying for good players on fair contracts, which this model values
-    at about zero.
+    83% with swap rights at 30% or 0. Nor the slot curve: refit by season of the deal on ~11 drafts a year
+    (draft_picks BY_YEAR) it barely moves (#35 $14M -> $12M), and weights by kind of pick come out alike (firsts
+    0.07, seconds 0.08, draftees 0.29; young players -0.08, players 30+ 0.64). Salary dumps price near even (-$2.5M
+    median, n=11). So it isn't picks: teams pay heavily for prime-age players on fair contracts, which this model
+    values at about zero (a team over the cap can't buy those wins in free agency at the model's price of a win).
   - Salary dumps into cap room: teams under the cap took on salary for far less than face value (-$13M median for the
     absorbers). trade_fit.ROOM_DISCOUNT now counts this season's salary absorbed into room at half.
   - Tax: counting the luxury tax a side saves (in-season trades only; an offseason dump changes the roster the tax is
