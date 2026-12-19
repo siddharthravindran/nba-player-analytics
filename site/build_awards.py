@@ -2946,7 +2946,8 @@ def team_page(d, t):
             dash = f'<span role="cell" class="num r" style="color: {DIM}">—</span>'
             sal = _season_salaries().get(A.norm_name(name)) if name else None
             if sal:
-                tip = "Not valued: too few NBA minutes to project what he's worth"
+                tip = ("Not valued: he hasn't played 10+ minutes a game in a season, the cutoff for a player rating, "
+                       "so there's nothing to project his worth from")
                 return (f'<span role="cell" class="num r" style="color: {MUTED}">{money(sal / 1e6)}</span>'
                         f'<span role="cell" class="num r" style="color: {DIM}; cursor: help" title="{tip}">n/a</span>' + dash * 3)
             tip = "No salary listed: almost always a two-way contract, which Basketball-Reference's salary list leaves out"
