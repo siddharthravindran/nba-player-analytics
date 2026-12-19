@@ -866,8 +866,15 @@ function drawDes(key) {
     + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Climbing</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
     + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Dropping</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
   document.getElementById('injnote').hidden = true;      // about the voter chances only
-  modeSeg(key); tabsOn(key);
+  modeSeg(key); tabsOn(key); fitMovers();
 }
+function fitMovers() {          // a long list on the right (the team races' deserving view): the week's moves go under the chart
+  const mv = document.getElementById('movers'), slot = document.getElementById('movers-left'), right = document.getElementById('track').parentElement, left = slot.parentElement;
+  if (mv.parentElement !== right) { right.appendChild(mv); mv.classList.remove('left'); }
+  const tall = (el) => { const k = [...el.children].filter((c) => c.offsetHeight); return k.length ? k[k.length - 1].getBoundingClientRect().bottom - k[0].getBoundingClientRect().top : 0; };
+  if (mv.innerHTML && right.offsetTop === left.offsetTop && tall(right) - tall(left) > 120) { slot.appendChild(mv); mv.classList.add('left'); }
+}
+addEventListener('resize', fitMovers);
 function draw(key) {
   const base = RACES[key]; if (!base) return;
   modeSeg(key);
@@ -953,7 +960,7 @@ function draw(key) {
     `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">Biggest moves in a week</div></div>`
     + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Rising</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
     + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Falling</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
-  tabsOn(key);
+  tabsOn(key); fitMovers();
 }
 // hover: a guide at the nearest saved day and a box with every line's value then
 let current = 'mvp';
@@ -4760,7 +4767,7 @@ section{border-top:1px solid #23262D;padding-top:28px}
 .sc.hit{border-color:var(--a);color:#EEF0F3;background:color-mix(in srgb,var(--a) 14%,transparent)}
 .scy{font-size:10px;color:#7C828D}
 #track a{color:#A3A8B2;text-decoration:underline;text-decoration-color:#3A3F48}#track a:hover{color:#EEF0F3}
-.mv{display:flex;flex-direction:column;gap:7px}.mvh{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.mv{display:flex;flex-direction:column;gap:7px}#movers.left{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 40px;max-width:640px}#movers.left>:first-child{grid-column:1/-1}.mvh{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .view[hidden],.trow[hidden]{display:none}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
 .cseg{margin:0}.cseg[hidden]{display:none}
@@ -4894,6 +4901,7 @@ def page(d):
 <p class="sub" id="injnote" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The dotted line is Dec 9, when the model started counting
 the injury report. There are no saved reports from before, so on earlier days a player sitting out a few games still
 counts as available.</p>
+<div id="movers-left"></div>
 </div>
 <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-direction: column; gap: 3px"><h2 id="today-title">Today</h2><div class="sub" id="today-sub"></div></div>

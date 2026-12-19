@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Award chart: no empty space under the chart in the long deserving views** (All-Star, All-NBA and the other team races). When the list beside the chart runs long, "Since …" (the week's climbs and drops) moves under the chart, in two columns.
 - **Standings: the 80% range reads "51 to 64" under "Win range"**, so it no longer looks like a win–loss record next to Now and Projected.
 - **Nav: a small ▾ next to Teams** on devices with hover, so it's clear that menu opens (it's the only one with sub-pages).
 - **Award models: a team's games this season come from NBA.com's team table**, not its busiest player's games played
