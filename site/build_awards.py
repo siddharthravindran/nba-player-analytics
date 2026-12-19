@@ -3777,6 +3777,15 @@ def what_changed(df, d):
     ab = pd.read_parquet(A.AWARD_ABSENCES) if A.AWARD_ABSENCES.exists() else pd.DataFrame(columns=["DATE", "Player", "GAMES"])
     ab_now = dict(zip(ab.loc[ab["DATE"] == today, "Player"], ab.loc[ab["DATE"] == today, "GAMES"]))
     ab_prev = dict(zip(ab.loc[ab["DATE"] == prev, "Player"], ab.loc[ab["DATE"] == prev, "GAMES"])) if prev is not None else {}
+    injury = {}
+    try:                                     # absences set since the last nightly run count now, as in gather()
+        import runpy
+        injury = dict(runpy.run_path(str(A.OVERRIDES_FILE)).get("INJURY", {}))
+        for n, v in A.load_overrides().items():
+            if pd.Timestamp(v[1]) > today:
+                ab_now[n] = int(v[0])
+    except Exception as ex:
+        print(f"overrides since the last run not read for the moves ({type(ex).__name__}: {ex})")
 
     awards = []
     if prev is not None:
@@ -3857,7 +3866,9 @@ def what_changed(df, d):
                 if (ab["DATE"] == p_day).any():                       # injuries only when that day's list was saved
                     for n, g in ab_now.items():
                         if where.get(n) == t and n not in ab_then:
-                            (against if up else why).append(f"{show(n)} out {int(g)} game{'s' if int(g) != 1 else ''}")
+                            left_t = 82 - int(b.at[t, "W"] + b.at[t, "L"])
+                            what = "out for the season" if int(g) >= left_t else f"out {int(g)} game{'s' if int(g) != 1 else ''}"
+                            (against if up else why).append(f"{show(n)} {what}" + (f" ({injury[n]})" if n in injury else ""))
                     for n in ab_then:
                         if where.get(n) == t and n not in ab_now:
                             (why if up else against).append(f"{show(n)} no longer listed out")
