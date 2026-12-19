@@ -277,6 +277,15 @@ def pct(v):
     return ("<1%" if v < 0.01 else f"{round(v * 100)}%", INK, float(v), float(v))
 
 
+def with_sub(v, sub):
+    """A cell value with a small second line: ordinal(3) + "4.2 wins" -> 3rd over 4.2 wins."""
+    return tuple(v[:4]) + (None,) * (4 - len(v[:4])) + (sub,) if sub else v
+
+
+def wins_sub(x, unit="wins", nd=1):
+    return None if x is None or pd.isna(x) else f"{x:.{nd}f} {unit}"
+
+
 def ordinal(n, good=10):
     if n is None or pd.isna(n):
         return ("—", DIM, -99999, None)
@@ -369,13 +378,17 @@ def _rgba(hex_color, a):
 
 
 def cell(v, accent=None):
-    """One numeric cell. v: (text, color[, sort key[, heat]]). A heat value tints the cell in the table's accent."""
+    """One numeric cell. v: (text, color[, sort key[, heat[, sub]]]). A heat value tints the cell in the table's accent;
+    sub: a small second line under it (the number behind a deserving rank)."""
     text, color = v[0], v[1]
     key = v[2] if len(v) > 2 else None
     heat = v[3] if len(v) > 3 else None
+    sub = v[4] if len(v) > 4 else None
     inner = e(text)
     if accent and heat is not None and heat >= 0.01:
         inner = f'<span class="heat" style="background: {_rgba(accent, 0.10 + 0.55 * min(heat, 1) ** 0.6)}">{inner}</span>'
+    if sub:
+        inner += f'<span class="dsub">{e(sub)}</span>'
     data = f' data-v="{key}"' if key is not None else ""
     return f'<span role="cell" class="num r"{data} style="color: {color}">{inner}</span>'
 
@@ -1142,11 +1155,12 @@ def mvp_table(d):
     tracker = lookup(now[now["AWARD"] == "MVP (B-Ref tracker)"], "CHANCE")
     market = d["markets"]["mvp"][0]
     des = lookup(d["mvp_des"], "RANK")
+    val = lookup(d["mvp_des"], "VALUE")
     rows, views = [], []
     for _, r in voters.iterrows():
         k = A.norm_name(r["Player"])
         t = tracker.get(k) or None
-        rows.append((r["Player"], r["TEAM"], [pct(r["CHANCE"]), pct(market.get(k)), pct(t), ordinal(des.get(k))], "", "#1A1C21"))
+        rows.append((r["Player"], r["TEAM"], [pct(r["CHANCE"]), pct(market.get(k)), pct(t), with_sub(ordinal(des.get(k)), wins_sub(val.get(k)))], "", "#1A1C21"))
         views.append(dict(name=r["Player"], voters=r["CHANCE"], market=market.get(k, 0), tracker=t or 0, des=des.get(k)))
     v = pd.DataFrame(views)
     paras = []
@@ -1189,6 +1203,8 @@ def mip_table(d):
     p = full.head(6)
     market = d["markets"]["mip"][0]
     des = lookup(d["mip_des"], "RANK")
+    climb = {A.norm_name(r.Player): f"{ordinal(r.STATURE_BEFORE)[0]} → {ordinal(r.STATURE_NOW)[0]}" for r in d["mip_des"].itertuples()
+             if pd.notna(r.STATURE_BEFORE) and pd.notna(r.STATURE_NOW)}
     # the notes name the market's favorite and the most improved player: both get a row, even outside the voters' top six
     named = {max(market, key=market.get) if market else None, A.norm_name(d["mip_des"].iloc[0]["Player"])}
     extra = full[full["Player"].map(A.norm_name).isin(named) & ~full["Player"].isin(p["Player"])]
@@ -1196,7 +1212,7 @@ def mip_table(d):
     rows = []
     for _, r in p.iterrows():
         k = A.norm_name(r["Player"])
-        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_PCT"] / 100)] + ([pct(market.get(k))] if market else []) + [ordinal(des.get(k))], "", "#1A1C21"))
+        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_PCT"] / 100)] + ([pct(market.get(k))] if market else []) + [with_sub(ordinal(des.get(k)), climb.get(k))], "", "#1A1C21"))
     ours, = p["Player"].head(1)
     mk = max(market, key=market.get) if market else None
     mk_name = next((n for n in d["mip"]["Player"] if A.norm_name(n) == mk), mk)
@@ -1219,7 +1235,8 @@ def mip_table(d):
     return table("Most Improved", "t3", "minmax(0, 1fr) 64px 64px 76px" if market else "minmax(0, 1fr) 64px 76px",
                  ["Voters"] + (["Market"] if market else []) + ["Deserving"], rows,
                  sortable=True, accent=ACCENT["mip"]), notes(
-        paras, "A dash under Deserving: under 1,000 minutes in his last full season, so there’s nothing to measure from.")
+        paras, "Under each deserving rank: where his rating ranked in the league before, and now. "
+        "A dash under Deserving: under 1,000 minutes in his last full season, so there’s nothing to measure from.")
 
 
 def smoy_table(d):
@@ -1232,11 +1249,12 @@ def smoy_table(d):
     market = d["markets"]["smoy"][0]
     des = d["smoy_des"]
     rank = lookup(des, "RANK")
+    val = lookup(des, "BENCH_VALUE")
     rows = []
     for _, r in p.iterrows():
         k = A.norm_name(r["Player"])
         bench = (f'{int(r["BENCH_GP"])}/{int(r["GP"])}', INK if r["BENCH_GP"] > r["GP"] / 2 else DIM, float(r["BENCH_GP"] / max(r["GP"], 1)), None)
-        rows.append((r["Player"], r["TEAM"], [pct(r["CHANCE"])] + ([pct(market.get(k))] if market else []) + [ordinal(rank.get(k)), bench], "", "#1A1C21"))
+        rows.append((r["Player"], r["TEAM"], [pct(r["CHANCE"])] + ([pct(market.get(k))] if market else []) + [with_sub(ordinal(rank.get(k)), wins_sub(val.get(k))), bench], "", "#1A1C21"))
     ours = p["Player"].iloc[0]
     mk = max(market, key=market.get) if market else None
     mk_name = next((n for n in d["smoy"]["Player"] if A.norm_name(n) == mk), mk)
@@ -1274,10 +1292,11 @@ def dpoy_table(d):
     market = d["markets"]["dpoy"][0]
     des = d["dpoy_des"]
     rank, asg = lookup(des, "RANK"), lookup(des, "ASSIGNMENT_RANK")
+    val = lookup(des, "DVALUE")
     rows = []
     for _, r in p.iterrows():
         k = A.norm_name(r["Player"])
-        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_CHANCE"])] + ([pct(market.get(k))] if market else []) + [ordinal(rank.get(k)), ordinal(asg.get(k))], "", "#1A1C21"))
+        rows.append((r["Player"], r["TEAM"], [pct(r["WIN_CHANCE"])] + ([pct(market.get(k))] if market else []) + [with_sub(ordinal(rank.get(k)), wins_sub(val.get(k), nd=2)), ordinal(asg.get(k))], "", "#1A1C21"))
     top = des.iloc[0]
     leads = [lab for c, lab in (("ADVANCED_RANK", "advanced numbers"), ("DEFENDED_RANK", "opponent shooting"),
                                 ("ACTIVITY_RANK", "activity"), ("ASSIGNMENT_RANK", "assignment")) if top[c] == 1]
@@ -1303,6 +1322,7 @@ def coy_table(d):
     p = p.sort_values("WIN_CHANCE", ascending=False).head(8)
     des = d["coy_des"]
     rank = dict(zip(des["COACH"], des["RANK"]))
+    cval = dict(zip(des["COACH"], des["VALUE"]))
     gp = d["coy_gp"]
     rows = []
     for _, r in p.iterrows():
@@ -1311,7 +1331,7 @@ def coy_table(d):
         over = r["OVER_EXPECT"] * 82
         rows.append((r["COACH"], r["TEAM"], [(f"{w}–{g - w}", INK, float(r["W_PCT"])),
                                              (f"{over:+.0f}", INK if over > 0 else DIM, float(over)),
-                                             pct(r["WIN_CHANCE"]), ordinal(rank.get(r["COACH"]))], "", "#1A1C21"))
+                                             pct(r["WIN_CHANCE"]), with_sub(ordinal(rank.get(r["COACH"])), None if pd.isna(cval.get(r["COACH"], np.nan)) else f"{cval[r['COACH']]:+.0f} wins")], "", "#1A1C21"))
     lead, top = p.iloc[0], des.iloc[0]
     paras = [(f"Why voters like {lead['COACH']}.", f"{lead['TEAM']} is on pace for {lead['W_PCT'] * 82:.0f} wins against a "
               f"preseason betting line of {lead['EXP_W_PCT'] * 82:.1f}, and is the {ordinal(lead['SEED'])[0]} seed in its conference. "
@@ -1369,6 +1389,8 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
     deserving = des[des["RANK"] <= spots]
     extra = vote[~vote["Player"].map(A.norm_name).isin(deserving["Player"].map(A.norm_name))]
     rank_all = lookup(des, "RANK")
+    dcol = "DVALUE" if "DVALUE" in des else "VALUE"
+    dval = lookup(des, dcol)
     rows, ups, downs = [], [], []
     entries = [(r.RANK, r.Player, r.TEAM, r.DESERVES) for r in deserving.itertuples()]
     entries += [(rank_all.get(A.norm_name(r.Player)), r.Player, r.TEAM, "") for r in extra.itertuples()]
@@ -1381,7 +1403,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
             ups.append((name, v))
         elif dn and vn and vn > dn:
             downs.append((name, v))
-        rows.append((name, team, [("@chip:" + deserves if deserves else "—", DIM),
+        rows.append((name, team, [with_sub(("@chip:" + deserves if deserves else "—", DIM), wins_sub(dval.get(k), nd=2 if dcol == "DVALUE" else 1)),
                                   (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ""), INK if arrow else "#5B616B"),
                                   pct(chance.get(k))],
                      f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if rank is None or pd.isna(rank) else int(rank)}</span>',
@@ -1445,6 +1467,7 @@ def allstar_table(d):
         v = vote[(vote["CONF"] == conf) & (vote["SPOT"] != "next")]
         de = des[des["CONF"] == conf]
         rank = lookup(de, "RANK")
+        sval = lookup(de, "VALUE")
         top = de[de["RANK"] <= 12]
         extra = top[~top["Player"].map(A.norm_name).isin(v["Player"].map(A.norm_name))]
         entries = [(r.RANK, r.Player, r.TEAM, r.SPOT, r.AVAILABLE, r.GP) for r in v.itertuples()]
@@ -1452,7 +1475,7 @@ def allstar_table(d):
         for vr, name, team, spot, avail, gp in entries:
             k = A.norm_name(name)
             dr = rank.get(k)
-            rows.append((name, team, [ordinal(dr, good=12) if dr is not None else ("—", DIM),
+            rows.append((name, team, [with_sub(ordinal(dr, good=12), wins_sub(sval.get(k))) if dr is not None else ("—", DIM),
                                       ("@spot:" + spot.title() if spot else "—", INK if spot else "#5B616B"),
                                       pct(chance.get(k))],
                          f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if vr is None else int(vr)}</span>',
@@ -4750,6 +4773,7 @@ button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .tabr .pill{white-space:nowrap}
 .mark{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .heat{display:inline-block;padding:2px 6px;border-radius:4px;margin:-2px -6px -2px 0}
+.dsub{display:block;font-size:11px;line-height:1.25;font-weight:400;color:#7C828D;margin-top:1px;white-space:nowrap}
 .chip{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:500}
 .arr{margin-left:4px;color:#EEF0F3}
 button.sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;letter-spacing:inherit}

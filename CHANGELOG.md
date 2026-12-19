@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Deserving numbers under the ranks** on every award table: wins added (MVP, All-Star, All-NBA, All-Rookie), bench wins
+  (Sixth Man), defensive wins (DPOY, All-Defensive, two decimals), wins beyond the roster (Coach), and league rank before ->
+  now (Most Improved). Clutch already showed its number.
 - **Sixth Man voter model counts spot starts.** Share of games started is now an input (weight -0.35): top-3 finishers
   who started a third of their games all came second. Held out over 10 seasons the winner's chance rises from 62% to 69%.
   Cam Spencer (10 starts in 29) 82% -> 65%, Jrue Holiday 4% -> 13%. Tonight's saved odds restated, so tomorrow's changes
