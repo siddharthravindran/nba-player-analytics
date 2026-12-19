@@ -118,6 +118,12 @@ def gather():
     if A.AWARD_ABSENCES.exists():
         ab = pd.read_parquet(A.AWARD_ABSENCES)
         A.KNOWN_ABSENCES.update(dict(zip(ab.loc[ab["DATE"] == today, "Player"], ab.loc[ab["DATE"] == today, "GAMES"])))
+    try:                                         # news since that run (an override dated after it): counted now, for the
+        for n, v in A.load_overrides().items():  # projections and contract values; the award odds catch up tonight
+            if pd.Timestamp(v[1]) > today and n not in A.KNOWN_ABSENCES:
+                A.KNOWN_ABSENCES[n] = int(v[0])
+    except Exception as e:
+        print(f"overrides since the last run not read ({type(e).__name__}: {e})")
 
     mip_v = _quiet(A.fit_mip_model, df, model, verbose=False)
     mip_w = _quiet(A.fit_mip_winner_model, df, model, verbose=False)
