@@ -3448,7 +3448,7 @@ STANDINGS_HISTORY = ROOT / "data" / "standings_history.parquet"
 CHANGE_RACES = {"MVP": "MVP", "Defensive Player of the Year": "DPOY", "Rookie of the Year": "Rookie of the Year",
                 "Most Improved (win)": "Most Improved", "Sixth Man of the Year": "Sixth Man", "Clutch Player of the Year": "Clutch",
                 "All-NBA": "All-NBA", "All-Defensive": "All-Defensive", "All-Star": "All-Star", "All-Rookie": "All-Rookie"}
-TEAM_RACES = ("MVP", "All-NBA", "All-Star")   # races where team record moves the odds
+WIN_RACES = ("MVP", "All-NBA", "All-Star")    # races where team record moves the odds (not TEAM_RACES: that name is the team pages' list)
 CHANGE_MIN_PTS = 0.03       # an award move under 3 points isn't news
 CHANGE_MIN_WINS = 0.5       # nor a projection move under half a win
 CHANGE_TOP = 6
@@ -3579,7 +3579,7 @@ def what_changed(df, d):
                 why = why[1] if r.AWARD in ("Defensive Player of the Year", "All-Defensive") else why[0]
                 # these races count team wins: a strong line can still go down after a loss, so say the result when
                 # it points the way he moved (Murray, Dec 17: 33-5-10 in a home loss, All-Star 53% to 48%)
-                res = results.get(team.get(n)) if r.AWARD in TEAM_RACES else None
+                res = results.get(team.get(n)) if r.AWARD in WIN_RACES else None
                 if res and (res[0] == "won") == (r.DELTA > 0):
                     why += f"; {team_name(team.get(n))} {'lost to' if res[0] == 'lost' else 'beat'} the {team_name(res[1])}"
             else:

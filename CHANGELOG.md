@@ -4,6 +4,9 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Fix:** team pages and the homepage's Your team card showed only MVP, All-NBA and All-Star chances since Dec 17: a
+  second list named TEAM_RACES (races where team wins matter) replaced the team pages' list. Renamed it WIN_RACES; DPOY,
+  All-Defensive, ROY, Sixth Man, Most Improved, Clutch and All-Rookie are back (Dyson Daniels: All-Defensive 83%).
 - **Standings on phones and tablets:** East / West buttons show one conference at a time (the followed team's the first
   time, then the last picked). Desktop still shows both side by side.
 - **Team pages: Strengths and weaknesses** card up top: offense, defense and net rating ranks, then its four best and four
