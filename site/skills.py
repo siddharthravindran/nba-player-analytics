@@ -226,6 +226,10 @@ SKILLS = [
     ("cutting", "Cutting", "cutter", OFF, _playtype("CUT", 30),
      "Points added a game on cuts to the basket he finishes.", POSS_COLS, ("Pts added/g", sg)),
 ]
+# under the headline, so "adds the most points" carries its qualifier where it's read, not only above the table (Muse, Dec 19)
+FINISH_Q = {"drives": " on drives he finishes himself", "isolation": " on isolation plays he finishes",
+            "pick-and-roll": " on pick-and-rolls he finishes as the ball handler", "roll-man": " on rolls and pops he finishes",
+            "post-ups": " on post-ups he finishes", "cutting": " on cuts he finishes", "transition": " on fast breaks he finishes"}
 # the saved picture's column heads: shorter, and in plain words
 IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Points added", "Pts saved/g": "Points saved",
               "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
@@ -275,7 +279,7 @@ CLAIM = {"rim-protection": "saves the most points per shot at the rim",
          "shot-making": "scores the most above expected on his shots",
          "gravity": "draws the most defensive attention",
          "mid-range": "adds the most from mid-range",
-         "finishing": "finishes best at the rim",
+         "finishing": "adds the most points finishing at the rim",
          "defensive-playmaking": "takes the ball away the most",
          "isolation": "adds the most points in isolation",
          "pick-and-roll": "adds the most points as a pick-and-roll ball handler",
@@ -362,7 +366,7 @@ def skill_page(B, d, spec, t):
     h = f"{last} {CLAIM[slug]} this season"
     second = top.iloc[1]
     sub = (f"{B.show(lead.Player)} leads at {rank_fmt(lead.VAL)}"
-           + (" points a game" if "Pts" in rank_head else " points a shot" if rank_head == "Saved/shot" else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}).")
+           + (" points a game" + FINISH_Q.get(slug, "") if "Pts" in rank_head else " points a shot" if rank_head == "Saved/shot" else "") + f", ahead of {B.show(second.Player)} ({rank_fmt(second.VAL)}).")
     card = {"colors": [side, side],
             "tiles": [[f"{B.last_name(B.show(r.Player))} · {rank_head.lower()}", rank_fmt(r.VAL), side if i == 0 else None]
                       for i, r in enumerate(top.head(3).itertuples())]}

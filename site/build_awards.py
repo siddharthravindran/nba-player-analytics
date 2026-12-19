@@ -3032,7 +3032,10 @@ def team_page(d, t):
             tot = f"Contracts add up to {money(sums[t], sign=True)}, {ordinal(list(sums.index).index(t) + 1)[0]} of 30."
     blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the standings projection expects from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Value: what he’s projected to be worth minus what he’s paid, this season and over the whole deal (worth over the rest of his contract minus what he’s owed, as on the contracts page)")}'
                   f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
-                  + (f'<p class="foot">{e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.</p>' if tot else "") + "</section>")
+                  + f'<p class="foot">Worth includes the edge of holding his rights when the deal ends, and an option year counts only if '
+                  f'we expect it to be used; hover over Years and Value for each player’s. A dash means there’s nothing to show: no age listed, '
+                  f'no games yet, or a two-way deal, which isn’t valued.'
+                  + (f' {e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.' if tot else "") + '</p></section>')
 
     if d.get("lineups") is not None:
         import lineup_cards as LC
@@ -3403,6 +3406,7 @@ def contracts_page(d):
         g = pay.get(A.norm_name(r["Player"]))
         owed_tip = ("Salary by season: " + ", ".join(f"’{x.SEASON[-2:]} {money(x.Salary / 1e6)}" + (f" ({x.OPTION} option)" if x.OPTION else "")
                                                      for x in g.itertuples()) + "."
+                    + (" Withheld while he’s away, so none of it counts as owed here (it still counts on the cap)." if r["Player"] in UNPAID else "")
                     if g is not None and len(g) else "")
         extra_yrs = 0 if g is None else max(len(g) - yrs, 0)          # option years past the deal's end aren't counted
         years_tip = f"Through {r['THROUGH']}" + (f", plus {extra_yrs} option year{'s' if extra_yrs > 1 else ''} not counted here" if extra_yrs else "")
@@ -3745,7 +3749,7 @@ def style_card(d):
         top = z.reindex(z.abs().sort_values(ascending=False).index[:3])
         rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px">'
                     f'<a href="{team_file(t)}" class="tlink" style="font-weight: 600">{e(team_name(t))}</a>'
-                    f'<span class="sub">{r["CHANGE"]:.1f} change</span></div>'
+                    f'<span class="sub">{r["CHANGE"]:.1f} SDs of change</span></div>'
                     f'<div class="sub" style="margin-top: 4px; line-height: 1.6">{"<br>".join(word(k, v) for k, v in top.items())}</div></div>')
     lead = st.index[0]
     spec = dict(race="Play style · change since last season", accent=STANDINGS_ACCENT, through=f"Games through {day(d['today'])}",
@@ -5067,8 +5071,14 @@ def main():
         import health
         e1, w1 = health.check_snapshot(pd.read_parquet(A.AWARD_HISTORY))
         e2, w2 = health.check_standings(d.get("standings"))
-        if w1 + w2:
-            health.notify("Awards site: check these", "; ".join(w1 + w2))
+        try:                                     # pages against each other and the data, stale pages and data (warnings)
+            _, w3 = health.check_site(out.parent, pd.read_parquet(A.AWARD_HISTORY))
+        except Exception as ex:
+            w3 = [f"site check failed ({type(ex).__name__}: {ex})"]
+        for w in w3:
+            print("⚠️ site check:", w)
+        if w1 + w2 + w3:
+            health.notify("Awards site: check these", "; ".join(w1 + w2 + w3))
         if e1 + e2:
             health.notify("Awards site NOT published", "; ".join(e1 + e2))
             sys.exit(1)

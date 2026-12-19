@@ -3,6 +3,11 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
+## Dec 19, 2026
+- **Skill pages:** the line under each play-type headline says which plays count ("on drives he finishes himself",
+  "on pick-and-rolls he finishes as the ball handler"...), not only the table intro (Muse).
+- **Team rosters:** a visible note under the table on re-sign rights, option years and what a dash means (Muse).
+
 ## Dec 18, 2026
 - **Award charts show the whole season again** (from Nov 2). A 40-day window from the first build had started cutting off
   early November, so Wembanyama passing Dončić on Nov 8 had dropped off the chart.
