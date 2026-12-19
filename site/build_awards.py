@@ -273,7 +273,7 @@ def _apply_moves(d):
 def pct(v):
     if v is None or pd.isna(v):
         return ("—", DIM, -1, None)
-    return ("<1%" if v < 0.01 else f"{round(v * 100)}%", INK, float(v), float(v))
+    return ("<1%" if v < 0.01 else f"{int(np.floor(round(float(v), 4) * 100 + 0.5 + 1e-9))}%", INK, float(v), float(v))
 
 
 def with_sub(v, sub):
@@ -1440,7 +1440,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
             bits.append(f"they take {r.Player} instead, {ordinal(rk)[0] if rk else 'well down'} in {measure}"
                         + (f" after playing {int(gp[k])} of his team’s {int(team_games[k])} games" if gp.get(k, 99) < 0.8 * team_games.get(k, 0) else ""))
         tail = f"; and {more} more like these" if more else ""
-        paras.append(("Swaps in the 15." if swaps > 1 else "One swap in the 15.", _cap("; ".join(bits)) + tail + "."))
+        paras.append((f"Swaps in the {spots}." if swaps > 1 else f"One swap in the {spots}.", _cap("; ".join(bits)) + tail + "."))
     word = {"1st": "First", "2nd": "Second", "3rd": "Third"}
     picker = ('<div class="seg" role="group" aria-label="Team shown">'
               + "".join(f'<button class="segb{" on" if t == "1st" else ""}" data-tier="{t}" style="--tc: {TIER[t][0]}; --tb: {TIER[t][1]}">'
@@ -1462,6 +1462,7 @@ def allstar_table(d):
     vote, des = d["star"], d["star_des"]
     chance = lookup(vote, "PICK_CHANCE")             # live, with the teammate tax, so it follows the ranking
     team_games = lookup(d["nba"], "TEAM_GAMES")
+    played = dict(zip(d["standings"]["TEAM"], d["standings"]["W"] + d["standings"]["L"]))
     rows, paras, hurt, bubble, shared = [], [], [], {}, 0
     for conf in ("East", "West"):
         v = vote[(vote["CONF"] == conf) & (vote["SPOT"] != "next")]
@@ -1472,6 +1473,9 @@ def allstar_table(d):
         extra = top[~top["Player"].map(A.norm_name).isin(v["Player"].map(A.norm_name))]
         entries = [(r.RANK, r.Player, r.TEAM, r.SPOT, r.AVAILABLE, r.GP) for r in v.itertuples()]
         entries += [(None, r.Player, r.TEAM, "", None, r.GP) for r in extra.itertuples()]
+        shown_k = {A.norm_name(x[1]) for x in entries}
+        entries += [(r.RANK, r.Player, r.TEAM, "", None, r.GP) for r in vote[(vote["CONF"] == conf) & (vote["RANK"] == 13)].itertuples()
+                    if A.norm_name(r.Player) not in shown_k]
         for vr, name, team, spot, avail, gp in entries:
             k = A.norm_name(name)
             dr = rank.get(k)
@@ -1481,7 +1485,7 @@ def allstar_table(d):
                          f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if vr is None else int(vr)}</span>',
                          "#1A1C21", f' data-c="{conf}"'))
             if avail is not None and avail < 0.8 and k in team_games:
-                hurt.append(f"{name} has played {int(gp)} of {int(team_games[k])}")
+                hurt.append(f"{name} has played {int(gp)} of {int(played.get(team, team_games[k]))}")
         allv = vote[vote["CONF"] == conf]
         bubble[conf] = (allv[allv["RANK"] == 12]["Player"].iloc[0] if (allv["RANK"] == 12).any() else None,
                         allv[allv["RANK"] == 13]["Player"].iloc[0] if (allv["RANK"] == 13).any() else None)
@@ -3665,7 +3669,7 @@ def what_changed(df, d):
                         return last_name(show(o)) + (" (now out)" if o not in lines else "") + mate
                     names = " and ".join(tag(o) for o in other)
                     why += f"; up as {names} slipped" if r.DELTA > 0 else f"; down as {names} gained"
-            awards.append(dict(name=show(n), team=team.get(n, ""), race=CHANGE_RACES[r.AWARD],
+            awards.append(dict(name=show(n), team=team.get(n, ""), race=CHANGE_RACES[r.AWARD] + (" (any team)" if r.AWARD in ("All-NBA", "All-Defensive", "All-Rookie") else ""),
                                before=float(w.loc[r.Index, prev]),
                                after=float(w.loc[r.Index, today]), why=why))
 
@@ -3702,7 +3706,7 @@ def what_changed(df, d):
                             why.append(f"{show(n)} out {int(g)} game{'s' if int(g) != 1 else ''}")
                     for n in ab_then:
                         if where.get(n) == t and n not in ab_now:
-                            why.append(f"{show(n)} back")
+                            why.append(f"{show(n)} no longer listed out")
                     # still out, but the expected absence changed by more than the day's games count it down
                     # (Kawhi Leonard, Dec 17: 11 more games to 36 after knee surgery read as "results around the league")
                     for n, g in ab_now.items():

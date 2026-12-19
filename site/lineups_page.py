@@ -40,6 +40,10 @@ def table(d, B, master):
     five = x[x["N"] == 5]
     team = {t: np.average(g["NET_RATING"], weights=g["POSS"].clip(lower=1)) for t, g in five.groupby("TEAM")}
     games = float(d["standings"]["W"].add(d["standings"]["L"]).median())
+    # "from here" means groups that can still play: drop any with a player since traded or waived (Gordon in a Denver
+    # five after his Dec 17 trade: Muse Dec 19). Team net above still uses every five the team played.
+    where = {nk(n): t for n, t in zip(d["roster"]["NAME"], d["roster"]["TEAM"])}
+    x = x[[all(where.get(nk(n), t) == t for n in ps) for ps, t in zip(x["PLAYERS"], x["TEAM"])]].copy()
     x["FLOOR"] = x["N"].map(PER_GAME) * games
     x["FLOOR"] = (x["FLOOR"] / 5).round() * 5
     x = x[x["MIN"] >= x["FLOOR"] / 3].copy()                  # a team's own list goes lower, marked as a small sample

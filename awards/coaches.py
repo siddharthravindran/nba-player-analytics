@@ -88,6 +88,19 @@ def fetch_coaches(seasons=None, refresh=False):
         t["ORDER"] = t.groupby("TEAM").cumcount() + 1
         rows.append(t[["SEASON", "TEAM", "COACH", "G", "W", "L", "ORDER"]])
     out = pd.concat(rows, ignore_index=True).sort_values(["SEASON", "TEAM", "ORDER"]).reset_index(drop=True)
+    # Basketball-Reference's coaches page can trail the box scores by a game (Dec 19, 2026: seven COY records a game
+    # behind). This season's records come from NBA.com's team table, the current coach taking what earlier ones didn't.
+    cur = seasons[-1]
+    tf = DATA_DIR / f"team_teams_{cur.replace('-', '_')}_regular_season.parquet"
+    if tf.exists():
+        tt = pd.read_parquet(tf).set_index("TEAM")
+        for team, g in out[out["SEASON"] == cur].groupby("TEAM"):
+            if team in tt.index:
+                last = g.index[-1]
+                w0, l0 = g["W"].iloc[:-1].sum(), g["L"].iloc[:-1].sum()
+                w, l = int(tt.at[team, "W"]) - w0, int(tt.at[team, "L"]) - l0
+                if w >= 0 and l >= 0:
+                    out.loc[last, ["W", "L", "G"]] = [w, l, w + l]
     out.to_parquet(path, index=False)
     return out
 

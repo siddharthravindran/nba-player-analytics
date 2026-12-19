@@ -4,6 +4,11 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Muse pass 3:** Coach of the Year records from NBA.com's team table (Basketball-Reference's coaches page ran a game
+  behind); lineup rankings drop groups with a player since traded or waived; "Swaps in the 10" for 10-player teams; All-Star
+  games-missed text uses the team's real games; the first one out gets a row; one rounding rule for percentages (tables now
+  match the charts); What changed says "(any team)" for team awards; a player dropped from the out list reads "no longer
+  listed out", not "back".
 - **Nightly site check** (pipeline/health.py check_site): warns when a page isn't through the same day as the rest, an
   award chance on a player/team page differs from the saved data, a contract value differs between a player page and
   Contracts, a player is on two rosters or his page names another team, or a nightly data file stopped updating.
