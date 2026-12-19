@@ -1749,7 +1749,7 @@ tracked minutes to be ranked.</p>
 defender scares off, and some of it is the team's scheme: a center in drop coverage faces more shots at the rim.</p>
 </section>
 <section class="mcard" id="m-standings">
-<h2>Standings projection</h2>
+<h2>Projected standings</h2>
 <p class="prose">Each team's strength starts from its point margins, adjusted for opponents and home court. Early in the
 season that is pulled toward what the roster says: every player's rating, weighted by his minutes. How hard to pull
 was set by freezing past seasons at the same point and checking which setting best predicted the final records.</p>
@@ -1779,7 +1779,7 @@ misses are players who then barely played.</p>
 <h2>Trade machine</h2>
 <p class="prose">Every player is valued as on the contracts page, from today to the end of his deal. Picks are valued by
 what each draft slot has historically produced, with each team's chance of landing each slot simulated from the
-standings projection, protections and swaps included. The verdict adds up what each side gets, and the projected
+projected standings, protections and swaps included. The verdict adds up what each side gets, and the projected
 wins move with the players.</p>
 <p class="prose">It checks the main CBA rules: salary matching (teams under the cap can absorb salary; teams over the first
 apron can't take back more than they send), the hard cap a team takes on by using certain exceptions, the second apron's limits (no combining salaries,
@@ -1816,7 +1816,7 @@ def method_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta("How it works · Nothing But Numbers", "How the award models, player ratings, standings projection, contract values and trade machine work, and how each was tested on seasons it never saw.", "method.html", eyebrow="How it works", card={"head": "How the numbers work, and how often they've been right"})}
+{share_meta("How it works · Nothing But Numbers", "How the award models, player ratings, projected standings, contract values and trade machine work, and how each was tested on seasons it never saw.", "method.html", eyebrow="How it works", card={"head": "How the numbers work, and how often they've been right"})}
 <title>How it works · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
@@ -1863,14 +1863,14 @@ def about_page(d):
     """Who's behind the site, in brand terms only: what it is, what's on it, where the numbers come from, what it isn't."""
     link = lambda href, t: f'<a href="{href}" style="color: {INK}; text-decoration: underline">{t}</a>'
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
-             ("standings.html", "Teams", "the standings projection (records, playoff and title odds), how every defense guards ball screens, and a page for each team"),
+             ("standings.html", "Teams", "the projected standings (records, playoff and title odds), how every defense guards ball screens, and a page for each team"),
              ("players.html", "Players", "every rotation player, ranked by the wins he adds per game played"),
              ("compare.html", "Compare", "any two players side by side: ratings, stats, shooting, skills, award chances and contracts"),
              ("lineups.html", "Lineups", "the best and worst pairs, trios, 4-man groups and 5-man lineups, and which beat expectations"),
              ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and eight more, ranked"),
              ("contracts.html", "Contracts", "every contract in the league, valued against what the player is expected to produce"),
              ("trade.html", "Trade machine", "build a trade, check it against the salary cap rules, and see who comes out ahead"),
-             ("method.html", "How it works", "how the award models, player ratings, standings projection, contract values and trade machine are built, and how each held up on seasons it never saw")]
+             ("method.html", "How it works", "how the award models, player ratings, projected standings, contract values and trade machine are built, and how each held up on seasons it never saw")]
     items = "".join(f'<li>{link(h, t)}: {e(w)}.</li>' for h, t, w in pages)
     return f"""<!doctype html>
 <html lang="en">
@@ -2012,7 +2012,7 @@ def standings_page(d):
         blocks.append(f'<div class="card" data-conf="{conf}"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
                       f'{section_head(conf, "Projected order: a line after 6th (straight to the playoffs) and 10th (the play-in)")}'
                       f'{save_button("save" + conf)}</div>'
-                      f'<div role="table" class="tbl tst" aria-label="{conf} standings projection">{head}{rows}</div></div>')
+                      f'<div role="table" class="tbl tst" aria-label="{conf} projected standings">{head}{rows}</div></div>')
     ck = d.get("standings_check") or {}
     check_p = (f'<p><span style="color: {INK}">How good is it.</span> Frozen at this point of past seasons, it missed teams\' final '
                f'win totals by {ck["MODEL"]:.1f} on average, against {ck["PACE"]:.1f} for going by the current pace and '
@@ -2030,8 +2030,8 @@ def standings_page(d):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{share_meta(h, sub, "standings.html", eyebrow="Standings projection")}
-<title>NBA Standings Projection {SEASON} · Nothing But Numbers</title>
+{share_meta(h, sub, "standings.html", eyebrow="Projected standings")}
+<title>NBA Projected Standings {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}</style>
@@ -2040,7 +2040,7 @@ def standings_page(d):
 <div class="page"><div class="wrap">
 {nav("teams")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
-<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Standings projection · {SEASON} · games through {day(d['today'])}</div>
+<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Projected standings · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{share_button()}{team_jump()}</div>
@@ -2321,7 +2321,7 @@ def league_ball_screens_card():
 
 def teams_subnav(here):
     """The link row on the Teams pages (hub, standings, ball screens), as the Skills pages have."""
-    items = [("standings.html", "Standings projection", "standings"),
+    items = [("standings.html", "Projected standings", "standings"),
              ("ball-screens.html", "Ball-screen coverage", "ball-screens"),
              ("play-types.html", "Play types", "play-types"), ("shots.html", "Shot profile", "shots")]
     a = lambda h, t, on: (f'<a href="{h}"' + (' aria-current="page" class="on"' if on else "") + f'>{t}</a>')
@@ -2389,7 +2389,7 @@ TEAMS_REDIRECT = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
 <link rel="canonical" href="https://nothingbutnumbers.net/standings.html">
 <meta http-equiv="refresh" content="0; url=standings.html"><title>Teams · Nothing But Numbers</title></head>
-<body><p><a href="standings.html">Teams: the standings projection</a></p></body></html>
+<body><p><a href="standings.html">Teams: the projected standings</a></p></body></html>
 """
 
 
@@ -2402,7 +2402,7 @@ def teams_page(d):
                                       f'border: 1px solid {LINE}; border-radius: 12px; background: #111318">'
                                       f'<span style="font-size: 17px; font-weight: 600; color: {INK}">{title} →</span>'
                                       f'<span style="font-size: 14px; line-height: 1.5; color: {MUTED}">{e(line)}</span></a>')
-    cards = card("standings.html", "Standings projection",
+    cards = card("standings.html", "Projected standings",
                  f"Projected records, playoff and title odds for all 30 teams. The {team_name(best['TEAM'])} are headed for the best record, "
                  f"{best['PW']}–{82 - best['PW']}.")
     lead = _bs_lead()
@@ -3047,7 +3047,7 @@ def team_page(d, t):
         sums = tvt.groupby("T")["V"].sum().sort_values(ascending=False)
         if t in sums.index:
             tot = f"Contracts add up to {money(sums[t], sign=True)}, {ordinal(list(sums.index).index(t) + 1)[0]} of 30."
-    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the standings projection expects from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Value: what he’s projected to be worth minus what he’s paid, this season and over the whole deal (worth over the rest of his contract minus what he’s owed, as on the contracts page)")}'
+    blocks.append(f'<section class="card">{section_head("Roster", "By minutes per game, then anyone under contract who hasn’t played yet. Proj. rating: what the projected standings expect from here, so it differs from the rating on his own page, which is this season so far; 0 is average, and five players at +2 make a team about 10 points a game better. Value: what he’s projected to be worth minus what he’s paid, this season and over the whole deal (worth over the rest of his contract minus what he’s owed, as on the contracts page)")}'
                   f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
                   + f'<p class="foot">Worth includes the edge of holding his rights when the deal ends, and an option year counts only if '
                   f'we expect it to be used; hover over Years and Value for each player’s. A dash means there’s nothing to show: no age listed, '
@@ -3288,7 +3288,7 @@ times his minutes. A great 22 minutes a night counts for less than a good 35, an
 games he played.</p>
 <p><span style="color: {INK}">Rating.</span> Points per 100 possessions the player adds over an average player, from a model
 trained to match LEBRON, a published impact metric, on this season so far (a team page's "Proj. rating" is what we expect from here), using box score, tracking, hustle and on/off stats. Off and Def split it
-into the two ends. It's this site's player model: the standings projection, the contract values and the award models all
+into the two ends. It's this site's player model: the projected standings, the contract values and the award models all
 start from it.</p>
 <p><span style="color: {INK}">Wins.</span> Wins added so far, so games missed do count here.</p>
 <p><span style="color: {INK}">Leverage.</span> A second opinion, not ours: NBA.com's Leverage score, which credits each
@@ -4714,7 +4714,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Standings projection</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
