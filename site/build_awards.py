@@ -1913,6 +1913,26 @@ def standings_script(specs):
             "saveButton(this, 'standings', () => [topImage(STYLE_IMG), 'play-style-changes.png']); }; }</script>")
 
 
+def conf_toggle(s):
+    """Phones only: East / West buttons so a West fan doesn't scroll past fifteen East teams. It opens on the followed
+    team's conference the first time, then on the last one picked; with no script both conferences show, as on desktop."""
+    import json
+    conf = json.dumps(dict(zip(s["TEAM"], s["CONF"])))
+    b = lambda c: f'<button type="button" data-c="{c}">{c}</button>'
+    return (f'<div class="conftog" role="group" aria-label="Conference">{b("East")}{b("West")}</div>'
+            f'<style>.conftog{{display:none}}@media (max-width:1015px){{.conftog{{display:flex;gap:6px;margin-bottom:-24px}}'
+            f'.conftog button{{flex:1;cursor:pointer;font:inherit;font-size:14px;font-weight:600;color:{MUTED};background:transparent;'
+            f'border:1px solid {LINE};border-radius:999px;padding:8px 0}}.conftog button.on{{color:{INK};border-color:#6EA8FF;background:rgba(110,168,255,0.12)}}'
+            f'#confs.cf-East [data-conf="West"],#confs.cf-West [data-conf="East"]{{display:none}}}}</style>'
+            f'<script>(() => {{ const C = {conf};'
+            f' const set = c => {{ const g = document.getElementById("confs"); g.classList.remove("cf-East", "cf-West"); g.classList.add("cf-" + c);'
+            f' document.querySelectorAll(".conftog button").forEach(x => x.classList.toggle("on", x.dataset.c === c));'
+            f' try {{ localStorage.setItem("nbn_conf", c); }} catch (e) {{}} }};'
+            f' let c = null; try {{ c = localStorage.getItem("nbn_conf") || C[localStorage.getItem("{FOLLOW_KEY}")]; }} catch (e) {{}}'
+            f' document.querySelectorAll(".conftog button").forEach(x => x.addEventListener("click", () => set(x.dataset.c)));'
+            f' document.addEventListener("DOMContentLoaded", () => set(c === "West" ? "West" : "East")); }})();</script>')
+
+
 def standings_page(d):
     """Each conference in projected order: record now, projected final record (wins rounded, losses to 82), the 80%
     range of wins, and the chance of the playoffs (top six or through the play-in) and the title."""
@@ -1949,7 +1969,7 @@ def standings_page(d):
         head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
                 f'<span role="columnheader">Team</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
                 for h in ("Now", "Projected", "Range", "Playoffs", "Title")) + "</div>")
-        blocks.append(f'<div class="card"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
+        blocks.append(f'<div class="card" data-conf="{conf}"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
                       f'{section_head(conf, "Projected order: a line after 6th (straight to the playoffs) and 10th (the play-in)")}'
                       f'{save_button("save" + conf)}</div>'
                       f'<div role="table" class="tbl tst" aria-label="{conf} standings projection">{head}{rows}</div></div>')
@@ -1987,7 +2007,8 @@ def standings_page(d):
 {teams_subnav("standings")}
 </header>
 <div id="proj-moves" style="scroll-margin-top: 80px">{changes_card(d, "standings")}</div>
-<section class="grid2">{"".join(blocks)}</section>
+{conf_toggle(s)}
+<section class="grid2" id="confs">{"".join(blocks)}</section>
 {style_card(d)}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,

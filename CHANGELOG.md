@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Standings on phones and tablets:** East / West buttons show one conference at a time (the followed team's the first
+  time, then the last picked). Desktop still shows both side by side.
 - **Team pages: Strengths and weaknesses** card up top: offense, defense and net rating ranks, then its four best and four
   worst ranks across play types, shot zones, open shots allowed and the four factors (at most two of a kind; rare plays
   and little-used zones left out). In the jump links as Strengths.
