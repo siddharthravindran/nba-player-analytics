@@ -242,7 +242,32 @@ NOTE = ("Each rate is pulled toward the league's by a set number of league-avera
 
 
 # the column heads sort the table: best first on the first click (lowest first where lower is better), reversed on the second
-SORT_JS = """<script>
+SORT_JS = """<style>
+.sk.collapsed .trow.body.more{display:none}.sk.finding .trow.body{display:none}.sk.finding .trow.body.hit{display:grid}
+.skctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.skfind{font:inherit;font-size:14px;color:#EEF0F3;background:#0C0D10;border:1px solid #2A2E36;border-radius:999px;padding:7px 14px;width:220px;max-width:100%}
+.skall{cursor:pointer;font:inherit;font-size:13px;color:#EEF0F3;background:transparent;border:1px solid #2A2E36;border-radius:999px;padding:6px 12px}
+</style><script>
+const SHOW = """ + str(SHOW) + """;
+const fold = (x) => x.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+function renumber(t) {          // rank follows the sort; ties share a rank; the first SHOW of this order are the ones shown
+  const col = +(t.querySelector('button.sort.on') || {dataset: {col: -1}}).dataset.col;
+  const val = (r) => col < 0 ? 0 : r.querySelectorAll('[data-v]')[col].dataset.v;
+  const rows = [...t.querySelectorAll('.trow.body')];
+  rows.forEach((r, i) => { r.firstElementChild.textContent = i && val(r) === val(rows[i - 1]) ? rows[i - 1].firstElementChild.textContent : i + 1;
+    r.classList.toggle('more', i >= SHOW); });
+}
+document.querySelectorAll('.skctl').forEach((c) => {
+  const t = c.nextElementSibling, box = c.querySelector('.skfind'), all = c.querySelector('.skall'), none = t.nextElementSibling;
+  if (all) all.addEventListener('click', () => { const open = t.classList.toggle('collapsed');
+    all.textContent = open ? 'Show all ' + all.dataset.n : 'Show the top ' + SHOW; });
+  box.addEventListener('input', () => {
+    const q = fold(box.value.trim()); let n = 0;
+    t.classList.toggle('finding', !!q);
+    t.querySelectorAll('.trow.body').forEach((r) => { const hit = !!q && fold(r.children[1].textContent).includes(q); r.classList.toggle('hit', hit); n += hit; });
+    none.hidden = !q || n > 0;
+  });
+});
 document.querySelectorAll('.tbl.sortable').forEach((t) => {
   const btns = t.querySelectorAll('button.sort');
   btns.forEach((b) => b.addEventListener('click', () => {
@@ -253,6 +278,7 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
     rows.forEach((r, i) => { if (!('i' in r.dataset)) r.dataset.i = i; });   // ties keep the page's own order
     rows.sort((a, c) => { const x = val(a), y = val(c); if (ok(x) !== ok(y)) return ok(x) ? -1 : 1;
       return ((flip !== low) ? x - y : y - x) || (a.dataset.i - c.dataset.i); }).forEach((r) => t.appendChild(r));
+    renumber(t);
   }));
 });
 </script>"""
@@ -388,11 +414,11 @@ def skill_page(B, d, spec, t):
                       for i, x in enumerate(heads)) + "</div>")
     num = lambda v: "-1e9" if pd.isna(v) else f"{float(v):.6g}"
     rows = ""
-    for i, r in enumerate(top.itertuples(), 1):
+    for i, r in enumerate(t.itertuples(), 1):
         cells = "".join(f'<span role="cell" class="num r{" opt" if 0 < j < n - 1 else ""}" data-v="{num(getattr(r, col))}" style="color: {B.MUTED}">{B.e(fmt(getattr(r, col)))}</span>'
                         for j, (_, col, fmt) in enumerate(cols))
         cells += f'<span role="cell" class="num r" data-v="{num(r.VAL)}" style="color: {B.INK}">{B.e(rank_fmt(r.VAL))}</span>'
-        rows += (f'<div role="row" class="trow body" style="grid-template-columns: {grid}">'
+        rows += (f'<div role="row" class="trow body{" more" if i > SHOW else ""}" style="grid-template-columns: {grid}">'
                  f'<span role="cell" class="num" style="color: {B.DIM}; font-size: 12px">{i}</span>'
                  + B.name_cell(r.Player, r.TEAM) + cells + "</div>")
     lg = t.attrs["league"]
@@ -421,8 +447,10 @@ def skill_page(B, d, spec, t):
 </header>
 {_skillnav(slug)}
 <section class="card" style="gap: 14px">
-{B.section_head(f"The top {SHOW}", f"{define} {lg_line}", side)}
-<div role="table" class="tbl sk sortable" style="--n: 2" aria-label="{B.e(title)}">{head}{rows}</div>
+{B.section_head(f"The top {SHOW}" + (f" of {len(t)}" if len(t) > SHOW else ""), f"{define} {lg_line}", side)}
+<div class="skctl"><input type="search" class="skfind" placeholder="Find a player" aria-label="Find a player in this ranking" autocomplete="off">{f'<button type="button" class="skall" data-n="{len(t)}">Show all {len(t)}</button>' if len(t) > SHOW else ""}</div>
+<div role="table" class="tbl sk sortable collapsed" style="--n: 2" aria-label="{B.e(title)}">{head}{rows}</div>
+<p class="sub sknone" hidden style="margin: 0">No player by that name qualifies for this ranking.</p>
 <p class="sub" style="margin: 0; font-size: 12px">{B.e(NOTE)} <a href="method.html#m-skills" style="text-decoration: underline">How these work</a>.</p>
 </section>
 {_foot(B, d, image + SORT_JS)}"""
