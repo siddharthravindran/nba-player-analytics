@@ -112,7 +112,6 @@ def gather():
     model = _quiet(fit_rating_model, df, verbose=False)
     bpm = _quiet(fit_rating_model, df, target="bpm", verbose=False)
     hist = pd.read_parquet(A.AWARD_HISTORY)
-    hist = hist[hist["DATE"] >= hist["DATE"].max() - pd.Timedelta(days=40)]
     today = hist["DATE"].max()
     now = hist[hist["DATE"] == today]
     A.KNOWN_ABSENCES.clear()                     # the injury absences the snapshot used that day, so the tables match the chart
@@ -682,7 +681,8 @@ def _des_view(h, label, cut=None):
     mv = lambda ps: [dict(name=p, team=teams.get(p, ""), was=int(wide.at[base, p]), now=int(now[p])) for p in ps]
     up = sorted([p for p in ch if ch[p] >= 2], key=lambda p: -ch[p])[:3]
     down = sorted([p for p in ch if ch[p] <= -2], key=lambda p: ch[p])[:3]
-    return dict(label=label, ymax=ymax, cut=cut, start=f"{f0:%Y-%m-%d}", days=[(t - f0).days for t in wide.index],
+    above = [p for p in now.index if now[p] < cut - 4] if cut else []        # safely in: listed by name above the bubble
+    return dict(label=label, ymax=ymax, cut=cut, above=above, start=f"{f0:%Y-%m-%d}", days=[(t - f0).days for t in wide.index],
                 labels=[day(t) for t in wide.index],
                 series=[dict(name=p, vals=[None if pd.isna(v) or v > ymax else int(v) for v in wide[p]]) for p in shown],
                 today=[dict(name=p, team=teams.get(p, ""), rank=int(now[p]),          # was, vals: for Save image
@@ -856,7 +856,7 @@ function drawDes(key) {
   document.getElementById('today-title').innerHTML = `<span class="mark" style="background:${r.accent}"></span>${esc(r.label)} · most deserving today`;
   document.getElementById('today-sub').textContent = r.cut ? `Rank by our deserving model, around the ${ord(r.cut)} spot. It ignores what voters will do.`
     : 'Rank by our deserving model. It ignores what voters will do.';
-  document.getElementById('today-bars').innerHTML = r.today.map((p) =>
+  document.getElementById('today-bars').innerHTML = (r.above && r.above.length ? `<div style="font-size:13px;line-height:1.5;color:#A3A8B2;padding-bottom:6px"><span style="color:#7C828D">Also in, ranked 1st–${ord(r.above.length)}:</span> ${r.above.map(esc).join(', ')}</div>` : '') + r.today.map((p) =>
     `<div class="barline"${r.cut && p.rank === r.cut ? ' style="border-bottom:1px solid #A3A8B2;padding-bottom:10px"' : ''}><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${ord(p.rank)}</span></div>`).join('');
   document.getElementById('track').innerHTML = `<a href="method.html#${key}">How who deserves it is measured</a>`;
   const m = r.moves, mrow = (p, col) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span>`
@@ -3308,6 +3308,7 @@ btns.forEach(b => b.addEventListener('click', () => {{
   btns.forEach(o => o.classList.remove('on', 'up')); b.classList.add('on'); if (flip) b.classList.add('up');
   const val = r => +r.querySelectorAll('[data-v]')[col].dataset.v;
   rows.sort((a, c) => flip ? val(a) - val(c) : val(c) - val(a)).forEach(r => tb.appendChild(r));
+  rows.forEach((r, i) => {{ r.firstElementChild.textContent = i && val(r) === val(rows[i - 1]) ? rows[i - 1].firstElementChild.textContent : i + 1; }});  // rank by the sorted stat, ties shared
 }}));
 </script>
 {image}

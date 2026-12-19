@@ -4,6 +4,10 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 18, 2026
+- **Award charts show the whole season again** (from Nov 2). A 40-day window from the first build had started cutting off
+  early November, so Wembanyama passing Dončić on Nov 8 had dropped off the chart.
+- **Players table: the rank number follows the sorted column** (ties share a rank), instead of staying in per-82 order.
+- **Team-award deserving charts name everyone safely above the bubble** ("Also in, ranked 1st-7th: ...").
 - **Phone nav:** Players now sits before Trade machine (Awards, Teams, Players, Trade machine, then the rest).
 - **Deserving numbers under the ranks** on every award table: wins added (MVP, All-Star, All-NBA, All-Rookie), bench wins
   (Sixth Man), defensive wins (DPOY, All-Defensive, two decimals), wins beyond the roster (Coach), and league rank before ->
