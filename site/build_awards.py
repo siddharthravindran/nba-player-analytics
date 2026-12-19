@@ -2323,8 +2323,7 @@ def teams_subnav(here):
     """The link row on the Teams pages (hub, standings, ball screens), as the Skills pages have."""
     items = [("standings.html", "Projected standings", "standings"),
              ("ball-screens.html", "Ball-screen coverage", "ball-screens"),
-             ("play-types.html", "Play types", "play-types"), ("shots.html", "Shot profile", "shots"),
-             ("latest-games.html", "Latest games", "latest-games")]
+             ("play-types.html", "Play types", "play-types"), ("shots.html", "Shot profile", "shots")]
     a = lambda h, t, on: (f'<a href="{h}"' + (' aria-current="page" class="on"' if on else "") + f'>{t}</a>')
     return (f'<div class="teamnav" role="navigation" aria-label="Teams" style="display: flex; flex-wrap: wrap; gap: 6px">'
             + "".join(a(h, t, k == here) for h, t, k in items) + "</div>"
@@ -2346,13 +2345,13 @@ def _page_shell(d, here, title_tag, share_h, share_sub, path, eyebrow, h, sub, b
 </head>
 <body>
 <div class="page"><div class="wrap">
-{nav("teams")}
+{nav("games" if here == "latest-games" else "teams")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">{eyebrow} · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{share_button()}{team_jump()}</div>
-{teams_subnav(here)}
+{"" if here == "latest-games" else teams_subnav(here)}
 </header>
 {body}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
@@ -2503,6 +2502,21 @@ def _night():
     return _NIGHT or None
 
 
+def _night_teaser():
+    """One line for the homepage: the latest night's biggest comeback (or its game count), linking to Latest games."""
+    n = _night()
+    if not n or not n[0]:
+        return ""
+    dt = list(n[0])[-1]
+    top = n[0][dt][0]
+    if top["low_winner"] < 0.25:
+        line = f'The {team_name(top["winner"])} beat the {team_name(top["loser"])} after falling to {_a_pct(top["low_winner"])} chance'
+    else:
+        line = f'Every game, with the stretch that swung it'
+    return (f'<div style="font-size: 15px; color: {MUTED}"><span style="color: #6EA8FF">●</span> {dt:%a}: '
+            f'<a href="latest-games.html" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
+
+
 def night_file(dt):
     return f"games/{dt:%Y-%m-%d}.html"
 
@@ -2556,6 +2570,11 @@ def game_card(s, link_teams=True):
            f'<path d="{path}" fill="none" stroke="{MUTED}" stroke-width="2.5" stroke-linejoin="round"/>'
            f'<path d="{swp}" fill="none" stroke="#6EA8FF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>'
            f'<g class="wph" style="display: none"><line y1="{Y0}" y2="{Y1}" stroke="{DIM}"/><circle r="6" fill="{INK}" stroke="#111318" stroke-width="2"/></g></svg>')
+    def _line(b):
+        bits = [f"{b[k]} {k}" for k in ("pts", "ast", "stl", "blk") if b[k]]
+        return f'{e(b["name"])} ({", ".join(bits)})'
+    led = s.get("leaders") or []
+    led = (" Led by " + (", ".join(_line(b) for b in led[:-1]) + " and " if len(led) > 1 else "") + _line(led[-1]) + ".") if led else ""
     low = (f' The {e(W_)} were down to {_a_pct(s["low_winner"])} chance.' if s["low_winner"] < 0.25 else "")
     ot = " The chart covers regulation; it went to overtime." if s["ot"] else ""
     tl = (lambda t: f'<a href="{team_file(t)}" style="color: {MUTED}; text-decoration: underline">{e(team_name(t))}</a>') if link_teams else (lambda t: e(team_name(t)))
@@ -2567,7 +2586,7 @@ def game_card(s, link_teams=True):
             f'<div style="font-size: 13px; color: {MUTED}">{tl(s["away"])} {"vs." if s.get("city") else "at"} {tl(s["home"])}{(" in " + e(s["city"])) if s.get("city") else ""} · before tip: {e(team_name(fav))} {_wpct(fav_p)}</div>'
             f'{svg}<div class="wpcap" style="font-size: 12px; color: {DIM}; min-height: 16px">Hover or tap the chart for the score and chance at any point.</div>'
             f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>The swing:</b> {run}, {s["start"]} to {end}: '
-            f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.'
+            f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.{led}'
             f'<span style="color: {MUTED}">{low}{ot}</span></p></article>')
 
 
@@ -4017,6 +4036,7 @@ def changes_strip(d):
     return (f'<div style="display: flex; flex-direction: column; gap: 6px; border-left: 2px solid {LINE}; padding-left: 14px">'
             f'<div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">What changed: {e(span)}</div>'
             f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
+            + _night_teaser() +
             f'<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px">'
             + (f'<a href="#changes" style="color: {DIM}; text-decoration: underline">Why the award odds moved</a>'
                f'<a href="standings.html#proj-moves" style="color: {DIM}; text-decoration: underline">Why the projections moved</a>'
@@ -4920,7 +4940,7 @@ def nav(here):
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a><a href="latest-games.html" role="menuitem">Latest games</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 

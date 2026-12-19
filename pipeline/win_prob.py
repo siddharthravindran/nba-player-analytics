@@ -152,7 +152,7 @@ def evaluate(model, states):
 
 
 MODEL = ROOT / "data" / "win_prob_model.pkl"
-STORY_VERSION = 3          # bump when swing() changes, so the site's saved stories are rebuilt
+STORY_VERSION = 4          # bump when swing() changes, so the site's saved stories are rebuilt
 TRAIN = ["2022-23", "2023-24", "2024-25"]
 _PRE = {}
 
@@ -210,11 +210,33 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
     rh, ra = int(b.scoreHome - a.scoreHome), int(b.scoreAway - a.scoreAway)
     to_home = dv > 0
     win_wp = wp if home_won else 1 - wp
+    # who drove it: the swing team's points, assists, steals and blocks inside the window
+    box = {}
+    for r in st.iloc[i + 1:j + 1].itertuples():
+        if r.teamTricode != (g.HOME if to_home else g.AWAY):
+            continue
+        k, dsc, who = r.actionType, str(r.description or ""), str(r.playerName or "")
+        add = lambda n, f, v=1: box.setdefault(n, {"pts": 0, "ast": 0, "stl": 0, "blk": 0}).__setitem__(f, box[n][f] + v)
+        if k == "Made Shot" and who:
+            add(who, "pts", int(r.shotValue or 0))
+            m = re.search(r"\(([^()]+?) \d+ AST\)", dsc)
+            if m:
+                add(m.group(1), "ast")
+        elif k == "Free Throw" and who and not dsc.startswith("MISS"):
+            add(who, "pts")
+        elif "STEAL" in dsc and who:
+            add(who, "stl")
+        elif "BLOCK" in dsc and who:
+            add(who, "blk")
+    score = lambda b: b["pts"] + 2 * (b["ast"] + b["stl"] + b["blk"])
+    leaders = [dict(name=n, **b) for n, b in sorted(box.items(), key=lambda x: -score(x[1])) if score(b) >= 4][:3]
+    if len(leaders) == 3 and score(leaders[2]) < 0.6 * score(leaders[1]):
+        leaders = leaders[:2]
     keep = pd.DataFrame({"t": t, "wp": wp, "h": st["scoreHome"].astype(int), "a": st["scoreAway"].astype(int),
                          "p": st["P"]}).drop_duplicates("t", keep="last")
     if len(keep) > 260:                                        # enough points for a small chart
         keep = keep.iloc[np.unique(np.linspace(0, len(keep) - 1, 260).astype(int))]
-    return dict(game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
+    return dict(leaders=leaders, game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
                 ot=ot, winner=g.HOME if home_won else g.AWAY, loser=g.AWAY if home_won else g.HOME,
                 pre_home=float(wp[0]), pre_winner=float(win_wp[0]), low_winner=float(win_wp.min()),
                 team=g.HOME if to_home else g.AWAY, run_for=rh if to_home else ra, run_against=ra if to_home else rh,
