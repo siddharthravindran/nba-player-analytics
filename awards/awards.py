@@ -446,6 +446,12 @@ def _voter_table(df_master, rating_model, award="nba"):
         one = df[df["SEASON"] == season].set_index("PLAYER_ID")
         one = one.join(rated[["RATING", "D_RATING", "WINS_82"]].rename(columns={"WINS_82": "WINS_PACE"}), how="inner")
         team_games = one.groupby("TEAM_ABBREVIATION")["GP"].transform("max").clip(lower=1)
+        # a team's busiest player can have missed a game (Orlando, Dec 2026: most 25 of 26), so this season's team
+        # games come from NBA.com's team table when it's there
+        tf = Path(__file__).resolve().parents[1] / "data" / f"team_teams_{season.replace('-', '_')}_regular_season.parquet"
+        if tf.exists():
+            real = pd.read_parquet(tf).set_index("TEAM")["GP"]
+            team_games = pd.concat([team_games, one["TEAM_ABBREVIATION"].map(real)], axis=1).max(axis=1)
         most = min(one["GP"].max(), SEASON_GAMES)             # a traded player can appear in 83 or 84
         # a finished season is judged against the league's schedule; one in progress against his own team's
         played = team_games if most < 0.9 * SEASON_GAMES and season == df["SEASON"].max() else most

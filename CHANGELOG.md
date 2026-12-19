@@ -4,6 +4,8 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Award models: a team's games this season come from NBA.com's team table**, not its busiest player's games played
+  (Orlando: 26, not 25). Games-played share for players on such teams drops slightly. From tonight's run.
 - **Muse pass 3:** Coach of the Year records from NBA.com's team table (Basketball-Reference's coaches page ran a game
   behind); lineup rankings drop groups with a player since traded or waived; "Swaps in the 10" for 10-player teams; All-Star
   games-missed text uses the team's real games; the first one out gets a row; one rounding rule for percentages (tables now
