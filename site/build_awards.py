@@ -4248,6 +4248,10 @@ def what_changed(df, d):
             ro = d.get("roster")
             where = dict(zip(ro["NAME"], ro["TEAM"])) if ro is not None else {}             # after trades
             home = dict(zip(ro["NAME"], ro["HOME_TEAM"])) if ro is not None else {}        # before them
+            # injuries are named as a reason only for rotation players: a 3-minute player coming back (Bronny James,
+            # Dec 19) moves nothing, and naming him reads as if he did
+            mpg = dict(zip(ro["NAME"], ro["MPG"])) if ro is not None else {}
+            matters = lambda n: mpg.get(n, NAMED_MPG) >= NAMED_MPG
             dw = (b["PROJ_W"] - a["PROJ_W"].reindex(b.index)).dropna()
             for t in dw.abs().sort_values(ascending=False).index:
                 why = []
@@ -4265,17 +4269,17 @@ def what_changed(df, d):
                 ab_then = dict(zip(ab.loc[ab["DATE"] == p_day, "Player"], ab.loc[ab["DATE"] == p_day, "GAMES"]))
                 if (ab["DATE"] == p_day).any():                       # injuries only when that day's list was saved
                     for n, g in ab_now.items():
-                        if where.get(n) == t and n not in ab_then:
+                        if where.get(n) == t and n not in ab_then and matters(n):
                             left_t = 82 - int(b.at[t, "W"] + b.at[t, "L"])
                             what = "now out for the season" if int(g) >= left_t else f"now out {int(g)} more game{'s' if int(g) != 1 else ''}"
                             (against if up else why).append(f"{show(n)} {what}" + (f" ({injury[n]})" if n in injury else ""))
                     for n in ab_then:
-                        if where.get(n) == t and n not in ab_now:
+                        if where.get(n) == t and n not in ab_now and matters(n):
                             (why if up else against).append(f"{show(n)} no longer listed out")
                     # still out, but the expected absence changed by more than the day's games count it down
                     # (Kawhi Leonard, Dec 17: 11 more games to 36 after knee surgery read as "results around the league")
                     for n, g in ab_now.items():
-                        if where.get(n) == t and n in ab_then:
+                        if where.get(n) == t and n in ab_then and matters(n):
                             left = ab_then[n] - (gw + gl)
                             if g - left >= 3:
                                 (against if up else why).append(f"{show(n)} now out {int(g)} more games (was {int(ab_then[n])})")
@@ -5183,6 +5187,9 @@ CARDS = [None]               # the build's share cards (cards.Cards), set in mai
 
 def _card_name(path):
     return (path or "index.html").replace("/", "-").removesuffix(".html")
+
+
+NAMED_MPG = 10             # expected minutes a game (his usual x availability) to be named in a standings move
 
 
 def share_meta(title, desc, path="", card=None, eyebrow="", weekly=False):
