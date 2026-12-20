@@ -74,11 +74,11 @@ def suggestions(path, text, team_names):
 CSS = """
 #ask-tab{position:fixed;right:20px;bottom:20px;z-index:40;font-family:Inter,system-ui,sans-serif;--ask:#6EA8FF;--ask2:#A78BFA}
 #ask-open{display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,var(--ask),var(--ask2));color:#0B0D12;border:0;
- border-radius:999px;padding:13px 22px 13px 18px;font:700 16px Inter,system-ui,sans-serif;letter-spacing:.01em;cursor:pointer;
+ border-radius:999px;padding:11px 19px 11px 16px;font:700 15px Inter,system-ui,sans-serif;letter-spacing:.01em;cursor:pointer;
  box-shadow:0 8px 28px rgba(110,168,255,.35),0 2px 8px rgba(0,0,0,.5);transition:transform .15s,box-shadow .15s}
 #ask-open:hover{transform:translateY(-2px);box-shadow:0 12px 34px rgba(110,168,255,.5),0 2px 8px rgba(0,0,0,.5)}
-#ask-open svg{width:20px;height:20px}
-#ask-panel{display:none;position:absolute;right:0;bottom:0;width:410px;height:min(600px,82vh);background:#12141A;
+#ask-open svg{width:18px;height:18px}
+#ask-panel{display:none;position:absolute;right:0;bottom:0;width:384px;height:min(560px,80vh);background:#12141A;
  border:1px solid #2E323B;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.6);flex-direction:column;overflow:hidden}
 #ask-panel:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--ask),var(--ask2))}
 #ask-tab.open #ask-panel{display:flex;animation:askup .18s ease-out}
@@ -94,7 +94,7 @@ CSS = """
 #ask-min{background:none;border:0;color:#A3A8B2;font-size:24px;line-height:1;cursor:pointer;padding:4px 9px;border-radius:8px}
 #ask-min:hover{background:#23262D;color:#EEF0F3}
 #ask-body{padding:6px 18px 14px;overflow-y:auto;flex:1;font-size:14.5px;color:#A3A8B2;line-height:1.5;display:flex;flex-direction:column}
-#ask-body .hello{font-size:21px;font-weight:700;color:#EEF0F3;line-height:1.25;margin:6px 0 6px;letter-spacing:-.01em}
+#ask-body .hello{font-size:19px;font-weight:700;color:#EEF0F3;line-height:1.25;margin:6px 0 6px;letter-spacing:-.01em}
 #ask-body .hello em{font-style:normal;background:linear-gradient(90deg,var(--ask),var(--ask2));-webkit-background-clip:text;background-clip:text;color:transparent}
 #ask-body p{margin:0 0 14px}
 #ask-body .try{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#7C828D;margin:0 0 8px}
@@ -176,8 +176,8 @@ def widget(questions, bottom=20, live=False):
             f'<div id="ask-head"><div class="t"><span class="dot">{bubble.replace("<svg ", "<svg width=16 height=16 ")}</span>'
             f'<div><b>Ask</b><small>Nothing But Numbers<i>beta</i></small></div></div>'
             f'<button id="ask-min" type="button" aria-label="Minimize">&#8211;</button></div>'
-            f'<div id="ask-body"><div class="hello">Ask anything about <em>this season</em>.</div>'
-            f'<p>Players, teams, contracts, award races, injuries and games, answered from our numbers through last night.</p>'
+            f'<div id="ask-body"><div class="hello">Ask the <em>numbers</em>.</div>'
+            f'<p>Players, teams, contracts, award races, injuries and games, this season and back to 2015-16. Updated every night.</p>'
             f'<div class="try">Try one</div>{chips}</div>'
             f'<form id="ask-form"><textarea id="ask-q" rows="1" maxlength="300" placeholder="Ask a question…"></textarea>'
             f'<button id="ask-go" type="submit" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" '
