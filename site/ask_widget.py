@@ -100,6 +100,8 @@ CSS = """
 #ask-body p{margin:0 0 8px}
 #ask-body .asof{display:inline-block;align-self:flex-start;font-size:11.5px;color:#A3A8B2;background:#1A1D24;border:1px solid #2A2E37;border-radius:999px;padding:3px 10px;margin:0 0 14px}
 #ask-body .try{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#7C828D;margin:0 0 8px}
+#ask-ex{display:none;margin:0 0 10px;background:none;border:1px solid #2A2E37;color:#A3A8B2;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+#ask-body.used #ask-ex{display:inline-block}#ask-body.used #ask-intro{display:none}#ask-body.used.ex #ask-intro{display:block}
 .ask-chip{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#1A1D24;color:#EEF0F3;border:1px solid #2A2E37;
  border-radius:12px;padding:11px 12px;margin:0 0 8px;font:14.5px Inter,system-ui,sans-serif;cursor:pointer;transition:border-color .12s,background .12s,transform .12s}
 .ask-chip:hover{border-color:var(--ask);background:#1D2230;transform:translateX(2px)}
@@ -150,6 +152,7 @@ JS = """
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&tab.classList.contains('open')) set(false); });
   q.addEventListener('input',grow);
   q.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); send('typed'); } });
+  document.getElementById('ask-ex').onclick=function(){ body.classList.toggle('ex'); if(body.classList.contains('ex')) body.scrollTop=0; };
   tab.querySelectorAll('.ask-chip').forEach(function(b){ b.onclick=function(){ q.value=b.getAttribute('data-q'); send('example'); }; });
   body.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a'); if(a&&body.contains(a)&&a.closest('.ans')) beacon('source',{href:a.getAttribute('href')}); });
   function say(text,cls){ var d=document.createElement('div'); d.className='ask-msg '+cls; d.textContent=text;
@@ -160,7 +163,8 @@ JS = """
       b.onclick=function(){ q.value=wrap?wrap(x):x; send(entry); }; w.appendChild(b); }); d.appendChild(w); }
   function answer(){ if(!loader) loader=new Promise(function(ok,no){ var s=document.createElement('script'); s.src='/ask/answer.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); return loader; }
   function send(entry){
-    var t=q.value.trim(); if(!t||busy) return; q.value=''; busy=true; grow(); say(t,'you');
+    var t=q.value.trim(); if(!t||busy) return; q.value=''; busy=true; grow();
+    body.classList.add('used'); body.classList.remove('ex'); say(t,'you');
     var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; body.scrollTop=body.scrollHeight;
     var done=function(){ busy=false; grow(); };
     if(!tab.hasAttribute('data-live')){ setTimeout(function(){ wait.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; show(wait); done(); },600); return; }
@@ -205,10 +209,11 @@ def widget(questions, bottom=20, live=False, through=None):
             f'<div id="ask-head"><div class="t"><span class="dot">{bubble.replace("<svg ", "<svg width=16 height=16 ")}</span>'
             f'<div><b>Nothing But Numbers</b><small>Ask<i>beta</i></small></div></div>'
             f'<button id="ask-min" type="button" aria-label="Minimize">&#8211;</button></div>'
-            f'<div id="ask-body"><div class="hello">Ask the <em>numbers</em>.</div>'
+            f'<div id="ask-body"><div id="ask-intro"><div class="hello">Ask the <em>numbers</em>.</div>'
             f'<p>Players, teams, contracts, award races, injuries and games. Player and team stats go back to 2015-16.</p>'
             f'{f"<div class=asof>Games through {html.escape(through)}</div>" if through else ""}'
             f'<div class="try">Try one</div>{chips}</div>'
+            f'<button id="ask-ex" type="button">Example questions</button></div>'
             f'<form id="ask-form"><textarea id="ask-q" rows="1" maxlength="300" placeholder="Ask a question…"></textarea>'
             f'<button id="ask-go" type="submit" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" '
             f'stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>'
