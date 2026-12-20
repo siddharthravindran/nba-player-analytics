@@ -24,6 +24,16 @@ PREVIEW = HERE.parent / "data" / "preview"
 SNAPSHOT = PREVIEW / "snapshot.pkl"
 
 
+def _with_p3(d):
+    """The 3-season table, computed now when the snapshot predates it."""
+    if d.get("players3") is None:
+        import pandas as pd
+        from player_ranking import fit_rating_model, rank_multi_year
+        df = pd.read_parquet(HERE.parent / "data" / "df_master_current.parquet")
+        d["players3"] = rank_multi_year(fit_rating_model(df, verbose=False), df)
+    return d
+
+
 def builders(d):
     """{page name: (relative path, function returning its html)}."""
     out = {"index": ("index.html", lambda: B.accent_names(B.page(d))),
@@ -36,6 +46,7 @@ def builders(d):
            "games-dec17": ("games/2026-12-17.html", lambda: B.night_page(d, B.pd.Timestamp("2026-12-17"))),
            "trade": ("trade.html", lambda: B.trade_page({**d, "trade": {**d["trade"], "cba": B.cba_data()}})),   # cap rules fresh
            "players": ("players.html", lambda: B.accent_names(B.players_page(d))),
+           "players-3yr": ("players-3yr.html", lambda: B.accent_names(B.players3_page(_with_p3(d)))),
            "contracts": ("contracts.html", lambda: B.accent_names(B.contracts_page(d))),
            "method": ("method.html", lambda: B.accent_names(B.method_page(d)))}
     import pandas as pd

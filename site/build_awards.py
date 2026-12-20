@@ -181,6 +181,8 @@ def gather():
         team_g = allp.groupby("TEAM")["GP"].transform("max")       # a team's games so far: its most-used player's
         allp = allp[allp["GP"] >= np.ceil(team_g * PLAYERS_MIN_GP_SHARE)].reset_index(drop=True)
         d["players"] = with_box(allp, df)
+        from player_ranking import rank_multi_year
+        d["players3"] = _quiet(rank_multi_year, model, df)       # the last-3-seasons view
     except Exception as ex:
         print(f"⚠️ player ranking left out ({type(ex).__name__}: {ex})")
     try:                                          # the standings page: never let it sink the awards
@@ -2345,13 +2347,13 @@ def _page_shell(d, here, title_tag, share_h, share_sub, path, eyebrow, h, sub, b
 </head>
 <body>
 <div class="page"><div class="wrap">
-{nav("games" if here == "latest-games" else "teams")}
+{nav("games" if here == "latest-games" else "players" if here == "players3" else "teams")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">{eyebrow} · {SEASON} · games through {day(d['today'])}</div>
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{share_button()}{team_jump()}</div>
-{"" if here == "latest-games" else teams_subnav(here)}
+{span_toggle("3yr") if here == "players3" else "" if here == "latest-games" else teams_subnav(here)}
 </header>
 {body}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
@@ -3499,6 +3501,57 @@ def with_box(players, master):
     return out.merge(m, on="_ID", how="left").drop(columns="_ID")
 
 
+def span_toggle(on):
+    """This season / Last 3 seasons: the two player rankings, one pill each."""
+    pill = lambda href, txt, k: (f'<a href="{href}" class="pill{" on" if k == on else ""}"' + (' aria-current="page"' if k == on else "")
+                                 + f' style="font-size: 13px; border: 1px solid {"#6EA8FF" if k == on else LINE}; border-radius: 999px; padding: 4px 12px; '
+                                 f'color: {INK if k == on else MUTED}; background: {"rgba(110,168,255,0.12)" if k == on else "transparent"}">{txt}</a>')
+    return (f'<div role="group" aria-label="Seasons" style="display: flex; gap: 6px">{pill("players.html", "This season", "now")}'
+            f'{pill("players-3yr.html", "Last 3 seasons", "3yr")}</div>')
+
+
+def players3_page(d):
+    """Every player over the last three seasons: rating averaged by minutes, the latest season counting extra by age."""
+    t = d.get("players3")
+    if t is None or t.empty:
+        return None
+    seasons = [c for c in t.columns if re.fullmatch(r"\d{4}-\d{2}", str(c))]
+    top = t.iloc[0]
+    h = f"Over three seasons, {show(top['Player'])} rates best"
+    sub = (f"The last {len(seasons)} seasons together: each one weighted by minutes played, with the latest counting extra, more so for "
+           f"younger players. A steadier read than one season, for anyone having an unusual year.")
+    cols = "34px minmax(0, 1fr) " + " ".join(["62px"] * len(seasons)) + " 84px 64px 64px"
+    sg = lambda v: "—" if pd.isna(v) else f"{v:+.1f}"
+    head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span><span role="columnheader">Player</span>'
+            + "".join(f'<span role="columnheader" class="r">{s_[2:4]}-{s_[5:]}</span>' for s_ in seasons)
+            + '<span role="columnheader" class="r" title="The seasons together: rating per 100 possessions, minutes-weighted, latest season extra">3-season</span>'
+            + '<span role="columnheader" class="r" title="Share of the weight on this season">This yr</span>'
+            + '<span role="columnheader" class="r" title="Wins added over the three seasons">Wins</span></div>')
+    rows = ""
+    for r in t.itertuples():
+        nm = show(r.Player)
+        out = pd.isna(getattr(r, "_" + str(len(seasons) + 11), np.nan)) if False else pd.isna(t.at[r.Index, seasons[-1]])
+        rows += (f'<div role="row" class="trow" style="grid-template-columns: {cols}"><span class="num" style="color: {DIM}">{r.RANK}</span>'
+                 f'<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"><a href="{player_href(r.Player, r.TEAM)}" class="tlink" style="color: {INK}">{e(nm)}</a> '
+                 f'<span class="sub">{e(r.TEAM)}{" · not this season" if out else ""}</span></span>'
+                 + "".join(f'<span class="num r" style="color: {MUTED}">{sg(t.at[r.Index, s_])}</span>' for s_ in seasons)
+                 + f'<span class="num r" style="color: {INK}; font-weight: 600">{sg(r.RATING)}</span>'
+                 + f'<span class="num r" style="color: {MUTED}">{r.WEIGHT_RECENT * 100:.0f}%</span>'
+                 + f'<span class="num r" style="color: {MUTED}">{r.WINS:.1f}</span></div>')
+    note = (f'<p class="foot" style="max-width: 860px">How the seasons combine: each counts by minutes played, and the latest counts extra by age, '
+            f'6 times the season before for players 23 and under, 2 times for 24 to 31, 3 times for 32 and up. That mix predicted the next '
+            f'season best when we tested it on every player since 2019-20. A fourth season back would carry almost no weight, so three is where it stops. '
+            f'At least 500 minutes a season on average. "This yr" is the share of the weight on {seasons[-1]}.</p>')
+    body = (f'<section class="card" style="gap: 14px">{section_head("Every player, last three seasons", "Rating per 100 possessions in each season and combined. Higher is better; 0 is average")}'
+            f'<style>.p3 .trow{{display:grid;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid #1E2128;font-size:14px}}.p3 .r{{text-align:right}}'
+            f'@media (max-width: 640px){{.p3 .trow>:nth-child(3),.p3 .trow>:nth-child(4),.p3 .trow>:nth-child({len(seasons) + 5}){{display:none}}'
+            f'.p3 .trow{{grid-template-columns:28px minmax(0,1fr) 54px 70px 52px !important}}}}</style>'
+            f'<div role="table" class="tbl p3" aria-label="Three-season player ranking">{head}{rows}</div>{note}</section>')
+    foot = "Ratings from the site's player model, season by season."
+    return _page_shell(d, "players3", f"NBA Player Rankings, Last 3 Seasons ({seasons[0]} to {seasons[-1]})", h, sub, "players-3yr.html",
+                       "Player rankings · last 3 seasons", h, sub, body, foot)
+
+
 def players_page(d):
     """Every rotation player by wins added per game played: sortable by that, rating, offense, defense and wins so far;
     a team filter and a name search."""
@@ -3611,6 +3664,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 10px; flex-wrap: wrap">{share_button()}{save_button()}</div>
+{span_toggle("now")}
 </header>
 <section class="card" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
@@ -5393,6 +5447,9 @@ def main():
         pages.append((out.with_name("trade.html"), trade_page(d)))
     if d.get("players") is not None:
         pages.append((out.with_name("players.html"), accent_names(players_page(d))))
+        _p3 = players3_page(d)
+        if _p3:
+            pages.append((out.with_name("players-3yr.html"), accent_names(_p3)))
     try:                                             # once, for the team pages, the player pages and lineups.html
         import lineups_page as LU
         d["lineups"] = LU.table(d, me, pd.read_parquet(ROOT / "data" / "df_master_current.parquet"))
@@ -5613,7 +5670,7 @@ document.querySelectorAll('.share-btn').forEach(b => {
 def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     foot = text.rfind("<footer")
-    sect = {"standings.html": "m-standings", "players.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
+    sect = {"standings.html": "m-standings", "players.html": "m-players", "players-3yr.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
             "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings", "latest-games.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-standings" if path.parent.name == "games" else
                                            "m-skills" if path.parent.name == "skills" else
@@ -5671,7 +5728,7 @@ def publish(out):
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"), out.with_name("play-types.html"), out.with_name("shots.html"), out.with_name("latest-games.html"), out.with_name("last-night.html"), *sorted((out.parent / "games").glob("*.html")),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
-                                                       out.with_name("players.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
+                                                       out.with_name("players.html"), out.with_name("players-3yr.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),
