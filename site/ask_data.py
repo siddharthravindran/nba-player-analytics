@@ -16,6 +16,8 @@ do last night"). The answer is filled in from these rows by code, so a number ca
     ask/f/awards.json       today's chance in every award race, ranked, as on the award pages
     ask/f/standings.json    record, projected wins, 80% range, playoff and title chances
     ask/f/games.json        the latest night's games: final score and every player's line
+    ask/f/injuries.json     who's out and for how many more games, with the injury report's line and date
+    ask/f/past_awards.json  past MVP, DPOY, Most Improved, Clutch and Coach of the Year results (top five a season)
     ask/manifest.json       what exists: columns per frame with label and lower-is-better, seasons, as-of date, floors
 """
 import json
@@ -147,6 +149,50 @@ def _team_lower_better(c, rule):
     return c in ("E_DEF_RATING",) or bool(rule(c))
 
 
+def _injuries():
+    """Who the site has out, as on player pages and the standings: games still to miss (our count, from the injury
+    report and the user's overrides) with the report's own line and date."""
+    f = ROOT / "data" / "award_absences.parquet"
+    if not f.exists():
+        return None, []
+    ab = pd.read_parquet(f)
+    day = ab["DATE"].max()
+    ab = ab[ab["DATE"] == day]
+    rep = ROOT / "data" / "bbref_injuries.parquet"
+    rep = pd.read_parquet(rep).drop_duplicates("Player", keep="last").set_index("Player") if rep.exists() else None
+    try:
+        from absence_overrides import INJURY
+    except Exception:
+        INJURY = {}
+    out = []
+    for r in ab.sort_values("GAMES", ascending=False).itertuples():
+        row = {"player": r.Player, "games_out": _num(r.GAMES), "injury": INJURY.get(r.Player)}
+        if rep is not None and r.Player in rep.index:
+            row.update(team=rep.at[r.Player, "Team"], report=rep.at[r.Player, "Description"],
+                       report_date=f"{pd.Timestamp(rep.at[r.Player, 'Update']):%Y-%m-%d}")
+        out.append(row)
+    return f"{pd.Timestamp(day):%Y-%m-%d}", out
+
+
+def _past_awards():
+    """Past results: each award's top five by vote share, by season (MVP, DPOY, MIP from 2015-16; Clutch from 2023-24;
+    Coach of the Year). Winners of other awards aren't on disk yet."""
+    out = {}
+    for award, f in (("MVP", "mvp"), ("Defensive Player of the Year", "dpoy"), ("Most Improved", "mip")):
+        v = pd.read_parquet(ROOT / "data" / f"{f}_voting.parquet")
+        v["R"] = pd.to_numeric(v["Rank"].astype(str).str.rstrip("T"), errors="coerce")
+        out[award] = {s: [{"player": r.Player, "team": r.Tm, "rank": int(r.R), "share": _num(pd.to_numeric(r.Share, errors="coerce"))}
+                          for r in g.sort_values("R").head(5).itertuples()] for s, g in v.groupby("SEASON")}
+    c = pd.read_parquet(ROOT / "data" / "clutch_voting.parquet")
+    out["Clutch Player of the Year"] = {s: [{"player": r.key.title(), "rank": int(r.FINISH), "share": _num(r.SHARE)}
+                                            for r in g.sort_values("FINISH").head(5).itertuples()] for s, g in c.groupby("SEASON")}
+    k = pd.read_parquet(ROOT / "data" / "coy_voting.parquet")
+    k = k[k["SEASON"] >= "2015-16"]
+    out["Coach of the Year"] = {s: [{"coach": r.COACH, "team": r.TEAM, "rank": int(r.FINISH), "share": _num(r.SHARE)}
+                                    for r in g.sort_values("FINISH").head(5).itertuples()] for s, g in k.groupby("SEASON")}
+    return out
+
+
 def build(d, master, out, B=None):
     """Write everything under `out` (the site's ask/ folder). Returns a short summary for the build log."""
     if B is None:
@@ -194,6 +240,14 @@ def build(d, master, out, B=None):
     _dump(out / "f" / "awards.json", {"date": award_day, "races": awards})
     _dump(out / "f" / "standings.json", standings)
     _dump(out / "f" / "games.json", {"date": game_day, "games": games})
+    inj_day, injuries = _injuries()
+    _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries})
+    try:
+        past = _past_awards()
+    except Exception as ex:
+        print(f"⚠️ Ask: past awards left out ({type(ex).__name__}: {ex})")
+        past = {}
+    _dump(out / "f" / "past_awards.json", past)
 
     active = cur[cur["SEASON_TYPE"] == "Regular Season"]
     max_gp = int(pd.to_numeric(active["GP"], errors="coerce").max()) if len(active) else 0
@@ -207,7 +261,8 @@ def build(d, master, out, B=None):
         "skill_columns": {c: {"lower_better": False, "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"}
                           for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
-                  "games_date": game_day, "games": len(games)},
+                  "games_date": game_day, "games": len(games),
+                  "injuries": len(injuries), "past_awards": {k: sorted(v) for k, v in past.items()}},
     }
     _dump(out / "manifest.json", manifest)
     size = sum(f.stat().st_size for f in out.rglob("*.json"))
