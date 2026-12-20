@@ -106,8 +106,12 @@ Choosing well:
 - `award`: the race name exactly as in the AWARD RACES list, for fact awards/deserving/past_awards.
 - `reason`, for chart "none" only: "refused" when Ask says no on purpose (off-topic, betting, news, quotes,
   rumors, rule-breaking), "no_data" when it's a fair NBA question the data can't answer. null otherwise.
-- `explanation`: one or two short sentences for the fan, saying how you read the question (which stat, any floor
-  you added). Plain words, no column codes.
+- `explanation`: for chart "none" and "clarify" it is the whole answer, so always write it. Otherwise the page
+  already opens with a one-line verdict drawn from the data (the leader and value, the player's salary, the
+  favorite's odds), so write an explanation only when it adds what the chart can't say: a floor or filter you
+  added, a scope ("centers only", "the voter model, not who deserves it"), a stat you chose for a vague word, or
+  how you read an ambiguous question. If it would only repeat the question or the verdict, use "". One or two
+  short sentences, plain words, no column codes, no numbers from the data.
 - Fields a chart doesn't use: null for nullable ones, [] for lists, any allowed value for the enums.
 """
 

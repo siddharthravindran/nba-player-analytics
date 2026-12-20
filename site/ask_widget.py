@@ -174,7 +174,7 @@ JS = """
       .then(function(r){return r.json();})
       .then(function(a){
         if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; show(wait); done(); return; }
-        return answer().then(function(){ return window.NBNAsk.render(a.spec,{through:a.through}); }).then(function(r){
+        return answer().then(function(){ return window.NBNAsk.render(a.spec,{through:a.through,question:t}); }).then(function(r){
           wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
           chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; });
           chips(wait,r.follow,'follow');

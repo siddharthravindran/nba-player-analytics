@@ -118,7 +118,28 @@
   }
   var FOLD_AT = 7, SHOW = 5;    // lists longer than 7 show the top 5 and a "Show all" button
   function more(n) { return n > FOLD_AT ? '<button type="button" class="ask-all" onclick="this.parentNode.classList.add(\'all\');this.remove()">Show all ' + n + "</button>" : ""; }
-  async function bars(items, inf, lower) {
+  function narrow(items) {      // everyone within ~30% of the top value: bars from zero would all look the same
+    var v = items.map(function (x) { return x.v; }), hi = Math.max.apply(null, v), lo = Math.min.apply(null, v);
+    return items.length > 1 && lo > 0 && (hi - lo) / hi < 0.3;
+  }
+  function dots(items, inf, lower, avg) {
+    // a dot per row on one shared axis, zoomed to the band, with the average of everyone who qualified
+    var v = items.map(function (x) { return x.v; }).concat(avg != null ? [avg] : []), hi = Math.max.apply(null, v), lo = Math.min.apply(null, v);
+    var pad = (hi - lo) * 0.12 || Math.abs(hi) * 0.05 || 1, a = lo - pad, b = hi + pad, at = function (x) { return Math.round((x - a) / (b - a) * 1000) / 10; };
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+      var x = items[i];
+      html += '<div class="ab-row' + (items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
+        + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
+        + '<span class="ab-dot">' + (avg != null ? '<b style="left:' + at(avg) + '%"></b>' : "") + '<i style="left:' + at(x.v) + '%"></i></span></div>';
+    }
+    var ap = avg != null ? at(avg) : null, end = function (pos, x) { return ap != null && Math.abs(ap - pos) < 22 ? "<span></span>" : "<span>" + esc(fmt(x, inf)) + "</span>"; };
+    var scale = '<div class="ab-scale">' + end(0, a) + (ap != null ? '<span class="ab-avg" style="left:' + Math.min(88, Math.max(8, ap)) + '%">avg ' + esc(fmt(avg, inf)) + "</span>" : "") + end(100, b) + "</div>";
+    return '<p class="ask-sub">' + (lower ? "Lower is better. " : "") + "Dots on a zoomed-in scale" + (avg != null ? "; the line is the average of everyone who qualified" : "") + ".</p>"
+      + '<div class="ab">' + html + scale + more(items.length) + "</div>";
+  }
+  async function bars(items, inf, lower, opts) {
+    if (opts && opts.dots && narrow(items)) return dots(items, inf, lower, opts.avg);
     // items: [{name, team, v}] in the order asked. Bar length is the value itself, measured from zero (so 40% is twice
     // 20%); with negatives, bars run left or right of a zero line. Lower-is-better stats say so in words.
     if (!items.length) return '<p class="ask-none">No one matches that.</p>';
@@ -188,7 +209,10 @@
     return '<div class="atw"><table class="at"><thead><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>"
       + body.map(function (r, i) { return "<tr" + (fold && i >= SHOW ? ' class="ab-x"' : "") + ">" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>" + (fold ? more(body.length) : "") + "</div>";
   }
-  function kv(pairs) { return '<dl class="akv">' + pairs.filter(function (p) { return p[1] != null && p[1] !== ""; }).map(function (p) { return "<dt>" + esc(p[0]) + "</dt><dd>" + p[1] + "</dd>"; }).join("") + "</dl>"; }
+  function kv(hl, pairs) {        // hl: the label to highlight (optional)
+    if (Array.isArray(hl)) { pairs = hl; hl = null; }
+    return '<dl class="akv">' + pairs.filter(function (p) { return p[1] != null && p[1] !== ""; }).map(function (p) { var c = p[0] === hl ? ' class="hl"' : ""; return "<dt" + c + ">" + esc(p[0]) + "</dt><dd" + c + ">" + p[1] + "</dd>"; }).join("") + "</dl>";
+  }
 
   function lead(items, inf, verb) {     // "Name leads at 31.2, ahead of Name2 (29.8)."
     var a = items[0], b = items[1], v = function (x) { return x.label != null ? x.label : fmt(x.v, inf); };
@@ -201,10 +225,11 @@
     var list = onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, true) && r.v[spec.stat] != null; }));
     var lower = !!inf.lower_better, asc = lower !== (spec.direction === "bottom");
     list.sort(function (a, b) { return asc ? a.v[spec.stat] - b.v[spec.stat] : b.v[spec.stat] - a.v[spec.stat]; });
+    var avg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
     list = list.slice(0, Math.min(spec.top_n || 15, 25));
     var items = await Promise.all(list.map(async function (r) { return { name: r.player, team: r.team, v: r.v[spec.stat], link: await nameLink(r.player) }; }));
     var verdict = items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "has the highest" : "has the lowest") : "leads") : "";
-    return { html: await bars(items, inf, lower), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
+    return { html: await bars(items, inf, lower, { dots: true, avg: avg }), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
   };
   DRAW.player_scatter = async function (man, spec) {
     var season = spec.season || man.season, ix = info(man, spec.stat), iy = info(man, spec.stat_y), sel = await selected(man, spec, [season]);
@@ -271,9 +296,10 @@
     var inf = info(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && (!(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
     var lower = !!inf.lower_better, asc = lower !== (spec.direction === "bottom");
     list.sort(function (a, b) { return asc ? a.v[spec.stat] - b.v[spec.stat] : b.v[spec.stat] - a.v[spec.stat]; });
+    var tavg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
     var items = list.slice(0, Math.min(spec.top_n || 30, 30)).map(function (r) { return { name: TEAMS[r.team] || r.team, link: '<a href="/' + TEAM_FILE(r.team) + '">' + esc(TEAMS[r.team] || r.team) + "</a>", v: r.v[spec.stat] }; });
     if (items.length) items[0] = Object.assign({}, items[0], { name: "The " + items[0].name });     // "The Celtics lead"
-    return { html: teamOnly(man, spec) + (await bars(items, inf, lower)), verdict: items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "", source: "teams.html" };
+    return { html: teamOnly(man, spec) + (await bars(items, inf, lower, { dots: true, avg: tavg })), verdict: items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "", source: "teams.html" };
   };
   DRAW.team_scatter = async function (man, spec) {
     var ix = info(man, spec.stat), iy = info(man, spec.stat_y), list = await teamRows(man, [spec.stat, spec.stat_y]);
@@ -301,20 +327,29 @@
     (hist || []).forEach(function (h) { var o = out[out.length - 1]; if (o && o.t === h[1]) o.b = h[0]; else out.push({ t: h[1], a: h[0], b: h[0] }); });
     return out.map(function (o) { return (TEAMS[o.t] || o.t) + " " + (o.a === o.b ? o.a : o.a + " to " + o.b); }).join(", ");
   }
-  FACT.bio = async function (man, spec) {
+  var ASKED = [["Height", /\b(tall|height|weigh|weight|size|big is|lbs|pounds)\b/i], ["Age today", /\b(old|age|born|birthday)\b/i],
+    ["Draft", /\b(draft|drafted|pick)\b/i], ["College", /\b(college|school|university)\b/i], ["From", /\b(country|where .* from|from where|nationality)\b/i],
+    ["Teams since 2015-16", /\b(teams?|played for|still on)\b/i], ["Position", /\b(position|play what)\b/i]];
+  FACT.bio = async function (man, spec, extra) {
+    var q = (extra && extra.question) || "", asked = (ASKED.filter(function (a) { return a[1].test(q); })[0] || [])[0];
     var all = await get("f/bio.json"), list = pick(byTeam(all, spec), "player", spec).slice(0, 4);
     if (!list.length) return { html: missing(spec, [], "player") || '<p class="ask-none">No one matches that.</p>' };
     var html = "";
     for (var i = 0; i < list.length; i++) {
       var b = list[i], born = b.birthdate ? day(b.birthdate) + ", " + b.birthdate.slice(0, 4) : null;
-      html += '<div class="acard"><b>' + (await nameLink(b.player)) + '</b> <span class="ab-tm">' + esc(TEAMS[b.team] || b.team) + "</span>" + kv([
+      html += '<div class="acard"><b>' + (await nameLink(b.player)) + '</b> <span class="ab-tm">' + esc(TEAMS[b.team] || b.team) + "</span>" + kv(asked, [
         ["Age today", b.age != null ? esc(b.age) + (born ? ' <span class="ask-dim">(born ' + esc(born) + ")</span>" : "") : null],
         ["Height", b.height ? esc(b.height) + (b.weight ? ", " + esc(b.weight) + " lbs" : "") : null],
         ["Position", esc(b.position)], ["Draft", esc(b.draft)], ["College", esc(b.college)], ["From", esc(b.country)],
         ["Teams since 2015-16", esc(stint(b.teams_since_2015_16))]]) + "</div>";
     }
-    var p = list.length === 1 ? (await pages())[fold(list[0].player)] : null;
-    return { html: missing(spec, list, "player") + html, source: p || null, follow: list.length === 1 ? [last(list[0].player) + "'s contract", last(list[0].player) + " points by season"] : [] };
+    var p = list.length === 1 ? (await pages())[fold(list[0].player)] : null, verdict = "";
+    if (asked && list.length === 1) {
+      var o = list[0], val = { "Height": o.height ? o.height + (o.weight ? ", " + o.weight + " lbs" : "") : null, "Age today": o.age, "Draft": o.draft, "College": o.college,
+        "From": o.country, "Teams since 2015-16": TEAMS[o.team] ? "plays for the " + TEAMS[o.team] : null, "Position": o.position }[asked];
+      if (val != null) verdict = "<b>" + esc(o.player) + "</b>" + (asked === "Height" ? " is " + esc(val) : asked === "Age today" ? " is " + esc(val) : asked === "Teams since 2015-16" ? " " + esc(val) : ": " + esc(val)) + ".";
+    }
+    return { verdict: verdict, html: missing(spec, list, "player") + html, source: p || null, follow: list.length === 1 ? [last(list[0].player) + "'s contract", last(list[0].player) + " points by season"] : [] };
   };
   FACT.players = async function (man, spec) {
     var all = await get("f/players.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
@@ -342,8 +377,9 @@
     var rankOf = function (r) { return ranked.indexOf(r) + 1; }, verdict = "";
     if (list.length === 1) {
       var o = list[0];
-      verdict = o.NOT_VALUED ? "<b>" + esc(o.Player) + "</b>’s deal is too new to value: not enough minutes this season."
-        : "<b>" + esc(o.Player) + "</b>’s deal is " + (o.VALUE_M >= 0 ? "worth more than he’s owed" : "worth less than he’s owed") + " by " + money(Math.abs(o.VALUE_M)) + ", " + ordinal(rankOf(o)) + " best of " + ranked.length + ".";
+      verdict = "<b>" + esc(o.Player) + "</b> is paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ". "
+        + (o.NOT_VALUED ? "The deal is too new to value: not enough minutes this season."
+          : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed.");
     }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
@@ -450,7 +486,7 @@
   async function render(spec, extra) {
     var man = await get("manifest.json"), out;
     if (spec.chart === "none" || spec.chart === "clarify") out = { html: "" };
-    else if (spec.chart === "fact") out = await (FACT[spec.fact] || function () { return { html: '<p class="ask-none">That isn’t something Ask can look up yet.</p>' }; })(man, spec);
+    else if (spec.chart === "fact") out = await (FACT[spec.fact] || function () { return { html: '<p class="ask-none">That isn’t something Ask can look up yet.</p>' }; })(man, spec, extra);
     else out = await (DRAW[spec.chart] || function () { return { html: '<p class="ask-none">That chart isn’t ready yet.</p>' }; })(man, spec);
     var through = out.asof || (extra && extra.through) || man.through;
     var src = out.source ? ' · <a class="ask-src" href="/' + esc(out.source) + '">See it on the site</a>' : "";
@@ -475,6 +511,10 @@
     + ".ab-tm{font-size:11px;color:#7C828D;letter-spacing:.04em}.ab-v{font:500 12.5px 'JetBrains Mono',monospace;color:#EEF0F3;text-align:right}"
     + ".ab-bar{grid-column:2/4;position:relative;height:5px;background:#23262D;border-radius:3px;overflow:hidden}.ab-bar i{position:absolute;top:0;display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--ask),var(--ask2))}"
     + ".ab-bar b{position:absolute;top:-2px;bottom:-2px;width:1px;background:#7C828D}"
+    + ".ab-dot{grid-column:2/4;position:relative;height:10px;border-top:1px solid #2A2E37;margin-top:4px}.ab-dot i{position:absolute;top:-5px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--ask);box-shadow:0 0 0 2px #1A1D24}"
+    + ".ab-dot b{position:absolute;top:-6px;height:11px;width:1px;background:#7C828D}"
+    + ".ab-scale{position:relative;display:flex;justify-content:space-between;margin:2px 0 0 28px;font-size:11px;color:#7C828D;height:14px}.ab-avg{position:absolute;transform:translateX(-50%);white-space:nowrap}"
+    + ".akv .hl{color:#fff;font-weight:600}.akv dd.hl{color:#fff}"
     + ".ab-x{display:none!important}.all>.ab-x,.all .ab-x{display:grid!important}.all tr.ab-x{display:table-row!important}"
     + ".ask-all{margin-top:6px;background:none;border:1px solid #2A2E37;color:#A3A8B2;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer}"
     + ".ask-verdict{margin:0 0 8px!important;font-size:15px;color:#EEF0F3;line-height:1.4}.ask-verdict b{color:#fff}"
