@@ -14,6 +14,7 @@ and the rest from the awards models fit on the current master. The notes beside
 the tables are written from the numbers, so they stay true after tonight's games.
 """
 import argparse
+import os
 import subprocess
 import math
 import contextlib
@@ -5822,8 +5823,14 @@ document.querySelectorAll('.share-btn').forEach(b => {
 </script>"""
 
 
+ASK_TAB = [os.environ.get("NBN_ASK_TAB") == "1"]   # the floating Ask tab (site/ask_widget.py): off until Ask is live
+
+
 def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
+    if ASK_TAB[0]:
+        import ask_widget
+        text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS})
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "players-2yr.html": "m-players", "players-3yr.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
             "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings", "latest-games.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
