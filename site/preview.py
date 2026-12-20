@@ -26,11 +26,21 @@ SNAPSHOT = PREVIEW / "snapshot.pkl"
 
 def _with_p3(d):
     """The 3-season table, computed now when the snapshot predates it."""
-    if d.get("players3") is None:
+    if d.get("players2") is None:
         import pandas as pd
         from player_ranking import fit_rating_model, rank_multi_year
+        from trade_value import NOT_RETURNING
         df = pd.read_parquet(HERE.parent / "data" / "df_master_current.parquet")
-        d["players3"] = rank_multi_year(fit_rating_model(df, verbose=False), df)
+        m = fit_rating_model(df, verbose=False)
+        gp = df[df["SEASON"] == B.SEASON].groupby("PLAYER_NAME")["GP"].sum()
+        for k in (2, 3):
+            t = rank_multi_year(m, df, last=k)
+            t = t[~t["Player"].isin(NOT_RETURNING)].reset_index(drop=True)
+            t["RANK"] = range(1, len(t) + 1)
+            t["GP_NOW"] = t["Player"].map(gp).fillna(0).astype(int)
+            tm = df[df["SEASON"] == B.SEASON].drop_duplicates("PLAYER_NAME", keep="last").set_index("PLAYER_NAME")["TEAM_ABBREVIATION"]
+            t["TEAM"] = t["Player"].map(tm).fillna(t["TEAM"])
+            d[f"players{k}"] = t
     return d
 
 
@@ -46,7 +56,8 @@ def builders(d):
            "games-dec17": ("games/2026-12-17.html", lambda: B.night_page(d, B.pd.Timestamp("2026-12-17"))),
            "trade": ("trade.html", lambda: B.trade_page({**d, "trade": {**d["trade"], "cba": B.cba_data()}})),   # cap rules fresh
            "players": ("players.html", lambda: B.accent_names(B.players_page(d))),
-           "players-3yr": ("players-3yr.html", lambda: B.accent_names(B.players3_page(_with_p3(d)))),
+           "players-3yr": ("players-3yr.html", lambda: B.accent_names(B.players3_page(_with_p3(d), 3))),
+           "players-2yr": ("players-2yr.html", lambda: B.accent_names(B.players3_page(_with_p3(d), 2))),
            "contracts": ("contracts.html", lambda: B.accent_names(B.contracts_page(d))),
            "method": ("method.html", lambda: B.accent_names(B.method_page(d)))}
     import pandas as pd

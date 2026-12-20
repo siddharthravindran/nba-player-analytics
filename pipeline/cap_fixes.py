@@ -79,6 +79,12 @@ DEAD_MONEY = [
     ('DeMar DeRozan', 'SAC', 3_333_334),
 ]
 
+# Contracts cut short by the league but still on the team's cap: (BBR_ID, team, last season he's paid). The later seasons
+# stay on the payroll as dead money, not as his salary.
+VOIDED = [
+    ('trentga02', 'MIL', '2026-27'),    # Dec 19, 2026: salary-cap circumvention ruling; amended to 1 year, $15.2M, full 4-year deal counts
+]
+
 # On the page but not on the payroll: (player, team)
 GONE = [
     ('Pat Connaughton', 'CHO'),         # not on the cap sheet or the roster

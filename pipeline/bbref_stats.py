@@ -447,7 +447,22 @@ def _fix_contracts(df):
         df.loc[(df["BBR_ID"] == bbr_id) & (df["SEASON"] == season), "OPTION"] = option
     for (bbr_id, season), dollars in SALARY_FIXES.items():
         df.loc[(df["BBR_ID"] == bbr_id) & (df["SEASON"] == season), "Salary"] = dollars
+    df = _voided(df)
     return _cap_fixes(df)
+
+
+def _voided(df):
+    """cap_fixes.VOIDED: the seasons after a league-shortened contract ends become dead money on that team's payroll."""
+    import cap_fixes as F
+    for bbr_id, team, last in getattr(F, "VOIDED", []):
+        m = (df["BBR_ID"] == bbr_id) & (df["Tm"].isin([team, {"BKN": "BRK", "CHA": "CHO", "PHX": "PHO"}.get(team, team)])) & (df["SEASON"] > last)
+        if m.any():
+            df.loc[m, "DEAD"] = True
+            df.loc[m, "OPTION"] = ""
+            df.loc[m, "name_key"] = df.loc[m, "name_key"] + " voided " + team.lower()
+            df.loc[m, "Player"] = df.loc[m, "Player"] + " (voided)"
+            df.loc[m, "BBR_ID"] = df.loc[m, "BBR_ID"] + ":" + team
+    return df
 
 
 def _cap_fixes(df):
