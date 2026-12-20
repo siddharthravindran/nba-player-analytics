@@ -171,6 +171,7 @@ def extras():
     jobs["play-by-play"] = play_by_play             # before the site: the Last night page and team pages draw from it
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
+    jobs["game of the night card"] = swing_card       # after the site, which saves each game's story
     jobs["back up data/ to GitHub"] = backup_data    # last, so it carries today's snapshot
     failed = set()
     for name, job in jobs.items():
@@ -185,6 +186,13 @@ def extras():
     if failed:
         from health import notify
         notify("Nightly job: some steps failed", ", ".join(sorted(failed)) + " (see logs/update_master.log)")
+
+
+def swing_card():
+    """The night's best game as a promo card: data/preview/cards/swing-<date>.png (not posted anywhere)."""
+    sys.path.insert(0, str(MASTER.parent.parent / "site"))
+    import swing_card as S
+    S.make()
 
 
 def play_by_play():
