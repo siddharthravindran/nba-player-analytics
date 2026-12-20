@@ -1,0 +1,31 @@
+# The Ask Worker: nothingbutnumbers.net/api/ask (docs/ask_design.md).
+# The API key is NOT here: `npx wrangler secret put ANTHROPIC_API_KEY` (pasted by the site owner).
+name = "nbn-ask"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+routes = [{ pattern = "nothingbutnumbers.net/api/ask*", zone_name = "nothingbutnumbers.net" }]
+workers_dev = false
+
+[vars]
+SITE = "https://nothingbutnumbers.net"
+ALLOWED_ORIGINS = "https://nothingbutnumbers.net,https://www.nothingbutnumbers.net"
+MODEL = "claude-opus-5-5"
+EFFORT = "medium"
+TOPIC_MODEL = "claude-haiku-5-5"
+DAILY_CAP_USD = "1"          # soft launch; $3 once public (docs/ask_design.md, Decisions)
+PER_MINUTE = "3"
+PER_DAY = "20"
+LIVE = "1"                   # "0" turns Ask off without a deploy of new code
+
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "Budget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Budget"]
+
+[observability]
+enabled = true

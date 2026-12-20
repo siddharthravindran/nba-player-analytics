@@ -419,6 +419,11 @@ def build(d, master, out, B=None):
                   "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()}},
     }
     _dump(out / "manifest.json", manifest)
+    try:
+        import ask_prompt
+        ask_prompt.build(manifest, out)
+    except Exception as ex:
+        print(f"⚠️ Ask: prompt.json not written ({type(ex).__name__}: {ex})")
     size = sum(f.stat().st_size for f in out.rglob("*.json"))
     return (f"Ask data: {len(cols)} columns + {len(skills)} skills, {n_cur} rows this season; "
             f"{len(contracts)} contracts, {len(awards)} award races, {len(games)} games ({game_day}); {size / 1e6:.1f} MB")
