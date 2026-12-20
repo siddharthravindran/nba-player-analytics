@@ -17,6 +17,8 @@ do last night"). The answer is filled in from these rows by code, so a number ca
     ask/f/awards.json       today's chance in every award race, ranked, as on the award pages
     ask/f/standings.json    record, projected wins, 80% range, playoff and title chances
     ask/f/games.json        the latest night's games: final score and every player's line
+    ask/f/deserving.json    each race's "deserves it" ranking (earned on the court), beside awards.json's voter odds
+    ask/f/stories.json      the last month's game stories: favored, lowest point, swing, runs, leads, biggest plays, page
     ask/f/injuries.json     who's out and for how many more games, with the injury report's line and date
     ask/f/past_awards.json  past MVP, DPOY, Most Improved, Clutch and Coach of the Year results (top five a season)
     ask/manifest.json       what exists: columns per frame with label and lower-is-better, seasons, as-of date, floors
@@ -160,6 +162,69 @@ def _team_lower_better(c, rule):
     return c in ("E_DEF_RATING",) or bool(rule(c))
 
 
+DESERVING = {"MVP": "mvp_des", "Defensive Player of the Year": "dpoy_des", "All-NBA": "nba_des", "All-Defensive": "def_des",
+             "Rookie of the Year": "rook_des", "Most Improved": "mip_des", "Coach of the Year": "coy_des",
+             "Clutch Player of the Year": "clutch_des", "All-Star": "star_des", "Sixth Man of the Year": "smoy_des"}
+
+
+def _deserving(d):
+    """Each race's "deserves it" ranking, as on the award pages: who has earned it on the court, not who voters will
+    pick (the odds in awards.json). Top 15 (All-Star: top 15 per conference), with the page's own value column."""
+    out = {}
+    for award, key in DESERVING.items():
+        t = d.get(key)
+        if t is None or not len(t):
+            continue
+        name = "COACH" if "COACH" in t.columns else "Player"
+        val = next((c for c in ("VALUE", "BENCH_VALUE", "UP_PER_POSS", "PTS_ADDED") if c in t.columns), None)
+        groups = t.groupby("CONF") if "CONF" in t.columns else [(None, t)]
+        rows = []
+        for conf, g in groups:
+            for r in g.sort_values("RANK").head(15).itertuples():
+                row = {"rank": int(r.RANK), "name": getattr(r, name), "team": r.TEAM}
+                if conf is not None:
+                    row["conf"] = conf
+                if "GP" in t.columns:
+                    row["gp"] = _num(r.GP)
+                if "DESERVES" in t.columns:
+                    row["deserves"] = r.DESERVES
+                if val:
+                    row["value"] = _num(getattr(r, val))
+                rows.append(row)
+        out[award] = {"value": val, "rows": rows}
+    return out
+
+
+def _stories(B, days=30):
+    """The last month's game stories, as on the game pages: final, who was favored, how low the winner fell, the swing,
+    the three biggest runs, largest leads and lead changes, the five biggest plays, and the page to link."""
+    import pickle
+    f = ROOT / "data" / "wp_stories.pkl"
+    if not f.exists():
+        return []
+    st = pickle.load(open(f, "rb")).get("stories", {})
+    last = max((pd.Timestamp(v["date"]) for v in st.values() if v.get("date") is not None), default=None)
+    out = []
+    for gid, v in st.items():
+        if v.get("date") is None or pd.Timestamp(v["date"]) < last - pd.Timedelta(days=days):
+            continue
+        r = lambda x: None if x is None else round(float(x), 3)
+        out.append({
+            "game_id": gid, "date": f"{pd.Timestamp(v['date']):%Y-%m-%d}", "home": v["home"], "away": v["away"],
+            "home_pts": int(v["home_pts"]), "away_pts": int(v["away_pts"]), "ot": bool(v.get("ot")), "label": v.get("label"),
+            "winner": v["winner"], "winner_chance_at_tip": r(v.get("pre_winner")), "winner_lowest_chance": r(v.get("low_winner")),
+            "swing": {"team": v.get("team"), "run": f"{v.get('run_for')}-{v.get('run_against')}", "start": v.get("start"),
+                      "end": v.get("end"), "before": r(v.get("before")), "after": r(v.get("after"))},
+            "runs": [{**x, "before": r(x.get("before")), "after": r(x.get("after"))} for x in v.get("runs", [])],
+            "shape": v.get("shape"),
+            "plays": [{"desc": p["desc"], "clock": p["clock"], "team": p["team"], "before": r(p["before"]), "after": r(p["after"]),
+                       "home": p["home"], "away": p["away"]} for p in v.get("plays", [])[:5]],
+            "leaders": v.get("leaders"),
+            "page": B.game_file(v),
+        })
+    return sorted(out, key=lambda x: (x["date"], x["game_id"]), reverse=True)
+
+
 def _injuries():
     """Who the site has out, as on player pages and the standings: games still to miss (our count, from the injury
     report and the user's overrides) with the report's own line and date."""
@@ -253,6 +318,10 @@ def build(d, master, out, B=None):
     _dump(out / "f" / "awards.json", {"date": award_day, "races": awards})
     _dump(out / "f" / "standings.json", standings)
     _dump(out / "f" / "games.json", {"date": game_day, "games": games})
+    deserving = _deserving(d)
+    _dump(out / "f" / "deserving.json", deserving)
+    stories = _stories(B)
+    _dump(out / "f" / "stories.json", stories)
     inj_day, injuries = _injuries()
     _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries})
     try:
@@ -275,7 +344,7 @@ def build(d, master, out, B=None):
                           for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
-                  "injuries": len(injuries), "players": len(ranking), "past_awards": {k: sorted(v) for k, v in past.items()}},
+                  "injuries": len(injuries), "players": len(ranking), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()}},
     }
     _dump(out / "manifest.json", manifest)
     size = sum(f.stat().st_size for f in out.rglob("*.json"))
