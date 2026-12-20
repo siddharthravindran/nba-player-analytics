@@ -3770,7 +3770,7 @@ def players_page(d):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, "players.html", eyebrow="Player rankings", card={"tiles": [[f"{last_name(show(r.Player))} · wins per 82", one(r.PER_82), "#6EA8FF" if i == 0 else None] for i, r in enumerate(t.head(3).itertuples())]})}
-<title>NBA Player Rankings {SEASON} · Nothing But Numbers</title>
+<title>Best NBA Players Right Now: {SEASON} Rankings · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}

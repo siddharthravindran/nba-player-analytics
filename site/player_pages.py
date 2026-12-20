@@ -378,6 +378,8 @@ def player_page(d, B, key, who, ctx):
         card_tiles.append([B.CHANGE_RACES.get(a, a), B.pct(ch)[0], None])
     if c is not None:
         card_tiles.append(["Contract value", B.money(shown, sign=True), "#6EA8FF" if shown >= 0 else "#F6AD55"])
+    # search-result text: name the player and say "plays for" (sub alone starts "The Trail Blazers, age 36.")
+    meta_desc = (f"{disp} plays for the {sub[4:]}" if sub.startswith("The ") else f"{disp}: {sub}")
     file = page_path(disp)
     return file, f"""<!doctype html>
 <html lang="en">
@@ -385,8 +387,8 @@ def player_page(d, B, key, who, ctx):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base href="../">
-{B.share_meta(head, sub, file, eyebrow=f"{t} · {B.SEASON}", weekly=True, card={"colors": [c1, c2], "tiles": card_tiles})}
-<title>{B.e(disp)} Stats &amp; Ratings {B.SEASON} · Nothing But Numbers</title>
+{B.share_meta(head, meta_desc, file, eyebrow=f"{t} · {B.SEASON}", weekly=True, card={"colors": [c1, c2], "tiles": card_tiles})}
+<title>{B.e(disp)} Stats, Contract &amp; Ratings {B.SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
