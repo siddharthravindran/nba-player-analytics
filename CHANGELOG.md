@@ -5,6 +5,7 @@ Code-level detail is in the git history; this is the readable version.
 
 ## Dec 20, 2026
 - **Projected standings now give a little credit for winning close games.** Teams whose record runs ahead of their point margins (the 76ers are 19–9 while being outscored; the Lakers 22–6 at +5.8 a game) keep 10% of that edge going forward, the share that best predicted final records over 10 past seasons (more than that made predictions worse: close-game records are mostly luck once the roster is known). Philadelphia and the Lakers rose about a win; the Clippers, Raptors and Thunder dipped about half a win.
+- **Player pages show height, weight and position** next to team and age ("The Celtics, age 29, 6-1, 212 lbs, guard"), from NBA.com's player index, refreshed weekly.
 - **"Why it moved" only names injuries that matter.** A player's return or absence is listed as a reason for a standings move only if he's expected to play 10+ minutes a game (Bronny James coming back was listed as a reason for the Lakers' rise).
 - **Injury updates count the same day.** Changing a player's expected games out now shows on the next daytime update, even when the injury was first entered the night before (Scottie Barnes: out 5 more games, hyperextended right knee).
 - **Clearer search results:** player pages are titled "Stats, Contract & Ratings", Players is "Best NBA Players Right Now", and the search snippet starts "Jrue Holiday plays for the Trail Blazers, age 36…".
