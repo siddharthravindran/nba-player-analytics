@@ -13,6 +13,7 @@ Stats, one file per column, so a chart fetches only what it draws:
 Facts, for answers that are a sentence rather than a chart ("jaden hardy salary", "who will win MVP", "how did Flagg
 do last night"). The answer is filled in from these rows by code, so a number can't be made up:
     ask/f/players.json      the Players page's ranking: rank, rating, wins added (total and per 82), games, box line
+    ask/f/bio.json          every rostered player's age, height, weight, position, draft, college, country
     ask/f/contracts.json    every contract the Contracts page shows: salary now, through, worth and value
     ask/f/awards.json       today's chance in every award race, ranked, as on the award pages
     ask/f/standings.json    record, projected wins, 80% range, playoff and title chances
@@ -73,9 +74,29 @@ def stat_columns(m):
     return [c for c in num if c not in IDENTITY and not c.endswith("_ID") and not c.endswith(SKIP_SUFFIX)]
 
 
+ROWS_VERSION = 2          # bump when the row index changes shape, so the frozen history is rewritten
+
+
+def positions(m):
+    """Each row's position (PG SG SF PF C): Basketball-Reference's for that season, else the same player's from another
+    season, else NBA.com's current one (G -> SG, F -> SF, C -> C, G-F -> SG, F-C -> PF), else blank."""
+    pos = m["BBR_POS"].astype(str).str.split("-").str[0].where(m["BBR_POS"].notna(), None) if "BBR_POS" in m else pd.Series(None, index=m.index)
+    pid = pd.to_numeric(m["PLAYER_ID"], errors="coerce")
+    usual = pos.groupby(pid).agg(lambda x: x.dropna().mode().iloc[0] if x.notna().any() else None)
+    pos = pos.fillna(pid.map(usual))
+    try:
+        from player_bio import load_bio
+        nba = load_bio(refresh=False)["POSITION"].map({"G": "SG", "F": "SF", "C": "C", "G-F": "SG", "F-G": "SF", "F-C": "PF", "C-F": "C"})
+        pos = pos.fillna(pid.map(nba))
+    except Exception:
+        pass
+    return pos.where(pos.isin(["PG", "SG", "SF", "PF", "C"]), "")
+
+
 def _write_frame(m, cols, folder):
-    rows = [[s, int(t == "Playoffs"), n, tm] for s, t, n, tm in
-            zip(m["SEASON"], m["SEASON_TYPE"], m["PLAYER_NAME"], m["TEAM_ABBREVIATION"].fillna(""))]
+    """_rows: [season, playoffs (0/1), player, team, position] per row; then one file per column, aligned to it."""
+    rows = [[s, int(t == "Playoffs"), n, tm, p] for s, t, n, tm, p in
+            zip(m["SEASON"], m["SEASON_TYPE"], m["PLAYER_NAME"], m["TEAM_ABBREVIATION"].fillna(""), positions(m))]
     _dump(folder / "_rows.json", rows)
     for c in cols:
         _dump(folder / f"{c}.json", [_num(v) for v in pd.to_numeric(m[c], errors="coerce").to_numpy()])
@@ -109,6 +130,46 @@ def _players(d):
     keep = [k for k in ("RANK", "Player", "TEAM", "GP", "MIN", "RATING", "O_RATING", "D_RATING", "WINS", "WINS_82", "WINS_RANK",
                         "PTS", "REB", "AST", "STL", "BLK", "TOV", "TS_PCT") if k in p.columns]
     return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in p[keep].to_dict("records")]
+
+
+def _bio(raw, season):
+    """Every rostered player's height, weight, position, draft, college, country (NBA.com player index) and season age
+    (Basketball-Reference's: his age on Feb 1 of the season, so it can run a year ahead of today)."""
+    try:
+        from player_bio import load_bio, POSITIONS, _path
+        bio = load_bio(refresh=False)
+        names = pd.read_parquet(_path(season))[["PERSON_ID", "PLAYER_FIRST_NAME", "PLAYER_LAST_NAME", "TEAM_ABBREVIATION"]]
+    except Exception as ex:
+        print(f"⚠️ Ask: bio left out ({type(ex).__name__}: {ex})")
+        return []
+    reg = raw[raw["SEASON_TYPE"] == "Regular Season"].assign(_PID=pd.to_numeric(raw["PLAYER_ID"], errors="coerce"))
+    career = {pid: [[s, t] for s, t in zip(g["SEASON"], g["TEAM_ABBREVIATION"])]
+              for pid, g in reg.sort_values("SEASON").groupby("_PID")}
+    try:
+        bdays = dict(zip(*[pd.read_parquet(ROOT / "data" / "player_birthdates.parquet")[c] for c in ("PLAYER_ID", "BIRTHDATE")]))
+    except Exception:
+        bdays = {}
+    cur = raw[raw["SEASON"] == season]
+    age = dict(zip(pd.to_numeric(cur["PLAYER_ID"], errors="coerce"), cur["BBR_AGE"])) if "BBR_AGE" in cur else {}
+    out = []
+    for r in names.itertuples():
+        pid = int(r.PERSON_ID)
+        if pid not in bio.index:
+            continue
+        b = bio.loc[pid]
+        teams = [list(x) for x in career.get(pid, [])]
+        if r.TEAM_ABBREVIATION and (not teams or teams[-1] != [season, r.TEAM_ABBREVIATION]):
+            teams.append([season, r.TEAM_ABBREVIATION])           # traded this season: NBA.com's current team comes last
+        bd = bdays.get(pid)
+        age_now = None
+        if bd:
+            b0, t0 = pd.Timestamp(bd), pd.Timestamp.today()
+            age_now = t0.year - b0.year - ((t0.month, t0.day) < (b0.month, b0.day))
+        out.append({"player": f"{r.PLAYER_FIRST_NAME} {r.PLAYER_LAST_NAME}", "team": r.TEAM_ABBREVIATION or None, "age": age_now,
+                    "season_age": _num(age.get(pid)), "height": b.HEIGHT, "weight": _num(b.WEIGHT),
+                    "position": POSITIONS.get(b.POSITION, b.POSITION), "draft": b.DRAFT, "college": b.COLLEGE, "country": b.COUNTRY,
+                    "birthdate": bd, "teams_since_2015_16": teams})
+    return out
 
 
 def _awards(d):
@@ -293,9 +354,10 @@ def build(d, master, out, B=None):
 
     hdir = out / "p" / "hist"
     stamp = hdir / "_season.json"
-    if not stamp.exists() or json.loads(stamp.read_text()).get("before") != season:
+    old = json.loads(stamp.read_text()) if stamp.exists() else {}
+    if old.get("before") != season or old.get("v") != ROWS_VERSION:
         n_hist = _write_frame(hist, cols, hdir)
-        _dump(stamp, {"before": season, "rows": n_hist})
+        _dump(stamp, {"before": season, "rows": n_hist, "v": ROWS_VERSION})
     n_cur = _write_frame(cur, cols + list(skills), out / "p" / "cur")
 
     # team stats: only this season is on disk (team_stats.build_team_data), one row per team
@@ -308,6 +370,8 @@ def build(d, master, out, B=None):
         for c in team_cols:
             _dump(out / "t" / "cur" / f"{c}.json", [_num(v) for v in t[c].to_numpy()])
 
+    bio = _bio(raw, season)
+    _dump(out / "f" / "bio.json", bio)
     ranking = _players(d)
     _dump(out / "f" / "players.json", ranking)
     contracts = _contracts(d)
@@ -336,6 +400,9 @@ def build(d, master, out, B=None):
     manifest = {
         "season": season,
         "seasons": sorted(m["SEASON"].unique().tolist()),
+        "row_fields": ["season", "playoffs", "player", "team", "position"],
+        "positions": {"PG": "point guard", "SG": "shooting guard", "SF": "small forward", "PF": "power forward", "C": "center",
+                      "G": ["PG", "SG"], "F": ["SF", "PF"], "BIG": ["PF", "C"], "WING": ["SG", "SF"]},
         "through": f"{pd.Timestamp(d['today']):%Y-%m-%d}" if d.get("today") is not None else None,
         "max_gp": max_gp,
         "columns": {c: {"lower_better": bool(is_lower_better(c))} for c in cols},
@@ -344,7 +411,7 @@ def build(d, master, out, B=None):
                           for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
-                  "injuries": len(injuries), "players": len(ranking), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()}},
+                  "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()}},
     }
     _dump(out / "manifest.json", manifest)
     size = sum(f.stat().st_size for f in out.rglob("*.json"))

@@ -272,7 +272,10 @@ def player_page(d, B, key, who, ctx):
         bits.append("hasn’t played enough this season to be rated")
     if c is not None:
         bits.append(f"paid {B.money(c['SALARY_NOW_M'])} this season, through {c['THROUGH']}")
-    sub = f"{'The ' + tname if team_ok else tname}{', age ' + str(int(c['AGE'])) if c is not None and pd.notna(c['AGE']) else ''}. " \
+    bio = ctx["bio"].get(key, {})
+    body = ", ".join(x for x in (bio.get("height"), f"{int(bio['weight'])} lbs" if pd.notna(bio.get("weight")) else None,
+                                 bio.get("position")) if x)
+    sub = f"{'The ' + tname if team_ok else tname}{', age ' + str(int(c['AGE'])) if c is not None and pd.notna(c['AGE']) else ''}{', ' + body if body else ''}. " \
           + "; ".join(bits)[0].upper() + "; ".join(bits)[1:] + "."
     # missed time: say so when it, not his play, is why he ranks lower than his rating would put him
     tgp = ctx.get("team_gp", {}).get(t)
@@ -420,7 +423,7 @@ def context(d, B, master=None):
     """Lookups shared by every page, built once."""
     nk = B.A.norm_name
     c = d.get("contracts")
-    ctx = dict(contracts={}, ratings={}, roster={}, hist={}, years={}, trade_name={}, value_rank={}, rating_rank={},
+    ctx = dict(contracts={}, ratings={}, roster={}, hist={}, bio={}, years={}, trade_name={}, value_rank={}, rating_rank={},
                n_contracts=0, n_rated=0, master=master, today=d["hist"]["DATE"].max(),
                accent={r[2]: r[4] for r in B.RACES})
     if c is not None:
@@ -446,6 +449,20 @@ def context(d, B, master=None):
             order = col.rank(ascending=False, method="min").astype(int)
             ctx[rk_name] = {nk(n): int(o) for n, o in zip(p["Player"], order)}
     st = d.get("standings")
+    try:                                     # height, weight, position (NBA.com player index), by name as the site keys players
+        from player_bio import load_bio, POSITIONS, _path
+        bio = load_bio()
+        idx = _path(B.SEASON)
+        names = pd.read_parquet(idx)[["PERSON_ID", "PLAYER_FIRST_NAME", "PLAYER_LAST_NAME"]] if idx.exists() else None
+        if names is not None:
+            for r in names.itertuples():
+                k = nk(f"{r.PLAYER_FIRST_NAME} {r.PLAYER_LAST_NAME}")
+                if int(r.PERSON_ID) in bio.index:
+                    b = bio.loc[int(r.PERSON_ID)]
+                    ctx["bio"][k] = {"height": b.HEIGHT, "weight": b.WEIGHT, "position": POSITIONS.get(b.POSITION, b.POSITION),
+                                     "draft": b.DRAFT, "college": b.COLLEGE, "country": b.COUNTRY}
+    except Exception as ex:
+        print(f"⚠️ player heights and weights left out ({type(ex).__name__}: {ex})")
     ctx["team_gp"] = {r.TEAM: int(r.W + r.L) for r in st.itertuples()} if st is not None else {}
     ro = d.get("roster")
     if ro is not None:
