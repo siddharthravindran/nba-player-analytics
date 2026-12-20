@@ -152,7 +152,7 @@ def evaluate(model, states):
 
 
 MODEL = ROOT / "data" / "win_prob_model.pkl"
-STORY_VERSION = 6          # bump when swing() changes, so the site's saved stories are rebuilt
+STORY_VERSION = 7          # bump when swing() changes, so the site's saved stories are rebuilt
 TRAIN = ["2022-23", "2023-24", "2024-25"]
 _PRE = {}
 
@@ -241,7 +241,7 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
         clean = re.sub(r"\s*\((?:\d+ PTS|[^()]*\d+ AST|[^()]*\d+ (?:STL|BLK|REB)|Off:\d+ Def:\d+)\)", "", str(r.description)).strip()
         plays.append(dict(desc=clean, clock=_clock(r.P, r.T_LEFT), team=g.HOME if up else g.AWAY, t=float(t[k]),
                           before=float(wp[k - 1] if up else 1 - wp[k - 1]), after=float(wp[k] if up else 1 - wp[k]),
-                          home=int(r.scoreHome), away=int(r.scoreAway)))
+                          home=int(r.scoreHome), away=int(r.scoreAway), event=int(r.actionNumber)))
     # the game's shape, over every play (overtime too): largest leads, lead changes, ties
     full = game_states(raw, pre.get(gid, 0.0))
     mg = full["MARGIN"].to_numpy()

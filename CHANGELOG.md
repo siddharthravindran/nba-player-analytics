@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **"Watch on NBA.com" now opens the exact play's video** (NBA.com's free sign-in), not the quarter's play-by-play.
 - **New: "Lately" on every team page.** The last 14 days: who added the most win probability (from our model, play by play), and who's heating up or cooling off against his own season, counting only games he played.
 - **New: Last 2 seasons** joins This season and Last 3 seasons on Players. Players who have stepped away for good (Porziņģis) are left out; injured players show how many games they've played this season, under their current team.
 - **Bucks penalties (Gary Trent Jr. cap circumvention):** Milwaukee's own 2031 and 2032 1sts removed; Trent's contract now ends this season, with the rest of the original deal kept on the Bucks' cap as dead money.

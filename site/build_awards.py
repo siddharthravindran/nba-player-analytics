@@ -2544,12 +2544,14 @@ def _a_pct(x):
     return ("an " if v[0] == "8" or v in ("11%", "18%") else "a ") + v
 
 
-def _big_play(s, min_move=0.08):
+def _big_play(s, min_move=0.08, as_play=False):
     """The winner's biggest single play, as a sentence, or "" when none moved the odds by min_move."""
     pl = [p for p in (s.get("plays") or []) if p["team"] == s["winner"] and p["after"] - p["before"] >= min_move]
     if not pl:
         return ""
     p = pl[0]
+    if as_play:
+        return p
     mine, theirs = (p["home"], p["away"]) if p["team"] == s["home"] else (p["away"], p["home"])
     nm = team_name(p["team"])
     where = (f"puts the {nm} up {mine}–{theirs}" if mine > theirs else f"ties it {mine}–{theirs}" if mine == theirs
@@ -2614,7 +2616,7 @@ def game_card(s, link_teams=True, page=False):
             f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.{led}'
             f'<span style="color: {MUTED}">{low}{ot}</span></p>'
             + (f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>Biggest play:</b> {e(bp)}. '
-               f'<a href="{nba_game_url(s, int(bp.split(", Q")[1][0]) if ", Q" in bp else None)}" target="_blank" rel="noopener" style="color: {MUTED}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></p>' if bp else "")
+               f'<a href="{nba_play_url(s, _big_play(s, as_play=True))}" target="_blank" rel="noopener" style="color: {MUTED}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></p>' if bp else "")
             + ("" if page else f'<a href="{game_file(s)}" style="font-size: 14px; color: #6EA8FF; text-decoration: underline">Full game: every big play, run and lead →</a>')
             + '</article>')
 
@@ -2647,6 +2649,15 @@ def nba_game_url(s, period=None):
     """The game on NBA.com; with a period, its play-by-play for that quarter (each play there has its video)."""
     u = f'https://www.nba.com/game/{s["away"].lower()}-vs-{s["home"].lower()}-{s["game"]}'
     return u + (f"/play-by-play?period=Q{period}" if period else "")
+
+
+def nba_play_url(s, p):
+    """One play's video on NBA.com (its event number from the play-by-play); the quarter's play-by-play if we lack it."""
+    if p.get("event") is None:
+        return nba_game_url(s, int(p["clock"][1]))
+    from urllib.parse import quote
+    return (f'https://www.nba.com/stats/events?GameEventID={p["event"]}&GameID={s["game"]}&Season={SEASON}&flag=1'
+            f'&title={quote(p["desc"])}')
 
 
 def _clock_of(t):
@@ -2706,11 +2717,11 @@ def game_page(d, s):
         for p in pl:
             per = int(p["clock"][1])
             rows += (f'<div role="row" class="trow" style="grid-template-columns: {cols}"><span class="num" style="color: {MUTED}">{p["clock"]}</span>'
-                     f'<span>{e(team_name(p["team"]))}</span><span>{e(p["desc"])} <a href="{nba_game_url(s, per)}" target="_blank" rel="noopener" '
+                     f'<span>{e(team_name(p["team"]))}</span><span>{e(p["desc"])} <a href="{nba_play_url(s, p)}" target="_blank" rel="noopener" '
                      f'style="color: {DIM}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></span>'
                      f'<span class="num r">{p["away"]}–{p["home"]}</span><span class="num r">{_wpct(p["before"])} → {_wpct(p["after"])}</span></div>')
         _ph = ("Each play’s change in the chance to win for the team it helped. Score is " + s["away"] + "–" + s["home"]
-               + ". The NBA.com link opens that quarter’s play-by-play, where the play has its video")
+               + ". The NBA.com link opens the play’s video (NBA.com asks you to sign in, free)")
         blocks.append(f'<section class="card">{section_head("The plays that moved it most", _ph)}'
                       f'<div role="table" class="tbl gtbl" aria-label="Biggest plays">{th(["Clock", "Team", "Play", "Score", "Chance"], cols)}{rows}</div></section>')
     runs = _runs(s)
