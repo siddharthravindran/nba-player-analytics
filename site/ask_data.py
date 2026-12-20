@@ -1,0 +1,194 @@
+"""The data Ask reads: small static JSON files under the site's ask/ folder (docs/ask_design.md, section 2).
+
+    import ask_data
+    ask_data.build(d, master, SITE / "ask")      # from build_awards.main(), after gather()
+
+Stats, one file per column, so a chart fetches only what it draws:
+    ask/p/hist/_rows.json   2015-16 to last season: [season, playoffs (0/1), player, team] per row. Written once,
+    ask/p/hist/<COL>.json   then only when the season rolls over (the folder is missing or names another season)
+    ask/p/cur/_rows.json    this season, rewritten nightly
+    ask/p/cur/<COL>.json
+    Values keep 4 significant figures; a blank is null.
+
+Facts, for answers that are a sentence rather than a chart ("jaden hardy salary", "who will win MVP", "how did Flagg
+do last night"). The answer is filled in from these rows by code, so a number can't be made up:
+    ask/f/contracts.json    every contract the Contracts page shows: salary now, through, worth and value
+    ask/f/awards.json       today's chance in every award race, ranked, as on the award pages
+    ask/f/standings.json    record, projected wins, 80% range, playoff and title chances
+    ask/f/games.json        the latest night's games: final score and every player's line
+    ask/manifest.json       what exists: columns per frame with label and lower-is-better, seasons, as-of date, floors
+"""
+import json
+import math
+import unicodedata
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+IDENTITY = {"SEASON", "SEASON_TYPE", "PLAYER_NAME", "PLAYER_ID", "TEAM_ABBREVIATION", "TEAM_ID", "SEASON_ID",
+            "PLAY_TYPE", "TYPE_GROUPING", "PLAYER_POSITION", "BBR_ID", "BBR_TEAM", "BBR_POS", "NICKNAME"}
+# Synergy outcome splits: fans don't ask for them and they crowd the catalogue (design, section 2)
+SKIP_SUFFIX = ("_FT_POSS_PCT", "_TOV_POSS_PCT", "_SF_POSS_PCT", "_PLUSONE_POSS_PCT", "_SCORE_POSS_PCT", "_FGMX")
+SIG = 4
+
+
+def fold(text):
+    """Accent-folded, lower case: "Dončić" -> "doncic". The browser must fold the same way to match names."""
+    return "".join(ch for ch in unicodedata.normalize("NFKD", str(text)) if not unicodedata.combining(ch)).lower()
+
+
+def _num(x):
+    if x is None or (isinstance(x, float) and (math.isnan(x) or math.isinf(x))):
+        return None
+    if isinstance(x, (np.integer, int)):
+        return int(x)
+    x = float(x)
+    if x == 0:
+        return 0
+    v = float(f"{x:.{SIG}g}")
+    return int(v) if v.is_integer() and abs(v) < 1e15 else v
+
+
+def _dump(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, separators=(",", ":"), ensure_ascii=False))
+
+
+def _master(master):
+    """The master as Ask sees it: the notebook's profile and Basketball-Reference columns added (ask_plot.PlotAssistant)."""
+    from ask_plot import PlotAssistant
+    from ask_plot import _quiet
+    return _quiet(lambda: PlotAssistant(master, verbose=False).master)
+
+
+def stat_columns(m):
+    num = m.select_dtypes(include="number").columns
+    return [c for c in num if c not in IDENTITY and not c.endswith("_ID") and not c.endswith(SKIP_SUFFIX)]
+
+
+def _write_frame(m, cols, folder):
+    rows = [[s, int(t == "Playoffs"), n, tm] for s, t, n, tm in
+            zip(m["SEASON"], m["SEASON_TYPE"], m["PLAYER_NAME"], m["TEAM_ABBREVIATION"].fillna(""))]
+    _dump(folder / "_rows.json", rows)
+    for c in cols:
+        _dump(folder / f"{c}.json", [_num(v) for v in pd.to_numeric(m[c], errors="coerce").to_numpy()])
+    return len(rows)
+
+
+def _skills(d, B, raw):
+    """Each skill's points added a game (the skills pages' VAL), as SKILL_<SLUG> columns for this season's rows."""
+    import skills as SK
+    out = {}
+    for slug, t in SK.boards(d, B, raw).items():
+        col = "SKILL_" + slug.upper().replace("-", "_")
+        out[col] = dict(zip(t["Player"].map(fold), t["VAL"]))
+    return out
+
+
+def _contracts(d):
+    c = d.get("contracts")
+    if c is None:
+        return []
+    keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_NOW_M", "OWED_FULL_M",
+                        "WORTH_FULL_M", "TRADE_VALUE_M") if k in c.columns]
+    return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
+
+
+def _awards(d):
+    import awards as A
+    h = d.get("hist")
+    if h is None:
+        h = pd.read_parquet(A.AWARD_HISTORY)
+    day = h["DATE"].max()
+    t = h[h["DATE"] == day].sort_values(["AWARD", "RANK"])
+    out = {}
+    for award, g in t.groupby("AWARD", sort=False):
+        out[award] = [{"player": r.Player, "team": r.TEAM, "chance": _num(r.CHANCE), "rank": int(r.RANK)}
+                      for r in g.itertuples() if r.CHANCE >= 0.001 or r.RANK <= 10]
+    return f"{pd.Timestamp(day):%Y-%m-%d}", out
+
+
+def _standings(d):
+    st = d.get("standings")
+    if st is None:
+        return []
+    cols = [k for k in ("TEAM", "CONF", "W", "L", "PROJ_W", "LOW_80", "HIGH_80", "PLAYOFFS", "TOP_6", "WIN_CONF", "TITLE")
+            if k in st.columns]
+    return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in st[cols].to_dict("records")]
+
+
+def _games():
+    """The latest night in the per-game table: each game's score and every player's line."""
+    f = ROOT / "data" / "player_games.parquet"
+    if not f.exists():
+        return None, []
+    pg = pd.read_parquet(f)
+    day = pg["DATE"].max()
+    pg = pg[pg["DATE"] == day]
+    box = ["PTS", "REB", "AST", "STL", "BLK", "TOV", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA"]
+    games = []
+    for gid, g in pg.groupby("GAME_ID"):
+        pts = g.groupby("TEAM")["PTS"].sum()
+        players = [{"name": r.NAME, "team": r.TEAM, **{k.lower(): _num(getattr(r, k)) for k in box}}
+                   for r in g.sort_values("PTS", ascending=False).itertuples()]
+        games.append({"game_id": str(gid), "score": {t: int(p) for t, p in pts.items()}, "players": players})
+    return f"{pd.Timestamp(day):%Y-%m-%d}", games
+
+
+def build(d, master, out, B=None):
+    """Write everything under `out` (the site's ask/ folder). Returns a short summary for the build log."""
+    if B is None:
+        import build_awards as B
+    from nba_viz_utils import is_lower_better
+    out = Path(out)
+    raw = master.reset_index() if isinstance(master.index, pd.MultiIndex) else master
+    m = _master(raw)
+    cols = stat_columns(m)
+    season = B.SEASON
+    hist, cur = m[m["SEASON"] != season], m[m["SEASON"] == season].copy()
+
+    # this season's skill columns, matched by folded name (the skills pages show the site's spelling)
+    try:
+        skills = _skills(d, B, raw)
+    except Exception as ex:
+        print(f"⚠️ Ask: skill columns left out ({type(ex).__name__}: {ex})")
+        skills = {}
+    key = cur["PLAYER_NAME"].map(fold)
+    for col, vals in skills.items():
+        cur[col] = np.where(cur["SEASON_TYPE"] == "Regular Season", key.map(vals), np.nan)
+
+    hdir = out / "p" / "hist"
+    stamp = hdir / "_season.json"
+    if not stamp.exists() or json.loads(stamp.read_text()).get("before") != season:
+        n_hist = _write_frame(hist, cols, hdir)
+        _dump(stamp, {"before": season, "rows": n_hist})
+    n_cur = _write_frame(cur, cols + list(skills), out / "p" / "cur")
+
+    contracts = _contracts(d)
+    award_day, awards = _awards(d)
+    standings = _standings(d)
+    game_day, games = _games()
+    _dump(out / "f" / "contracts.json", contracts)
+    _dump(out / "f" / "awards.json", {"date": award_day, "races": awards})
+    _dump(out / "f" / "standings.json", standings)
+    _dump(out / "f" / "games.json", {"date": game_day, "games": games})
+
+    active = cur[cur["SEASON_TYPE"] == "Regular Season"]
+    max_gp = int(pd.to_numeric(active["GP"], errors="coerce").max()) if len(active) else 0
+    manifest = {
+        "season": season,
+        "seasons": sorted(m["SEASON"].unique().tolist()),
+        "through": f"{pd.Timestamp(d['today']):%Y-%m-%d}" if d.get("today") is not None else None,
+        "max_gp": max_gp,
+        "columns": {c: {"lower_better": bool(is_lower_better(c))} for c in cols},
+        "skill_columns": {c: {"lower_better": False, "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"}
+                          for c in skills},
+        "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
+                  "games_date": game_day, "games": len(games)},
+    }
+    _dump(out / "manifest.json", manifest)
+    size = sum(f.stat().st_size for f in out.rglob("*.json"))
+    return (f"Ask data: {len(cols)} columns + {len(skills)} skills, {n_cur} rows this season; "
+            f"{len(contracts)} contracts, {len(awards)} award races, {len(games)} games ({game_day}); {size / 1e6:.1f} MB")

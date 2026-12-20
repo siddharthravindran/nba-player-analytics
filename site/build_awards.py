@@ -5634,6 +5634,11 @@ def main():
             pages.append((out.parent / rel, accent_names(text)))
     except Exception as ex:
         print(f"⚠️ skill pages left out ({type(ex).__name__}: {ex})")
+    try:                                             # Ask's data files (site ask/ folder; not published until Ask launches)
+        import ask_data
+        print(ask_data.build(d, sk_master, out.parent / "ask"))
+    except Exception as ex:
+        print(f"⚠️ Ask data left out ({type(ex).__name__}: {ex})")
     for path, text in pages:
         path.parent.mkdir(parents=True, exist_ok=True)
         text = finish_page(path, text, out.parent)
