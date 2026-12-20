@@ -57,10 +57,10 @@ SCHEMA = {
             "required": ["column", "op", "value"], "additionalProperties": False}},
         "top_n": {"type": ["integer", "null"]},
         "direction": {"type": "string", "enum": ["top", "bottom", "both"]},
-        "fact": {"type": ["string", "null"], "enum": list(FACTS) + [None]},
+        "fact": {"anyOf": [{"type": "string", "enum": list(FACTS)}, {"type": "null"}]},     # the API rejects enum on a type list
         "award": _NULL_STR,
         "options": {"type": "array", "items": {"type": "string"}},
-        "reason": {"type": ["string", "null"], "enum": ["refused", "no_data", None]},
+        "reason": {"anyOf": [{"type": "string", "enum": ["refused", "no_data"]}, {"type": "null"}]},
         "title": {"type": "string"},
         "explanation": {"type": "string"},
     },
@@ -137,6 +137,15 @@ def build(man, out):
     from pathlib import Path
     out = Path(out)
     text = system_prompt(man)
-    (out / "prompt.json").write_text(json.dumps({"system": text, "schema": SCHEMA, "charts": list(CHARTS),
-                                                  "facts": list(FACTS)}, separators=(",", ":")))
+    # bundled into the Worker (deployed with it), not published with the site: the instructions stay private, and a
+    # change ships with `npx wrangler deploy`. The catalogue changes rarely; build_awards warns when this file changes.
+    body = json.dumps({"system": text, "schema": SCHEMA, "charts": list(CHARTS), "facts": list(FACTS)}, separators=(",", ":"))
+    dest = Path(__file__).resolve().parents[1] / "worker" / "ask" / "src" / "prompt.json"
+    old = dest.read_text() if dest.exists() else None
+    if old != body:
+        dest.write_text(body)
+        print("⚠️ Ask: the Worker's prompt changed; redeploy it (cd worker/ask && npx wrangler deploy)")
+    stale = out / "prompt.json"
+    if stale.exists():
+        stale.unlink()
     return len(text)

@@ -10,6 +10,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { validate, describe } from "./validate.js";
+import PROMPT from "./prompt.json";
 
 export { Budget } from "./budget.js";
 
@@ -76,12 +77,16 @@ export default {
     // the visitor key: SHA-256(IP + today's date + secret salt). The raw IP is never stored or logged.
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const day = pacificDay();
+    // the site owner's eval runs (Authorization: Bearer ADMIN_TOKEN) skip the per-visitor limits, never the daily cap,
+    // and are always logged as self
+    const owner = !!env.ADMIN_TOKEN && request.headers.get("Authorization") === `Bearer ${env.ADMIN_TOKEN}`;
+    if (owner) body.self = true;
     const visitor = await sha256(`${ip}|${day}|${env.VISITOR_SALT || "nbn"}`);
 
     const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
     const reserve = await (await budget.fetch("https://budget/reserve", {
       method: "POST",
-      body: JSON.stringify({ visitor, day, cost: WORST_CASE_USD, cap: +env.DAILY_CAP_USD, perMinute: +env.PER_MINUTE, perDay: +env.PER_DAY }),
+      body: JSON.stringify({ visitor, day, cost: WORST_CASE_USD, cap: +env.DAILY_CAP_USD, perMinute: owner ? 1e9 : +env.PER_MINUTE, perDay: owner ? 1e9 : +env.PER_DAY }),
     })).json();
     if (!reserve.ok) {
       if (reserve.why === "budget")
@@ -136,7 +141,7 @@ export default {
       settle({ question, spec, verdict: repaired ? "repaired" : "ok" });
       return reply(200, { spec, describe: describe(spec, data.manifest), repaired, through: data.manifest.through });
     } catch (e) {
-      settle({ question, spec: null, verdict: `error: ${e && e.name}` });
+      settle({ question, spec: null, verdict: `error: ${e && e.name}${e && e.status ? " " + e.status : ""}: ${String((e && e.message) || "").replace(/sk-ant-[\w-]+/g, "[key]").slice(0, 300)}` });
       return reply(502, { error: "upstream", text: "Ask couldn't be reached. Try again in a minute." });
     }
   },
@@ -210,8 +215,9 @@ async function load(env) {
     if (!r.ok) throw Object.assign(new Error(`${path}: ${r.status}`), { name: "site-data" });
     return r.json();
   };
-  const [prompt, manifest, cur, hist, bio] = await Promise.all([
-    get("prompt.json"), get("manifest.json"), get("p/cur/_rows.json"), get("p/hist/_rows.json"), get("f/bio.json")]);
+  const prompt = PROMPT;                // bundled with the Worker (site/ask_prompt.py writes it), not public
+  const [manifest, cur, hist, bio] = await Promise.all([
+    get("manifest.json"), get("p/cur/_rows.json"), get("p/hist/_rows.json"), get("f/bio.json")]);
   const names = new Set();
   for (const row of [...cur, ...hist]) names.add(row[2]);
   for (const b of bio) names.add(b.player);

@@ -101,8 +101,8 @@ export class Budget extends DurableObject {
   read(which, days) {
     const since = Date.now() - days * 86400_000;
     const rows = which
-      ? this.sql.exec("SELECT at, outcome, question, verdict, spec FROM log WHERE outcome = ? AND at > ? ORDER BY at DESC", which, since)
-      : this.sql.exec("SELECT at, outcome, question, verdict, spec FROM log WHERE at > ? ORDER BY at DESC", since);
+      ? this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self FROM log WHERE outcome = ? AND at > ? ORDER BY at DESC", which, since)
+      : this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self FROM log WHERE at > ? ORDER BY at DESC", since);
     return rows.toArray();
   }
 
