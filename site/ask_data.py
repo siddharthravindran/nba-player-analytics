@@ -129,6 +129,13 @@ def _contracts(d):
     keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_M", "OWED_M", "VALUE_M",
                         "TRADE_VALUE_M") if k in c.columns]
     rows = [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
+    try:                       # the Contracts page's own note (a league penalty, a voided year), word for word
+        from cap_fixes import CONTRACT_NOTES
+        for r in rows:
+            if r["Player"] in CONTRACT_NOTES:
+                r["NOTE"] = CONTRACT_NOTES[r["Player"]]
+    except Exception:
+        pass
     # contracts too new to value (the Contracts page's "Not valued yet" list): salary and length only
     cy = d.get("contract_years")
     if cy is not None and len(cy):
@@ -419,7 +426,7 @@ def _col_info(frame, c, lower):
     percent), a percent already on 0-100, or a plain number."""
     lab = _label(c)
     fmt = "num"
-    if "PCT" in c or c.endswith("_RATE") or c.endswith("FREQUENCY") or c.startswith("SKILL_"):
+    if "PCT" in c or c.endswith("_RATE") or c.endswith("FREQUENCY") or "_SHARE" in c or c.startswith("SKILL_"):
         v = pd.to_numeric(frame[c], errors="coerce").dropna() if c in frame else pd.Series(dtype=float)
         if c.startswith("SKILL_"):
             fmt = "num"

@@ -85,15 +85,32 @@ export default {
     const visitor = await sha256(`${owner ? "owner-eval" : ip}|${day}|${env.VISITOR_SALT || "nbn"}`);
 
     const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
-    const reserve = await (await budget.fetch("https://budget/reserve", {
-      method: "POST",
-      body: JSON.stringify({ visitor, day, cost: WORST_CASE_USD, cap: +env.DAILY_CAP_USD, perMinute: owner ? 1e9 : +env.PER_MINUTE, perDay: owner ? 1e9 : +env.PER_DAY }),
-    })).json();
+    const call = async (path, b) => (await budget.fetch("https://budget/" + path, { method: "POST", body: JSON.stringify(b) })).json();
+    const lim = { perMinute: owner ? 1e9 : +env.PER_MINUTE, per5: owner ? 1e9 : +(env.PER_5MIN || 1e9), perDay: owner ? 1e9 : +env.PER_DAY };
+    const rateReply = (r) => reply(429, { error: "rate", retry_after: r.retry_after,
+      text: r.why === "day" ? "That's today's limit of questions. Come back tomorrow!" : "One moment: too many questions in a row." });
+
+    // the same first question already answered today: its spec again, free (works even after the day's money runs out).
+    // Owner eval runs skip it, so every eval question really reaches Claude.
+    const q = question.toLowerCase().replace(/[^a-z0-9%' ]+/g, " ").replace(/\s+/g, " ").trim();
+    const cacheable = !owner && !(body.previous && body.previous.question);
+    if (cacheable) {
+      const c = await call("cached", { day, q, visitor, ...lim });
+      if (c.hit && !c.ok) return rateReply(c);
+      if (c.hit) {
+        const data = await load(env);
+        ctx.waitUntil(call("settle", { id: -1, day, cost: 0, who: who(body), question, spec: c.spec, verdict: "cached" }));
+        return reply(200, { spec: c.spec, describe: describe(c.spec, data.manifest), cached: true, through: data.manifest.through });
+      }
+    }
+
+    const reserve = await call("reserve", { visitor, day, cost: WORST_CASE_USD, cap: +env.DAILY_CAP_USD, ...lim });
     if (!reserve.ok) {
-      if (reserve.why === "budget")
-        return reply(503, { error: "budget", text: "Ask is out of questions for today. It resets at midnight Pacific." });
-      return reply(429, { error: "rate", retry_after: reserve.retry_after,
-        text: reserve.why === "day" ? "That's today's limit of questions. Come back tomorrow!" : "One moment: too many questions in a row." });
+      if (reserve.why === "budget") {
+        ctx.waitUntil(call("turned_away", { day, question, who: who(body) }));
+        return reply(503, { error: "budget", text: "Ask hit today's limit. Try one of the example questions, or come back tomorrow (it resets at midnight Pacific)." });
+      }
+      return rateReply(reserve);
     }
 
     let spent = 0;
@@ -140,6 +157,7 @@ export default {
           text: "I couldn't turn that into a chart. Try naming the stat or the player another way." });
       }
       settle({ question, spec, verdict: repaired ? "repaired" : "ok" });
+      if (cacheable && spec.chart !== "clarify") ctx.waitUntil(call("remember", { day, q, spec }));
       return reply(200, { spec, describe: describe(spec, data.manifest), repaired, through: data.manifest.through });
     } catch (e) {
       settle({ question, spec: null, verdict: `error: ${e && e.name}${e && e.status ? " " + e.status : ""}: ${String((e && e.message) || "").replace(/sk-ant-[\w-]+/g, "[key]").slice(0, 300)}` });

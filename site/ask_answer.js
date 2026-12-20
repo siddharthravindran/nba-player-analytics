@@ -248,6 +248,7 @@
     // 8. the labeled players as a table too, readable on a phone
     var hl = pts.filter(function (p) { return p.hl; }).sort(function (a, b) { return (rx[b.name] + ry[b.name]) - (rx[a.name] + ry[a.name]); }).slice(0, 6), body = [];
     for (var i = 0; i < hl.length; i++) body.push([await nameLink(hl[i].name), esc(fmt(hl[i].x, ix)), esc(fmt(hl[i].y, iy))]);
+    if (spec.substitute) verdict = "";        // "best at both" only means something for the exact question
     return { html: scatter(pts, ix, iy) + '<p class="ask-sub">' + list.length + " players. Hover or tap a dot for its numbers. The labeled ones:</p>" + table(["Player", ix.label, iy.label], body, true), verdict: verdict, source: "players.html" };
   };
   DRAW.player_trend_seasons = async function (man, spec) {
@@ -351,15 +352,51 @@
     }
     return { verdict: verdict, html: missing(spec, list, "player") + html, source: p || null, follow: list.length === 1 ? [last(list[0].player) + "'s contract", last(list[0].player) + " points by season"] : [] };
   };
+  async function playerCard(man, r, total) {
+    // the bare-name answer: rank, ratings, box line, strongest skills, injury status
+    var html = '<div class="acard"><b>' + (await nameLink(r.Player)) + '</b> <span class="ab-tm">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</span>";
+    var skills = [];
+    try {
+      var sk = Object.keys(man.skill_columns || {}), got = await rows(man, [man.season], sk), me = got.filter(function (x) { return fold(x.player) === fold(r.Player); })[0];
+      if (me) {     // skills are on different scales, so rank him in each among everyone graded, then keep his best three
+        var cur = got.filter(function (x) { return x.season === man.season; });
+        skills = sk.filter(function (c) { return me.v[c] != null; }).map(function (c) {
+          var vals = cur.map(function (x) { return x.v[c]; }).filter(function (v) { return v != null; });
+          return { c: c, rank: 1 + vals.filter(function (v) { return v > me.v[c]; }).length, n: vals.length };
+        }).sort(function (a, b) { return a.rank / a.n - b.rank / b.n; }).slice(0, 3)
+          .map(function (x) { return esc((man.skill_columns[x.c].label || x.c).replace(/ \(skill\)$/, "")) + ' <span class="ask-dim">' + ordinal(x.rank) + "</span>"; });
+      }
+    } catch (e) {}
+    var inj = null;
+    try { inj = ((await get("f/injuries.json")).out || []).filter(function (x) { return fold(x.player) === fold(r.Player); })[0]; } catch (e) {}
+    html += kv([["Rank", esc(ordinal(+r.RANK)) + ' <span class="ask-dim">of ' + total + "</span>"],
+      ["Rating", esc(r.RATING.toFixed(1)) + (r.O_RATING != null ? ' <span class="ask-dim">(offense ' + esc(r.O_RATING.toFixed(1)) + ", defense " + esc(r.D_RATING.toFixed(1)) + ")</span>" : "")],
+      ["Wins added", esc(r.WINS.toFixed(1)) + (r.GP != null ? ' <span class="ask-dim">in ' + esc(r.GP) + " games</span>" : "")],
+      ["Per game", r.PTS != null ? esc(r.PTS.toFixed(1)) + " pts, " + esc(r.REB.toFixed(1)) + " reb, " + esc(r.AST.toFixed(1)) + " ast" + (r.TS_PCT != null ? ", " + pct(r.TS_PCT) + " true shooting" : "") : null],
+      ["Best skills", skills.length ? skills.join(" · ") : null],
+      ["Injury", inj && inj.games_out ? esc((inj.injury || "out").toLowerCase()) + ", expected to miss " + esc(inj.games_out) + " more" : null]]);
+    return html + "</div>";
+  }
   FACT.players = async function (man, spec) {
     var all = await get("f/players.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
+    if ((spec.players || []).length && list.length === 1) {
+      var one = list[0], nm = last(one.Player), page = (await pages())[fold(one.Player)];
+      return { verdict: "<b>" + esc(one.Player) + "</b> ranks " + ordinal(+one.RANK) + " of " + all.length + " on our player ratings.",
+        html: missing(spec, list, "Player") + (await playerCard(man, one, all.length)) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model.</p>',
+        source: page || "players.html", follow: [nm + "'s contract", nm + " points by season", nm + "'s height and age"] };
+    }
     if (spec.direction === "bottom") list = list.slice().reverse();
     list = list.slice(0, (spec.players || []).length ? 4 : Math.min(spec.top_n || 15, 25));
     var body = [];
-    for (var i = 0; i < list.length; i++) { var r = list[i]; body.push([esc(r.RANK), await nameLink(r.Player), esc(r.TEAM), esc(r.RATING.toFixed(1)), esc(r.WINS.toFixed(1))]); }
-    var verdict = list.length === 1 ? "<b>" + esc(list[0].Player) + "</b> ranks " + ordinal(+list[0].RANK) + " of " + all.length + " on our player ratings."
-      : list.length && !(spec.players || []).length && spec.direction !== "bottom" ? "<b>" + esc(list[0].Player) + "</b> is first on our player ratings." : "";
-    return { verdict: verdict, html: missing(spec, list, "Player") + table(["Rank", "Player", "Team", "Rating", "Wins added"], body) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model. Of ' + all.length + " ranked.</p>", source: "players.html" };
+    for (var i = 0; i < list.length; i++) { var r = list[i]; body.push([esc(r.RANK), await nameLink(r.Player), esc(r.TEAM), esc(r.RATING.toFixed(1)), esc(r.WINS.toFixed(1)), esc(r.GP != null ? r.GP : "—")]); }
+    var named = (spec.players || []).length, verdict = "";
+    if (named && list.length >= 2) {      // a comparison: who's ahead, and games played (wins added depends on them)
+      var s2 = list.slice().sort(function (a, b) { return a.RANK - b.RANK; });
+      verdict = "<b>" + esc(s2[0].Player) + "</b> ranks " + ordinal(+s2[0].RANK) + ", " + s2.slice(1).map(function (x) { return esc(x.Player) + " " + ordinal(+x.RANK); }).join(", ") + ".";
+      var hi = s2.slice().sort(function (a, b) { return b.RATING - a.RATING; })[0];
+      if (hi !== s2[0]) verdict += " " + esc(hi.Player) + " rates higher per possession (" + hi.RATING.toFixed(1) + ") but has added fewer wins in " + esc(hi.GP) + " games.";
+    } else if (list.length && !named && spec.direction !== "bottom") verdict = "<b>" + esc(list[0].Player) + "</b> is first on our player ratings.";
+    return { verdict: verdict, html: missing(spec, list, "Player") + table(["Rank", "Player", "Team", "Rating", "Wins added", "Games"], body) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model. Ranked by wins added, which counts games played. Of ' + all.length + " ranked.</p>", source: "players.html" };
   };
   FACT.contracts = async function (man, spec) {
     var all = await get("f/contracts.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
@@ -388,6 +425,7 @@
         ["Owed", r.NOT_VALUED ? null : money(r.OWED_M)], ["Worth", r.NOT_VALUED ? null : money(r.WORTH_M)],
         ["Value", r.NOT_VALUED ? '<span class="ask-dim">not valued yet: not enough minutes this season</span>' : (r.VALUE_M >= 0 ? "+" : "") + money(r.VALUE_M) + ' <span class="ask-dim">(' + ordinal(rankOf(r)) + " of " + ranked.length + ")</span>"]]) + "</div>";
     }
+    html = html.replace(/<\/div>$/, "") + (list.length === 1 && list[0].NOTE ? '<p class="ask-sub"><b>Note:</b> ' + esc(list[0].NOTE) + "</p></div>" : "</div>");
     var def = list.some(function (r) { return !r.NOT_VALUED; }) ? '<p class="ask-sub">Owed: salary left on the deal. Worth: what his play is worth over those seasons, our estimate. Value: worth minus owed.</p>' : "";
     return { verdict: verdict, html: missing(spec, list, "Player") + html + def, source: "contracts.html" };
   };
@@ -407,6 +445,13 @@
     var list = pick(race.rows, "name", spec);
     if (!(spec.players || []).length) list = list.slice(0, Math.min(spec.top_n || 10, 15));
     var items = [];
+    if (race.value == null || list.some(function (r) { return r.value == null; })) {      // races ranked without one number
+      var body = [];
+      for (var j = 0; j < list.length; j++) body.push([esc(list[j].rank), await nameLink(list[j].name), esc(list[j].team), esc(list[j].deserves || "")]);
+      var head = ["Rank", "Player", "Team"].concat(list.some(function (r) { return r.deserves; }) ? ["Deserves"] : []);
+      return { verdict: list.length ? "<b>" + esc(list[0].name) + "</b> " + ((spec.players || []).length && list.length === 1 ? "ranks " + ordinal(list[0].rank) + " on" : "leads") + " the numbers for " + esc(spec.award) + "." : "",
+        html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick.</p>" + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
+    }
     for (var i = 0; i < list.length; i++) items.push({ name: list[i].name, team: list[i].team, link: await nameLink(list[i].name), v: list[i].value, label: list[i].value.toFixed(2) });
     return { verdict: items.length ? "<b>" + esc(items[0].name) + "</b> " + ((spec.players || []).length && items.length === 1 ? "scores " + esc(items[0].label) + " on" : "leads") + " the numbers for " + esc(spec.award) + "." : "",
       html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick.</p>" + (await bars(items, { fmt: "num" }, false)), source: "index.html" };
@@ -501,7 +546,9 @@
         opts = opts.map(function (o) { var t = tm[fold(o)]; return t && o.indexOf("(") < 0 ? o + " (" + t + ")" : o; });
       } catch (e) {}
     }
-    return { html: (out.verdict ? '<p class="ask-verdict">' + out.verdict + "</p>" : "") + (spec.explanation ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + out.html + foot,
+    // a stand-in: the limitation comes first and can't be missed, then the answer
+    var lead = spec.substitute && spec.explanation ? '<p class="ask-standin"><b>Not exactly what you asked.</b> ' + esc(spec.explanation) + "</p>" : "";
+    return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + "</p>" : "") + (!lead && spec.explanation ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + out.html + foot,
       follow: out.follow || [], options: opts };
   }
 
@@ -518,6 +565,7 @@
     + ".ab-dot b{position:absolute;top:-6px;height:11px;width:1px;background:#7C828D}"
     + ".ab-scale{position:relative;display:flex;justify-content:space-between;margin:2px 0 0 28px;font-size:11px;color:#7C828D;height:14px}.ab-avg{position:absolute;transform:translateX(-50%);white-space:nowrap}"
     + ".akv .hl{color:#fff;font-weight:600}.akv dd.hl{color:#fff}"
+    + ".ask-standin{margin:0 0 10px!important;padding:8px 10px;border-left:3px solid #F6AD55;background:rgba(246,173,85,.08);border-radius:4px;color:#EEF0F3;font-size:13.5px}.ask-standin b{color:#F6AD55}"
     + ".ab-x{display:none!important}.all>.ab-x,.all .ab-x{display:grid!important}.all tr.ab-x{display:table-row!important}"
     + ".ask-all{margin-top:6px;background:none;border:1px solid #2A2E37;color:#A3A8B2;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer}"
     + ".ask-verdict{margin:0 0 8px!important;font-size:15px;color:#EEF0F3;line-height:1.4}.ask-verdict b{color:#fff}"

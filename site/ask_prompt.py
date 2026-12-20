@@ -63,9 +63,10 @@ SCHEMA = {
         "reason": {"anyOf": [{"type": "string", "enum": ["refused", "no_data"]}, {"type": "null"}]},
         "title": {"type": "string"},
         "explanation": {"type": "string"},
+        "substitute": {"type": "boolean"},
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
-                 "filters", "top_n", "direction", "fact", "award", "options", "reason", "title", "explanation"],
+                 "filters", "top_n", "direction", "fact", "award", "options", "reason", "title", "explanation", "substitute"],
     "additionalProperties": False,
 }
 
@@ -101,8 +102,18 @@ Choosing well:
   a roster ("Stephen Curry", not "Steph"; "Victor Wembanyama" for "Wemby"; "Shai Gilgeous-Alexander" for "SGA").
 - "This season" is the active season in the request; "last season" is the one before. No season named = this one.
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
-- A bare player name ("joel embiid") or "how good is X" / "how's X doing" with no stat: fact players for him (his
-  rank and rating). Use bio only for size, age, draft, college, country or what team he's on.
+- A bare player name ("joel embiid"), "how good is X", "how's X doing", "what kind of player is X", or "how good
+  is X defensively/offensively": fact players for him (his card shows rank, offense and defense ratings, his box
+  line, his strongest skills and injury status). Use bio only for size, age, draft, college, country or his team.
+- "Most clutch" / "clutch player": fact deserving, award "Clutch Player of the Year" (who has earned it); add
+  awards only if they ask who will win it.
+- SUBSTITUTES. When the exact thing isn't in the data but a close, genuinely useful version is (team shot zones
+  -> each of that team's players' rim share vs three-point rate), answer with the stand-in, set `substitute`
+  true, and START the explanation with the limitation: "There's no team shot-zone breakdown. Closest we have:
+  each Spurs player's rim share against three-point rate." If the stand-in would only be loosely related (a
+  monthly split -> season-over-season change; a play-style question -> bio facts), don't substitute: use chart
+  none, reason no_data, and offer one or two questions that work. `substitute` is false for every exact answer
+  and for none/clarify.
 - `award`: the race name exactly as in the AWARD RACES list, for fact awards/deserving/past_awards.
 - `reason`, for chart "none" only: "refused" when Ask says no on purpose (off-topic, betting, news, quotes,
   rumors, rule-breaking), "no_data" when it's a fair NBA question the data can't answer. null otherwise.

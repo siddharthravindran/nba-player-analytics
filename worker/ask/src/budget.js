@@ -20,7 +20,8 @@ export class Budget extends DurableObject {
       CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, cost REAL);
       CREATE TABLE IF NOT EXISTS log (at INTEGER, day TEXT, outcome TEXT, question TEXT, spec TEXT, verdict TEXT, cost REAL,
         anon TEXT, session TEXT, entry TEXT, page TEXT, self INTEGER);
-      CREATE TABLE IF NOT EXISTS events (at INTEGER, day TEXT, type TEXT, anon TEXT, session TEXT, page TEXT, self INTEGER);`);
+      CREATE TABLE IF NOT EXISTS events (at INTEGER, day TEXT, type TEXT, anon TEXT, session TEXT, page TEXT, self INTEGER);
+      CREATE TABLE IF NOT EXISTS cache (day TEXT, q TEXT, spec TEXT, PRIMARY KEY (day, q));`);
   }
 
   async fetch(request) {
@@ -31,17 +32,48 @@ export class Budget extends DurableObject {
     if (url.pathname === "/log") return Response.json(this.read(url.searchParams.get("outcome"), +url.searchParams.get("days") || 7));
     if (url.pathname === "/event") return Response.json(this.event(b));
     if (url.pathname === "/stats") return Response.json(this.stats(+url.searchParams.get("days") || 7));
+    if (url.pathname === "/cached") return Response.json(this.cached(b));
+    if (url.pathname === "/remember") return Response.json(this.remember(b));
+    if (url.pathname === "/turned_away") return Response.json(this.turnedAway(b));
     if (url.pathname === "/today") return Response.json(this.today(url.searchParams.get("day")));
     return new Response("not found", { status: 404 });
   }
 
-  reserve({ visitor, day, cost, cap, perMinute, perDay }) {
+  // per visitor: a burst of perMinute (6) in any minute, but no more than per5 (15) in five minutes, so tapping
+  // follow-ups quickly works while a steady stream is held to about 3 a minute
+  limits(visitor, perMinute, per5, perDay) {
+    const now = Date.now(), n = (ms) => this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ? AND at > ?", visitor, now - ms).one().n;
+    if (n(60_000) >= perMinute || n(300_000) >= per5) return { ok: false, why: "minute", retry_after: 60 };
+    if (this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ?", visitor).one().n >= perDay) return { ok: false, why: "day", retry_after: 3600 };
+    return { ok: true };
+  }
+
+  // the same first question the same day gets the same spec, free (the examples, mostly). Follow-ups aren't cached.
+  cached({ day, q, visitor, perMinute, per5, perDay }) {
+    const row = this.sql.exec("SELECT spec FROM cache WHERE day = ? AND q = ?", day, q).toArray()[0];
+    if (!row) return { hit: false };
+    const lim = this.limits(visitor, perMinute, per5, perDay);
+    if (!lim.ok) return { hit: true, ...lim };
+    this.sql.exec("INSERT INTO hits (visitor, at) VALUES (?, ?)", visitor, Date.now());
+    return { hit: true, ok: true, spec: JSON.parse(row.spec) };
+  }
+  remember({ day, q, spec }) {
+    this.sql.exec("DELETE FROM cache WHERE day < ?", day);
+    this.sql.exec("INSERT OR REPLACE INTO cache (day, q, spec) VALUES (?, ?, ?)", day, q, JSON.stringify(spec));
+    return { ok: true };
+  }
+  // a question turned away because the day's money ran out: kept as demand evidence (outcome "capped", no spec)
+  turnedAway({ day, question, who = {} }) {
+    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self) VALUES (?, ?, 'capped', ?, 'null', 'capped', 0, ?, ?, ?, ?, ?)",
+      Date.now(), day, String(question || "").slice(0, 300), who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0);
+    return { ok: true };
+  }
+
+  reserve({ visitor, day, cost, cap, perMinute, per5 = 1e9, perDay }) {
     const now = Date.now();
     this.sql.exec("DELETE FROM hits WHERE at < ?", now - 86400_000);
-    const minute = this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ? AND at > ?", visitor, now - 60_000).one().n;
-    if (minute >= perMinute) return { ok: false, why: "minute", retry_after: 60 };
-    const daily = this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ?", visitor).one().n;
-    if (daily >= perDay) return { ok: false, why: "day", retry_after: 3600 };
+    const lim = this.limits(visitor, perMinute, per5, perDay);
+    if (!lim.ok) return lim;
 
     const row = this.sql.exec("SELECT reserved, spent FROM spend WHERE day = ?", day).toArray()[0] || { reserved: 0, spent: 0 };
     if (row.reserved + row.spent + cost > cap) return { ok: false, why: "budget" };
@@ -91,7 +123,9 @@ export class Budget extends DurableObject {
       days, sessions_opened: opened, sessions_asked: asked, activation_pct: rate(asked, opened),
       second_question_pct: rate(twice, asked), sessions_2plus: twice,
       first_question_by_entry: firstEntry, questions_by_entry: entry, outcomes: out, questions: all,
-      unanswered_pct: rate(out.unanswered || 0, (out.answered || 0) + (out.unanswered || 0)),
+      // a stand-in answer ("the closest we have") counts as unanswered: the build list, not a success
+      unanswered_pct: rate((out.unanswered || 0) + (out.substitute || 0), (out.answered || 0) + (out.unanswered || 0) + (out.substitute || 0)),
+      substitute_pct: rate(out.substitute || 0, all), turned_away_cap: out.capped || 0,
       refused_share_pct: rate(out.refused || 0, all), failed_pct: rate(out.failed || 0, all),
       source_clicks: clicks, source_click_pct: rate(clicks, out.answered || 0),
       returners_7d: returners(7), returners_28d: returners(28),
@@ -119,6 +153,8 @@ export class Budget extends DurableObject {
 export function outcome(spec, verdict) {
   if (verdict === "off-topic") return "refused";
   if (/^(invalid|error)/.test(verdict || "")) return "failed";
+  if (verdict === "capped") return "capped";
+  if (spec && spec.substitute && spec.chart !== "none" && spec.chart !== "clarify") return "substitute";
   if (!spec || spec.chart !== "none") return "answered";
   return spec.reason === "refused" ? "refused" : "unanswered";
 }

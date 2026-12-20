@@ -15,6 +15,7 @@ export function fold(s) {
 export function validate(spec, man, names) {
   if (!spec || typeof spec !== "object") return "not a spec object";
   const c = spec.chart;
+  if (spec.substitute && !String(spec.explanation || "").trim()) return "a substitute answer must say what's missing in explanation";
   if (c === "none") return spec.explanation ? null : "chart none needs an explanation";
   if (c === "clarify") return Array.isArray(spec.options) && spec.options.length >= 2 ? null : "clarify needs 2-4 options";
 
