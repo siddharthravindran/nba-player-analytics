@@ -147,8 +147,12 @@
       s += '<circle cx="' + px(p.x).toFixed(1) + '" cy="' + py(p.y).toFixed(1) + '" r="' + (p.hl ? 4.5 : 3.2) + '" class="' + (p.hl ? "d hl" : "d") + '"><title>'
         + esc(p.name + ": " + fmt(p.x, ix) + ", " + fmt(p.y, iy)) + "</title></circle>";
     });
+    var placed = [];          // a label that would overlap one already drawn is left to the dot's hover text
     points.filter(function (p) { return p.hl; }).slice(0, 8).forEach(function (p) {
-      var x = px(p.x), anchor = x > W - 80 ? "end" : "start";
+      var x = px(p.x), y = py(p.y), anchor = x > W - 80 ? "end" : "start";
+      var x0 = anchor === "end" ? x - 80 : x, box = [x0, y - 9, x0 + 80, y + 4];
+      if (placed.some(function (b) { return box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3]; })) return;
+      placed.push(box);
       s += '<text x="' + (x + (anchor === "end" ? -7 : 7)) + '" y="' + (py(p.y) + 3) + '" text-anchor="' + anchor + '" class="lb">' + esc(opts && opts.short ? p.name : last(p.name)) + "</text>";
     });
     return '<div class="as-y">' + esc(iy.label) + " ↑</div>" + s + "</svg>";
