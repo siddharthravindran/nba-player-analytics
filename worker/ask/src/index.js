@@ -39,6 +39,15 @@ export default {
       new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    // the question log, for the site owner only: GET /api/ask/log?outcome=refused|unanswered|failed|answered&days=7
+    // with header "Authorization: Bearer <ADMIN_TOKEN>" (a secret set with wrangler, like the API key)
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname.endsWith("/log")) {
+      if (!env.ADMIN_TOKEN || request.headers.get("Authorization") !== `Bearer ${env.ADMIN_TOKEN}`)
+        return new Response("not found", { status: 404 });
+      const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
+      return budget.fetch(`https://budget/log${url.search}`);
+    }
     if (request.method !== "POST") return reply(405, { error: "method" });
     if (!allowed) return reply(403, { error: "origin" });
     if (env.LIVE !== "1") return reply(503, { error: "off", text: "Ask is taking a short break. Try again later." });
@@ -84,7 +93,7 @@ export default {
       const topic = await topicCheck(client, env, question, body.previous);
       spent += topic.cost;
       if (!topic.nba) {
-        const spec = { chart: "none", explanation: "I only answer questions about NBA players, teams and games, from this site's numbers.",
+        const spec = { chart: "none", reason: "refused", explanation: "I only answer questions about NBA players, teams and games, from this site's numbers.",
           suggestions: ["Who's winning MVP?", "Best three-point shooters this season"] };
         settle({ question, spec, verdict: "off-topic" });
         return reply(200, { spec, through: data.manifest.through });
@@ -98,7 +107,7 @@ export default {
         const r = await plan(client, env, data.prompt, messages);
         spent += r.cost;
         if (r.refused) {
-          spec = { chart: "none", explanation: "I can't help with that one. Ask me about NBA players, teams or games." };
+          spec = { chart: "none", reason: "refused", explanation: "I can't help with that one. Ask me about NBA players, teams or games." };
           break;
         }
         spec = r.spec;

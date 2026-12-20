@@ -60,11 +60,12 @@ SCHEMA = {
         "fact": {"type": ["string", "null"], "enum": list(FACTS) + [None]},
         "award": _NULL_STR,
         "options": {"type": "array", "items": {"type": "string"}},
+        "reason": {"type": ["string", "null"], "enum": ["refused", "no_data", None]},
         "title": {"type": "string"},
         "explanation": {"type": "string"},
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
-                 "filters", "top_n", "direction", "fact", "award", "options", "title", "explanation"],
+                 "filters", "top_n", "direction", "fact", "award", "options", "reason", "title", "explanation"],
     "additionalProperties": False,
 }
 
@@ -101,6 +102,8 @@ Choosing well:
 - "This season" is the active season in the request; "last season" is the one before. No season named = this one.
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
 - `award`: the race name exactly as in the AWARD RACES list, for fact awards/deserving/past_awards.
+- `reason`, for chart "none" only: "refused" when Ask says no on purpose (off-topic, betting, news, quotes,
+  rumors, rule-breaking), "no_data" when it's a fair NBA question the data can't answer. null otherwise.
 - `explanation`: one or two short sentences for the fan, saying how you read the question (which stat, any floor
   you added). Plain words, no column codes.
 - Fields a chart doesn't use: null for nullable ones, [] for lists, any allowed value for the enums.

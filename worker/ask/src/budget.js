@@ -2,7 +2,8 @@
 // (docs/ask_design.md, section 4). SQLite storage:
 //   spend(day, reserved, spent)            the daily cap: reserve the worst case first, settle to the real cost
 //   hits(visitor, at)                      per-visitor limits; visitor is SHA-256(IP + day + salt), never the IP
-//   log(at, question, spec, verdict, cost) the question log: question text and spec only
+//   log(at, outcome, question, spec, ...) the question log: question text and spec only. outcome splits it in two:
+//     answered (what's popular) vs refused / unanswered / failed (the build list), so each can be read alone
 import { DurableObject } from "cloudflare:workers";
 
 export class Budget extends DurableObject {
@@ -13,7 +14,7 @@ export class Budget extends DurableObject {
       CREATE TABLE IF NOT EXISTS hits (visitor TEXT, at INTEGER);
       CREATE INDEX IF NOT EXISTS hits_v ON hits(visitor, at);
       CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, cost REAL);
-      CREATE TABLE IF NOT EXISTS log (at INTEGER, day TEXT, question TEXT, spec TEXT, verdict TEXT, cost REAL);`);
+      CREATE TABLE IF NOT EXISTS log (at INTEGER, day TEXT, outcome TEXT, question TEXT, spec TEXT, verdict TEXT, cost REAL);`);
   }
 
   async fetch(request) {
@@ -21,6 +22,7 @@ export class Budget extends DurableObject {
     const b = request.method === "POST" ? await request.json() : {};
     if (url.pathname === "/reserve") return Response.json(this.reserve(b));
     if (url.pathname === "/settle") return Response.json(this.settle(b));
+    if (url.pathname === "/log") return Response.json(this.read(url.searchParams.get("outcome"), +url.searchParams.get("days") || 7));
     if (url.pathname === "/today") return Response.json(this.today(url.searchParams.get("day")));
     return new Response("not found", { status: 404 });
   }
@@ -48,9 +50,17 @@ export class Budget extends DurableObject {
       this.sql.exec("UPDATE spend SET reserved = MAX(0, reserved - ?), spent = spent + ? WHERE day = ?", p.cost, cost, p.day);
       this.sql.exec("DELETE FROM pending WHERE id = ?", id);
     }
-    this.sql.exec("INSERT INTO log (at, day, question, spec, verdict, cost) VALUES (?, ?, ?, ?, ?, ?)",
-      Date.now(), day, String(question || "").slice(0, 300), JSON.stringify(spec), verdict, cost);
+    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      Date.now(), day, outcome(spec, verdict), String(question || "").slice(0, 300), JSON.stringify(spec), verdict, cost);
     return { ok: true };
+  }
+
+  read(which, days) {
+    const since = Date.now() - days * 86400_000;
+    const rows = which
+      ? this.sql.exec("SELECT at, outcome, question, verdict, spec FROM log WHERE outcome = ? AND at > ? ORDER BY at DESC", which, since)
+      : this.sql.exec("SELECT at, outcome, question, verdict, spec FROM log WHERE at > ? ORDER BY at DESC", since);
+    return rows.toArray();
   }
 
   today(day) {
@@ -58,4 +68,14 @@ export class Budget extends DurableObject {
     const n = this.sql.exec("SELECT COUNT(*) n FROM log WHERE day = ?", day).one().n;
     return { day, spent: s.spent || 0, reserved: s.reserved || 0, questions: n };
   }
+}
+
+// answered: a chart, fact or "which one?" came back. refused: off-topic, betting, jailbreaks, news (Ask said no on
+// purpose). unanswered: an NBA question Ask had no data or chart for. failed: the spec never passed the check, or
+// the call broke. The last three are the build list.
+export function outcome(spec, verdict) {
+  if (verdict === "off-topic") return "refused";
+  if (/^(invalid|error)/.test(verdict || "")) return "failed";
+  if (!spec || spec.chart !== "none") return "answered";
+  return spec.reason === "refused" ? "refused" : "unanswered";
 }
