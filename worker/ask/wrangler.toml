@@ -5,7 +5,7 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
-routes = [{ pattern = "nothingbutnumbers.net/api/ask*", zone_name = "nothingbutnumbers.net" }]
+routes = [{ pattern = "api.nothingbutnumbers.net", custom_domain = true }]   # its own subdomain: the main site is DNS-only to GitHub Pages, so a route on it never fires
 workers_dev = false
 
 [vars]

@@ -11,7 +11,7 @@ On phones the panel opens as a sheet across the bottom of the screen. It remembe
 import html
 import re
 
-ENDPOINT = "/api/ask"          # the Cloudflare Worker's route (not deployed yet)
+ENDPOINT = "https://api.nothingbutnumbers.net/api/ask"   # the Cloudflare Worker, on its own subdomain
 
 GENERIC = ["Who's the best player right now?", "Who's winning MVP?", "Best three-point shooters this season",
            "Jaden Hardy salary"]
