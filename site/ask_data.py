@@ -145,10 +145,15 @@ def _bio(raw, season):
     reg = raw[raw["SEASON_TYPE"] == "Regular Season"].assign(_PID=pd.to_numeric(raw["PLAYER_ID"], errors="coerce"))
     career = {pid: [[s, t] for s, t in zip(g["SEASON"], g["TEAM_ABBREVIATION"])]
               for pid, g in reg.sort_values("SEASON").groupby("_PID")}
-    try:
-        bdays = dict(zip(*[pd.read_parquet(ROOT / "data" / "player_birthdates.parquet")[c] for c in ("PLAYER_ID", "BIRTHDATE")]))
-    except Exception:
-        bdays = {}
+    try:                                   # only players new to the league (or the file) are fetched
+        from player_bio import birthdates
+        bdays = birthdates()
+    except Exception as ex:
+        print(f"⚠️ Ask: birthdays not updated ({type(ex).__name__})")
+        try:
+            bdays = dict(zip(*[pd.read_parquet(ROOT / "data" / "player_birthdates.parquet")[c] for c in ("PLAYER_ID", "BIRTHDATE")]))
+        except Exception:
+            bdays = {}
     cur = raw[raw["SEASON"] == season]
     age = dict(zip(pd.to_numeric(cur["PLAYER_ID"], errors="coerce"), cur["BBR_AGE"])) if "BBR_AGE" in cur else {}
     out = []
