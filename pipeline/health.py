@@ -164,7 +164,7 @@ def check_site(site, hist, data=ROOT / "data"):
     for f, t in texts.items():
         rel = str(f.relative_to(site))
         if rel.startswith("players/") and "|Award races|" in t:
-            who = t.split(" Stats & Ratings")[0].strip("|")
+            who = re.split(r" Stats(?:, Contract)? & Ratings", t)[0].strip("|")
             sec = t.split("|Award races|", 1)[1].split("|MVP|Clutch|")[0][:600]
             for race, shown in re.findall(race_re + r"\|· \d+", sec):
                 check(who, race, shown, rel)
@@ -191,7 +191,7 @@ def check_site(site, hist, data=ROOT / "data"):
                 vals.setdefault(name.group(1).strip(), money[-1])
     for f, t in texts.items():
         if str(f.relative_to(site)).startswith("players/") and (m := re.search(r"\|Contract value\|([+−]\$[\d.,]+M)\|", t)):
-            who = t.split(" Stats & Ratings")[0].strip("|")
+            who = re.split(r" Stats(?:, Contract)? & Ratings", t)[0].strip("|")
             if who in vals and vals[who] != m.group(1):
                 diff.append(f"{who} {m.group(1)} on his page, {vals[who]} on Contracts")
     if diff:
