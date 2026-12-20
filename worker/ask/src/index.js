@@ -81,7 +81,8 @@ export default {
     // and are always logged as self
     const owner = !!env.ADMIN_TOKEN && request.headers.get("Authorization") === `Bearer ${env.ADMIN_TOKEN}`;
     if (owner) body.self = true;
-    const visitor = await sha256(`${ip}|${day}|${env.VISITOR_SALT || "nbn"}`);
+    // owner eval runs keep their own counter, so a test run never uses up the owner's home connection for the day
+    const visitor = await sha256(`${owner ? "owner-eval" : ip}|${day}|${env.VISITOR_SALT || "nbn"}`);
 
     const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
     const reserve = await (await budget.fetch("https://budget/reserve", {
