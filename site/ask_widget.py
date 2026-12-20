@@ -111,7 +111,7 @@ CSS = """
 @keyframes askb{0%,80%,100%{opacity:.3;transform:none}40%{opacity:1;transform:translateY(-3px)}}
 #ask-form{display:flex;align-items:flex-end;gap:8px;margin:0 12px 10px;padding:8px 8px 8px 14px;background:#0C0E12;border:1px solid #2A2E37;border-radius:14px}
 #ask-form:focus-within{border-color:var(--ask);box-shadow:0 0 0 3px rgba(110,168,255,.15)}
-#ask-q{flex:1;background:transparent;color:#EEF0F3;border:0;resize:none;padding:7px 0;font:15px/1.4 Inter,system-ui,sans-serif;min-width:0;max-height:140px;overflow-y:auto}
+#ask-q{flex:1;background:transparent;color:#EEF0F3;border:0;resize:none;padding:7px 0;font:15px/1.4 Inter,system-ui,sans-serif;min-width:0;min-height:36px;max-height:140px;overflow-y:auto}
 #ask-q:focus{outline:none}
 #ask-go{flex:none;width:38px;height:38px;border-radius:10px;border:0;cursor:pointer;display:grid;place-items:center;
  background:linear-gradient(135deg,var(--ask),var(--ask2));color:#0B0D12}
@@ -129,9 +129,9 @@ JS = """
 (function(){
   var tab=document.getElementById('ask-tab'); if(!tab) return;
   var q=document.getElementById('ask-q'), go=document.getElementById('ask-go'), body=document.getElementById('ask-body'), KEY='nbn-ask-open';
-  function grow(){ q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=!q.value.trim(); }
+  function grow(){ if(!q.offsetParent){ go.disabled=!q.value.trim(); return; } q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=!q.value.trim(); }
   function set(open){ tab.classList.toggle('open',open); document.getElementById('ask-open').setAttribute('aria-expanded',open);
-    try{localStorage.setItem(KEY,open?'1':'0');}catch(e){} if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
+    try{localStorage.setItem(KEY,open?'1':'0');}catch(e){} if(open) grow(); if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
   try{ if(localStorage.getItem(KEY)==='1' && window.innerWidth>600) set(true); }catch(e){}
   document.getElementById('ask-open').onclick=function(){set(true);};
   document.getElementById('ask-min').onclick=function(){set(false);};
@@ -144,7 +144,7 @@ JS = """
   function send(){
     var t=q.value.trim(); if(!t) return; q.value=''; grow(); say(t,'you');
     var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>';
-    if(!tab.hasAttribute('data-live')){ setTimeout(function(){ wait.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; },600); return; }
+    if(!tab.hasAttribute('data-live')){ setTimeout(function(){ wait.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; body.scrollTop=body.scrollHeight; },600); return; }
     fetch(tab.getAttribute('data-endpoint'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:t,page:location.pathname})})
       .then(function(r){return r.json();}).then(function(a){ wait.textContent=a.text||a.explanation||"I couldn't answer that."; body.scrollTop=body.scrollHeight; })
       .catch(function(){ wait.textContent="Ask couldn't be reached. Try again in a minute."; });
