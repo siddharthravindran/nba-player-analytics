@@ -57,6 +57,7 @@ CUTOFFS = (10, 15, 20, 30, 41)                 # games per team at which past se
 PRIOR_GAMES = (2, 4, 6, 8, 10, 14, 20, 30)
 CARRY = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 SIMS = 10_000
+LUCK_WEIGHTS = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6)  # share of wins-above-rating (close games) carried into the rating, fitted
 SEASON_GAMES = 82
 SD_SCALES = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5)   # widen the rating uncertainty: injuries and trades are still to come
 ROSTER_WEIGHT = (0.0, 0.25, 0.5, 0.75, 1.0, 1.25)
@@ -202,6 +203,15 @@ def _record(games, teams):
     w = w.add(games.loc[hw, "HOME"].value_counts(), fill_value=0).add(games.loc[~hw, "AWAY"].value_counts(), fill_value=0)
     gp = games["HOME"].value_counts().add(games["AWAY"].value_counts(), fill_value=0).reindex(teams).fillna(0)
     return w.reindex(teams).fillna(0), gp
+
+
+def _luck(played, r, home, sigma, teams):
+    """Each team's wins so far above what its rating says it should have won in those same games, per game, in points of
+    rating (win share x sigma x sqrt(2 pi), the slope of the win chance at even). Close-game luck, mostly; LUCK_WEIGHTS
+    fits how much of it carries forward."""
+    wins_now, gp = _record(played, teams)
+    over = (wins_now - _expected_wins(played, r, home, sigma, teams)) / gp.replace(0, np.nan)
+    return over.fillna(0) * sigma * np.sqrt(2 * np.pi)
 
 
 def _expected_wins(rest, r, home, sigma, teams):
@@ -426,6 +436,8 @@ class Projection:
     ratings: dict = field(default=None, repr=False)   # player_ratings(), when players are used
     sophomore_games: float = None  # second-year players' blend (see SOPHOMORE_GAMES); None = off
     blend_errors: dict = field(default=None, repr=False)   # the fit's error with each blend setting
+    luck_weight: float = 0.0       # share of wins above rating so far kept going forward (_luck), fitted; 0 = margins only
+    luck_errors: dict = field(default=None, repr=False)    # the fit's error with each LUCK_WEIGHTS setting
 
 
 def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=None):
@@ -461,7 +473,7 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
             roster[(s, per_team, soph)] = _centered(_roster_raw(mins, s, ratings, teams, now=now, sophomore_games=k)).to_numpy()
         return roster[(s, per_team, soph)]
 
-    def frozen(s, per_team, prior_games, carry, weight=0.0, soph="old"):
+    def frozen(s, per_team, prior_games, carry, weight=0.0, soph="old", luck=0.0):
         g = games[s]
         teams = sorted(final[s].index)
         prior = final[SEASONS[SEASONS.index(s) - 1]].reindex(teams).fillna(0).to_numpy() * carry
@@ -469,6 +481,8 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
             prior = prior + weight * strength(s, per_team, teams, soph)
         played, rest, _ = _cut(g, per_team)
         r, h, n = _ratings(played, teams, prior, prior_games)
+        if luck:
+            r = r + luck * _luck(played, r, h, sigma, teams)
         wins_now, gp = _record(played, teams)
         exp = wins_now + _expected_wins(rest, r, h, sigma, teams)
         actual, total = _record(g, teams)
@@ -476,11 +490,11 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
 
     test_seasons = SEASONS[1:-1]
 
-    def error(pg, c, w, soph="old"):
+    def error(pg, c, w, soph="old", luck=0.0):
         e = []
         for s in test_seasons:
             for cut in CUTOFFS:
-                *_, exp, actual, total, teams, _ = frozen(s, cut, pg, c, w, soph)
+                *_, exp, actual, total, teams, _ = frozen(s, cut, pg, c, w, soph, luck)
                 e.append((((exp - actual) / total * 82) ** 2).mean())
         return float(np.mean(e))
 
@@ -508,8 +522,13 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
     else:
         pg, c, w = plain
 
+    # close-game luck: how much of a team's record above its rating to keep, at the settings above
+    lucks = {k: error(pg, c, w, soph, k) for k in LUCK_WEIGHTS}
+    luck = min(lucks, key=lucks.get)
+
     now = cutoff_now or int(np.median(_record(load_games(CURRENT), sorted(final[SEASONS[-2]].index))[1]))
-    frozen_now = {s: frozen(s, now, pg, c, w, soph) for s in test_seasons}
+    frozen_now = {s: frozen(s, now, pg, c, w, soph, luck) for s in test_seasons}
+    noluck_now = {s: frozen(s, now, pg, c, w, soph) for s in test_seasons} if luck else None
     plain_now = {s: frozen(s, now, *plain) for s in test_seasons} if ratings is not None else None
     old_now = {s: frozen(s, now, *old) for s in test_seasons} if ratings is not None else None
 
@@ -536,6 +555,8 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
         last_wins = norm.cdf(last / sigma) * total                               # last season's level
         per82 = SEASON_GAMES / total
         methods = [("MODEL", exp), ("PACE", pace), ("POINT_DIFF", pyth), ("LAST_SEASON", last_wins)]
+        if noluck_now is not None:
+            methods.append(("MODEL_NO_LUCK", noluck_now[s][7]))
         if plain_now is not None:
             methods.append(("MODEL_NO_PLAYERS", plain_now[s][7]))
             methods.append(("MODEL_LAST_SEASON_RATINGS", old_now[s][7]))     # no in-season blend for rookies or second-years
@@ -556,8 +577,10 @@ def fit_projection(df_master=None, rating_model=None, verbose=True, cutoff_now=N
                   f"{np.sqrt(old_err):.2f}; rookies blended {np.sqrt(blends[None]):.2f}; second-years too, last season counting as "
                   + ", ".join(f"{k} games {np.sqrt(v):.2f}" for k, v in blends.items() if k) +
                   f" -> using {'second-years at ' + str(soph) + ' games' if soph not in ('old', None) else 'rookies only' if soph is None else 'neither'}")
+        print("  close-game luck kept (RMSE wins per 82, all freeze points): "
+              + ", ".join(f"{k:g} {np.sqrt(v):.2f}" for k, v in lucks.items()) + f" -> keeping {luck:g}")
     return Projection(pg, c, sigma, scale, final, check, w, ratings,
-                      sophomore_games=soph if soph != "old" else None, blend_errors=blends)
+                      sophomore_games=soph if soph != "old" else None, blend_errors=blends, luck_weight=luck, luck_errors=lucks)
 
 
 def _allocate(wanted, bump=None, rank=None):
@@ -821,6 +844,8 @@ def _outlook(proj, df_master, season, absences, moves=None):
         now_raw = _roster_raw(minutes, season, proj.ratings, teams, current=True, sophomore_games=proj.sophomore_games)
         prior = prior + proj.roster_weight * _centered(now_raw).to_numpy()
     r, h, n = _ratings(played, teams, prior, proj.prior_games)
+    if getattr(proj, "luck_weight", 0.0):
+        r = r + proj.luck_weight * _luck(played, r, h, proj.sigma, teams)
     _, gp = _record(played, teams)
     rest = _remaining_schedule(season)
     adj, lineup = (None, pd.Series(0.0, index=teams))
