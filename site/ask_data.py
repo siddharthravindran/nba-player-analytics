@@ -12,6 +12,7 @@ Stats, one file per column, so a chart fetches only what it draws:
 
 Facts, for answers that are a sentence rather than a chart ("jaden hardy salary", "who will win MVP", "how did Flagg
 do last night"). The answer is filled in from these rows by code, so a number can't be made up:
+    ask/f/players.json      the Players page's ranking: rank, rating, wins added (total and per 82), games, box line
     ask/f/contracts.json    every contract the Contracts page shows: salary now, through, worth and value
     ask/f/awards.json       today's chance in every award race, ranked, as on the award pages
     ask/f/standings.json    record, projected wins, 80% range, playoff and title chances
@@ -96,6 +97,16 @@ def _contracts(d):
     keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_NOW_M", "OWED_FULL_M",
                         "WORTH_FULL_M", "TRADE_VALUE_M") if k in c.columns]
     return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
+
+
+def _players(d):
+    """The Players page's ranking (this season): rank, rating (offense/defense), wins added and per 82, games, box line."""
+    p = d.get("players")
+    if p is None:
+        return []
+    keep = [k for k in ("RANK", "Player", "TEAM", "GP", "MIN", "RATING", "O_RATING", "D_RATING", "WINS", "WINS_82", "WINS_RANK",
+                        "PTS", "REB", "AST", "STL", "BLK", "TOV", "TS_PCT") if k in p.columns]
+    return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in p[keep].to_dict("records")]
 
 
 def _awards(d):
@@ -232,6 +243,8 @@ def build(d, master, out, B=None):
         for c in team_cols:
             _dump(out / "t" / "cur" / f"{c}.json", [_num(v) for v in t[c].to_numpy()])
 
+    ranking = _players(d)
+    _dump(out / "f" / "players.json", ranking)
     contracts = _contracts(d)
     award_day, awards = _awards(d)
     standings = _standings(d)
@@ -262,7 +275,7 @@ def build(d, master, out, B=None):
                           for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
-                  "injuries": len(injuries), "past_awards": {k: sorted(v) for k, v in past.items()}},
+                  "injuries": len(injuries), "players": len(ranking), "past_awards": {k: sorted(v) for k, v in past.items()}},
     }
     _dump(out / "manifest.json", manifest)
     size = sum(f.stat().st_size for f in out.rglob("*.json"))
