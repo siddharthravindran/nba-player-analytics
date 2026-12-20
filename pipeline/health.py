@@ -222,6 +222,26 @@ def check_site(site, hist, data=ROOT / "data"):
     if wrong:
         warn.append(f"{len(wrong)} player page team(s) differ from the roster: " + "; ".join(wrong[:4]))
 
+    # 4b. Coach of the Year records (homepage) equal each team's record on the Standings page (Muse, Dec 19: the
+    # COY table once ran a game behind under the same "games through" date, and Ask would repeat it)
+    try:
+        from nba_api.stats.static import teams as _teams
+        nick = {t["abbreviation"]: t["nickname"] for t in _teams.get_teams()}
+        st, home = texts.get(site / "standings.html", ""), texts.get(site / "index.html", "")
+        rec = {}
+        for name, r in re.findall(r"\|\d+\|([A-Z0-9][A-Za-z0-9 ]+?)\|(?:play-in\|)?(\d+–\d+)\|", st):
+            rec.setdefault(name, r)
+        coy = home.split("Coach of the Year · voters", 1)[1][:3000] if "Coach of the Year · voters" in home else ""
+        stale = [f"{coach} {tm} {r} (Standings {rec[nick[tm]]})"
+                 for coach, tm, r in re.findall(r"\|([A-Z][A-Za-z.' -]+)\|([A-Z]{3})\|(\d+–\d+)\|", coy)
+                 if tm in nick and nick[tm] in rec and rec[nick[tm]] != r]
+        if coy and not rec:
+            warn.append("COY check: Standings records not found")
+        if stale:
+            warn.append(f"{len(stale)} Coach of the Year record(s) differ from Standings: " + "; ".join(stale[:4]))
+    except Exception as e:
+        warn.append(f"COY check failed ({type(e).__name__})")
+
     # 5. data the nightly run should have rewritten, by file age and by games played inside it
     try:
         m = pd.read_parquet(data / "df_master_current.parquet", columns=["SEASON", "GP"])
