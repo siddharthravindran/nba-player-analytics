@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **Game boxes say what win probability is** (each team's chance to win at every moment, from our model) and name the winner's **biggest play**: "Powell 26' 3PT Pullup Jump Shot, Q4 0:49: puts the Bulls up 108–105, Bulls 33% → 64%."
 - **Nav: "Trade machine" is now "Trades"**, to give the row room (the page keeps its name). The homepage's last-night line jumps straight to that game's card.
 - **Games is in the main nav** (second, after Awards), and the homepage's What changed strip links last night's biggest comeback to it. Each swing now names who drove it: "Led by Powell (7 pts, 1 stl), Jones (3 pts, 2 ast) and Giddey (2 pts, 2 ast)."
 - **Skill pages: the heading says what's on screen** ("All 311", or "1 of 311 match 'davis'") when you search or show all.

@@ -50,10 +50,17 @@ def card(s, n_games):
     else:
         head = [f"The {nick[w]} took it", f"with a {s['run_for']}–{s['run_against']} run"]
     sub = [f"{nick[w]} {wpts}, {nick[l]} {lpts}" + (" (OT)" if s["ot"] else "") + f" in {where}, {pd.Timestamp(s['date']):%a %b} {pd.Timestamp(s['date']).day}.",
-           f"The {nick[w]}’ chance to win, play by play, from our own model."]
+           f"Win probability: the {nick[w]}’ chance to win at every moment, from our model."]
     team = nick[s["team"]]
     run = (f"{s['run_for']}–{s['run_against']} {team} run" if s["run_for"] > s["run_against"] else f"{team} stretch, {s['run_for']}–{s['run_against']}")
     end = s["end"].split(" ", 1)[1] if s["end"].split(" ")[0] == s["start"].split(" ")[0] else s["end"]
+    pl = [p for p in (s.get("plays") or []) if p["team"] == w and p["after"] - p["before"] >= 0.08]
+    big = ""
+    if pl:
+        p = pl[0]
+        mine, theirs = (p["home"], p["away"]) if w == s["home"] else (p["away"], p["home"])
+        big = (f"Biggest play: {p['desc']}, {p['clock']} ({'up ' + str(mine) + '–' + str(theirs) if mine > theirs else 'tied ' + str(mine) + '–' + str(theirs) if mine == theirs else 'down ' + str(theirs - mine)}), "
+               f"{pct(p['before'])} → {pct(p['after'])}")
     led = [f"{b['name']} " + ", ".join(f"{b[k]} {k}" for k in ("pts", "ast", "stl", "blk") if b[k]) for b in (s.get("leaders") or [])]
     flip = (lambda p: p) if win_home else (lambda p: 1 - p)
     pre_w = flip(s["pre_home"])
@@ -62,7 +69,7 @@ def card(s, n_games):
         low=s["low_winner"], lowlab=pct(s["low_winner"]), w=s["winner"], l=s["loser"],
         stats=[("Before tip", f"{pct(pre_w)}"), ("Lowest", pct(s["low_winner"])), ("Final", f"{wpts}–{lpts}")],
         swing=f"The swing: {run}, {s['start']} to {end}", swing2=f"{team} {pct(s['before'])} → {pct(s['after'])}",
-        led=("Led by " + " · ".join(led)) if led else "", eyebrow=f"GAME OF THE NIGHT · {pd.Timestamp(s['date']):%b} {pd.Timestamp(s['date']).day}".upper(),
+        led=("Led by " + " · ".join(led)) if led else "", big=big, eyebrow=f"GAME OF THE NIGHT · {pd.Timestamp(s['date']):%b} {pd.Timestamp(s['date']).day}".upper(),
         right=f"{n_games} games that night")
     return data
 
@@ -92,7 +99,7 @@ const D = __DATA__;
     font(700, 38, true); x.fillStyle = i === 1 ? A : INK; x.fillText(s[1], tx + 22, y + 82); });
   y += 104 + 40;
   // chart: the winner's chance, 0 to 100%
-  const X0 = M + 70, X1 = W - M - 10, Y0 = y + 10, Y1 = y + 520;
+  const X0 = M + 70, X1 = W - M - 10, Y0 = y + 10, Y1 = y + 470;
   const px = (t) => X0 + (2880 - t) / 2880 * (X1 - X0), py = (p) => Y0 + (1 - p) * (Y1 - Y0);
   x.fillStyle = "rgba(110,168,255,0.13)"; x.fillRect(px(D.t0), Y0, Math.max(3, px(D.t1) - px(D.t0)), Y1 - Y0);
   x.strokeStyle = LINE; x.lineWidth = 1.5;
@@ -115,6 +122,7 @@ const D = __DATA__;
   font(700, 27); x.fillStyle = INK; x.fillText(D.swing, M, y);
   font(700, 27, true); x.fillStyle = A; x.textAlign = "right"; x.fillText(D.swing2, W - M, y); x.textAlign = "left";
   if (D.led) { y += 40; font(500, 21); x.fillStyle = MUTED; x.fillText(D.led, M, y); }
+  if (D.big) { y += 36; font(500, 21); x.fillStyle = MUTED; x.fillText(D.big, M, y); }
   y = H - 24 - 52; x.fillStyle = LINE; x.fillRect(M, y - 34, W - 2 * M, 1);
   font(700, 26); x.fillStyle = INK; x.fillText("nothingbutnumbers.net", M, y);
   font(500, 19); x.fillStyle = MUTED; x.textAlign = "right"; x.fillText("Every game, every night: Games", W - M, y); x.textAlign = "left";

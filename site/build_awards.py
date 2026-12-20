@@ -2533,6 +2533,19 @@ def _a_pct(x):
     return ("an " if v[0] == "8" or v in ("11%", "18%") else "a ") + v
 
 
+def _big_play(s, min_move=0.08):
+    """The winner's biggest single play, as a sentence, or "" when none moved the odds by min_move."""
+    pl = [p for p in (s.get("plays") or []) if p["team"] == s["winner"] and p["after"] - p["before"] >= min_move]
+    if not pl:
+        return ""
+    p = pl[0]
+    mine, theirs = (p["home"], p["away"]) if p["team"] == s["home"] else (p["away"], p["home"])
+    nm = team_name(p["team"])
+    where = (f"puts the {nm} up {mine}–{theirs}" if mine > theirs else f"ties it {mine}–{theirs}" if mine == theirs
+             else f"cuts it to {theirs - mine}")
+    return f'{p["desc"]}, {p["clock"]}: {where}, {nm} {_wpct(p["before"])} → {_wpct(p["after"])}'
+
+
 def game_card(s, link_teams=True):
     """One game: final score, pregame chance, the win-probability chart with the swing marked, and the swing in words."""
     import json
@@ -2575,6 +2588,7 @@ def game_card(s, link_teams=True):
         return f'{e(b["name"])} ({", ".join(bits)})'
     led = s.get("leaders") or []
     led = (" Led by " + (", ".join(_line(b) for b in led[:-1]) + " and " if len(led) > 1 else "") + _line(led[-1]) + ".") if led else ""
+    bp = _big_play(s)
     low = (f' The {e(W_)} were down to {_a_pct(s["low_winner"])} chance.' if s["low_winner"] < 0.25 else "")
     ot = " The chart covers regulation; it went to overtime." if s["ot"] else ""
     tl = (lambda t: f'<a href="{team_file(t)}" style="color: {MUTED}; text-decoration: underline">{e(team_name(t))}</a>') if link_teams else (lambda t: e(team_name(t)))
@@ -2584,10 +2598,12 @@ def game_card(s, link_teams=True):
             f'<span style="font-size: 18px; font-weight: 600; color: {INK}">{e(W_)} <span class="num">{wp_}</span>, '
             f'<span style="color: {MUTED}; font-weight: 500">{e(L_)} <span class="num">{lp_}</span></span>{" (OT)" if s["ot"] else ""}</span><span style="display: flex; gap: 6px">{cup}{tag}</span></div>'
             f'<div style="font-size: 13px; color: {MUTED}">{tl(s["away"])} {"vs." if s.get("city") else "at"} {tl(s["home"])}{(" in " + e(s["city"])) if s.get("city") else ""} · before tip: {e(team_name(fav))} {_wpct(fav_p)}</div>'
-            f'{svg}<div class="wpcap" style="font-size: 12px; color: {DIM}; min-height: 16px">Hover or tap the chart for the score and chance at any point.</div>'
+            f'{svg}<div class="wpcap" style="font-size: 12px; color: {DIM}; min-height: 16px"><b style="color: {MUTED}; font-weight: 600">Win probability:</b> each team’s chance to win at every moment, from our model. Hover or tap for any point.</div>'
             f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>The swing:</b> {run}, {s["start"]} to {end}: '
             f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.{led}'
-            f'<span style="color: {MUTED}">{low}{ot}</span></p></article>')
+            f'<span style="color: {MUTED}">{low}{ot}</span></p>'
+            + (f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>Biggest play:</b> {e(bp)}.</p>' if bp else "")
+            + '</article>')
 
 
 GAME_JS = """<script>
