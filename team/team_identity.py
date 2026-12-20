@@ -64,6 +64,14 @@ PNR = {  # label, rank ascending (1 = smallest)
     "BIG_FINISH": ("center ends handler plays (drop coverage)", False),
     "SWITCH": ("centers guarding guards (switching)", False),
 }
+# From 2025-26, NBA.com's coverage tags (pipeline/ball_screens.py) replace BIG_FINISH and SWITCH, which were estimates
+# (checked against the tags: the drop estimate had no signal, switch r 0.42).
+PNR_TAGGED = {k: v for k, v in PNR.items() if k not in ("BIG_FINISH", "SWITCH")} | {
+    "DROP": ("drop coverage, share of ball screens (NBA.com tags)", False),
+    "SWITCH": ("switch, share of ball screens (NBA.com tags)", False),
+    "BLITZ": ("blitz, share of ball screens (NBA.com tags)", False),
+    "BS_PPP": ("points allowed per ball screen (NBA.com tags)", True),
+}
 EDGE = 5           # top or bottom five of 30 goes in the summary
 BIGS_SHOWN = 3     # a team's centers in the summary, most matchup possessions first
 LEAN = 2 / 3       # a big "leans" switch or drop at this percentile among centers on one signal and below half on the other
@@ -92,10 +100,21 @@ def identity_inputs(df_master, season=None, data=None, style=None, pnr=None, coa
     raw, _ = TS._skill_values(data)
     skills = raw.join(st[[c for c in ("ORTG", "DRTG", "MAKING", "XEFG", "OPP_TOV_PCT") if c in st]], how="left")
     sch = pnr[pnr["SEASON"] == season].set_index("TEAM")
+    tagged, bigs_tagged = False, None
+    try:                                                       # the real coverage tags, where they exist
+        import ball_screens as BS
+        if season >= BS.FIRST:
+            tm = BS.team_coverage(BS.load_pairs(season, max_age_days=1))
+            sch = sch.drop(columns=[c for c in ("BIG_FINISH", "SWITCH") if c in sch]).join(
+                tm[["Drop", "Switch", "Blitz", "PPP"]].rename(columns={"Drop": "DROP", "Switch": "SWITCH", "Blitz": "BLITZ", "PPP": "BS_PPP"}))
+            tagged = True
+            bigs_tagged = BS.big_coverage_tags(BS.load_pairs(season, max_age_days=1))
+    except Exception as ex:
+        print(f"⚠️ ball-screen tags left out, using the estimates ({type(ex).__name__}: {ex})")
     v = ftc.reset_index() if "STAT" not in ftc.columns else ftc
     v = v.set_index(v.columns[0])["VERDICT"]
     coach = coaches[coaches["SEASON"] == season].sort_values("ORDER").groupby("TEAM")["COACH"].last()
-    return {"season": season, "style": st, "skill": skills, "pnr": sch, "coach_stats": set(v[v == "follows the coach"].index),
+    return {"season": season, "style": st, "skill": skills, "pnr": sch, "pnr_spec": PNR_TAGGED if tagged else PNR, "bigs_tagged": bigs_tagged, "coach_stats": set(v[v == "follows the coach"].index),
             "coach": coach, "bigs": bigs}
 
 
@@ -132,7 +151,7 @@ def _ranked(frame, spec, kind, coach_stats=()):
 
 def identity_table(ids, kind="style"):
     """Every team, one kind ('style', 'skill' or 'pnr'): RANK per stat, teams as rows."""
-    spec = {"style": STYLE, "skill": SKILL, "pnr": PNR}[kind]
+    spec = {"style": STYLE, "skill": SKILL, "pnr": ids.get("pnr_spec", PNR)}[kind]
     t = _ranked(ids[kind], spec, kind, ids["coach_stats"])
     return t.pivot(index="TEAM", columns="STAT", values="RANK")[[c for c in spec if c in set(t["STAT"])]].astype("Int64")
 
@@ -147,7 +166,7 @@ def team_identity(team, ids, show=True):
     """One team's identity: prints what it does most and least, what it's best and worst at, and its pick-and-roll
     scheme (ranks of 30; * = a stat that follows the coach); returns the full table (KIND, LABEL, VALUE, LEAGUE, RANK)."""
     parts = [_ranked(ids["style"], STYLE, "style", ids["coach_stats"]), _ranked(ids["skill"], SKILL, "skill"),
-             _ranked(ids["pnr"], PNR, "pnr")]
+             _ranked(ids["pnr"], ids.get("pnr_spec", PNR), "pnr")]
     t = pd.concat(parts)
     t = t[t["TEAM"] == team].drop(columns="TEAM").reset_index(drop=True)
     if show:
@@ -163,6 +182,12 @@ def team_identity(team, ids, show=True):
             bad, lab = sk.nlargest(3, "RANK"), "  Weakest:     "
         print(lab + "; ".join(_fmt(r) for _, r in bad.sort_values("RANK", ascending=False).iterrows()))
         print("  PnR defense: " + "; ".join(_fmt(r) for _, r in pn.iterrows()))
+        tb = ids.get("bigs_tagged")
+        if tb is not None and len(tb[tb["TEAM"] == team]):          # the tags: each big's own coverage mix
+            tb = tb[tb["TEAM"] == team].head(BIGS_SHOWN)
+            print("  Bigs (NBA.com coverage tags, share of screens he guarded): " + "; ".join(
+                f"{r.NAME} (drop {r.Drop:.0f}%, switch {r.Switch:.0f}%, blitz {r.Blitz:.0f}%, {r.SCREENS:.0f} screens)" for r in tb.itertuples()))
+            return t.round(3)
         b = ids.get("bigs")
         b = b[b["TEAM"] == team].head(BIGS_SHOWN) if b is not None else b
         if b is not None and len(b):
