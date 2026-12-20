@@ -8,9 +8,9 @@
     "test": "node --test test/"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "latest"
+    "@anthropic-ai/sdk": "^1.23.0"
   },
   "devDependencies": {
-    "wrangler": "latest"
+    "wrangler": "^4.176.0"
   }
 }
