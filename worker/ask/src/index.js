@@ -42,11 +42,22 @@ export default {
     // the question log, for the site owner only: GET /api/ask/log?outcome=refused|unanswered|failed|answered&days=7
     // with header "Authorization: Bearer <ADMIN_TOKEN>" (a secret set with wrangler, like the API key)
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname.endsWith("/log")) {
+    if (request.method === "GET" && (url.pathname.endsWith("/log") || url.pathname.endsWith("/stats"))) {
       if (!env.ADMIN_TOKEN || request.headers.get("Authorization") !== `Bearer ${env.ADMIN_TOKEN}`)
         return new Response("not found", { status: 404 });
       const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
-      return budget.fetch(`https://budget/log${url.search}`);
+      return budget.fetch(`https://budget/${url.pathname.endsWith("/log") ? "log" : "stats"}${url.search}`);
+    }
+    // panel opens and source-link clicks (navigator.sendBeacon, so text/plain): counted, nothing else
+    if (request.method === "POST" && url.pathname.endsWith("/event")) {
+      if (!allowed) return new Response(null, { status: 204 });
+      let b = {};
+      try { b = JSON.parse(await request.text()); } catch { return new Response(null, { status: 204 }); }
+      if (b.type === "open" || b.type === "source") {
+        const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
+        ctx.waitUntil(budget.fetch("https://budget/event", { method: "POST", body: JSON.stringify({ day: pacificDay(), type: b.type, ...who(b) }) }));
+      }
+      return new Response(null, { status: 204, headers: cors });
     }
     if (request.method !== "POST") return reply(405, { error: "method" });
     if (!allowed) return reply(403, { error: "origin" });
@@ -82,7 +93,7 @@ export default {
     let spent = 0;
     const settle = (logged) =>
       ctx.waitUntil(budget.fetch("https://budget/settle", {
-        method: "POST", body: JSON.stringify({ id: reserve.id, day, cost: spent, ...logged }),
+        method: "POST", body: JSON.stringify({ id: reserve.id, day, cost: spent, who: who(body), ...logged }),
       }));
 
     try {
@@ -217,4 +228,16 @@ function pacificDay() {
 async function sha256(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// the measurement fields a question or event carries, checked: random IDs only, never anything about the person
+const ID = /^[A-Za-z0-9-]{8,64}$/;
+function who(b) {
+  return {
+    anon: ID.test(b.anon_id || "") ? b.anon_id : null,
+    session: ID.test(b.session_id || "") ? b.session_id : null,
+    entry: ["example", "typed", "follow", "clarify"].includes(b.entry) ? b.entry : null,
+    page: typeof b.page === "string" ? b.page.slice(0, 80) : null,
+    self: b.self === true,
+  };
 }

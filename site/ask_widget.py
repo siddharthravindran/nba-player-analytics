@@ -132,26 +132,53 @@ JS = """
 (function(){
   var tab=document.getElementById('ask-tab'); if(!tab) return;
   var q=document.getElementById('ask-q'), go=document.getElementById('ask-go'), body=document.getElementById('ask-body');
-  function grow(){ if(!q.offsetParent){ go.disabled=!q.value.trim(); return; } q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=!q.value.trim(); }
+  // Measurement (Muse, Dec 20): a random reader ID kept in this browser (no account, no personal data), a random ID
+  // per tab, and how each question started. ?nocount marks this browser as the site's own, left out of every count.
+  function rid(){ return (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)+Date.now()); }
+  var ls={get:function(k){try{return localStorage.getItem(k);}catch(e){return null;}},set:function(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
+  if(/[?&]nocount\\b/.test(location.search)) ls.set('nbn_self','1');
+  var anon=ls.get('nbn_anon'); if(!anon){ anon=rid(); ls.set('nbn_anon',anon); }
+  var sess; try{ sess=sessionStorage.getItem('nbn_sess'); if(!sess){ sess=rid(); sessionStorage.setItem('nbn_sess',sess); } }catch(e){ sess=rid(); }
+  var self=ls.get('nbn_self')==='1', prev=null, opened=false, busy=false, loader=null;
+  function beacon(type,extra){ try{ var b=JSON.stringify(Object.assign({type:type,anon_id:anon,session_id:sess,self:self,page:location.pathname},extra||{}));
+    if(tab.hasAttribute('data-live')) navigator.sendBeacon(tab.getAttribute('data-endpoint')+'/event', new Blob([b],{type:'text/plain'})); }catch(e){} }
+  function grow(){ if(!q.offsetParent){ go.disabled=!q.value.trim(); return; } q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=busy||!q.value.trim(); }
   function set(open){ tab.classList.toggle('open',open); document.getElementById('ask-open').setAttribute('aria-expanded',open);
-    if(open) grow(); if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
+    if(open){ grow(); if(!opened){ opened=true; beacon('open'); } } if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
   document.getElementById('ask-open').onclick=function(){set(true);};
   document.getElementById('ask-min').onclick=function(){set(false);};
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&tab.classList.contains('open')) set(false); });
   q.addEventListener('input',grow);
-  q.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); send(); } });
-  tab.querySelectorAll('.ask-chip').forEach(function(b){ b.onclick=function(){ q.value=b.getAttribute('data-q'); send(); }; });
+  q.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); send('typed'); } });
+  tab.querySelectorAll('.ask-chip').forEach(function(b){ b.onclick=function(){ q.value=b.getAttribute('data-q'); send('example'); }; });
+  body.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a'); if(a&&body.contains(a)&&a.closest('.ans')) beacon('source',{href:a.getAttribute('href')}); });
   function say(text,cls){ var d=document.createElement('div'); d.className='ask-msg '+cls; d.textContent=text;
-    body.appendChild(d); body.scrollTop=body.scrollHeight; return d; }
-  function send(){
-    var t=q.value.trim(); if(!t) return; q.value=''; grow(); say(t,'you');
-    var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>';
-    if(!tab.hasAttribute('data-live')){ setTimeout(function(){ wait.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; body.scrollTop=body.scrollHeight; },600); return; }
-    fetch(tab.getAttribute('data-endpoint'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:t,page:location.pathname})})
-      .then(function(r){return r.json();}).then(function(a){ wait.textContent=a.text||a.explanation||"I couldn't answer that."; body.scrollTop=body.scrollHeight; })
-      .catch(function(){ wait.textContent="Ask couldn't be reached. Try again in a minute."; });
+    body.appendChild(d); return d; }
+  function show(d){ body.scrollTo({top:Math.max(0,d.offsetTop-body.offsetTop-8),behavior:'smooth'}); }   // the chat scrolls, never the page
+  function chips(d,list,entry,wrap){ if(!list||!list.length) return; var w=document.createElement('div'); w.className='ask-follow';
+    list.forEach(function(x){ var b=document.createElement('button'); b.type='button'; b.textContent=x;
+      b.onclick=function(){ q.value=wrap?wrap(x):x; send(entry); }; w.appendChild(b); }); d.appendChild(w); }
+  function answer(){ if(!loader) loader=new Promise(function(ok,no){ var s=document.createElement('script'); s.src='/ask/answer.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); return loader; }
+  function send(entry){
+    var t=q.value.trim(); if(!t||busy) return; q.value=''; busy=true; grow(); say(t,'you');
+    var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; body.scrollTop=body.scrollHeight;
+    var done=function(){ busy=false; grow(); };
+    if(!tab.hasAttribute('data-live')){ setTimeout(function(){ wait.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; show(wait); done(); },600); return; }
+    answer();
+    fetch(tab.getAttribute('data-endpoint'),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({question:t,page:location.pathname,previous:prev,anon_id:anon,session_id:sess,entry:entry||'typed',self:self})})
+      .then(function(r){return r.json();})
+      .then(function(a){
+        if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; show(wait); done(); return; }
+        return answer().then(function(){ return window.NBNAsk.render(a.spec,{through:a.through}); }).then(function(r){
+          wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
+          chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; });
+          chips(wait,r.follow,'follow');
+          prev={question:t,spec:a.spec}; show(wait); done(); });
+      })
+      .catch(function(){ wait.textContent="Ask couldn't be reached. Try again in a minute."; show(wait); done(); });
   }
-  document.getElementById('ask-form').onsubmit=function(e){ e.preventDefault(); send(); };
+  document.getElementById('ask-form').onsubmit=function(e){ e.preventDefault(); send('typed'); };
   grow();
 })();
 """

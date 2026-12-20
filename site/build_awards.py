@@ -5926,6 +5926,7 @@ def publish(out):
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),
+                                                       *sorted((out.parent / "ask").rglob("*.json")), out.parent / "ask" / "answer.js",
                                                        *[out.parent / f.name for f in (ROOT / "site" / "icons").glob("*")],
                                                        *sorted((out.parent / "players").glob("*.html")),
                                                        *[out.with_name(team_file(t)) for t in _ALL_TEAMS])

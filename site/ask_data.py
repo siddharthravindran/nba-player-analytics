@@ -117,9 +117,33 @@ def _contracts(d):
     c = d.get("contracts")
     if c is None:
         return []
-    keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_NOW_M", "OWED_FULL_M",
-                        "WORTH_FULL_M", "TRADE_VALUE_M") if k in c.columns]
-    return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
+    c = c.copy()
+    # Worth and Value exactly as the Contracts page shows them: Worth includes the edge of holding his rights when
+    # the deal ends, and Value is computed from the rounded Worth and Owed, so Ask and the page never disagree
+    rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)
+    if {"WORTH_FULL_M", "OWED_FULL_M"} <= set(c.columns):
+        res = c["RESIGN_M"] if "RESIGN_M" in c.columns else 0
+        c["WORTH_M"] = (c["WORTH_FULL_M"] + res).map(rnd)
+        c["OWED_M"] = c["OWED_FULL_M"].map(rnd)
+        c["VALUE_M"] = c["WORTH_M"] - c["OWED_M"]
+    keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_M", "OWED_M", "VALUE_M",
+                        "TRADE_VALUE_M") if k in c.columns]
+    rows = [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
+    # contracts too new to value (the Contracts page's "Not valued yet" list): salary and length only
+    cy = d.get("contract_years")
+    if cy is not None and len(cy):
+        have = {fold(r["Player"]) for r in rows}
+        fix = {"CHO": "CHA", "BRK": "BKN", "PHO": "PHX"}
+        live = cy[cy["SEASON"] >= cy["SEASON"].min()]
+        if "DEAD" in live:
+            live = live[~live["DEAD"].fillna(False).astype(bool)]
+        for name, g in live.sort_values("SEASON").groupby("Player"):
+            if fold(name) in have or "(waived)" in name:
+                continue
+            g0 = g.iloc[0]
+            rows.append({"Player": name, "TEAM": fix.get(g0["Tm"], g0["Tm"]), "SALARY_NOW_M": _num(g0["Salary"] / 1e6),
+                         "THROUGH": g["SEASON"].iloc[-1], "YEARS": len(g), "NOT_VALUED": True})
+    return rows
 
 
 def _players(d):
@@ -335,6 +359,64 @@ def _past_awards():
     return out
 
 
+WORDS = {"PTS": "points", "REB": "rebounds", "OREB": "offensive rebounds", "DREB": "defensive rebounds", "AST": "assists",
+         "STL": "steals", "BLK": "blocks", "TOV": "turnovers", "PF": "fouls", "PFD": "fouls drawn", "GP": "games", "GS": "starts",
+         "MIN": "minutes", "W": "wins", "L": "losses", "FGM": "field goals made", "FGA": "field goal attempts", "FG": "field goal",
+         "FG3M": "threes made", "FG3A": "three-point attempts", "FG3": "three-point", "FG2": "two-point", "FTM": "free throws made",
+         "FTA": "free throw attempts", "FT": "free throw", "PCT": "%", "USG": "usage", "TS": "true shooting", "EFG": "effective FG",
+         "ORB": "offensive rebound", "DRB": "defensive rebound", "TRB": "rebound", "BPM": "box plus-minus", "OBPM": "offensive box plus-minus",
+         "DBPM": "defensive box plus-minus", "VORP": "VORP", "WS": "win shares", "WS48": "win shares per 48", "OWS": "offensive win shares",
+         "DWS": "defensive win shares", "PER": "PER", "OFF": "offensive", "DEF": "defensive", "NET": "net", "RATING": "rating",
+         "PACE": "pace", "PIE": "PIE", "DRIVES": "drives", "DRIVE": "drive", "CLUTCH": "clutch", "ADJ": "adjusted", "PER36": "per 36",
+         "RIM": "rim", "E": "estimated", "PLUSMINUS": "plus-minus", "PLUS": "plus", "MINUS": "minus", "POSS": "possessions",
+         "PTS_OFF": "points off", "TOUCH": "touch", "TOUCHES": "touches", "PAINT": "paint", "POST": "post", "ELBOW": "elbow",
+         "PASSES": "passes", "PASS": "pass", "MADE": "made", "RECEIVED": "received", "CHANCE": "chance", "CONTESTED": "contested",
+         "UNCONTESTED": "uncontested", "SCREEN": "screen", "ASSISTS": "assists", "DEFLECTIONS": "deflections", "CHARGES": "charges",
+         "DRAWN": "drawn", "LOOSE": "loose", "BALLS": "balls", "RECOVERED": "recovered", "BOX": "box", "OUTS": "outs",
+         "DIST": "distance", "SPEED": "speed", "AVG": "average", "TM": "team", "RATIO": "ratio", "TO": "turnover", "PCT_": "%",
+         "SECOND": "second", "CHANCE_PTS": "second-chance points", "FB": "fast-break", "PTS_FB": "fast-break points",
+         "OPP": "opponent", "AT": "at", "THE": "the", "CATCH": "catch", "SHOOT": "shoot", "PULL": "pull", "UP": "up",
+         "ISO": "isolation", "PNR": "pick-and-roll", "TRANSITION": "transition", "CUT": "cut", "SPOTUP": "spot-up",
+         "HANDOFF": "handoff", "PUTBACK": "putback", "MID": "mid-range", "CORNER": "corner", "ABOVE": "above", "BREAK": "break",
+         "RA": "restricted area", "AREA": "area", "LONG": "long", "SHORT": "short", "PPP": "points per play", "FREQ": "frequency",
+         "SALARY": "salary", "LT": "under", "GT": "over", "RM": "roll-man", "CLOSESTDEF": "closest defender", "DRIBB": "dribbles",
+         "FREQUENCY": "share", "SC": "shot clock", "PERCENTILE": "percentile", "REBS": "rebounds", "PTS_PCT": "points %", "AGE": "age", "HEIGHT": "height", "WEIGHT": "weight", "RANK": "rank", "VALUE": "value", "WINS": "wins"}
+
+
+def _label(c):
+    """A column's plain name: the site's own label where there is one, else built word by word ("BBR_USG_PCT" ->
+    "Usage % (B-Ref)")."""
+    try:
+        import player_profiles
+        lab = player_profiles.label(c)
+        if lab != c.replace("_", " ").capitalize():
+            return lab
+    except Exception:
+        pass
+    bbr = c.startswith("BBR_")
+    parts = (c[4:] if bbr else c).split("_")
+    words = [WORDS.get(x, x.lower()) for x in parts]
+    out = " ".join(words).replace(" %", " %").strip()
+    out = out[:1].upper() + out[1:]
+    return out + (" (B-Ref)" if bbr else "")
+
+
+def _col_info(frame, c, lower):
+    """How the answer display names and prints a column: its label, and whether it's a share (0-1 shown as a
+    percent), a percent already on 0-100, or a plain number."""
+    lab = _label(c)
+    fmt = "num"
+    if "PCT" in c or c.endswith("_RATE") or c.endswith("FREQUENCY") or c.startswith("SKILL_"):
+        v = pd.to_numeric(frame[c], errors="coerce").dropna() if c in frame else pd.Series(dtype=float)
+        if c.startswith("SKILL_"):
+            fmt = "num"
+        elif len(v) and v.abs().quantile(0.99) <= 1.5:
+            fmt = "pct"
+        elif "PCT" in c:
+            fmt = "pct100"
+    return {"lower_better": bool(lower), "label": lab, "fmt": fmt}
+
+
 def build(d, master, out, B=None):
     """Write everything under `out` (the site's ask/ folder). Returns a short summary for the build log."""
     if B is None:
@@ -367,7 +449,7 @@ def build(d, master, out, B=None):
 
     # team stats: only this season is on disk (team_stats.build_team_data), one row per team
     tf = ROOT / "data" / f"team_teams_{season.replace('-', '_')}_regular_season.parquet"
-    team_cols = []
+    team_cols, t = [], pd.DataFrame()
     if tf.exists():
         t = pd.read_parquet(tf)
         team_cols = [c for c in t.select_dtypes(include="number").columns if not c.endswith("_ID") and c not in ("GP_RANK",)]
@@ -410,15 +492,17 @@ def build(d, master, out, B=None):
                       "G": ["PG", "SG"], "F": ["SF", "PF"], "BIG": ["PF", "C"], "WING": ["SG", "SF"]},
         "through": f"{pd.Timestamp(d['today']):%Y-%m-%d}" if d.get("today") is not None else None,
         "max_gp": max_gp,
-        "columns": {c: {"lower_better": bool(is_lower_better(c))} for c in cols},
-        "team_columns": {c: {"lower_better": _team_lower_better(c, is_lower_better)} for c in team_cols},
-        "skill_columns": {c: {"lower_better": False, "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"}
-                          for c in skills},
+        "columns": {c: _col_info(m, c, is_lower_better(c)) for c in cols},
+        "team_columns": {c: _col_info(t, c, _team_lower_better(c, is_lower_better)) for c in team_cols},
+        "skill_columns": {c: {**_col_info(cur, c, False), "label": c[6:].replace("_", " ").capitalize() + " (skill)",
+                              "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
                   "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()}},
     }
     _dump(out / "manifest.json", manifest)
+    import shutil
+    shutil.copyfile(Path(__file__).with_name("ask_answer.js"), out / "answer.js")     # the answer display, loaded on first question
     try:
         import ask_prompt
         ask_prompt.build(manifest, out)
