@@ -10,7 +10,7 @@ Edit and save; the next notebook run or morning job reads it fresh (awards.load_
 OVERRIDES = {
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
-    "Scottie Barnes": (1, "2026-12-19"),         # right knee hyperextension (Raptors, Dec 19): remains out Sun vs HOU; missed Dec 18 too
+    "Scottie Barnes": (5, "2026-12-19"),         # right knee hyperextension, no structural damage (Dec 20): out at least a week, then re-evaluated; user: 5 games (HOU, WAS, MEM, ORL, NOP)
     "Aaron Wiggins": (10, "2026-12-19"),         # left Achilles tendinitis (Hawks, Dec 19): re-evaluated in 10-14 days
     "Ajay Mitchell": (55, "2026-12-19"),         # torn left ACL + MCL (Thunder, Dec 19): out for the season, OKC 14-13
     "GG Jackson": (40, "2026-11-14"),            # out about three months
@@ -66,5 +66,5 @@ PAST = {
 INJURY = {
     "Ajay Mitchell": "torn left ACL and MCL",
     "Aaron Wiggins": "left Achilles tendinitis",
-    "Scottie Barnes": "right knee hyperextension",
+    "Scottie Barnes": "hyperextended right knee",
 }
