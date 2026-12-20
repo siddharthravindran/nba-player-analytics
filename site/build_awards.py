@@ -1805,6 +1805,21 @@ aprons and hard caps also count bonuses a player isn't expected to earn, so a te
 on average: no lean toward either side.</span> But a single verdict is typically off by about $20M, so read close
 calls as close. It values picks above what teams pay for them, by about $9M in a pick-heavy deal.</p>
 </section>
+<section class="mcard" id="m-ask">
+<h2>Ask (beta)</h2>
+<p class="prose">Ask answers NBA questions from this site's own data, back to 2015-16. Claude, an AI model made by Anthropic,
+reads your question and picks which table and stat answer it; it never writes a number itself. Code checks that choice
+against the data, then your browser draws the answer from the same files the pages use, with the date of the latest
+games and a link to the page it came from. Ask doesn't do betting, news, quotes or rumors.</p>
+<p class="prose"><b>What Ask keeps.</b> The question you typed, the answer it chose, the page you asked from, and whether
+you typed the question or tapped a suggestion, plus when the panel is opened and when an answer's link is tapped. Question text is deleted after 90 days; only counts stay. To count how
+many readers come back, your browser stores a random ID made on your device (in local storage, not a cookie), plus a
+second one that ends when you close the tab. There's no account and nothing that identifies you: no name, email, IP
+address or device fingerprint. Clearing this site's data in your browser removes the ID. To limit how many questions
+one person can ask, a scrambled code made from your connection's address and the date is kept for about a day and
+then deleted; the address itself is never stored. Your question is sent to Anthropic to be read, so please don't type
+anything personal into the box.</p>
+</section>
 """
 
 

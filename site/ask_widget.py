@@ -212,7 +212,7 @@ def widget(questions, bottom=20, live=False, through=None):
             f'<form id="ask-form"><textarea id="ask-q" rows="1" maxlength="300" placeholder="Ask a question…"></textarea>'
             f'<button id="ask-go" type="submit" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" '
             f'stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>'
-            f'<div id="ask-foot">Just our numbers: no news or rumors. <a href="method.html">How it works</a></div>'
+            f'<div id="ask-foot">Just our numbers: no news or rumors. <a href="/method.html#m-ask">How it works</a></div>'
             f'</div></div>')
 
 
