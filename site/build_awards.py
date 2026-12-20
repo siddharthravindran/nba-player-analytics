@@ -2514,7 +2514,7 @@ def _night_teaser():
     else:
         line = f'Every game, with the stretch that swung it'
     return (f'<div style="font-size: 15px; color: {MUTED}"><span style="color: #6EA8FF">●</span> {dt:%a}: '
-            f'<a href="latest-games.html" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
+            f'<a href="latest-games.html{"#g" + top["game"] if top["low_winner"] < 0.25 else ""}" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
 
 
 def night_file(dt):
@@ -2578,7 +2578,7 @@ def game_card(s, link_teams=True):
     low = (f' The {e(W_)} were down to {_a_pct(s["low_winner"])} chance.' if s["low_winner"] < 0.25 else "")
     ot = " The chart covers regulation; it went to overtime." if s["ot"] else ""
     tl = (lambda t: f'<a href="{team_file(t)}" style="color: {MUTED}; text-decoration: underline">{e(team_name(t))}</a>') if link_teams else (lambda t: e(team_name(t)))
-    return (f'<article class="gcard" style="display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid {LINE}; '
+    return (f'<article class="gcard" id="g{s["game"]}" style="scroll-margin-top: 80px; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid {LINE}; '
             f'border-radius: 12px; background: #111318; min-width: 0">'
             f'<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap">'
             f'<span style="font-size: 18px; font-weight: 600; color: {INK}">{e(W_)} <span class="num">{wp_}</span>, '
@@ -2635,7 +2635,8 @@ def night_page(d, dt, latest=False):
            f'<select class="nightpick" style="font: inherit; color: {INK}; background: #111318; border: 1px solid {LINE}; border-radius: 8px; padding: 5px 8px">{opts}</select></label>{nxt}</nav>'
            '<script>document.querySelector(".nightpick").onchange = function () { '
            'location.href = (location.pathname.indexOf("/games/") >= 0 ? "../" : "") + this.value; };</script>')
-    how = (f'<p style="font-size: 13px; line-height: 1.55; color: {MUTED}; max-width: 860px; margin: 0"><b style="color: {INK}">How to read it:</b> '
+    how = (f'<style>.gcard:target{{border-color:#6EA8FF;box-shadow:0 0 0 1px #6EA8FF}}</style>'
+           f'<p style="font-size: 13px; line-height: 1.55; color: {MUTED}; max-width: 860px; margin: 0"><b style="color: {INK}">How to read it:</b> '
            "the line rises when the home team (the top label) is more likely to win, and the blue stretch is the swing. Before tip, "
            "the chance comes from how both teams have played so far, so a strong team can stay the favorite while trailing early. "
            "Upset: the winner had under a 35% chance at tip. Games are ordered by how low the winner’s chance fell.</p>")
