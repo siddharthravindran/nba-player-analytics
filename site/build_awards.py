@@ -4943,7 +4943,7 @@ def nav(here):
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
             f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
-            f'{link("trade.html", "Trade machine", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
+            f'{link("trade.html", "Trades", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
 
 # ---------------------------------------------------------------- page
