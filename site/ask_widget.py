@@ -30,8 +30,9 @@ def suggestions(path, text, team_names):
         who = re.split(r" Stats(?:, Contract)? & Ratings", title)[0].strip()
         if who and who != title:
             last = who.split()[-1] if len(who.split()) > 1 else who
-            return [f"Where does {who} rank this season?", f"{who}'s scoring by season",
-                    f"Is {last} on a good contract?", f"How tall is {who}?"]
+            rival = "Luka Dončić" if "Wembanyama" in who else "Victor Wembanyama"
+            return [f"Where does {who} rank this season?", f"{who} vs {rival} this season",
+                    f"Is {last} on a good contract?", f"{who}'s scoring by season"]
     if parent == "games":
         m = re.match(r"\d{4}-\d{2}-\d{2}-([a-z]+)-([a-z]+)\.html", name)
         if m:
@@ -57,7 +58,7 @@ def suggestions(path, text, team_names):
         "players-2yr.html": ["Who are the top 10 players right now?", "Biggest scoring jumps from last season"],
         "players-3yr.html": ["Who are the top 10 players right now?", "Biggest scoring jumps from last season"],
         "contracts.html": ["What's the best contract in the league?", "Worst contract in the NBA?",
-                           "Jaden Hardy salary", "What happened with Gary Trent Jr.'s contract?"],
+                           "Jaden Hardy salary", "Who's winning MVP?"],
         "trade.html": ["Aaron Gordon contract", "Worst contract in the NBA?", "Who has the best contract?"],
         "skills.html": ["Who's the best rim protector?", "Best catch-and-shoot shooters", "Best isolation scorer"],
         "latest-games.html": ["Biggest comeback last night?", "Who had the most points last night?",
@@ -96,7 +97,8 @@ CSS = """
 #ask-body{padding:6px 18px 14px;overflow-y:auto;flex:1;font-size:14.5px;color:#A3A8B2;line-height:1.5;display:flex;flex-direction:column}
 #ask-body .hello{font-size:19px;font-weight:700;color:#EEF0F3;line-height:1.25;margin:6px 0 6px;letter-spacing:-.01em}
 #ask-body .hello em{font-style:normal;background:linear-gradient(90deg,var(--ask),var(--ask2));-webkit-background-clip:text;background-clip:text;color:transparent}
-#ask-body p{margin:0 0 14px}
+#ask-body p{margin:0 0 8px}
+#ask-body .asof{display:inline-block;align-self:flex-start;font-size:11.5px;color:#A3A8B2;background:#1A1D24;border:1px solid #2A2E37;border-radius:999px;padding:3px 10px;margin:0 0 14px}
 #ask-body .try{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#7C828D;margin:0 0 8px}
 .ask-chip{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#1A1D24;color:#EEF0F3;border:1px solid #2A2E37;
  border-radius:12px;padding:11px 12px;margin:0 0 8px;font:14.5px Inter,system-ui,sans-serif;cursor:pointer;transition:border-color .12s,background .12s,transform .12s}
@@ -120,7 +122,8 @@ CSS = """
 #ask-foot a{color:#A3A8B2}
 @media (max-width:600px){
  #ask-tab{right:14px;bottom:14px}
- #ask-panel{position:fixed;left:0;right:0;bottom:0;width:auto;height:88vh;border-radius:18px 18px 0 0}
+ #ask-panel{position:fixed;left:0;right:0;bottom:0;width:auto;height:auto;max-height:88vh;max-height:88dvh;border-radius:18px 18px 0 0}
+ body{padding-bottom:72px}
  #ask-q{font-size:16px}
 }
 """
@@ -128,11 +131,10 @@ CSS = """
 JS = """
 (function(){
   var tab=document.getElementById('ask-tab'); if(!tab) return;
-  var q=document.getElementById('ask-q'), go=document.getElementById('ask-go'), body=document.getElementById('ask-body'), KEY='nbn-ask-open';
+  var q=document.getElementById('ask-q'), go=document.getElementById('ask-go'), body=document.getElementById('ask-body');
   function grow(){ if(!q.offsetParent){ go.disabled=!q.value.trim(); return; } q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=!q.value.trim(); }
   function set(open){ tab.classList.toggle('open',open); document.getElementById('ask-open').setAttribute('aria-expanded',open);
-    try{localStorage.setItem(KEY,open?'1':'0');}catch(e){} if(open) grow(); if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
-  try{ if(localStorage.getItem(KEY)==='1' && window.innerWidth>600) set(true); }catch(e){}
+    if(open) grow(); if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
   document.getElementById('ask-open').onclick=function(){set(true);};
   document.getElementById('ask-min').onclick=function(){set(false);};
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&tab.classList.contains('open')) set(false); });
@@ -164,7 +166,7 @@ def _icon(q):
     return next((ic for k, ic in ICONS if k in low), "▮")
 
 
-def widget(questions, bottom=20, live=False):
+def widget(questions, bottom=20, live=False, through=None):
     chips = "".join(f'<button type="button" class="ask-chip" data-q="{html.escape(x)}"><span class="ic">{_icon(x)}</span>'
                     f'<span>{html.escape(x)}</span><span class="ar">&#8594;</span></button>' for x in questions)
     style = f' style="bottom:{bottom}px"' if bottom != 20 else ""
@@ -174,10 +176,11 @@ def widget(questions, bottom=20, live=False):
             f'<button id="ask-open" type="button" aria-expanded="false" aria-controls="ask-panel">{bubble}Ask</button>'
             f'<div id="ask-panel" role="dialog" aria-label="Ask about the NBA">'
             f'<div id="ask-head"><div class="t"><span class="dot">{bubble.replace("<svg ", "<svg width=16 height=16 ")}</span>'
-            f'<div><b>Ask</b><small>Nothing But Numbers<i>beta</i></small></div></div>'
+            f'<div><b>Nothing But Numbers</b><small>Ask<i>beta</i></small></div></div>'
             f'<button id="ask-min" type="button" aria-label="Minimize">&#8211;</button></div>'
             f'<div id="ask-body"><div class="hello">Ask the <em>numbers</em>.</div>'
-            f'<p>Players, teams, contracts, award races, injuries and games, this season and back to 2015-16. Updated every night.</p>'
+            f'<p>Players, teams, contracts, award races, injuries and games. Player and team stats go back to 2015-16.</p>'
+            f'{f"<div class=asof>Games through {html.escape(through)}</div>" if through else ""}'
             f'<div class="try">Try one</div>{chips}</div>'
             f'<form id="ask-form"><textarea id="ask-q" rows="1" maxlength="300" placeholder="Ask a question…"></textarea>'
             f'<button id="ask-go" type="submit" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" '
@@ -191,5 +194,6 @@ def add(path, text, team_names, live=False):
     if 'id="ask-tab"' in text or "</body>" not in text:
         return text
     bottom = 88 if path.name == "trade.html" else 20          # above the trade machine's sticky verdict bar
-    block = f"<style>{CSS}</style>\n{widget(suggestions(path, text, team_names), bottom, live)}\n<script>{JS}</script>\n"
+    m = re.search(r"games through ([A-Z][a-z]{2} \d{1,2})", text, re.I)    # the page's own date, so the two never disagree
+    block = f"<style>{CSS}</style>\n{widget(suggestions(path, text, team_names), bottom, live, m.group(1) if m else None)}\n<script>{JS}</script>\n"
     return text.replace("</body>", block + "</body>", 1)
