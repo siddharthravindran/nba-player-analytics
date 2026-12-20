@@ -5932,6 +5932,22 @@ def accent_names(text):
     return text
 
 
+def _canonicals(rel):
+    """Tell Google each page's one true address. GitHub Pages also serves /players for /players.html and
+    /index.html for /, and without a canonical tag Google picks between them itself ("Duplicate without
+    user-selected canonical" in Search Console). Pages that already name one (the redirect stubs) are left alone."""
+    base = "https://nothingbutnumbers.net/"
+    for r in rel:
+        if not r.endswith(".html"):
+            continue
+        f = SITE / r
+        text = f.read_text()
+        if 'rel="canonical"' in text or "</head>" not in text:
+            continue
+        url = base if r == "index.html" else base + r
+        f.write_text(text.replace("</head>", f'<link rel="canonical" href="{url}">\n</head>', 1))
+
+
 def publish(out):
     """Commit the page alone and push it. Nothing else in the working tree is staged."""
     git = ["git", "-C", str(SITE)]
@@ -5946,6 +5962,7 @@ def publish(out):
                                                        *sorted((out.parent / "players").glob("*.html")),
                                                        *[out.with_name(team_file(t)) for t in _ALL_TEAMS])
            if f.exists()]
+    _canonicals(rel)
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return
