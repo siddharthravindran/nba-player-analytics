@@ -120,7 +120,9 @@ def gather():
         A.KNOWN_ABSENCES.update(dict(zip(ab.loc[ab["DATE"] == today, "Player"], ab.loc[ab["DATE"] == today, "GAMES"])))
     try:                                         # news since that run (an override dated after it): counted now, for the
         for n, v in A.load_overrides().items():  # projections and contract values; the award odds catch up tonight
-            if pd.Timestamp(v[1]) > today and n not in A.KNOWN_ABSENCES:
+            # dated on or after that run: the override is newer news, or a same-day count changed since (Barnes, Dec 20:
+            # 1 -> 5 games on the Dec 19 line), so it wins; older lines were already counted down by the nightly run
+            if pd.Timestamp(v[1]) >= today:
                 A.KNOWN_ABSENCES[n] = int(v[0])
     except Exception as e:
         print(f"overrides since the last run not read ({type(e).__name__}: {e})")
