@@ -4,6 +4,7 @@ What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest f
 Code-level detail is in the git history; this is the readable version.
 
 ## Dec 19, 2026
+- **New: a page for every game.** The chart and swing, the five plays that moved win probability most (each with a link to that quarter's play-by-play on NBA.com, where the play has its video), the three biggest runs, largest leads, lead changes and ties, and each team's projected wins before and after. Every game box links to it ("Full game"), and the biggest play links to NBA.com.
 - **Game boxes say what win probability is** (each team's chance to win at every moment, from our model) and name the winner's **biggest play**: "Powell 26' 3PT Pullup Jump Shot, Q4 0:49: puts the Bulls up 108–105, Bulls 33% → 64%."
 - **Nav: "Trade machine" is now "Trades"**, to give the row room (the page keeps its name). The homepage's last-night line jumps straight to that game's card.
 - **Games is in the main nav** (second, after Awards), and the homepage's What changed strip links last night's biggest comeback to it. Each swing now names who drove it: "Led by Powell (7 pts, 1 stl), Jones (3 pts, 2 ast) and Giddey (2 pts, 2 ast)."

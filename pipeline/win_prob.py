@@ -152,7 +152,7 @@ def evaluate(model, states):
 
 
 MODEL = ROOT / "data" / "win_prob_model.pkl"
-STORY_VERSION = 5          # bump when swing() changes, so the site's saved stories are rebuilt
+STORY_VERSION = 6          # bump when swing() changes, so the site's saved stories are rebuilt
 TRAIN = ["2022-23", "2023-24", "2024-25"]
 _PRE = {}
 
@@ -242,6 +242,25 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
         plays.append(dict(desc=clean, clock=_clock(r.P, r.T_LEFT), team=g.HOME if up else g.AWAY, t=float(t[k]),
                           before=float(wp[k - 1] if up else 1 - wp[k - 1]), after=float(wp[k] if up else 1 - wp[k]),
                           home=int(r.scoreHome), away=int(r.scoreAway)))
+    # the game's shape, over every play (overtime too): largest leads, lead changes, ties
+    full = game_states(raw, pre.get(gid, 0.0))
+    mg = full["MARGIN"].to_numpy()
+    shape = dict(lead_changes=0, ties=0)
+    side, prev = 0, 0
+    for v in mg:
+        sv = int(np.sign(v))
+        if sv and side and sv != side:
+            shape["lead_changes"] += 1
+        if sv == 0 and prev != 0:                              # a new tie, not every play while it's level
+            shape["ties"] += 1
+        if sv:
+            side = sv
+        prev = sv
+    for who, f in ((g.HOME, np.argmax), (g.AWAY, np.argmin)):
+        k = int(f(mg))
+        big = int(abs(mg[k])) if (mg[k] > 0) == (who == g.HOME) and mg[k] != 0 else 0
+        r = full.iloc[k]
+        shape[who] = dict(lead=big, clock=_clock(min(int(r.P), 4), r.T_LEFT) if int(r.P) <= 4 else f"OT{int(r.P) - 4} {int(r.T_LEFT // 60)}:{int(r.T_LEFT % 60):02d}")
     score = lambda b: b["pts"] + 2 * (b["ast"] + b["stl"] + b["blk"])
     leaders = [dict(name=n, **b) for n, b in sorted(box.items(), key=lambda x: -score(x[1])) if score(b) >= 4][:3]
     if len(leaders) == 3 and score(leaders[2]) < 0.6 * score(leaders[1]):
@@ -250,7 +269,7 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
                          "p": st["P"]}).drop_duplicates("t", keep="last")
     if len(keep) > 260:                                        # enough points for a small chart
         keep = keep.iloc[np.unique(np.linspace(0, len(keep) - 1, 260).astype(int))]
-    return dict(plays=plays, leaders=leaders, game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
+    return dict(shape=shape, plays=plays, leaders=leaders, game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
                 ot=ot, winner=g.HOME if home_won else g.AWAY, loser=g.AWAY if home_won else g.HOME,
                 pre_home=float(wp[0]), pre_winner=float(win_wp[0]), low_winner=float(win_wp.min()),
                 team=g.HOME if to_home else g.AWAY, run_for=rh if to_home else ra, run_against=ra if to_home else rh,

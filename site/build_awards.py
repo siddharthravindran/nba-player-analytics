@@ -2514,7 +2514,7 @@ def _night_teaser():
     else:
         line = f'Every game, with the stretch that swung it'
     return (f'<div style="font-size: 15px; color: {MUTED}"><span style="color: #6EA8FF">●</span> {dt:%a}: '
-            f'<a href="latest-games.html{"#g" + top["game"] if top["low_winner"] < 0.25 else ""}" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
+            f'<a href="{game_file(top) if top["low_winner"] < 0.25 else "latest-games.html"}" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
 
 
 def night_file(dt):
@@ -2546,7 +2546,7 @@ def _big_play(s, min_move=0.08):
     return f'{p["desc"]}, {p["clock"]}: {where}, {nm} {_wpct(p["before"])} → {_wpct(p["after"])}'
 
 
-def game_card(s, link_teams=True):
+def game_card(s, link_teams=True, page=False):
     """One game: final score, pregame chance, the win-probability chart with the swing marked, and the swing in words."""
     import json
     W_, L_ = team_name(s["winner"]), team_name(s["loser"])
@@ -2602,7 +2602,9 @@ def game_card(s, link_teams=True):
             f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>The swing:</b> {run}, {s["start"]} to {end}: '
             f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.{led}'
             f'<span style="color: {MUTED}">{low}{ot}</span></p>'
-            + (f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>Biggest play:</b> {e(bp)}.</p>' if bp else "")
+            + (f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>Biggest play:</b> {e(bp)}. '
+               f'<a href="{nba_game_url(s, int(bp.split(", Q")[1][0]) if ", Q" in bp else None)}" target="_blank" rel="noopener" style="color: {MUTED}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></p>' if bp else "")
+            + ("" if page else f'<a href="{game_file(s)}" style="font-size: 14px; color: #6EA8FF; text-decoration: underline">Full game: every big play, run and lead →</a>')
             + '</article>')
 
 
@@ -2624,6 +2626,120 @@ document.querySelectorAll('svg.wpc').forEach(function (sv) {
   sv.addEventListener('pointerleave', function () { hov.style.display = 'none'; cap.textContent = base; });
 });
 </script>"""
+
+
+def game_file(s):
+    return f'games/{pd.Timestamp(s["date"]):%Y-%m-%d}-{s["away"].lower()}-{s["home"].lower()}.html'
+
+
+def nba_game_url(s, period=None):
+    """The game on NBA.com; with a period, its play-by-play for that quarter (each play there has its video)."""
+    u = f'https://www.nba.com/game/{s["away"].lower()}-vs-{s["home"].lower()}-{s["game"]}'
+    return u + (f"/play-by-play?period=Q{period}" if period else "")
+
+
+def _clock_of(t):
+    p = min(4, int((2880 - t) // 720) + 1)
+    r = t - (4 - p) * 720
+    return f"Q{p} {int(r // 60)}:{int(round(r % 60)) % 60:02d}"
+
+
+def _runs(s, n=3, max_sec=360):
+    """The n biggest moves in win probability over at most max_sec, not overlapping, from the saved curve."""
+    c = s["curve"]
+    found, used = [], []
+    for _ in range(n):
+        best = None
+        for j in range(len(c)):
+            for i in range(j - 1, -1, -1):
+                if c[i][0] - c[j][0] > max_sec:
+                    break
+                if any(not (c[i][0] <= b or c[j][0] >= a) for a, b in used):
+                    continue
+                dv = c[j][1] - c[i][1]
+                if best is None or abs(dv) > abs(best[0]):
+                    best = (dv, i, j)
+        if best is None or abs(best[0]) < 0.08:
+            break
+        dv, i, j = best
+        a, b = c[i], c[j]
+        home = dv > 0
+        rf, ra = (b[2] - a[2], b[3] - a[3]) if home else (b[3] - a[3], b[2] - a[2])
+        found.append(dict(team=s["home"] if home else s["away"], run_for=rf, run_against=ra, start=_clock_of(a[0]), end=_clock_of(b[0]),
+                          before=a[1] if home else 1 - a[1], after=b[1] if home else 1 - b[1], t=a[0]))
+        used.append((a[0], b[0]))
+    return found
+
+
+def game_page(d, s):
+    """One game: the chart and swing, the plays and runs that moved it most, its shape, and what it changed."""
+    dt = pd.Timestamp(s["date"])
+    W_, L_ = team_name(s["winner"]), team_name(s["loser"])
+    wp_, lp_ = (s["home_pts"], s["away_pts"]) if s["winner"] == s["home"] else (s["away_pts"], s["home_pts"])
+    if s["low_winner"] < 0.25:
+        h = f"The {W_} came back from {_a_pct(s['low_winner'])} chance to beat the {L_}"
+    elif s["pre_winner"] < 0.35:
+        h = f"The {W_} beat the {L_} as {_wpct(s['pre_winner'])} underdogs"
+    else:
+        h = f"The {W_} beat the {L_} {wp_}–{lp_}"
+    where = f' in {s["city"]}' if s.get("city") else ""
+    sub = (f'{W_} {wp_}, {L_} {lp_}{" in overtime" if s["ot"] else ""}{where}, {dt:%a} {day(dt)}'
+           + (f' ({s["label"]})' if s.get("label") else "") + ". Win probability through the game from our own model, and what moved it.")
+    th = lambda cells, cols: (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}">'
+                              + "".join(f'<span role="columnheader"{" class=r" if k >= 3 else ""}>{c}</span>' for k, c in enumerate(cells)) + "</div>")
+    blocks = [f'<section style="max-width: 760px">{game_card(s, page=True)}</section>']
+    pl = s.get("plays") or []
+    if pl:
+        cols = "72px 110px minmax(0, 1fr) 70px 110px"
+        rows = ""
+        for p in pl:
+            per = int(p["clock"][1])
+            rows += (f'<div role="row" class="trow" style="grid-template-columns: {cols}"><span class="num" style="color: {MUTED}">{p["clock"]}</span>'
+                     f'<span>{e(team_name(p["team"]))}</span><span>{e(p["desc"])} <a href="{nba_game_url(s, per)}" target="_blank" rel="noopener" '
+                     f'style="color: {DIM}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></span>'
+                     f'<span class="num r">{p["away"]}–{p["home"]}</span><span class="num r">{_wpct(p["before"])} → {_wpct(p["after"])}</span></div>')
+        _ph = ("Each play’s change in the chance to win for the team it helped. Score is " + s["away"] + "–" + s["home"]
+               + ". The NBA.com link opens that quarter’s play-by-play, where the play has its video")
+        blocks.append(f'<section class="card">{section_head("The plays that moved it most", _ph)}'
+                      f'<div role="table" class="tbl gtbl" aria-label="Biggest plays">{th(["Clock", "Team", "Play", "Score", "Chance"], cols)}{rows}</div></section>')
+    runs = _runs(s)
+    if runs:
+        cols = "minmax(0, 1fr) 70px 160px 110px"
+        rows = "".join(f'<div role="row" class="trow" style="grid-template-columns: {cols}"><span>{e(team_name(r["team"]))}</span>'
+                       f'<span class="num">{r["run_for"]}–{r["run_against"]}</span><span class="num" style="color: {MUTED}">{r["start"]} to {r["end"].split(" ", 1)[1] if r["end"][:2] == r["start"][:2] else r["end"]}</span>'
+                       f'<span class="num r">{_wpct(r["before"])} → {_wpct(r["after"])}</span></div>' for r in runs)
+        blocks.append(f'<section class="card">{section_head("The stretches that moved it most", "Up to six minutes each, biggest first: the points each side scored and the chance to win before and after")}'
+                      f'<div role="table" class="tbl gtbl" aria-label="Biggest runs">{th(["Team", "Run", "When", "Chance"], cols)}{rows}</div></section>')
+    sh = s.get("shape")
+    if sh:
+        lead = lambda t: (f'{e(team_name(t))}: <span class="num" style="color: {INK}">{sh[t]["lead"]}</span> ({sh[t]["clock"]})' if sh[t]["lead"] else f"{e(team_name(t))}: never led")
+        blocks.append(f'<section class="card" style="gap: 8px">{section_head("Shape of the game", "Largest lead for each team, and how often it changed hands")}'
+                      f'<p style="font-size: 15px; color: {MUTED}; margin: 0">Largest lead: {lead(s["away"])} · {lead(s["home"])}</p>'
+                      f'<p style="font-size: 15px; color: {MUTED}; margin: 0"><span class="num" style="color: {INK}">{sh["lead_changes"]}</span> lead changes, '
+                      f'<span class="num" style="color: {INK}">{sh["ties"]}</span> ties</p></section>')
+    try:
+        hist = pd.read_parquet(STANDINGS_HISTORY)
+        days = sorted(hist["DATE"].unique())
+        if dt in days and days.index(dt) > 0 and not s.get("label"):
+            a = hist[hist["DATE"] == days[days.index(dt) - 1]].set_index("TEAM")["PROJ_W"]
+            b = hist[hist["DATE"] == dt].set_index("TEAM")["PROJ_W"]
+            items = "".join(f'<p style="font-size: 15px; color: {MUTED}; margin: 0"><a href="{team_file(t)}" style="color: {INK}; text-decoration: underline">{e(team_name(t))}</a> '
+                            f'<span class="num" style="color: {INK}">{a[t]:.1f} → {b[t]:.1f}</span> projected wins</p>' for t in (s["winner"], s["loser"]) if t in a and t in b)
+            if items:
+                blocks.append(f'<section class="card" style="gap: 8px">{section_head("What it changed", "Each team’s projected wins before and after that night (other results that night count too)")}{items}</section>')
+    except Exception:
+        pass
+    blocks.append(f'<p style="font-size: 14px; color: {MUTED}; margin: 0"><a href="{night_file(dt)}" style="color: {INK}; text-decoration: underline">Every game that night</a> · '
+                  f'<a href="{nba_game_url(s)}" target="_blank" rel="noopener" style="color: {INK}; text-decoration: underline">Box score and video on NBA.com ↗</a></p>')
+    body = ('<style>.gtbl .trow{display:grid;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid #1E2128;font-size:14px}'
+            '.gtbl .r{text-align:right}@media (max-width: 640px){.gtbl .thead{display:none}.gtbl .trow{grid-template-columns:1fr 1fr !important}'
+            '.gtbl .trow>:nth-child(3){grid-column:1/-1}.gtbl .r{text-align:left}}</style>' + "".join(blocks))
+    foot = ("Play-by-play from NBA.com. The model reads the score, time left, who has the ball, and how both teams had played "
+            "before tip; it was checked on the 2025-26 season, which it never saw. Overtime isn't charted.")
+    eb = f'{s["away"]} at {s["home"]}' if not s.get("city") else f'{s["away"]} vs. {s["home"]}'
+    page_ = _page_shell(d, "latest-games", f"{team_name(s['away'])} vs {team_name(s['home'])}, {dt:%B} {dt.day}, {dt.year}: Win Probability and Biggest Plays",
+                        h, sub, game_file(s), eb, h, sub, body, foot)
+    return page_.replace(f"{eb} · {SEASON} · games through {day(d['today'])}", f"{eb} · {dt:%a}, {dt:%b} {dt.day}, {dt.year}", 1)
 
 
 def night_page(d, dt, latest=False):
@@ -5269,6 +5385,8 @@ def main():
         if _n and _n[0]:
             for _dt in _n[0]:
                 pages.append((out.parent / night_file(_dt), night_page(d, _dt)))
+                for _s in _n[0][_dt]:
+                    pages.append((out.parent / game_file(_s), game_page(d, _s)))
             pages.append((out.with_name("latest-games.html"), night_page(d, list(_n[0])[-1], latest=True)))
             pages.append((out.with_name("last-night.html"), LAST_NIGHT_REDIRECT))     # its name for its first hour (Dec 19)
     if d.get("trade") is not None:
