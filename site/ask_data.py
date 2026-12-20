@@ -137,6 +137,16 @@ def _games():
     return f"{pd.Timestamp(day):%Y-%m-%d}", games
 
 
+# opponent columns: what a team allows, so lower is better, except what it forces (turnovers, fouls, its own blocks)
+TEAM_OPP_GOOD = {"OPP_TOV", "OPP_TOV_PCT", "OPP_PF", "OPP_BLKA", "OPP_DREB"}
+
+
+def _team_lower_better(c, rule):
+    if c.startswith("OPP_"):
+        return c not in TEAM_OPP_GOOD
+    return c in ("E_DEF_RATING",) or bool(rule(c))
+
+
 def build(d, master, out, B=None):
     """Write everything under `out` (the site's ask/ folder). Returns a short summary for the build log."""
     if B is None:
@@ -166,6 +176,16 @@ def build(d, master, out, B=None):
         _dump(stamp, {"before": season, "rows": n_hist})
     n_cur = _write_frame(cur, cols + list(skills), out / "p" / "cur")
 
+    # team stats: only this season is on disk (team_stats.build_team_data), one row per team
+    tf = ROOT / "data" / f"team_teams_{season.replace('-', '_')}_regular_season.parquet"
+    team_cols = []
+    if tf.exists():
+        t = pd.read_parquet(tf)
+        team_cols = [c for c in t.select_dtypes(include="number").columns if not c.endswith("_ID") and c not in ("GP_RANK",)]
+        _dump(out / "t" / "cur" / "_rows.json", t["TEAM"].tolist() if "TEAM" in t.columns else t["TEAM_ABBREVIATION"].tolist())
+        for c in team_cols:
+            _dump(out / "t" / "cur" / f"{c}.json", [_num(v) for v in t[c].to_numpy()])
+
     contracts = _contracts(d)
     award_day, awards = _awards(d)
     standings = _standings(d)
@@ -183,6 +203,7 @@ def build(d, master, out, B=None):
         "through": f"{pd.Timestamp(d['today']):%Y-%m-%d}" if d.get("today") is not None else None,
         "max_gp": max_gp,
         "columns": {c: {"lower_better": bool(is_lower_better(c))} for c in cols},
+        "team_columns": {c: {"lower_better": _team_lower_better(c, is_lower_better)} for c in team_cols},
         "skill_columns": {c: {"lower_better": False, "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"}
                           for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
