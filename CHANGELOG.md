@@ -3,6 +3,10 @@
 What changed on [nothingbutnumbers.net](https://nothingbutnumbers.net), newest first, in plain English.
 Code-level detail is in the git history; this is the readable version.
 
+## Dec 20, 2026
+- **Projected standings now give a little credit for winning close games.** Teams whose record runs ahead of their point margins (the 76ers are 19–9 while being outscored; the Lakers 22–6 at +5.8 a game) keep 10% of that edge going forward, the share that best predicted final records over 10 past seasons (more than that made predictions worse: close-game records are mostly luck once the roster is known). Philadelphia and the Lakers rose about a win; the Clippers, Raptors and Thunder dipped about half a win.
+- **Clearer search results:** player pages are titled "Stats, Contract & Ratings", Players is "Best NBA Players Right Now", and the search snippet starts "Jrue Holiday plays for the Trail Blazers, age 36…".
+
 ## Dec 19, 2026
 - **Muse evening fixes:** the Bucks page now has a League penalty box and Trent's Contracts row says why his deal ends this season; game pages' runs table now uses every play (it disagreed with the swing line on Hawks–Nuggets); multi-season Players pages get a name search, explain the dashes, and fix the 2-season Wins tooltip; Lately says what "before" means and no longer names the same player twice; "What it changed" says injury news counts too.
 - **"Watch on NBA.com" now opens the exact play's video** (NBA.com's free sign-in), not the quarter's play-by-play.
