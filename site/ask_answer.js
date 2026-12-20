@@ -374,7 +374,7 @@
       ["Wins added", esc(r.WINS.toFixed(1)) + (r.GP != null ? ' <span class="ask-dim">in ' + esc(r.GP) + " games</span>" : "")],
       ["Per game", r.PTS != null ? esc(r.PTS.toFixed(1)) + " pts, " + esc(r.REB.toFixed(1)) + " reb, " + esc(r.AST.toFixed(1)) + " ast" + (r.TS_PCT != null ? ", " + pct(r.TS_PCT) + " true shooting" : "") : null],
       ["Best skills", skills.length ? skills.join(" · ") : null],
-      ["Injury", inj && inj.games_out ? esc((inj.injury || "out").toLowerCase()) + ", expected to miss " + esc(inj.games_out) + " more" : null]]);
+      ["Injury", inj && inj.games_out ? (function (t) { return esc(t.charAt(0).toUpperCase() + t.slice(1)); })((inj.injury || "out").toLowerCase()) + ", expected to miss " + esc(inj.games_out) + " more game" + (+inj.games_out === 1 ? "" : "s") : null]]);
     return html + "</div>";
   }
   FACT.players = async function (man, spec) {
@@ -471,7 +471,7 @@
       var top = (x.players || []).slice(0, 3).map(function (p) { return esc(p.name) + " " + p.pts + " pts, " + p.reb + " reb, " + p.ast + " ast"; }).join(" · ");
       return '<div class="acard"><b>' + esc(TEAMS[t[0]] || t[0]) + " " + x.score[t[0]] + ", " + esc(TEAMS[t[1]] || t[1]) + " " + x.score[t[1]] + '</b><div class="ask-sub">' + top + "</div></div>";
     }).join("");
-    return { html: '<p class="ask-sub">' + esc(day(g.date)) + "</p>" + html, source: "latest-games.html", asof: g.date };
+    return { html: '<p class="ask-sub">' + esc(day(g.date)) + "</p>" + html, source: "latest-games.html", asof: g.date, game: true };
   };
   FACT.stories = async function (man, spec) {
     var all = await get("f/stories.json"), t = spec.teams || [];
@@ -502,7 +502,10 @@
       var r = list[i], what = r.injury || (String(r.report || "").match(/^Out \(([^)]+)\)/) || [])[1] || "";
       body.push([await nameLink(r.player), esc(what.toLowerCase()), esc(r.games_out != null ? r.games_out + " more" : "—")]);
     }
-    return { html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Expected games missed are our estimate from team reports, as of ' + esc(day(inj.date)) + ".</p>", asof: inj.date };
+    // the source: his player page (it shows the same note), else the team's page, else the rankings
+    var src = list.length === 1 ? (await pages())[fold(list[0].player)] : null;
+    if (!src && (spec.teams || []).length === 1) src = TEAM_FILE(spec.teams[0]);
+    return { html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Expected games missed are our estimate from team reports, as of ' + esc(day(inj.date)) + ".</p>", asof: inj.date, source: src || "players.html" };
   };
   FACT.past_awards = async function (man, spec) {
     var p = await get("f/past_awards.json"), aw = p[spec.award] || {}, seasons = Object.keys(aw).sort();
@@ -517,7 +520,8 @@
       });
     });
     if (!body.length) return { html: '<p class="ask-none">Nothing in the ' + esc(spec.award) + " voting since 2015-16 for that.</p>" };
-    return { html: table(["Season", "Finish", "Player", "Team"], body) + '<p class="ask-sub">' + esc(spec.award) + " voting, 2015-16 on.</p>" };
+    return { html: table(["Season", "Finish", "Player", "Team"], body) + '<p class="ask-sub">' + esc(spec.award) + " voting, 2015-16 on.</p>",
+      credit: "Source: official NBA award voting (not on this site)" };
   };
   function ordinal(n) { var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
@@ -538,7 +542,9 @@
     else out = await (DRAW[spec.chart] || function () { return { html: '<p class="ask-none">That chart isn’t ready yet.</p>' }; })(man, spec);
     var through = out.asof || (extra && extra.through) || man.through;
     var src = out.source ? ' · <a class="ask-src" href="/' + esc(out.source) + '">See it on the site</a>' : "";
-    var foot = spec.chart === "none" || spec.chart === "clarify" ? "" : '<div class="ask-meta">Games through ' + esc(day(through)) + src + "</div>";
+    // past voting isn't our number or tied to a game date: name where it comes from instead
+    var foot = spec.chart === "none" || spec.chart === "clarify" ? "" : out.credit ? '<div class="ask-meta">' + esc(out.credit) + "</div>"
+      : '<div class="ask-meta">' + (out.asof && !out.game ? "As of " : "Games through ") + esc(day(through)) + src + "</div>";
     var opts = spec.chart === "clarify" ? (spec.options || []).slice(0, 4) : [];
     if (opts.length) {
       try {
