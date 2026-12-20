@@ -136,6 +136,8 @@ def check(spec, e, raw):
         c, op, v = e["filter"]
         if not any(f.get("column") == c and f.get("op") == op and float(f.get("value", -1)) == float(v) for f in filt):
             bad.append(f"filter {c} {op} {v} missing")
+    if "substitute" in e and bool(spec.get("substitute")) != e["substitute"]:
+        bad.append(f"substitute {spec.get('substitute')}")
     for c in e.get("no_filter_on", []):
         if c in cols:
             bad.append(f"filter on {c}")

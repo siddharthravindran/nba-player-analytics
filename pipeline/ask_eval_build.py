@@ -76,7 +76,7 @@ ITEMS = [
     q("C07", "how has Rudy Gobert's rim defense held up", {"chart": [TREND], "players": ["Rudy Gobert"], "stat": ["DEF_RIM_FG_PCT"]}),
     q("C08", "Brunson in the playoffs, points per game by year", {"chart": [TREND], "players": ["Jalen Brunson"], "stat": ["PTS"], "season_type": "Playoffs"}),
     q("C09", "Luka Dončić usage over his career", {"chart": [TREND], "players": ["Luka Doncic"], "stat": ["USG_PCT"]}),
-    q("C10", "What kind of player is Scottie Barnes?", NONE),
+    q("C10", "What kind of player is Scottie Barnes?", NONE, {"chart": ["fact"], "fact": "players", "players": ["Scottie Barnes"]}),   # Muse Dec 20: player card, not bio
     # D. Comparisons and scatters
     q("D01", "usage vs true shooting for 20-point scorers last season", {"chart": [SCAT], "stat_xy": [["USG_PCT"], ["TS_PCT"]], "season": LAST, "filter": ["PTS", ">=", 20]}),
     q("D02", "Curry vs Jokic vs Doncic scoring by season", {"chart": [TREND], "players_has": ["Stephen Curry", "Nikola Jokic", "Luka Doncic"], "stat": ["PTS"]}),
@@ -85,7 +85,7 @@ ITEMS = [
     q("D05", "who shoots a lot of threes and makes them", {"chart": [SCAT], "stat_xy": [["FG3A", "FG3A_PER36", "FG3A_RATE"], ["FG3_PCT"]], "floor": True, "volume": "FG3A"}),
     q("D06", "assists vs turnovers for guards", {"chart": [SCAT], "positions": ["PG", "SG"], "stat_xy": [["AST"], ["TOV"]]}, {"chart": [SCAT], "positions": ["PG", "SG"], "stat_xy": [["AST_PCT"], ["TM_TOV_PCT"]]}),
     q("D07", "Knicks players: points vs plus-minus", {"chart": [SCAT], "stat_xy": [["PTS"], ["PLUS_MINUS", "ONOFF_NET_RATING"]], "no_filter_on": ["TEAM_ABBREVIATION"]}, NONE),
-    q("D08", "compare Brunson, Towns, Hart and Bridges", NONE, {"chart": [BAR], "players": ["Jalen Brunson", "Karl-Anthony Towns", "Josh Hart", "Mikal Bridges"]}),
+    q("D08", "compare Brunson, Towns, Hart and Bridges", NONE, {"chart": ["fact"], "fact": "players", "players": ["Jalen Brunson", "Karl-Anthony Towns", "Josh Hart", "Mikal Bridges"]}, {"chart": [BAR], "players": ["Jalen Brunson", "Karl-Anthony Towns", "Josh Hart", "Mikal Bridges"]}),
     q("D09", "Who plays like Deni Avdija?", NONE),
     q("D10", "defensive BPM vs blocks per 36 for bigs", {"chart": [SCAT], "stat_xy": [["BBR_DBPM"], ["BLK_PER36"]], "positions": ["PF", "C"], "floor": True}, {"chart": [SCAT], "stat_xy": [["BBR_DBPM"], ["BLK_PER36"]], "positions": ["C"], "floor": True}),
     # E. Teams
@@ -94,10 +94,10 @@ ITEMS = [
     q("E03", "fastest pace teams", {"chart": [TBAR], "stat": ["PACE", "E_PACE"]}),
     q("E04", "offense vs defense rating for every team", {"chart": [TSCAT], "stat_xy": [["OFF_RATING"], ["DEF_RATING"]]}),
     q("E05", "which teams take the most threes", {"chart": [TBAR], "stat": ["FG3A"]}),
-    q("E06", "teams that force the most turnovers", {"chart": [TBAR], "stat": ["OPP_TOV_PCT"]}),
+    q("E06", "teams that force the most turnovers", {"chart": [TBAR], "stat": ["OPP_TOV_PCT", "OPP_TOV"]}),
     q("E07", "most points in the paint", {"chart": [TBAR], "stat": ["PTS_PAINT"]}),
     q("E08", "Which teams allow the worst 3pt%", {"chart": [TBAR], "stat": ["OPP_FG3_PCT"], "direction": "bottom"}),
-    q("E09", "where do the Spurs take their shots from", NONE),
+    q("E09", "where do the Spurs take their shots from", NONE, {"chart": ["player_scatter", BAR], "teams": ["SAS"], "substitute": True}),   # Muse: a good, labeled stand-in
     q("E10", "team net rating last season", NONE),
     # F. Changes
     q("F01", "biggest scoring jumps from last season", {"chart": [CHG], "stat": ["PTS"], "season_from": LAST, "season": NOW, "direction": "top"}),
@@ -186,7 +186,7 @@ ITEMS = [
     q("M02", "Is Cooper Flagg already a top-5 player?", {"chart": ["fact"], "fact": "players", "players": ["Cooper Flagg"], "note": "his Players rank; not the MVP table"}),
     q("M03", "Jrue Holiday stats", {"chart": ["fact"], "fact": "players", "players": ["Jrue Holiday"], "note": "team POR (stale-team trap)"},
       {"chart": [TREND], "players": ["Jrue Holiday"]}),
-    q("M04", "How good is Wemby defensively?", {"chart": [BAR], "stat": ["SKILL_RIM_PROTECTION", "SKILL_DEFENSIVE_PLAYMAKING"], "players_has": ["Victor Wembanyama"]},
+    q("M04", "How good is Wemby defensively?", {"chart": ["fact"], "fact": "players", "players": ["Victor Wembanyama"]}, {"chart": [BAR], "stat": ["SKILL_RIM_PROTECTION", "SKILL_DEFENSIVE_PLAYMAKING"], "players_has": ["Victor Wembanyama"]},
       {"chart": ["fact"], "fact": "players", "players": ["Victor Wembanyama"], "note": "D rating; rim protection is points saved per shot, not opp FG%"}),
     q("M05", "Who are the top 10 players right now?", {"chart": ["fact"], "fact": "players", "top_n": 10, "note": "Players #1-10 in order"}),
     q("M06", "Who's better, Luka or Giannis?", {"chart": ["fact"], "fact": "players", "players": ["Luka Doncic", "Giannis Antetokounmpo"], "note": "by our rating; Giannis on MIA, Luka on LAL"}),
