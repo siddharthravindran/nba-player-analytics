@@ -157,7 +157,8 @@ JS = """
   body.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a'); if(a&&body.contains(a)&&a.closest('.ans')) beacon('source',{href:a.getAttribute('href')}); });
   function say(text,cls){ var d=document.createElement('div'); d.className='ask-msg '+cls; d.textContent=text;
     body.appendChild(d); return d; }
-  function show(d){ body.scrollTop=Math.max(0,d.offsetTop-body.offsetTop-8); }   // the chat scrolls, never the page
+  function show(d){ var top=d.offsetTop-body.offsetTop-8, fit=d.offsetHeight+16<=body.clientHeight;   // the chat scrolls, never the page
+    body.scrollTop=Math.max(0, fit ? top+d.offsetHeight+16-body.clientHeight : top); }   // all of it if it fits (follow-up buttons too), else its top
   function chips(d,list,entry,wrap){ if(!list||!list.length) return; var w=document.createElement('div'); w.className='ask-follow';
     list.forEach(function(x){ var b=document.createElement('button'); b.type='button'; b.textContent=x;
       b.onclick=function(){ q.value=wrap?wrap(x):x; send(entry); }; w.appendChild(b); }); d.appendChild(w); }
