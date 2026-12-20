@@ -16,8 +16,8 @@ CHARTS = {
     "player_scatter": "Two player stats against each other, one dot per player. Uses: stat (x), stat_y, season, season_type, filters, positions, teams.",
     "player_trend_seasons": "One stat across seasons for 1-4 named players. Uses: stat, players, season_type.",
     "player_season_change": "Biggest risers/fallers in a stat between two seasons. Uses: stat, season_from, season, top_n, direction, filters, positions.",
-    "team_bar": "Ranked bars of one team stat. Uses: stat (TEAM columns), season, top_n, direction.",
-    "team_scatter": "Two team stats against each other. Uses: stat, stat_y (TEAM columns), season.",
+    "team_bar": "Ranked bars of one team stat, THIS SEASON ONLY (team stats have no earlier seasons: a team question about a past season is none/no_data). Uses: stat (TEAM columns), top_n, direction.",
+    "team_scatter": "Two team stats against each other, THIS SEASON ONLY. Uses: stat, stat_y (TEAM columns).",
     "fact": "A short answer from one of the site's tables (see FACT TABLES). Uses: fact, players, teams, award, positions.",
     "clarify": "The request names someone ambiguously (\"Mitchell\", \"the Morris twins\"). Put 2-4 full names in options.",
     "none": "Can't be answered from this data, or isn't about NBA basketball. Say why in explanation and offer one question that works.",
@@ -30,8 +30,8 @@ FACTS = {
     "awards": "each player's chance today in each award race (MVP, DPOY, ROY, MIP, SMOY, Clutch, All-NBA, All-Defensive, All-Rookie, All-Star, COY)",
     "deserving": "who the numbers say deserves each award if the season ended today (top 15 per race), apart from the odds",
     "standings": "record, projected wins, playoff and title chances for every team",
-    "games": "box scores from the latest night of games",
-    "stories": "the last 30 days of game stories: biggest swings, comebacks, the play that won it, each with a link to the game page",
+    "games": "box scores (final score, top scorers) from the latest night of games: for \"who won\", \"what was the score\", \"how many did X score last night\"",
+    "stories": "the last 30 days of game stories: biggest swings, comebacks, the play that won it, each with a link to the game page: for \"what happened in the X game\", \"how did X win\", \"the biggest play\"",
     "injuries": "who is out and for how long, with the injury",
     "past_awards": "past winners and vote shares: MVP, DPOY, MIP, Clutch (2023-24 on), Coach of the Year (not ROY or Sixth Man)",
 }
@@ -101,6 +101,8 @@ Choosing well:
   a roster ("Stephen Curry", not "Steph"; "Victor Wembanyama" for "Wemby"; "Shai Gilgeous-Alexander" for "SGA").
 - "This season" is the active season in the request; "last season" is the one before. No season named = this one.
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
+- A bare player name ("joel embiid") or "how good is X" / "how's X doing" with no stat: fact players for him (his
+  rank and rating). Use bio only for size, age, draft, college, country or what team he's on.
 - `award`: the race name exactly as in the AWARD RACES list, for fact awards/deserving/past_awards.
 - `reason`, for chart "none" only: "refused" when Ask says no on purpose (off-topic, betting, news, quotes,
   rumors, rule-breaking), "no_data" when it's a fair NBA question the data can't answer. null otherwise.

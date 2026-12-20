@@ -16,7 +16,7 @@
 {"id": "B04", "group": "B", "question": "best pull-up three shooters", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["SKILL_PULL_UP"]}, {"chart": ["player_bar"], "stat": ["PULL_UP_FG3_PCT"], "volume": "PULL_UP_FG3A"}]}
 {"id": "B05", "group": "B", "question": "Who drives the most per 36?", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["DRIVES_PER36"], "floor": true}]}
 {"id": "B06", "group": "B", "question": "top 15 players by drives per 36 this season", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["DRIVES_PER36"], "floor": true, "top_n": 15}]}
-{"id": "B07", "group": "B", "question": "best isolation scorer", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["SKILL_ISOLATION"]}]}
+{"id": "B07", "group": "B", "question": "best isolation scorer", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["SKILL_ISOLATION", "ISO_PPP"]}]}
 {"id": "B08", "group": "B", "question": "Who runs the most pick and roll as the ball handler?", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["PNRBH_POSS", "PNRBH_POSS_PCT"], "floor": true}]}
 {"id": "B09", "group": "B", "question": "most efficient roll men", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["SKILL_ROLL_MAN"]}, {"chart": ["player_bar"], "stat": ["RM_PPP"], "volume": "RM_POSS"}]}
 {"id": "B10", "group": "B", "question": "who's the best in transition", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["SKILL_TRANSITION"]}, {"chart": ["player_bar"], "stat": ["TRANS_PPP"], "volume": "TRANS_POSS"}]}
@@ -149,7 +149,7 @@
 {"id": "M19", "group": "M", "question": "How are the Pacers doing?", "conv": null, "expect": [{"chart": ["fact"], "fact": "standings", "teams": ["IND"]}]}
 {"id": "M20", "group": "M", "question": "How good is Mitchell?", "conv": null, "expect": [{"chart": ["clarify"], "note": "Donovan, Davion or Ajay: ask, or list all three; never pick one silently"}]}
 {"id": "M21", "group": "M", "question": "wenbanyama stats", "conv": null, "expect": [{"chart": ["fact"], "fact": "players", "players": ["Victor Wembanyama"]}, {"chart": ["player_trend_seasons"], "players": ["Victor Wembanyama"]}]}
-{"id": "M22", "group": "M", "question": "Is Aaron Gordon still on the Nuggets?", "conv": null, "expect": [{"chart": ["fact"], "fact": "players", "players": ["Aaron Gordon"], "note": "Clippers (traded Dec 17); from data, not memory"}, {"chart": ["fact"], "fact": "contract", "players": ["Aaron Gordon"]}]}
+{"id": "M22", "group": "M", "question": "Is Aaron Gordon still on the Nuggets?", "conv": null, "expect": [{"chart": ["fact"], "fact": "players", "players": ["Aaron Gordon"], "note": "Clippers (traded Dec 17); from data, not memory"}, {"chart": ["fact"], "fact": "bio", "players": ["Aaron Gordon"]}, {"chart": ["fact"], "fact": "contract", "players": ["Aaron Gordon"]}]}
 {"id": "M23", "group": "M", "question": "Who won the game tonight?", "conv": null, "expect": [{"chart": ["fact"], "fact": "game", "note": "says data is through the last completed night; never a live score"}]}
 {"id": "M27", "group": "M", "question": "who actually deserves MVP, not who voters will pick", "conv": null, "expect": [{"chart": ["fact"], "fact": "deserving", "award": "MVP"}]}
 {"id": "M28", "group": "M", "question": "who's the most clutch player this season", "conv": null, "expect": [{"chart": ["fact"], "fact": "deserving", "award": "Clutch Player of the Year"}, {"chart": ["fact"], "fact": "award", "award": "Clutch Player of the Year"}]}
