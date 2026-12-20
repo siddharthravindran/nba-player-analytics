@@ -436,9 +436,12 @@
     if (!list.length) return { html: '<p class="ask-none">No game stories for that team yet.</p>' };
     var html = list.map(function (s) {
       var w = s.winner, l = w === s.home ? s.away : s.home, wp = w === s.home ? s.home_pts : s.away_pts, lp = w === s.home ? s.away_pts : s.home_pts;
-      var sw = s.swing ? TEAMS[s.swing.team] + " " + s.swing.run + " run, " + s.swing.start + " to " + s.swing.end + ": " + pct(s.swing.before) + " → " + pct(s.swing.after) : "";
+      // the biggest swing can belong to the team that lost (Hornets' 8-0 run to 95%, then the Blazers won): say so
+      var sw = !s.swing ? "" : s.swing.team === w
+        ? "The swing: " + TEAMS[w] + " " + s.swing.run + " run, " + s.swing.start + " to " + s.swing.end + ": " + pct(s.swing.before) + " → " + pct(s.swing.after) + "."
+        : "The " + TEAMS[s.swing.team] + " had it: " + (/^(8|11|18)\b|^8\d-/.test(s.swing.run) ? "an " : "a ") + s.swing.run + " run (" + s.swing.start + " to " + s.swing.end + ") took them to " + pct(s.swing.after) + ", and they still lost.";
       return '<div class="acard"><b>' + esc(TEAMS[w] + " " + wp + ", " + TEAMS[l] + " " + lp) + (s.ot ? " (OT)" : "") + '</b> <span class="ask-dim">' + esc(day(s.date)) + "</span>"
-        + '<div class="ask-sub">' + esc("Before tip: " + pct(s.winner_chance_at_tip) + " for the " + TEAMS[w] + (s.winner_lowest_chance < 0.25 ? ", down to " + pct(s.winner_lowest_chance) + " at their lowest" : "") + ". " + (sw ? "The swing: " + sw + "." : ""))
+        + '<div class="ask-sub">' + esc("Before tip: " + pct(s.winner_chance_at_tip) + " for the " + TEAMS[w] + (s.winner_lowest_chance < 0.25 ? ", down to " + pct(s.winner_lowest_chance) + " at their lowest" : "") + ". " + sw)
         + "</div>" + (s.page ? '<a class="ask-more" href="/' + esc(s.page) + '">The full game →</a>' : "") + "</div>";
     }).join("");
     return { html: html, source: list.length === 1 && list[0].page ? list[0].page : "latest-games.html" };

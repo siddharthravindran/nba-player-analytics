@@ -330,14 +330,27 @@ def _injuries():
         from absence_overrides import INJURY
     except Exception:
         INJURY = {}
+    games = dict(zip(ab["Player"], ab["GAMES"]))
+    newest = pd.Timestamp(day)
+    try:                       # news since that run wins, the same rule the pages use (build_awards: overrides dated on
+        import awards as A     # or after the last nightly run), so Ask's injury list matches the player pages
+        for n, v in A.load_overrides().items():
+            if pd.Timestamp(v[1]) >= pd.Timestamp(day):
+                games[n] = int(v[0])
+                newest = max(newest, pd.Timestamp(v[1]))
+    except Exception as e:
+        print(f"Ask: overrides not read ({type(e).__name__}: {e})")
     out = []
-    for r in ab.sort_values("GAMES", ascending=False).itertuples():
+    for name, g in sorted(games.items(), key=lambda kv: -kv[1]):
+        if not g:
+            continue
+        r = type("R", (), {"Player": name, "GAMES": g})
         row = {"player": r.Player, "games_out": _num(r.GAMES), "injury": INJURY.get(r.Player)}
         if rep is not None and r.Player in rep.index:
             row.update(team=rep.at[r.Player, "Team"], report=rep.at[r.Player, "Description"],
                        report_date=f"{pd.Timestamp(rep.at[r.Player, 'Update']):%Y-%m-%d}")
         out.append(row)
-    return f"{pd.Timestamp(day):%Y-%m-%d}", out
+    return f"{newest:%Y-%m-%d}", out
 
 
 def _past_awards():
@@ -474,6 +487,22 @@ def build(d, master, out, B=None):
     stories = _stories(B)
     _dump(out / "f" / "stories.json", stories)
     inj_day, injuries = _injuries()
+    try:                       # an override newer than the injury report has no team yet: take it from the roster
+        names = {"ATL": "Atlanta Hawks", "BOS": "Boston Celtics", "BKN": "Brooklyn Nets", "CHA": "Charlotte Hornets", "CHI": "Chicago Bulls",
+                 "CLE": "Cleveland Cavaliers", "DAL": "Dallas Mavericks", "DEN": "Denver Nuggets", "DET": "Detroit Pistons",
+                 "GSW": "Golden State Warriors", "HOU": "Houston Rockets", "IND": "Indiana Pacers", "LAC": "LA Clippers",
+                 "LAL": "Los Angeles Lakers", "MEM": "Memphis Grizzlies", "MIA": "Miami Heat", "MIL": "Milwaukee Bucks",
+                 "MIN": "Minnesota Timberwolves", "NOP": "New Orleans Pelicans", "NYK": "New York Knicks", "OKC": "Oklahoma City Thunder",
+                 "ORL": "Orlando Magic", "PHI": "Philadelphia 76ers", "PHX": "Phoenix Suns", "POR": "Portland Trail Blazers",
+                 "SAC": "Sacramento Kings", "SAS": "San Antonio Spurs", "TOR": "Toronto Raptors", "UTA": "Utah Jazz", "WAS": "Washington Wizards"}
+        key = lambda n: "".join(c for c in unicodedata.normalize("NFKD", n) if c.isalnum()).lower()
+        roster = {key(b["player"]): b["team"] for b in json.loads((out / "f" / "bio.json").read_text()) if b.get("team")}
+        for r in injuries:
+            t = roster.get(key(r["player"]))
+            if not r.get("team") and t:
+                r["team"] = names.get(t, t)
+    except Exception as ex:
+        print(f"⚠️ Ask: injury teams not filled ({type(ex).__name__}: {ex})")
     _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries})
     try:
         past = _past_awards()
