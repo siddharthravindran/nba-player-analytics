@@ -2619,7 +2619,14 @@ def game_card(s, link_teams=True, page=False):
             f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.{led}'
             f'<span style="color: {MUTED}">{low}{ot}</span></p>'
             + (f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>Biggest play:</b> {e(bp)}. '
-               f'<a href="{nba_play_url(s, _big_play(s, as_play=True))}" target="_blank" rel="noopener" style="color: {MUTED}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></p>' if bp else "")
+               f'<a href="{nba_play_url(s, _big_play(s, as_play=True))}" target="_blank" rel="noopener" style="color: {MUTED}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></p>' if bp
+               # no play moved it 8+ points (a favorite pulling away): still name the winner's biggest, or link the game,
+               # so every card has something to watch (Muse, Dec 19: 5 of 12 cards had no Watch link)
+               else (lambda p0: f'<p style="font-size: 14px; line-height: 1.5; color: {MUTED}; margin: 0"><b style="color: {INK}">Biggest play:</b> '
+                     + (f'no single play moved the odds 8 points; the {e(W_)}’ biggest was {e(p0["desc"])}, {p0["clock"]}, <span class="num">{_wpct(p0["before"])} → {_wpct(p0["after"])}</span>. '
+                        f'<a href="{nba_play_url(s, p0)}" target="_blank" rel="noopener" style="color: {MUTED}; text-decoration: underline; white-space: nowrap">Watch on NBA.com ↗</a></p>'
+                        if p0 else f'no single play swung it. <a href="{nba_game_url(s)}" target="_blank" rel="noopener" style="color: {MUTED}; text-decoration: underline; white-space: nowrap">The game on NBA.com ↗</a></p>'))(
+                   next((p for p in (s.get("plays") or []) if p["team"] == s["winner"] and p["after"] > p["before"]), None)))
             + ("" if page else f'<a href="{game_file(s)}" style="font-size: 14px; color: #6EA8FF; text-decoration: underline">Full game: every big play, run and lead →</a>')
             + '</article>')
 
@@ -3985,6 +3992,30 @@ def contracts_page(d):
 
     best, worst = t.head(15), t.tail(15).iloc[::-1]
     top, bot = t.iloc[0], t.iloc[-1]
+    # contracts the model can't value yet (rookies and deep bench without enough minutes for a rating: Markovic, Bronny
+    # James). Listed under the table so "every contract" holds, and shown by the team filter too (Muse, Dec 19)
+    unval = ""
+    if cy is not None:
+        valued = set(t["Player"].map(A.norm_name))
+        fix = {"CHO": "CHA", "BRK": "BKN", "PHO": "PHX"}
+        rest = []
+        for n, g in pay.items():
+            if "DEAD" in g:
+                g = g[~g["DEAD"].fillna(False).astype(bool)]               # dead money (waived players) isn't a contract to value
+            if n in valued or not len(g) or g["SEASON"].iloc[0] != SEASON or "(waived)" in str(g["Player"].iloc[0]):
+                continue
+            r0 = g.iloc[0]
+            rest.append((r0["Player"], fix.get(r0["Tm"], r0["Tm"]), r0["Salary"] / 1e6, g["SEASON"].iloc[-1], len(g)))
+        rest.sort(key=lambda x: -x[2])
+        if rest:
+            ucols = "minmax(0, 1fr) 90px 90px"
+            unval = (f'<div style="margin-top: 18px">{section_head(f"Not valued yet ({len(rest)})", "Under contract, but without enough minutes this season for a rating, so no Worth or Value yet: mostly rookies and the end of the bench")}'
+                     f'<div role="table" class="tbl" aria-label="Contracts not valued yet"><div role="row" class="trow thead" style="grid-template-columns: {ucols}">'
+                     f'<span role="columnheader">Player</span><span role="columnheader" class="r">Paid now</span><span role="columnheader" class="r">Through</span></div>'
+                     + "".join(f'<div role="row" class="trow body" data-team="{tm}" style="grid-template-columns: {ucols}">{name_cell(n, tm)}'
+                               f'<span role="cell" class="num r" style="color: {DIM}">{money(sal)}</span>'
+                               f'<span role="cell" class="num r" style="color: {MUTED}">{thru}</span></div>' for n, tm, sal, thru, _ in rest)
+                     + "</div></div>")
     teams = sorted(t["TEAM"].unique(), key=team_name)
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams)
     team_tot = t.groupby("TEAM")["SEASON_VALUE_M"].sum().sort_values(ascending=False)
@@ -4024,11 +4055,12 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 </section>
 <section class="card" id="every" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every contract", f"All {len(t)} players under contract, by value. This whole season counts, through the end of the deal. The trade machine counts only what’s left from today, so its numbers differ")}
+{section_head("Every contract", f"All {len(t)} players we can value, by value (contracts too new to value are listed below). This whole season counts, through the end of the deal. The trade machine counts only what’s left from today, so its numbers differ")}
 <label class="sub" style="display: flex; gap: 8px; align-items: center">Team <select id="team"><option value="">All teams</option>{opts}</select></label>
 </div>
 <p class="foot" id="teamsum"></p>
 {tbl(t, "Every contract", lambda r: f' data-team="{r["TEAM"]}"')}
+{unval}
 </section>
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">What Value means.</span> A player's projected worth over his contract, from the start of this

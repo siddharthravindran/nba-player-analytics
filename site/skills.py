@@ -476,6 +476,33 @@ def hub_page(B, d, tables):
                   f'<a href="{path(slug)}" style="font-size: 13px; color: {B.MUTED}; text-decoration: underline">Top {SHOW} →</a></section>')
     cards = "".join(f'<h2 class="skgroup">{g}</h2><div class="hub">' + "".join(cards_by[x] for x in xs) + "</div>"
                     for g, xs in CATEGORIES)
+    # find a player: his rank in every skill he qualifies for (Muse: the hub had no search). Names once, then each
+    # skill's order as indexes into them, with the value as the skill page shows it
+    import json
+    names = sorted({p for t in tables.values() for p in t["Player"]})
+    at = {n: i for i, n in enumerate(names)}
+    skills = [[sp[0], sp[1], [[at[r.Player], sp[7][1](r.VAL)] for r in tables[sp[0]].itertuples()]] for sp in SKILLS]
+    finder = ('<style>.skfind{font:inherit;font-size:14px;color:#EEF0F3;background:#0C0D10;border:1px solid #2A2E36;border-radius:999px;padding:7px 14px;max-width:100%}'
+              '.skall{cursor:pointer;font:inherit;font-size:13px;color:#EEF0F3;background:transparent;border:1px solid #2A2E36;border-radius:999px;padding:6px 12px}</style>'
+              f'<section class="card" style="gap: 10px"><h2 style="margin: 0">Find a player</h2>'
+              f'<div class="sub">His rank in every skill he qualifies for (at least half his team\'s games and 12 minutes a game)</div>'
+              f'<input type="search" id="hubfind" class="skfind" style="width: 300px" placeholder="Type a name" aria-label="Find a player\'s skill ranks" autocomplete="off">'
+              f'<div id="hubpick" style="display: flex; flex-wrap: wrap; gap: 6px"></div><div id="hubres"></div></section>'
+              f'<script>(function(){{const N={json.dumps([B.show(n) for n in names], ensure_ascii=False)},S={json.dumps(skills, ensure_ascii=False)};'
+              r"""const fold=x=>x.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[.'’]/g,'');
+const box=document.getElementById('hubfind'),pick=document.getElementById('hubpick'),res=document.getElementById('hubres');
+const ord=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th');
+function show(i){const rows=[];S.forEach(([slug,title,list])=>{const k=list.findIndex(x=>x[0]===i);if(k>=0)rows.push([k+1,list.length,slug,title,list[k][1]]);});
+rows.sort((a,b)=>a[0]/a[1]-b[0]/b[1]);pick.innerHTML='';
+res.innerHTML=rows.length?'<div class="sub" style="margin:4px 0 8px">'+N[i]+': ranked in '+rows.length+' of '+S.length+' skills, best first</div>'+rows.map(r=>
+'<div style="display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid #1A1C21"><span class="num">'+ord(r[0])+' <span style="color:#7C828D">of '+r[1]+'</span></span><a href="skills/'+r[2]+'.html" style="text-decoration:underline">'+r[3]+'</a><span class="num" style="color:#A3A8B2">'+r[4]+'</span></div>').join(''):
+'<div class="sub">'+N[i]+' doesn’t qualify for any skill yet (needs half his team’s games and 12 minutes a game).</div>';}
+box.addEventListener('input',()=>{const q=fold(box.value.trim());res.innerHTML='';pick.innerHTML='';if(q.length<2)return;
+const hits=N.map((n,i)=>[n,i]).filter(([n])=>fold(n).includes(q));
+if(hits.length===1){show(hits[0][1]);return;}
+if(!hits.length){res.innerHTML='<div class="sub">No ranked player matches “'+box.value.trim()+'”.</div>';return;}
+hits.slice(0,12).forEach(([n,i])=>{const b=document.createElement('button');b.type='button';b.className='skall';b.textContent=n;b.onclick=()=>{box.value=n;show(i);};pick.appendChild(b);});});
+})();</script>""")
     rim = tables["rim-protection"].iloc[0]
     h = "Who adds the most in the NBA, skill by skill"
     sub = (f"{len(SKILLS)} skills, from rim protection to pull-up shooting, most ranked by what they add over an "
@@ -489,6 +516,7 @@ def hub_page(B, d, tables):
 <div>{B.share_button()}</div>
 </header>
 {_skillnav(None)}
+{finder}
 {cards}
 <p class="sub" style="margin: 0; font-size: 12px">{B.e(NOTE)} <a href="method.html#m-skills" style="text-decoration: underline">How these work</a>.</p>
 {_foot(B, d)}"""
