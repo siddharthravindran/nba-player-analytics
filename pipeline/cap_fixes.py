@@ -85,6 +85,17 @@ VOIDED = [
     ('trentga02', 'MIL', '2026-27'),    # Dec 19, 2026: salary-cap circumvention ruling; amended to 1 year, $15.2M, full 4-year deal counts
 ]
 
+# Said on the site, so a change that's only an absence (a missing pick, a shorter contract) is explained
+CONTRACT_NOTES = {
+    'Gary Trent Jr.': "League penalty (Dec 19): deal cut to this season; the other $48.8M (through 2029-30) stays on the Bucks' cap as dead money",
+}
+TEAM_NOTES = {
+    'MIL': ("Dec 19, 2026, for Gary Trent Jr. salary-cap circumvention: the Bucks lost their own 2031 and 2032 "
+            "1st-round picks and were fined $15M. Trent's 4-year, $64M deal was cut to this season ($15.2M); the other $48.8M, "
+            "through 2029-30, still counts on their cap as dead money. With no 1st of their own in 2027, 2029 or 2032, the "
+            "Stepien rule leaves a 2033 1st as the only one they can trade."),
+}
+
 # On the page but not on the payroll: (player, team)
 GONE = [
     ('Pat Connaughton', 'CHO'),         # not on the cap sheet or the roster

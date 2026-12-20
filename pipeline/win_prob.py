@@ -152,7 +152,7 @@ def evaluate(model, states):
 
 
 MODEL = ROOT / "data" / "win_prob_model.pkl"
-STORY_VERSION = 7          # bump when swing() changes, so the site's saved stories are rebuilt
+STORY_VERSION = 8          # bump when swing() changes, so the site's saved stories are rebuilt
 TRAIN = ["2022-23", "2023-24", "2024-25"]
 _PRE = {}
 
@@ -205,6 +205,40 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
             best = (wp[j] - wp[i], i, j)
     dv, i, j = best
     g = games.loc[gid]
+    # the biggest stretches, every play counted (the first is the swing): up to 3, not overlapping, each 8+ points of chance
+    runs, used = [], []
+    for _ in range(3):
+        b2, j0 = None, 0
+        free = np.ones(len(st), bool)                          # plays not inside a stretch already taken
+        for hi_, lo_ in used:
+            free &= ~((t < hi_) & (t > lo_))
+        for jj in range(len(st)):
+            while t[j0] - t[jj] > max_sec:
+                j0 += 1
+            if jj == j0:
+                continue
+            ii_ = np.arange(j0, jj)
+            # a stretch [ii, jj] may only touch a taken one at its ends: every play strictly inside must be free, and it
+            # can't contain a taken stretch
+            ok = np.array([free[ii + 1:jj].all() and not any(t[ii] >= hi_ > t[jj] or t[ii] > lo_ >= t[jj] for hi_, lo_ in used)
+                           for ii in ii_]) if used else np.ones(len(ii_), bool)
+            if not ok.any():
+                continue
+            d = wp[jj] - wp[ii_]
+            d = np.where(ok, d, 0.0)
+            k_ = int(np.argmax(np.abs(d)))
+            if b2 is None or abs(d[k_]) > abs(b2[0]):
+                b2 = (float(d[k_]), int(ii_[k_]), jj)
+        if b2 is None or abs(b2[0]) < 0.08:
+            break
+        d_, ii, jj = b2
+        used.append((t[ii], t[jj]))
+        ra_, rb_ = st.iloc[ii], st.iloc[jj]
+        hh, aa = int(rb_.scoreHome - ra_.scoreHome), int(rb_.scoreAway - ra_.scoreAway)
+        home_ = d_ > 0
+        runs.append(dict(team=g.HOME if home_ else g.AWAY, run_for=hh if home_ else aa, run_against=aa if home_ else hh,
+                         start=_clock(ra_.P, ra_.T_LEFT), end=_clock(rb_.P, rb_.T_LEFT),
+                         before=float(wp[ii] if home_ else 1 - wp[ii]), after=float(wp[jj] if home_ else 1 - wp[jj])))
     home_won = g.MARGIN > 0
     a, b = st.iloc[i], st.iloc[j]
     rh, ra = int(b.scoreHome - a.scoreHome), int(b.scoreAway - a.scoreAway)
@@ -269,7 +303,7 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
                          "p": st["P"]}).drop_duplicates("t", keep="last")
     if len(keep) > 260:                                        # enough points for a small chart
         keep = keep.iloc[np.unique(np.linspace(0, len(keep) - 1, 260).astype(int))]
-    return dict(shape=shape, plays=plays, leaders=leaders, game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
+    return dict(runs=runs, shape=shape, plays=plays, leaders=leaders, game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
                 ot=ot, winner=g.HOME if home_won else g.AWAY, loser=g.AWAY if home_won else g.HOME,
                 pre_home=float(wp[0]), pre_winner=float(win_wp[0]), low_winner=float(win_wp.min()),
                 team=g.HOME if to_home else g.AWAY, run_for=rh if to_home else ra, run_against=ra if to_home else rh,

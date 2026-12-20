@@ -2724,7 +2724,7 @@ def game_page(d, s):
                + ". The NBA.com link opens the play’s video (NBA.com asks you to sign in, free)")
         blocks.append(f'<section class="card">{section_head("The plays that moved it most", _ph)}'
                       f'<div role="table" class="tbl gtbl" aria-label="Biggest plays">{th(["Clock", "Team", "Play", "Score", "Chance"], cols)}{rows}</div></section>')
-    runs = _runs(s)
+    runs = s.get("runs") or _runs(s)
     if runs:
         cols = "minmax(0, 1fr) 70px 160px 110px"
         rows = "".join(f'<div role="row" class="trow" style="grid-template-columns: {cols}"><span>{e(team_name(r["team"]))}</span>'
@@ -2748,7 +2748,7 @@ def game_page(d, s):
             items = "".join(f'<p style="font-size: 15px; color: {MUTED}; margin: 0"><a href="{team_file(t)}" style="color: {INK}; text-decoration: underline">{e(team_name(t))}</a> '
                             f'<span class="num" style="color: {INK}">{a[t]:.1f} → {b[t]:.1f}</span> projected wins</p>' for t in (s["winner"], s["loser"]) if t in a and t in b)
             if items:
-                blocks.append(f'<section class="card" style="gap: 8px">{section_head("What it changed", "Each team’s projected wins before and after that night (other results that night count too)")}{items}</section>')
+                blocks.append(f'<section class="card" style="gap: 8px">{section_head("What it changed", "Each team’s projected wins before and after that night: this game, other results that night and injury news all count")}{items}</section>')
     except Exception:
         pass
     blocks.append(f'<p style="font-size: 14px; color: {MUTED}; margin: 0"><a href="{night_file(dt)}" style="color: {INK}; text-decoration: underline">Every game that night</a> · '
@@ -3321,10 +3321,12 @@ def _lately():
                     continue
                 moves.append(((float(r[k]) - float(b.at[pid, k])) / sc, r.NAME, k, float(r[k]), float(b.at[pid, k]), int(r.G)))
         if moves:
-            up = max(moves)
-            dn = min(moves)
+            up, dn = max(moves), min(moves)
             fmt = lambda k, v: f"{v * 100:.0f}%" if k == "TS" else f"{v:.1f}"
             mk = lambda m: dict(name=m[1], stat=LAB[m[2]], now=fmt(m[2], m[3]), was=fmt(m[2], m[4]), g=m[5])
+            nolift = [m for m in moves if m[1] != top.NAME]             # the lift is named already: a second name is more to read
+            if nolift:
+                up = max(nolift)
             if up[0] >= 0.6:
                 out["hot"] = mk(up)
             if dn[0] <= -0.6 and dn[1] != (up[1] if up[0] >= 0.6 else None):
@@ -3348,10 +3350,11 @@ def lately_card(t):
         if m:
             rows.append(f'<p style="font-size: 15px; line-height: 1.55; color: {MUTED}; margin: 0"><b style="color: {INK}">{lab}:</b> '
                         f'{plink(m["name"], "color: " + INK)}: <span class="num" style="color: {INK}">{m["now"]}</span> {m["stat"]}'
-                        f'{"" if m["stat"] == "true shooting" else " a game"} in his last {m["g"]} games, from {m["was"]} before.</p>')
+                        f'{"" if m["stat"] == "true shooting" else " a game"} in his last {m["g"]} games, from {m["was"]} before {day(L["lo"])}.</p>')
     sub = (f"{span}. Win probability added: the change in the team's chance to win on each of his plays, from our model "
            f"(it credits the shooter, rebounder or ball handler, so it sees offense better than defense). Hot and cold "
-           f"compare only games he played")
+           f"compare his games in these two weeks with his games before them this season, in whichever of points, rebounds, assists "
+           f"and true shooting moved most (games missed don't count)")
     return '<section class="card" style="gap: 10px">' + section_head("Lately", sub) + "".join(rows) + "</section>"
 
 
@@ -3380,6 +3383,14 @@ def team_page(d, t):
         blocks.append(f'<section class="card" style="gap: 8px">{section_head("Since yesterday", "Projected wins, and why they moved")}'
                       f'<p style="font-size: 15px; color: {INK}"><span class="num">{mv["before"]:.1f} → {mv["after"]:.1f}</span> wins '
                       f'<span style="color: {MUTED}">({"+" if dw >= 0 else "−"}{abs(dw):.1f}): {e(mv["why"])}</span></p></section>')
+
+    try:
+        from cap_fixes import TEAM_NOTES
+        if t in TEAM_NOTES:
+            blocks.append(f'<section class="card" style="gap: 6px; border-color: #F6AD55">{section_head("League penalty", "")}'
+                          f'<p style="font-size: 15px; line-height: 1.55; color: {MUTED}; margin: 0">{e(TEAM_NOTES[t])}</p></section>')
+    except Exception:
+        pass
 
     _n = _night()
     if _n and t in _n[1]:
@@ -3636,7 +3647,7 @@ def players3_page(d, k=3):
             + "".join(f'<span role="columnheader" class="r">{s_[2:4]}-{s_[5:]}</span>' for s_ in seasons)
             + f'<span role="columnheader" class="r" title="The seasons together: rating per 100 possessions, minutes-weighted, latest season extra">{k}-season</span>'
             + '<span role="columnheader" class="r" title="Share of the weight on this season">This yr</span>'
-            + '<span role="columnheader" class="r" title="Wins added over the three seasons">Wins</span></div>')
+            + f'<span role="columnheader" class="r" title="Wins added over the {word} seasons">Wins</span></div>')
     rows = ""
     for r in t.itertuples():
         nm = show(r.Player)
@@ -3652,12 +3663,19 @@ def players3_page(d, k=3):
     note = (f'<p class="foot" style="max-width: 860px">How the seasons combine: each counts by minutes played, and the latest counts extra by age, '
             f'6 times the season before for players 23 and under, 2 times for 24 to 31, 3 times for 32 and up. That mix predicted the next '
             f'season best when we tested it on every player since 2019-20. A fourth season back would carry almost no weight, so three is the longest view. Players who have stepped away for good are left out. '
-            f'At least 500 minutes a season on average. "This yr" is the share of the weight on {seasons[-1]}.</p>')
+            f'At least 500 minutes a season on average. "This yr" is the share of the weight on {seasons[-1]}. '
+            f'A dash means too few minutes that season to rate it (so it carries no weight): injured players rank on the seasons they played, '
+            f'with their games this season shown by their name. For who is best right now, use This season.</p>')
     body = (f'<section class="card" style="gap: 14px">{section_head(f"Every player, last {word} seasons", "Rating per 100 possessions in each season and combined. Higher is better; 0 is average")}'
             f'<style>.p3 .trow{{display:grid;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid #1E2128;font-size:14px}}.p3 .r{{text-align:right}}'
             f'@media (max-width: 640px){{.p3 .trow>:nth-child(3),.p3 .trow>:nth-child(4),.p3 .trow>:nth-child({len(seasons) + 5}){{display:none}}'
             f'.p3 .trow{{grid-template-columns:28px minmax(0,1fr) 54px 70px 52px !important}}}}</style>'
-            f'<div role="table" class="tbl p3" aria-label="Multi-season player ranking">{head}{rows}</div>{note}</section>')
+            f'<input id="q3" type="search" placeholder="Find a player" aria-label="Find a player" style="max-width: 260px">'
+            f'<div role="table" class="tbl p3" aria-label="Multi-season player ranking">{head}{rows}</div>{note}</section>'
+            '<script>document.getElementById("q3").addEventListener("input", function () {'
+            ' var f = function (x) { return x.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase(); }; var q = f(this.value.trim());'
+            ' document.querySelectorAll(".p3 .trow:not(.thead)").forEach(function (r) {'
+            ' r.style.display = !q || f(r.children[1].textContent).indexOf(q) >= 0 ? "" : "none"; }); });</script>')
     foot = "Ratings from the site's player model, season by season."
     return _page_shell(d, f"players{k}", f"NBA Player Rankings, Last {k} Seasons ({seasons[0]} to {seasons[-1]})", h, sub, f"players-{k}yr.html",
                        f"Player rankings · last {k} seasons", h, sub, body, foot)
@@ -3923,6 +3941,16 @@ def contracts_page(d):
         return (f'<span role="cell" style="min-width: 0">{name_cell(name, team)}'
                 f'<span style="display: block; font-size: 12px; line-height: 1.4; color: {DIM}">{why}</span></span>')
 
+    try:
+        from cap_fixes import CONTRACT_NOTES as CNOTES
+    except Exception:
+        CNOTES = {}
+
+    def noted(name, team):
+        """His name with a league note under it (a penalty that changed his deal)."""
+        return (f'<span role="cell" style="min-width: 0">{name_cell(name, team)}'
+                f'<span style="display: block; font-size: 12px; line-height: 1.4; color: {DIM}">{e(CNOTES[name])}</span></span>')
+
     def row(r, extra=""):
         w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
         v = w - o
@@ -3937,7 +3965,8 @@ def contracts_page(d):
         years_tip = f"Through {r['THROUGH']}" + (f", plus {extra_yrs} option year{'s' if extra_yrs > 1 else ''} not counted here" if extra_yrs else "")
         return (f'<div role="row" class="trow body"{extra} style="grid-template-columns: {cols}">'
                 f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r["N"]}</span>'
-                + (away(r["Player"], r["TEAM"]) if r["Player"] in NOT_RETURNING else name_cell(r["Player"], r["TEAM"])) +
+                + (away(r["Player"], r["TEAM"]) if r["Player"] in NOT_RETURNING else noted(r["Player"], r["TEAM"]) if r["Player"] in CNOTES
+                   else name_cell(r["Player"], r["TEAM"])) +
                 f'<span role="cell" class="num r" style="color: {MUTED}">{int(r["AGE"]) if pd.notna(r["AGE"]) else "—"}</span>'
                 f'<span role="cell" class="num r" style="color: {MUTED}; cursor: help" title="{e(years_tip)}">{yrs}</span>'
                 f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["SALARY_NOW_M"], r.get("OWED_AFTER_M"), yrs)}</span>'
