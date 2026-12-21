@@ -2443,6 +2443,18 @@ def teams_subnav(here):
             f'.teamnav a.on{{color:{INK};border-color:#6EA8FF;background:rgba(110,168,255,0.12)}}</style>')
 
 
+PLAYER_NAV = [("players.html", "All players", "players"), ("compare.html", "Compare", "compare"),
+              ("skills.html", "Skills", "skills"), ("contracts.html", "Contracts", "contracts")]
+
+
+def players_subnav(here):
+    """The same row on the Players pages: a phone can't hover the menu open, so this is its way between them."""
+    return ('<div class="teamnav" role="navigation" aria-label="Players">'
+            + "".join(f'<a href="{h}"' + (' aria-current="page" class="on"' if k == here else "") + f">{t}</a>" for h, t, k in PLAYER_NAV) + "</div>"
+            f'<style>.teamnav{{display:flex;flex-wrap:wrap;gap:6px}}.teamnav a{{font-size:13px;border:1px solid #3A3F4A;border-radius:999px;padding:4px 11px;color:{MUTED}}}'
+            f'.teamnav a.on{{color:{INK};border-color:#6EA8FF;background:rgba(110,168,255,0.12)}}</style>')
+
+
 def _page_shell(d, here, title_tag, share_h, share_sub, path, eyebrow, h, sub, body, foot):
     return f"""<!doctype html>
 <html lang="en">
@@ -5404,11 +5416,14 @@ NAV_HERE = """<script>(function () { var l = document.querySelector(".navl"), a 
 
 def nav(here):
     teams_lbl = 'Teams<span class="ddc" aria-hidden="true">▾</span>'
-    link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == here else "") + f">{name}</a>"
+    players_lbl = 'Players<span class="ddc" aria-hidden="true">▾</span>'
+    top = "players" if here in {k for _, _, k in PLAYER_NAV} else here       # Compare, Skills and Contracts sit under Players
+    link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == top else "") + f">{name}</a>"
+    pmenu = "".join(f'<a href="{h}" role="menuitem">{t}</a>' for h, t, _ in PLAYER_NAV)
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
-            f'{link("players.html", "Players", "players")}{link("stats.html", "Stats", "stats")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
+            f'<span class="navdd">{link("players.html", players_lbl, "players")}<span class="ddm" role="menu" aria-label="Players pages">{pmenu}</span></span>{link("stats.html", "Stats", "stats")}{link("lineups.html", "Lineups", "lineups")}'
             f'{link("trade.html", "Trades", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
 
@@ -5420,7 +5435,7 @@ a{color:#A3A8B2;text-decoration:none}a:hover{color:#EEF0F3}
 a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,168,178,.35);text-underline-offset:3px}a.plink:hover{text-decoration-color:currentColor}
 @media (min-width:900px){html{scroll-padding-top:64px}.page{overflow:clip !important}.wrap>nav{position:sticky;top:0;z-index:25;padding:12px 0;margin:-12px 0}
 .wrap>nav::before{content:"";position:absolute;inset:0 calc(50% - 50vw);background:rgba(12,13,16,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:-1}}
-.navl{display:flex;gap:12px 18px;flex-wrap:wrap;align-items:center}
+.navl{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center}
 .navdd{position:relative;display:inline-flex}.ddm{display:none;position:absolute;top:100%;left:-14px;padding-top:10px;z-index:40}
 .ddm::before{content:"";position:absolute;inset:10px 0 0;background:#15171C;border:1px solid #2A2E36;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:-1}
 .ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
@@ -5513,7 +5528,7 @@ button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;ou
 .navl{order:2;flex:0 0 100%;min-width:0;flex-wrap:nowrap;gap:20px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:6px 28px 6px 0;box-sizing:border-box;
   -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .navl::-webkit-scrollbar{display:none}
-.navl a{order:2;padding:4px 0}.navl a:first-child{order:0}.navl a[href$="players.html"],.navl a[href$="stats.html"],.navl a[href$="trade.html"]{order:1}
+.navl a{order:2;padding:4px 0}.navl>a:first-child{order:0}.navl a[href$="stats.html"],.navl a[href$="trade.html"]{order:1}
 .wrap>nav,#yourteam,.hero,#chart{order:-1}
 .signup-hero{display:none}
 .signup-late{display:block}
@@ -5982,6 +5997,11 @@ def finish_page(path, text, site_dir):
         if not ask_widget.CODES:
             ask_widget.CODES.update({team_file(t): t for t in _ALL_TEAMS})
         text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS})
+    here = {**{h: k for h, _, k in PLAYER_NAV}, "players-2yr.html": "players", "players-3yr.html": "players"}
+    hero = text.find('<header class="hero"')
+    if path.parent == site_dir and path.name in here and hero >= 0:          # the Players pages' link row, first thing on the page
+        cut = text.index(">", hero) + 1
+        text = text[:cut] + "\n" + players_subnav(here[path.name]) + text[cut:]
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "players-2yr.html": "m-players", "players-3yr.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
             "trade.html": "m-trades", "skills.html": "m-skills", "stats.html": "m-players", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings", "latest-games.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
