@@ -80,7 +80,9 @@ CSS = """
  border-radius:999px;padding:11px 19px 11px 16px;font:700 15px Inter,system-ui,sans-serif;letter-spacing:.01em;cursor:pointer;
  box-shadow:0 8px 28px rgba(110,168,255,.35),0 2px 8px rgba(0,0,0,.5);transition:transform .15s,box-shadow .15s}
 #ask-open:hover{transform:translateY(-2px);box-shadow:0 12px 34px rgba(110,168,255,.5),0 2px 8px rgba(0,0,0,.5)}
-#ask-open svg{width:18px;height:18px}
+#ask-open svg{width:21px;height:21px;flex:none}
+#ask-open{min-height:54px;padding:0 24px 0 20px;font-size:17px;white-space:nowrap}
+#ask-open .ask-lbl{display:inline-block;overflow:hidden;vertical-align:bottom;max-width:110px}
 #ask-panel{display:none;position:absolute;right:0;bottom:0;width:384px;height:min(560px,80vh);background:#12141A;
  border:1px solid #2E323B;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.6);flex-direction:column;overflow:hidden}
 #ask-panel:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--ask),var(--ask2))}
@@ -129,6 +131,7 @@ CSS = """
 #ask-foot a{color:#A3A8B2}
 @media (max-width:600px){
  #ask-tab{right:14px;bottom:14px}
+ #ask-tab.small #ask-open .ask-lbl{max-width:0;opacity:0}
  #ask-panel{position:fixed;left:0;right:0;bottom:0;width:auto;height:auto;max-height:88vh;max-height:88dvh;border-radius:18px 18px 0 0}
  body{padding-bottom:72px}
  #ask-q{font-size:16px}
@@ -153,6 +156,9 @@ JS = """
   function set(open){ tab.classList.toggle('open',open); document.getElementById('ask-open').setAttribute('aria-expanded',open);
     if(open){ grow(); if(!opened){ opened=true; beacon('open'); if(tab.hasAttribute('data-live')) answer().then(function(){ window.NBNAsk.warm&&window.NBNAsk.warm(); }).catch(function(){}); } } if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
   document.getElementById('ask-open').onclick=function(){set(true);};
+  // phones: the full label at the top of a page, just "Ask" once you scroll
+  function fit(){ tab.classList.toggle('small',window.scrollY>240); }
+  window.addEventListener('scroll',fit,{passive:true}); fit();
   document.getElementById('ask-min').onclick=function(){set(false);};
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&tab.classList.contains('open')) set(false); });
   q.addEventListener('input',grow);
@@ -327,7 +333,7 @@ def widget(questions, bottom=20, live=False, through=None, specs=None):
     bubble = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" aria-hidden="true">'
               '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>')
     return (f'<div id="ask-tab" data-endpoint="{ENDPOINT}"{" data-live" if live else ""}{style}>'
-            f'<button id="ask-open" type="button" aria-expanded="false" aria-controls="ask-panel">{bubble}Ask</button>'
+            f'<button id="ask-open" type="button" aria-expanded="false" aria-controls="ask-panel" aria-label="Ask a question">{bubble}<span>Ask<span class="ask-lbl">&nbsp;a question</span></span></button>'
             f'<div id="ask-panel" role="dialog" aria-label="Ask about the NBA">'
             f'<div id="ask-head"><div class="t"><span class="dot">{bubble.replace("<svg ", "<svg width=16 height=16 ")}</span>'
             f'<div><b>Nothing But Numbers</b><small>Ask<i>beta</i></small></div></div>'
