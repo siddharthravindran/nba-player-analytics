@@ -124,6 +124,14 @@ def rotation(m):
 ENOUGH = 25        # attempts in all, for any stat with a minimum: a team's games so far, up to this
 
 
+# stats nearly everyone piles up need twice that (Moritz Wagner led three-point % on 34 attempts, Curry had 158)
+COMMON = {"FG3_PCT", "CATCH_SHOOT_FG3_PCT", "OPEN3_PCT", "SPOT_PPP"}
+
+
+def times(col):
+    return 2 if col in COMMON else 1
+
+
 def floor(m):
     """The attempts in all a percentage needs: 25, or one per team game while there have been fewer (October, the
     playoffs). 0.8 a game alone let 14 corner threes lead the league (Muse, Dec 21)."""
@@ -136,8 +144,8 @@ def total(m, vol):
 
 
 def minimums():
-    """{stat column: [attempts column, how many a game]} for every stat that needs a volume to be ranked."""
-    return {col: [vol, need] for _, _, stats in GROUPS for _, col, _, vol, need, _ in stats if vol}
+    """{stat column: [attempts column, how many a game, how many times the floor in all]} for every stat that needs a volume."""
+    return {col: [vol, need, times(col)] for _, _, stats in GROUPS for _, col, _, vol, need, _ in stats if vol}
 
 
 def _shown(v):
@@ -157,7 +165,7 @@ def prepare(master, B):
         for label, col, _, vol, need, low in stats:
             if col not in m:
                 continue
-            ok = in_rotation & m[col].notna() & ((m[vol].fillna(0) >= need) & (total(m, vol) >= least) if vol else True)
+            ok = in_rotation & m[col].notna() & ((m[vol].fillna(0) >= need) & (total(m, vol) >= least * times(col)) if vol else True)
             ranks[label] = (_shown(m.loc[ok, col]).rank(ascending=low, method="min").astype(int), int(ok.sum()))
     return m, in_rotation, ranks
 
@@ -189,7 +197,7 @@ def section(ready, pid, B, last):
                         best.append((k, -n, k / n, label, label.split(":")[0].split(" (")[0],
                                      val + (" points a play" if fmt == "ppp" else " a game" if fmt == "n" else "")))
                 else:
-                    rk, bar, dim = ("few minutes" if not in_rotation.get(pid) else f"needs {need:g}+" if a is None or pd.isna(a) or a < need else f"{r['FLOOR']:.0f}+ total"), "", True
+                    rk, bar, dim = ("few minutes" if not in_rotation.get(pid) else f"needs {need:g}+" if a is None or pd.isna(a) or a < need else f"{r['FLOOR'] * times(col):.0f}+ total"), "", True
             unit = UNIT.get(vol) or ("plays" if str(vol).endswith("_POSS") else "free throws" if vol == "FTA" else "shots")
             vtxt = "" if a is None or pd.isna(a) else f'{a:.1f} <small>{unit}</small>'
             rows += (f'<div class="trow body asr" role="row"><span role="cell">{B.e(label)}</span>'

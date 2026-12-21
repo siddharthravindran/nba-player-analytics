@@ -33,9 +33,9 @@ def _unit(vol):
     return S.UNIT.get(vol) or ("plays" if vol.endswith("_POSS") else "free throws" if vol == "FTA" else "shots")
 
 
-def _what(label, fmt, vol, need):
+def _what(label, col, fmt, vol, need):
     base = WHAT.get(label) or {"ppp": "Points per play", "n": "Per game", "n2": ""}.get(fmt, "")
-    return "; ".join(x for x in (base, f"{need:g}+ {_unit(vol)} a game, {S.ENOUGH}+ in all" if vol else "") if x)
+    return "; ".join(x for x in (base, f"{need:g}+ {_unit(vol)} a game, {S.ENOUGH * S.times(col)}+ in all" if vol else "") if x)
 
 
 def tables(master, B):
@@ -51,7 +51,7 @@ def tables(master, B):
             order = order.sort_values(kind="stable")
             total = S.total(m, vol) if vol else None
             rows = [(int(k), pid, S.FMT[fmt](m.at[pid, col]), int(total[pid]) if vol else None) for pid, k in order.items()]
-            got.append(dict(label=SHORT.get(label, label), slug=slug(label), what=_what(label, fmt, vol, need), unit=_unit(vol) if vol else "", rows=rows))
+            got.append(dict(label=SHORT.get(label, label), slug=slug(label), what=_what(label, col, fmt, vol, need), unit=_unit(vol) if vol else "", rows=rows))
         out.append((group, note, got))
     return m, out
 

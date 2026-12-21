@@ -391,7 +391,7 @@ def player_page(d, B, key, who, ctx):
     # the Red Cross's own protected emblem
     ail = f" · {ctx['ails'][key]}" if ctx.get("ails", {}).get(key) else ""          # the report's body part: "Ankle"
     hurt = (f'<span class="hurt"><svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><rect width="13" height="13" rx="3" fill="#DC2626"/>'
-            f'<path d="M5.2 2.5h2.6v2.7h2.7v2.6H7.8v2.7H5.2V7.8H2.5V5.2h2.7z" fill="#fff"/></svg>Injured{B.e(ail)} · out {out} game{"s" if out != 1 else ""}</span>') if out else ""
+            f'<path d="M5.2 2.5h2.6v2.7h2.7v2.6H7.8v2.7H5.2V7.8H2.5V5.2h2.7z" fill="#fff"/></svg>Injured{B.e(ail)} · out {out} more game{"s" if out != 1 else ""}</span>') if out else ""
     links = []
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')
@@ -427,6 +427,8 @@ def player_page(d, B, key, who, ctx):
 <style>{B.CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{B._rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{B._rgba(c2, 0.26)},transparent)}}
 .tostats{{align-self:flex-start;padding:9px 16px;border:1px solid #6EA8FF;border-radius:999px;background:rgba(110,168,255,.10);font-size:14px;font-weight:600;color:{B.INK}}}.tostats span{{font-weight:400;color:{B.MUTED};margin:0 4px}}.tostats:hover{{background:rgba(110,168,255,.18)}}@media (max-width:600px){{.tostats{{font-size:13px;padding:8px 13px}}}}
+h1{{font-size:50px}}@media (max-width:600px){{h1{{font-size:36px}}}}
+@media (max-width:600px){{.hurt{{margin:5px 0 0 !important}}}}
 .hurt{{display:inline-flex;align-items:center;gap:6px;margin-left:12px;vertical-align:middle;font-size:11px;letter-spacing:.08em;color:#F87171;border:1px solid rgba(248,113,113,.45);border-radius:999px;padding:2px 9px 2px 5px}}
 .pline{{display:flex;gap:14px 34px;flex-wrap:wrap}}.pline div{{display:flex;flex-direction:column;gap:2px}}
 .pline b{{font-size:26px;font-weight:600;line-height:1.15;color:{B.INK}}}.pline span{{font-size:13px;color:{B.DIM}}}
