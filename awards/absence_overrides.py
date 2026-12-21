@@ -49,7 +49,6 @@ OVERRIDES = {
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
     "Darryn Peterson": (8, "2026-12-14"), # strained groin: 1-2 weeks
     "Joan Beringer": (8, "2026-12-16"), # left knee sprain: 1-2 weeks
-    "Jrue Holiday": (3, "2026-12-16"), # shoulder: out since Dec 3, no timeline found
     "PJ Washington": (8, "2026-12-16"), # left finger sprain: 1-2 weeks
 }
 
@@ -66,6 +65,7 @@ PAST = {
     "Damian Lillard": (10, "2026-11-26", "2026-12-21"),
     "Donte DiVincenzo": (45, "2026-10-20", "2026-12-21"),
     "Dereck Lively II": (41, "2026-10-20", "2026-12-21"),
+    "Jrue Holiday": (3, "2026-12-16", "2026-12-19"),
 }
 
 
