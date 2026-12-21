@@ -5,7 +5,8 @@ const PLAYER_CHARTS = new Set(["player_bar", "player_scatter", "player_trend_sea
 const TEAM_CHARTS = new Set(["team_bar", "team_scatter"]);
 const TEAMS = new Set(("ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI " +
   "PHX POR SAC SAS TOR UTA WAS").split(" "));
-const FACTS = new Set(["bio", "players", "contracts", "awards", "deserving", "standings", "games", "stories", "injuries", "past_awards"]);
+const FACTS = new Set(["bio", "players", "contracts", "awards", "deserving", "standings", "games", "stories", "injuries", "past_awards", "recent"]);
+const RECENT = new Set(["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FG3M", "FG3A", "FGA", "FTA", "FG_PCT", "FG3_PCT", "FT_PCT", "EFG_PCT", "TS_PCT"]);
 
 export function fold(s) {
   return String(s).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[øđłı]/g, (c) => ({ ø: "o", đ: "d", ł: "l", ı: "i" })[c])
@@ -54,6 +55,13 @@ export function validate(spec, man, names) {
     const races = (man.facts && man.facts.awards) || [];
     if (["awards", "deserving"].includes(spec.fact) && spec.award && !races.includes(spec.award))
       return `award ${JSON.stringify(spec.award)} is not a race here: ${races.join(", ")}`;
+    if (spec.fact === "recent") {
+      if (spec.last_n && spec.last_days) return "recent takes last_n or last_days, not both";
+      if (spec.last_n != null && !(spec.last_n >= 1 && spec.last_n <= 82)) return "last_n must be 1 to 82";
+      if (spec.last_days != null && !(spec.last_days >= 1 && spec.last_days <= 200)) return "last_days must be 1 to 200";
+      if (spec.stat && !RECENT.has(spec.stat)) return `recent has only these stats: ${[...RECENT].join(", ")}`;
+      if (spec.season && spec.season !== man.season) return "recent covers this season only";
+    }
     if (spec.fact === "bio" && !(spec.players || []).length && !(spec.teams || []).length) return "bio needs a player or a team";
     return null;
   }
@@ -100,7 +108,8 @@ export function describe(spec, man) {
   const parts = [];
   if (spec.chart === "fact") parts.push({ bio: "Player info", players: "Player ranking", contracts: "Contracts", awards: "Award odds",
     deserving: "Who deserves it", standings: "Standings", games: "Last night's games", stories: "Game stories",
-    injuries: "Injuries", past_awards: "Past awards" }[spec.fact]);
+    injuries: "Injuries", past_awards: "Past awards", recent: "Recent games" }[spec.fact]);
+  if (spec.fact === "recent") parts.push(spec.last_days ? `last ${spec.last_days} days` : `last ${spec.last_n || 10} games`);
   if (spec.stat) parts.push(spec.stat_y ? `${spec.stat} vs ${spec.stat_y}` : spec.stat);
   if (spec.award) parts.push(spec.award);
   if (spec.players && spec.players.length) parts.push(spec.players.join(", "));

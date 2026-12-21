@@ -31,7 +31,7 @@
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function day(iso) { if (!iso) return ""; var p = iso.split("-"); return MONTHS[+p[1] - 1] + " " + (+p[2]); }
-  var BLANK = { chart: "fact", stat: null, stat_y: null, season: null, season_from: null, season_type: "Regular Season", players: [], teams: [],
+  var BLANK = { chart: "fact", last_n: null, last_days: null, stat: null, stat_y: null, season: null, season_from: null, season_type: "Regular Season", players: [], teams: [],
     positions: [], filters: [], top_n: 10, direction: "top", fact: null, award: null, options: [], reason: null, title: "", explanation: "", substitute: false };
   function F(q, spec) { return { q: q, spec: spec ? Object.assign({}, BLANK, spec) : null }; }     // a follow-up button
   function card(name) { return { chart: "fact", fact: "players", players: [name] }; }
@@ -603,6 +603,117 @@
     return { html: table(["Season", "Finish", "Player", "Team"], body) + '<p class="ask-sub">' + esc(spec.award) + " voting, 2015-16 on.</p>",
       credit: "Source: official NBA award voting (not on this site)" };
   };
+  // ---------- the last N games (or days) ----------
+  var RSTAT = { PTS: "points", REB: "rebounds", AST: "assists", STL: "steals", BLK: "blocks", TOV: "turnovers", MIN: "minutes", FG3M: "threes made", FG3A: "three-point attempts",
+    FGA: "shots", FTA: "free throw attempts", FG_PCT: "field goal %", FG3_PCT: "three-point %", FT_PCT: "free throw %", EFG_PCT: "effective field goal %", TS_PCT: "true shooting" };
+  var RVOL = { FG_PCT: ["FGA", 6, "shots"], EFG_PCT: ["FGA", 6, "shots"], TS_PCT: ["FGA", 6, "shots"], FG3_PCT: ["FG3A", 4, "threes"], FT_PCT: ["FTA", 3, "free throws"] };   // attempts a game to be ranked
+  function rsum(box, rows) { var s = { G: rows.length }; box.forEach(function (c, i) { s[c] = rows.reduce(function (t, r) { return t + r[i + 2]; }, 0); }); return s; }
+  function rval(s, st) {
+    var d = function (a, b) { return b > 0 ? a / b : null; };
+    return st === "FG_PCT" ? d(s.FGM, s.FGA) : st === "FG3_PCT" ? d(s.FG3M, s.FG3A) : st === "FT_PCT" ? d(s.FTM, s.FTA) : st === "EFG_PCT" ? d(s.FGM + 0.5 * s.FG3M, s.FGA)
+      : st === "TS_PCT" ? d(s.PTS, 2 * (s.FGA + 0.44 * s.FTA)) : d(s[st], s.G);
+  }
+  function rfmt(v, st) { return v == null ? "—" : /_PCT$/.test(st) ? (v * 100).toFixed(1) + "%" : v.toFixed(1); }
+  function rwin(spec, last) {              // the stretch: a test on a game's place from the end and its date, and how to say it
+    if (spec.last_days) {
+      var d = new Date(last + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - spec.last_days + 1); var from = d.toISOString().slice(0, 10);
+      return { days: spec.last_days, from: from, say: spec.last_days === 1 ? "on " + day(last) : "since " + day(from), head: spec.last_days === 1 ? day(last) : "Since " + day(from) };
+    }
+    var n = Math.min(82, spec.last_n || 10); return { n: n };
+  }
+  function rcut(list, w, date) { return w.days ? list.filter(function (x) { return date(x) >= w.from; }) : list.slice(-w.n); }
+  function rec(rows) { var w = rows.filter(function (g) { return g.d > 0; }).length; return w + "–" + (rows.length - w); }
+  function marg(rows) { return rows.reduce(function (t, g) { return t + g.d; }, 0) / rows.length; }
+  function sgn(v) { var s = Math.abs(v).toFixed(1); return s === "0.0" ? s : (v > 0 ? "+" : "−") + s; }
+  FACT.recent = async function (man, spec) {
+    var R = await get("f/recent.json"), G = R.games, last1 = G[G.length - 1][0], w = rwin(spec, last1), box = R.box;
+    var link = function (g) { return g[5] ? "games/" + g[0] + "-" + g[2].toLowerCase() + "-" + g[1].toLowerCase() + ".html" : null; };
+    var teamGames = function (t) {
+      var out = []; G.forEach(function (g, i) { if (g[1] === t || g[2] === t) { var h = g[1] === t; out.push({ i: i, date: g[0], opp: h ? g[2] : g[1], home: h, us: h ? g[3] : g[4], them: h ? g[4] : g[3], d: h ? g[3] - g[4] : g[4] - g[3], page: link(g) }); } });
+      return out;
+    };
+    var date = function (x) { return x.date; }, nm = function (t) { return TEAMS[t] || t; }, tl = function (t) { return '<a href="/' + TEAM_FILE(t) + '">' + esc(nm(t)) + "</a>"; };
+    var again = function (q, o) { return F(q, Object.assign({}, spec, { explanation: "", substitute: false, title: "" }, o)); };
+    var other = w.n === 5 ? again("Last 10 games", { last_n: 10, last_days: null }) : again("Last 5 games", { last_n: 5, last_days: null });
+
+    if ((spec.players || []).length) {
+      var names = Object.keys(R.players), res = resolver(names), found = [], html = "", verdict = "";
+      spec.players.forEach(function (p) { var n = res(p); if (n && found.indexOf(n) < 0) found.push(n); });
+      var none = spec.players.filter(function (p) { return !res(p); });
+      if (!found.length) return { html: '<p class="ask-none">' + esc(none.join(", ")) + " hasn’t played this season.</p>", source: "players.html" };
+      var P = found.map(function (n) { var all = R.players[n].g; return { n: n, all: all, cut: rcut(all, w, function (r) { return G[r[0]][0]; }) }; });
+      var cols = spec.stat && ["PTS", "REB", "AST"].indexOf(spec.stat) < 0 ? [spec.stat, "PTS", "REB", "AST"] : ["PTS", "REB", "AST", "FG_PCT", "FG3_PCT"];
+      for (var k = 0; k < P.length; k++) {
+        var x = P[k]; if (!x.cut.length) { html += '<p class="ask-sub">' + esc(x.n) + " hasn’t played " + esc(w.say || "") + ". His last game was " + esc(day(G[x.all[x.all.length - 1][0]][0])) + ".</p>"; continue; }
+        x.s = rsum(box, x.cut); x.all = { s: rsum(box, x.all), rows: x.all };
+      }
+      P = P.filter(function (x) { return x.s; });
+      if (!P.length) return { html: html, source: "players.html" };
+      var span = function (x) { return w.days ? w.say : x.cut.length === 1 ? "in his last game" : "over his last " + x.cut.length + " games"; };
+      var one = P[0];
+      if (P.length === 1) {
+        verdict = "<b>" + esc(one.n) + "</b> " + (spec.stat && ["PTS", "REB", "AST"].indexOf(spec.stat) < 0
+          ? (/_PCT$/.test(spec.stat) ? "is at " + rfmt(rval(one.s, spec.stat), spec.stat) + " on " : "is averaging " + rfmt(rval(one.s, spec.stat), spec.stat) + " ") + esc(RSTAT[spec.stat]) + " " + esc(span(one)) + ", against " + rfmt(rval(one.all.s, spec.stat), spec.stat) + " for the season."
+          : one.cut.length === 1 ? "had " + one.s.PTS + " points, " + one.s.REB + " rebounds and " + one.s.AST + " assists " + esc(w.days ? "on " + day(G[one.cut[0][0]][0]) : span(one)) + "."
+          : "is averaging " + rfmt(rval(one.s, "PTS"), "PTS") + " points, " + rfmt(rval(one.s, "REB"), "REB") + " rebounds and " + rfmt(rval(one.s, "AST"), "AST") + " assists " + esc(span(one)) + ".");
+        verdict = verdict.replace(/ on (field goal|three-point|free throw) %/, " from $1 range").replace("field goal range", "the field").replace("three-point range", "three").replace("free throw range", "the line").replace(" on effective field goal %", " effective field goal").replace(" on true shooting", " true shooting");
+        html += table(["Per game", w.days ? w.head : "Last " + one.cut.length, "Season"], ["MIN"].concat(cols).map(function (c) { return [esc(c === "PTS" ? "Points" : lcUp(RSTAT[c])), "<b>" + rfmt(rval(one.s, c), c) + "</b>", rfmt(rval(one.all.s, c), c)]; }).concat([["Games", one.s.G, one.all.s.G]]), true);
+        var ix = function (c) { return box.indexOf(c) + 2; };
+        html += table(["Date", "Game", "Pts", "Reb", "Ast", "3s"], one.cut.slice().reverse().slice(0, 20).map(function (r) {
+          var g = G[r[0]], h = g[1] === r[1], u = link(g), t = (h ? "vs " : "@ ") + (h ? g[2] : g[1]); return [esc(day(g[0])), u ? '<a href="/' + esc(u) + '">' + esc(t) + "</a>" : esc(t), r[ix("PTS")], r[ix("REB")], r[ix("AST")], r[ix("FG3M")]]; }));
+        var tm = teamGames(one.cut[one.cut.length - 1][1]), lastOwn = G[one.cut[one.cut.length - 1][0]][0], sat = tm.filter(function (g) { return g.date > lastOwn; }).length;
+        if (sat > 1) html += '<p class="ask-sub">His last game was ' + esc(day(lastOwn)) + "; the " + esc(nm(one.cut[one.cut.length - 1][1])) + " have played " + sat + " since.</p>";
+      } else {
+        var bs = spec.stat || "PTS"; P.sort(function (a, b) { return rval(b.s, bs) - rval(a.s, bs); });
+        verdict = "<b>" + esc(P[0].n) + "</b> has more " + esc(RSTAT[bs]) + " a game " + (w.days ? esc(w.say) : "over each player’s last " + w.n) + ": " + rfmt(rval(P[0].s, bs), bs) + " to " + rfmt(rval(P[1].s, bs), bs) + ".";
+        if (/_PCT$/.test(bs)) verdict = "<b>" + esc(P[0].n) + "</b> is ahead in " + esc(RSTAT[bs]) + " " + (w.days ? esc(w.say) : "over each player’s last " + w.n) + ": " + rfmt(rval(P[0].s, bs), bs) + " to " + rfmt(rval(P[1].s, bs), bs) + ".";
+        var bd = []; for (var q = 0; q < P.length; q++) bd.push([await nameLink(P[q].n), P[q].s.G].concat(cols.slice(0, 4).map(function (c) { return rfmt(rval(P[q].s, c), c); })));
+        html += table(["Player", "Games"].concat(cols.slice(0, 4).map(function (c) { return lcUp(RSTAT[c]); })), bd);
+      }
+      if (none.length) html += '<p class="ask-sub">Hasn’t played this season: ' + esc(none.join(", ")) + ".</p>";
+      return { verdict: verdict, html: html, source: P.length === 1 ? (await pages())[fold(one.n)] || "players.html" : "compare.html", follow: [other].concat(P.length === 1 ? [F(last(one.n) + "'s card", card(one.n))] : []) };
+    }
+
+    if (spec.stat) {                       // the league's (or a team's) leaders over each team's own last N games
+      var st = spec.stat, vol = RVOL[st], ps = posSet(man, spec.positions), items = [], cache = {};
+      Object.keys(R.players).forEach(function (n) {
+        var p = R.players[n], t = p.g[p.g.length - 1][1];
+        if ((spec.teams || []).length && spec.teams.indexOf(t) < 0) return;
+        if ((spec.positions || []).length && !ps[p.pos]) return;
+        var tw = cache[t] = cache[t] || rcut(teamGames(t), w, date); if (!tw.length) return;
+        var from = tw[0].i, rows = p.g.filter(function (r) { return r[0] >= from; }), s = rsum(box, rows);
+        if (rows.length < Math.max(1, tw.length / 2) || (vol && s[vol[0]] < vol[1] * tw.length)) return;
+        items.push({ name: n, team: t, v: rval(s, st), g: rows.length });
+      });
+      var dir = spec.direction === "bottom" ? 1 : -1; items = items.filter(function (x) { return x.v != null; }).sort(function (a, b) { return dir * (a.v - b.v) || b.g - a.g; });
+      var top = items.slice(0, Math.min(spec.top_n || 10, 15)); if (!top.length) return { html: '<p class="ask-none">No one has played enough ' + esc(w.say || "over that stretch") + ".</p>", source: "stats.html" };
+      for (var i = 0; i < top.length; i++) { top[i].link = await nameLink(top[i].name); top[i].label = rfmt(top[i].v, st); }
+      var span2 = w.days ? w.say : "over the last " + w.n + " games", low = spec.direction === "bottom";
+      return { verdict: "<b>" + esc(top[0].name) + "</b> " + (low ? "is lowest in " + esc(RSTAT[st]) + " " + esc(span2) + " at " : (st === "TOV" ? "averages the most turnovers " : "leads in " + esc(RSTAT[st]) + " ") + esc(span2) + (st === "TOV" ? ", " : " at ")) + esc(top[0].label) + (top[1] ? ", then " + esc(top[1].name) + " at " + esc(top[1].label) : "") + ".",
+        html: '<p class="ask-sub">' + (/_PCT$/.test(st) ? "" : "Per game. ") + (w.days ? "Games " + esc(w.say) : "Each team’s last " + w.n + " games") + "; players who played at least half of them" + (vol ? ", with " + vol[1] + "+ " + vol[2] + " a team game" : "") + ".</p>" + (await bars(top, { fmt: "num" }, false)), source: "stats.html", follow: [other] };
+    }
+
+    var ts = (spec.teams || []).length ? spec.teams : Object.keys(TEAMS).filter(function (t) { return teamGames(t).length; });
+    var T = ts.map(function (t) { var all = teamGames(t); return { t: t, all: all, cut: rcut(all, w, date) }; }).filter(function (x) { return x.cut.length; });
+    if (!T.length) return { html: '<p class="ask-none">No games for that team ' + esc(w.say || "yet") + ".</p>", source: "latest-games.html" };
+    var over = function (x) { return w.days ? w.say : x.cut.length === 1 ? "in their last game" : "in their last " + x.cut.length + " games"; };
+    if (T.length === 1) {
+      var o = T[0], m = marg(o.cut), abs = Math.abs(m).toFixed(1), pf = o.cut.reduce(function (t, g) { return t + g.us; }, 0) / o.cut.length, pa = pf - m, run = 1, L = o.all;
+      while (run < L.length && (L[L.length - 1 - run].d > 0) === (L[L.length - 1].d > 0)) run++;
+      var g1 = o.cut[o.cut.length - 1];
+      return { verdict: o.cut.length === 1 ? "The <b>" + esc(nm(o.t)) + "</b> " + (g1.d > 0 ? "beat" : "lost to") + " the " + esc(nm(g1.opp)) + " " + Math.max(g1.us, g1.them) + "–" + Math.min(g1.us, g1.them) + " on " + esc(day(g1.date)) + "."
+          : "The <b>" + esc(nm(o.t)) + "</b> are " + rec(o.cut) + " " + esc(over(o)) + (abs === "0.0" ? ", scoring as much as they allow." : m > 0 ? ", outscoring teams by " + abs + " a game." : ", outscored by " + abs + " a game."),
+        html: '<p class="ask-sub">' + (o.cut.length > 1 ? "Scoring " + pf.toFixed(1) + " a game, allowing " + pa.toFixed(1) + ". " : "") + "For the season: " + rec(o.all) + ", " + sgn(marg(o.all)) + " a game." + (run > 1 ? " They’ve " + (L[L.length - 1].d > 0 ? "won" : "lost") + " " + run + " straight." : "") + "</p>"
+          + table(["Date", "Opponent", "Result"], o.cut.slice().reverse().slice(0, 20).map(function (g) { var r = (g.d > 0 ? "W " : "L ") + g.us + "–" + g.them; return [esc(day(g.date)), esc((g.home ? "vs " : "@ ") + nm(g.opp)), g.page ? '<a href="/' + esc(g.page) + '">' + esc(r) + "</a>" : esc(r)]; })),
+        source: TEAM_FILE(o.t), follow: [other, F("Who's scoring most?", { fact: "recent", teams: [o.t], stat: "PTS", last_n: w.days ? null : w.n, last_days: w.days || null })] };
+    }
+    T.sort(function (a, b) { var p = function (x) { return x.cut.filter(function (g) { return g.d > 0; }).length / x.cut.length; }; return (spec.direction === "bottom" ? -1 : 1) * (p(b) - p(a) || marg(b.cut) - marg(a.cut)); });
+    if (!(spec.teams || []).length) T = T.slice(0, Math.min(spec.top_n || 10, 30));
+    return { verdict: "The <b>" + esc(nm(T[0].t)) + "</b> " + (spec.direction === "bottom" ? "have the worst record " : (spec.teams || []).length ? "have been better " : "have the best record ") + (w.days ? esc(w.say) : "over the last " + w.n + " games") + ", " + rec(T[0].cut) + ".",
+      html: table(["Team", "Record", "Margin", "Season"], T.map(function (x) { return [tl(x.t), rec(x.cut), sgn(marg(x.cut)), rec(x.all)]; })) + '<p class="ask-sub">Margin is points per game. Ties in record go to the better margin.</p>', source: "standings.html", follow: [other] };
+  };
+  function lcUp(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
   function ordinal(n) { var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
   function barFollow(man, spec) {

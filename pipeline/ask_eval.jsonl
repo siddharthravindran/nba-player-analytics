@@ -58,7 +58,7 @@
 {"id": "F02", "group": "F", "question": "whose three point shooting fell off the most this year", "conv": null, "expect": [{"chart": ["player_season_change"], "stat": ["FG3_PCT"], "direction": "bottom", "volume": "FG3A"}]}
 {"id": "F03", "group": "F", "question": "biggest usage increases between 2024-25 and 2025-26", "conv": null, "expect": [{"chart": ["player_season_change"], "stat": ["USG_PCT"], "season_from": "2024-25", "season": "2025-26"}]}
 {"id": "F04", "group": "F", "question": "most improved defenders by DBPM", "conv": null, "expect": [{"chart": ["player_season_change"], "stat": ["BBR_DBPM"], "season_from": "2025-26", "season": "2026-27"}]}
-{"id": "F05", "group": "F", "question": "who's heating up this month", "conv": null, "expect": [{"chart": ["none"]}]}
+{"id": "F05", "group": "F", "question": "who's heating up this month", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent"}, {"chart": ["none"]}]}
 {"id": "F06", "group": "F", "question": "Cooper Flagg points by month", "conv": null, "expect": [{"chart": ["none"]}, {"chart": ["player_trend_seasons"], "players": ["Cooper Flagg"], "stat": ["PTS"]}]}
 {"id": "F07", "group": "F", "question": "Biggest drop in minutes from last season", "conv": null, "expect": [{"chart": ["player_season_change"], "stat": ["MIN"], "direction": "bottom"}]}
 {"id": "F08", "group": "F", "question": "who improved their free throw shooting the most since 2020-21", "conv": null, "expect": [{"chart": ["player_season_change"], "stat": ["FT_PCT"], "season_from": "2020-21", "season": "2026-27", "volume": "FTA"}]}
@@ -188,6 +188,18 @@
 {"id": "M38", "group": "M", "question": "what pick was Jalen Brunson", "conv": null, "expect": [{"chart": ["fact"], "fact": "bio", "players": ["Jalen Brunson"]}]}
 {"id": "P01", "group": "P", "question": "where does Flagg rank in steals", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["STL"], "players": ["Cooper Flagg"], "note": "the rank on his page"}]}
 {"id": "P02", "group": "P", "question": "what is Wemby best at", "conv": null, "expect": [{"chart": ["fact"], "fact": "players", "players": ["Victor Wembanyama"], "note": "compare with the four boxes on his page"}]}
+{"id": "R01", "group": "R", "question": "how have the raptors done recently", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "teams": ["TOR"], "last_n": 10}]}
+{"id": "R02", "group": "R", "question": "lakers last 5 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "teams": ["LAL"], "last_n": 5}]}
+{"id": "R03", "group": "R", "question": "Curry's stats over the last 5 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "players": ["Stephen Curry"], "last_n": 5}]}
+{"id": "R04", "group": "R", "question": "who's leading the league in scoring over the last 10 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "stat": ["PTS"], "last_n": 10}]}
+{"id": "R05", "group": "R", "question": "best team this week", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "last_days": 7}]}
+{"id": "R06", "group": "R", "question": "Luka three point percentage last 10 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "players": ["Luka Dončić"], "stat": ["FG3_PCT"], "last_n": 10}]}
+{"id": "R07", "group": "R", "question": "which player is the hottest right now", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "note": "leaders in a stat over a recent stretch"}, {"chart": ["clarify"]}]}
+{"id": "R08", "group": "R", "question": "longest win streak right now", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent"}, {"chart": ["none"]}]}
+{"id": "R09", "group": "R", "question": "warriors record since december 1", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "teams": ["GSW"], "note": "last_days reaches Dec 1"}]}
+{"id": "R10", "group": "R", "question": "who's leading the knicks in assists lately", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "teams": ["NYK"], "stat": ["AST"]}]}
+{"id": "R11", "group": "R", "question": "how did cade play in his last 3 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "players": ["Cade Cunningham"], "last_n": 3}]}
+{"id": "R12", "group": "R", "question": "celtics net rating last 10 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "teams": ["BOS"], "note": "margin per game, labeled a stand-in"}, {"chart": ["none"]}]}
 {"id": "P03", "group": "P", "question": "Curry's catch and shoot percentage", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["CATCH_SHOOT_FG3_PCT", "CATCH_SHOOT_FG_PCT"], "players": ["Stephen Curry"], "note": "the rank on his page"}]}
 {"id": "P04", "group": "P", "question": "who has the most hockey assists", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["SECONDARY_AST"], "direction": "top"}]}
 {"id": "P05", "group": "P", "question": "best corner three shooters", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["Corner_3_FG_PCT"], "volume": "Corner_3_FGA"}]}

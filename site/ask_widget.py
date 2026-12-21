@@ -43,7 +43,7 @@ def suggestions(path, text, team_names):
     if name in team_names:
         t = team_names[name]
         return [f"Will the {t} make the playoffs?", f"Who's the {t}' best player?" if t.endswith("s") else f"Who's {t}'s best player?",
-                f"Who's injured on the {t}?", f"Best contract on the {t}"]
+                f"Who's injured on the {t}?", f"How have the {t} done lately?"]
     if parent == "skills":
         skill = title.split(" · ")[0].strip() or "this"
         return [f"Who's the best at {skill.lower()}?", f"Best guards at {skill.lower()}",
@@ -277,6 +277,8 @@ def example_spec(q, path, team_names, who=None, rival=None, skill_col=None):
             return {"fact": "standings", "teams": [code]}
         if "best player" in q:
             return {"fact": "players", "teams": [code], "top_n": 5}
+        if q.endswith("done lately?"):
+            return {"fact": "recent", "teams": [code], "last_n": 10}
         if "injured" in q:
             return {"fact": "injuries", "teams": [code]}
         if "contract" in q:
@@ -296,7 +298,7 @@ def example_spec(q, path, team_names, who=None, rival=None, skill_col=None):
 def _full(spec):
     out = {"chart": "fact", "stat": None, "stat_y": None, "season": None, "season_from": None, "season_type": "Regular Season",
            "players": [], "teams": [], "positions": [], "filters": [], "top_n": 10, "direction": "top", "fact": None, "award": None,
-           "options": [], "reason": None, "title": "", "explanation": "", "substitute": False}
+           "options": [], "reason": None, "title": "", "explanation": "", "substitute": False, "last_n": None, "last_days": None}
     out.update(spec)
     if out["chart"] != "fact":
         out["fact"] = None

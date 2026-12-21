@@ -2348,15 +2348,25 @@ def load_past_overrides(path=OVERRIDES_FILE):
     return dict(runpy.run_path(str(path)).get("PAST", {}))
 
 
+# kept from NBA.com's player game log each build: the official line of every game (Ask's "last N games" reads it too)
+LOG_COLS = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ABBREVIATION", "GAME_ID", "GAME_DATE", "MATCHUP", "WL", "MIN", "PTS", "REB", "AST", "STL",
+            "BLK", "TOV", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA"]
+
+
+def player_log(season):
+    """NBA.com's game log, read fresh: every player's line in every game this season (LOG_COLS), saved to the cache."""
+    from nba_viz_utils import cached_fetch                      # (it also sets the headers NBA.com wants)
+    from nba_api.stats.endpoints import PlayerGameLogs
+    return cached_fetch(f"player_games_{season}_regular",
+                        lambda: PlayerGameLogs(season_nullable=season, season_type_nullable="Regular Season", league_id_nullable="00",
+                                               timeout=60).get_data_frames()[0][LOG_COLS], force_refresh=True)
+
+
 def _last_played(season, since):
     """{player (norm_name): the date of his last game} for games on or after `since`, from the league's game logs, read fresh.
     Empty if they can't be read: then the estimates just count down."""
     try:
-        from nba_viz_utils import cached_fetch                  # (it also sets the headers NBA.com wants)
-        from nba_api.stats.endpoints import PlayerGameLogs
-        g = cached_fetch(f"player_games_{season}_regular",
-                         lambda: PlayerGameLogs(season_nullable=season, season_type_nullable="Regular Season", league_id_nullable="00",
-                                                timeout=60).get_data_frames()[0][["PLAYER_NAME", "GAME_DATE", "MIN"]], force_refresh=True)
+        g = player_log(season)
         g = g[g["MIN"] > 0].assign(DATE=lambda x: pd.to_datetime(x["GAME_DATE"]).dt.normalize())
         g = g[g["DATE"] >= pd.Timestamp(since)]
         return g.groupby(g["PLAYER_NAME"].map(norm_name))["DATE"].max().to_dict()

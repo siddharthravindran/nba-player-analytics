@@ -3404,7 +3404,17 @@ def _lately():
     _LATELY = {}
     try:
         import player_games as PG
+        import ask_data
         x = PG.build(SEASON)
+        log = ask_data._log()                    # the official box score over the play-by-play's, which loses some assists (Jokić, teammates who share a name)
+        if log is not None:
+            on = ["GAME_ID", "PLAYER_ID"]
+            box = [c for c in PG.COLS if c in log.columns]
+            x = x.assign(GAME_ID=x["GAME_ID"].astype(str), PLAYER_ID=x["PLAYER_ID"].astype("int64"))
+            off = log.assign(PLAYER_ID=log["PLAYER_ID"].astype("int64")).drop_duplicates(on).set_index(on)[box].astype(float)
+            x = x.set_index(on)
+            x.update(off)
+            x = x.reset_index()
         df = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
         full = df[df["SEASON"] == SEASON].assign(PLAYER_ID=lambda z: pd.to_numeric(z["PLAYER_ID"], errors="coerce")).dropna(subset=["PLAYER_ID"]).drop_duplicates("PLAYER_ID", keep="last").set_index("PLAYER_ID")["PLAYER_NAME"]
     except Exception as ex:

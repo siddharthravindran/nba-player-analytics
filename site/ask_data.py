@@ -17,6 +17,7 @@ do last night"). The answer is filled in from these rows by code, so a number ca
     ask/f/contracts.json    every contract the Contracts page shows: salary now, through, worth and value
     ask/f/awards.json       today's chance in every award race, ranked, as on the award pages
     ask/f/standings.json    record, projected wins, 80% range, playoff and title chances
+    ask/f/recent.json       every finished game this season and each player's line in it, for "the last N games"
     ask/f/games.json        the latest night's games: final score and every player's line
     ask/f/deserving.json    each race's "deserves it" ranking (earned on the court), beside awards.json's voter odds
     ask/f/stories.json      the last month's game stories: favored, lowest point, swing, runs, leads, biggest plays, page
@@ -231,12 +232,70 @@ def _standings(d):
     return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in st[cols].to_dict("records")]
 
 
+def _log():
+    """Every player's official line in every standings game this season (NBA.com's game log, saved each build by
+    awards._last_played), or None if it isn't there or is an old copy without the box score."""
+    import awards as A
+    from nba_viz_utils import CACHE_DIR
+    import build_awards as B
+    f = Path(CACHE_DIR) / f"player_games_{B.SEASON}_regular.parquet"
+    log = pd.read_parquet(f) if f.exists() else pd.DataFrame()
+    results = ROOT / "data" / "player_games.parquet"      # the play-by-play table knows the latest night
+    newest = pd.read_parquet(results, columns=["DATE"])["DATE"].max() if results.exists() else None
+    if not set(A.LOG_COLS) <= set(log.columns) or (newest is not None and pd.to_datetime(log["GAME_DATE"]).max() < newest):
+        try:
+            log = A.player_log(B.SEASON)
+        except Exception as ex:
+            print(f"⚠️ Ask: player game log not read ({type(ex).__name__}: {ex})")
+    if not set(A.LOG_COLS) <= set(log.columns):
+        return None
+    log = log[log["MIN"] > 0].copy()
+    log["GAME_ID"], log["DATE"] = log["GAME_ID"].astype(str), pd.to_datetime(log["GAME_DATE"]).dt.normalize()
+    return log.sort_values(["DATE", "GAME_ID"])
+
+
+# Ask's "last N games": the stats it can average over a stretch, and how each is read
+RECENT_BOX = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA"]
+
+
+def _recent(cur, pages):
+    """Every finished standings game and each player's line in it, so Ask can add up any stretch of games in the browser.
+
+    games: [date, home, away, home points, away points, 1 if it has a page here] in date order; players: {name: {pos, g: [[index into games,
+    team, *RECENT_BOX], ...]}} in date order. Only games in both the standings' results and the player log."""
+    from team_projection import load_games
+    import build_awards as B
+    log = _log()
+    if log is None:
+        return None
+    g = load_games(B.SEASON).sort_values(["DATE", "GAME_ID"])
+    g["GAME_ID"] = g["GAME_ID"].astype(str)
+    logged = set(log["GAME_ID"])
+    g = g[g["GAME_ID"].isin(logged)].reset_index(drop=True)
+    at = dict(zip(g["GAME_ID"], g.index))
+    games = [[f"{r.DATE:%Y-%m-%d}", r.HOME, r.AWAY, int(r.HOME_PTS), int(r.AWAY_PTS),
+              int((pages / f"{r.DATE:%Y-%m-%d}-{r.AWAY.lower()}-{r.HOME.lower()}.html").exists())] for r in g.itertuples()]
+    who = cur[cur["SEASON_TYPE"] == "Regular Season"].assign(PID=lambda x: x["PLAYER_ID"].astype(str)).drop_duplicates("PID").set_index("PID")
+    pos = positions(who.reset_index())
+    pos = dict(zip(who.index, pos))
+    names = who["PLAYER_NAME"].to_dict()
+    players = {}
+    for pid, p in log[log["GAME_ID"].isin(at)].groupby(log["PLAYER_ID"].astype(str)):
+        rows = [[at[r.GAME_ID], r.TEAM_ABBREVIATION] + [int(round(getattr(r, c))) for c in RECENT_BOX] for r in p.itertuples()]
+        players[names.get(pid, p["PLAYER_NAME"].iloc[-1])] = {"pos": pos.get(pid), "g": rows}
+    return {"box": RECENT_BOX, "games": games, "players": players}
+
+
 def _games():
     """The latest night in the per-game table: each game's score and every player's line."""
     f = ROOT / "data" / "player_games.parquet"
     if not f.exists():
         return None, []
     pg = pd.read_parquet(f)
+    log = _log()                                     # the official lines: play-by-play text loses some assists ("Jokic" for Jokić)
+    if log is not None:
+        pg = pg[~pg["GAME_ID"].astype(str).isin(set(log["GAME_ID"]))]
+        pg = pd.concat([pg, log.rename(columns={"TEAM_ABBREVIATION": "TEAM", "PLAYER_NAME": "NAME"})], ignore_index=True)
     day = pg["DATE"].max()
     pg = pg[pg["DATE"] == day]
     box = ["PTS", "REB", "AST", "STL", "BLK", "TOV", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA"]
@@ -506,6 +565,13 @@ def build(d, master, out, B=None):
     _dump(out / "f" / "awards.json", {"date": award_day, "races": awards})
     _dump(out / "f" / "standings.json", standings)
     _dump(out / "f" / "games.json", {"date": game_day, "games": games})
+    try:
+        recent = _recent(cur, out.parent / "games")
+    except Exception as ex:
+        recent = None
+        print(f"⚠️ Ask: last-N-games data not refreshed ({type(ex).__name__}: {ex})")
+    if recent:
+        _dump(out / "f" / "recent.json", recent)
     deserving = _deserving(d)
     _dump(out / "f" / "deserving.json", deserving)
     stories = _stories(B)

@@ -12,7 +12,7 @@ check set. Checks (all optional):
     season, season_from, season_type
     players      exact list (accent-folded); players_has: must include these
     teams        exact list of team abbreviations; award: the race name
-    top_n, direction
+    top_n, direction, last_n, last_days
     floor        true = rotation players only (the page does it; a spec that adds its own GP or MIN filter fails)
     volume       enough attempts in this column: the page's own minimum, or a filter where the page has none
     filter       [column, op, value] that must be present exactly
@@ -30,6 +30,7 @@ NOW, LAST = "2026-27", "2025-26"
 BAR, SCAT, TREND, CHG = "player_bar", "player_scatter", "player_trend_seasons", "player_season_change"
 TBAR, TSCAT = "team_bar", "team_scatter"
 NONE = {"chart": ["none"]}
+RECENT = {"chart": ["fact"], "fact": "recent"}
 
 
 def q(id, question, *expect, conv=None):
@@ -104,7 +105,7 @@ ITEMS = [
     q("F02", "whose three point shooting fell off the most this year", {"chart": [CHG], "stat": ["FG3_PCT"], "direction": "bottom", "volume": "FG3A"}),
     q("F03", "biggest usage increases between 2024-25 and 2025-26", {"chart": [CHG], "stat": ["USG_PCT"], "season_from": "2024-25", "season": LAST}),
     q("F04", "most improved defenders by DBPM", {"chart": [CHG], "stat": ["BBR_DBPM"], "season_from": LAST, "season": NOW}),
-    q("F05", "who's heating up this month", NONE),
+    q("F05", "who's heating up this month", RECENT, NONE),
     q("F06", "Cooper Flagg points by month", NONE, {"chart": [TREND], "players": ["Cooper Flagg"], "stat": ["PTS"]}),
     q("F07", "Biggest drop in minutes from last season", {"chart": [CHG], "stat": ["MIN"], "direction": "bottom"}),
     q("F08", "who improved their free throw shooting the most since 2020-21", {"chart": [CHG], "stat": ["FT_PCT"], "season_from": "2020-21", "season": NOW, "volume": "FTA"}),
@@ -249,6 +250,19 @@ ITEMS = [
     # P. The player pages' All stats tab: one player's rank, its names for stats, and players short of the minimums
     q("P01", "where does Flagg rank in steals", {"chart": [BAR], "stat": ["STL"], "players": ["Cooper Flagg"], "note": "the rank on his page"}),
     q("P02", "what is Wemby best at", {"chart": ["fact"], "fact": "players", "players": ["Victor Wembanyama"], "note": "compare with the four boxes on his page"}),
+    # R. Recent stretches (fact "recent")
+    q("R01", "how have the raptors done recently", {**RECENT, "teams": ["TOR"], "last_n": 10}),
+    q("R02", "lakers last 5 games", {**RECENT, "teams": ["LAL"], "last_n": 5}),
+    q("R03", "Curry's stats over the last 5 games", {**RECENT, "players": ["Stephen Curry"], "last_n": 5}),
+    q("R04", "who's leading the league in scoring over the last 10 games", {**RECENT, "stat": ["PTS"], "last_n": 10}),
+    q("R05", "best team this week", {**RECENT, "last_days": 7}),
+    q("R06", "Luka three point percentage last 10 games", {**RECENT, "players": ["Luka Dončić"], "stat": ["FG3_PCT"], "last_n": 10}),
+    q("R07", "which player is the hottest right now", {**RECENT, "note": "leaders in a stat over a recent stretch"}, {"chart": ["clarify"]}),
+    q("R08", "longest win streak right now", {**RECENT}, NONE),
+    q("R09", "warriors record since december 1", {**RECENT, "teams": ["GSW"], "note": "last_days reaches Dec 1"}),
+    q("R10", "who's leading the knicks in assists lately", {**RECENT, "teams": ["NYK"], "stat": ["AST"]}),
+    q("R11", "how did cade play in his last 3 games", {**RECENT, "players": ["Cade Cunningham"], "last_n": 3}),
+    q("R12", "celtics net rating last 10 games", {**RECENT, "teams": ["BOS"], "note": "margin per game, labeled a stand-in"}, NONE),
     q("P03", "Curry's catch and shoot percentage", {"chart": [BAR], "stat": ["CATCH_SHOOT_FG3_PCT", "CATCH_SHOOT_FG_PCT"], "players": ["Stephen Curry"], "note": "the rank on his page"}),
     q("P04", "who has the most hockey assists", {"chart": [BAR], "stat": ["SECONDARY_AST"], "direction": "top"}),
     q("P05", "best corner three shooters", {"chart": [BAR], "stat": ["Corner_3_FG_PCT"], "volume": "Corner_3_FGA"}),

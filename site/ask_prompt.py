@@ -35,6 +35,7 @@ FACTS = {
     "standings": "record, projected wins, playoff and title chances for every team",
     "games": "box scores (final score, top scorers) from the latest night of games: for \"who won\", \"what was the score\", \"how many did X score last night\"",
     "stories": "the last 30 days of game stories: biggest swings, comebacks, the play that won it, each with a link to the game page: for \"what happened in the X game\", \"how did X win\", \"the biggest play\"",
+    "recent": "any recent stretch THIS SEASON, regular season: a team's record, scoring and results; a player's averages against his season; the league's or a team's leaders in one stat; or every team ranked by record",
     "injuries": "who is out and for how long, with the injury",
     "past_awards": "past winners and vote shares: MVP, DPOY, MIP, Clutch (2023-24 on), Coach of the Year (not ROY or Sixth Man)",
 }
@@ -62,6 +63,8 @@ SCHEMA = {
         "direction": {"type": "string", "enum": ["top", "bottom", "both"]},
         "fact": {"anyOf": [{"type": "string", "enum": list(FACTS)}, {"type": "null"}]},     # the API rejects enum on a type list
         "award": _NULL_STR,
+        "last_n": {"type": ["integer", "null"]},
+        "last_days": {"type": ["integer", "null"]},
         "options": {"type": "array", "items": {"type": "string"}},
         "reason": {"anyOf": [{"type": "string", "enum": ["refused", "no_data"]}, {"type": "null"}]},
         "title": {"type": "string"},
@@ -69,7 +72,7 @@ SCHEMA = {
         "substitute": {"type": "boolean"},
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
-                 "filters", "top_n", "direction", "fact", "award", "options", "reason", "title", "explanation", "substitute"],
+                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "options", "reason", "title", "explanation", "substitute"],
     "additionalProperties": False,
 }
 
@@ -115,6 +118,15 @@ Choosing well:
 - A bare player name ("joel embiid"), "how good is X", "how's X doing", "what kind of player is X", or "how good
   is X defensively/offensively": fact players for him (his card shows rank, offense and defense ratings, his box
   line, his strongest skills and injury status). Use bio only for size, age, draft, college, country or his team.
+- RECENT GAMES. "Lately", "recently", "last 5 games", "this week", "this month", "since Dec 1", "hot right now", "winning streak":
+  fact recent. Set `last_n` (games) or `last_days` (days, counting back from the games-through date), never both;
+  "lately"/"recently" with no number is last_n 10, "this week" is last_days 7. Named players go in `players`, teams in
+  `teams`. Set `stat` only for leaders in one stat ("top scorers over the last 10 games", "who's leading the Lakers in
+  assists lately") or one player's stat ("Curry's three-point percentage the last 5 games"); leave it null for how a team
+  or player has been doing. `stat` is one of PTS, REB, AST, STL, BLK, TOV, MIN, FG3M, FG3A, FGA, FTA, FG_PCT, FG3_PCT,
+  FT_PCT, EFG_PCT, TS_PCT. No team, player or stat = every team ranked by record. It has no team shooting or ratings and
+  no head-to-head, home/away or past-season stretches: for those use none/no_data or a clearly labeled substitute.
+  "What happened last night" is still games or stories. `last_n` and `last_days` are null for everything else.
 - "Most clutch" / "clutch player": fact deserving, award "Clutch Player of the Year" (who has earned it); add
   awards only if they ask who will win it.
 - SUBSTITUTES. When the exact thing isn't in the data but a close, genuinely useful version is (team shot zones
