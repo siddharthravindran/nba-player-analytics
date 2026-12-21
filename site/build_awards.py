@@ -5877,6 +5877,8 @@ def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
     if ASK_TAB[0]:
         import ask_widget
+        if not ask_widget.CODES:
+            ask_widget.CODES.update({team_file(t): t for t in _ALL_TEAMS})
         text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS})
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "players-2yr.html": "m-players", "players-3yr.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",

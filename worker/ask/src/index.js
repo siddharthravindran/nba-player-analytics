@@ -54,9 +54,26 @@ export default {
       if (!allowed) return new Response(null, { status: 204 });
       let b = {};
       try { b = JSON.parse(await request.text()); } catch { return new Response(null, { status: 204 }); }
-      if (b.type === "open" || b.type === "source") {
+      if (b.type === "open" || b.type === "source" || b.type === "shown") {
         const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
-        ctx.waitUntil(budget.fetch("https://budget/event", { method: "POST", body: JSON.stringify({ day: pacificDay(), type: b.type, ...who(b) }) }));
+        ctx.waitUntil(budget.fetch("https://budget/event", { method: "POST", body: JSON.stringify({ day: pacificDay(), type: b.type, ...who(b), ms: +b.ms }) }));
+      }
+      return new Response(null, { status: 204, headers: cors });
+    }
+    // answers drawn in the browser with no Claude call (example taps, follow-up buttons, bare names) and browser
+    // timeouts: logged free, so the question counts and the build list stay whole. Costs nothing; touches no limit.
+    if (request.method === "POST" && url.pathname.endsWith("/local")) {
+      if (!allowed) return new Response(null, { status: 204 });
+      let b = {};
+      try { b = JSON.parse(await request.text()); } catch { return new Response(null, { status: 204 }); }
+      const question = String(b.question || "").trim().slice(0, MAX_CHARS);
+      if (question) {
+        const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
+        const timeout = b.verdict === "timeout";
+        const spec = timeout || !b.spec || typeof b.spec !== "object" ? null : b.spec;
+        ctx.waitUntil(budget.fetch("https://budget/settle", { method: "POST", body: JSON.stringify({ id: -1, day: pacificDay(), cost: 0, question,
+          spec: spec && { chart: String(spec.chart || "").slice(0, 30), fact: spec.fact || null, stat: spec.stat || null, players: (spec.players || []).slice(0, 4).map(String), teams: (spec.teams || []).slice(0, 4).map(String) },
+          verdict: timeout ? "timeout" : "local", who: who(b), path: timeout ? "timeout" : "fast", ms: { client: Number.isFinite(+b.ms) ? Math.round(+b.ms) : null } }) }));
       }
       return new Response(null, { status: 204, headers: cors });
     }
@@ -99,7 +116,7 @@ export default {
       if (c.hit && !c.ok) return rateReply(c);
       if (c.hit) {
         const data = await load(env);
-        ctx.waitUntil(call("settle", { id: -1, day, cost: 0, who: who(body), question, spec: c.spec, verdict: "cached" }));
+        ctx.waitUntil(call("settle", { id: -1, day, cost: 0, who: who(body), question, spec: c.spec, verdict: "cached", path: "cached" }));
         return reply(200, { spec: c.spec, describe: describe(c.spec, data.manifest), cached: true, through: data.manifest.through });
       }
     }
@@ -114,31 +131,40 @@ export default {
     }
 
     let spent = 0;
+    const t0 = Date.now(), ms = {};
     const settle = (logged) =>
       ctx.waitUntil(budget.fetch("https://budget/settle", {
-        method: "POST", body: JSON.stringify({ id: reserve.id, day, cost: spent, who: who(body), ...logged }),
+        method: "POST", body: JSON.stringify({ id: reserve.id, day, cost: spent, who: who(body), path: "model", ms: { ...ms, total: Date.now() - t0 }, ...logged }),
       }));
+    let first = null;      // the main call, started alongside the topic check
 
     try {
       const data = await load(env);
+      ms.load = Date.now() - t0;
       const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
 
-      // 1. a cheap check that this is an NBA question at all (saves the big call on spam and jailbreaks)
+      // 1 and 2 side by side (Muse, Dec 20): the cheap NBA-or-not check and the main call start together, but nothing
+      // is answered until the check passes, so a fast main call can never beat a refusal. An off-topic question
+      // now also pays for the main call; logged in its cost.
+      const userTurn = context(data.manifest, body) + `\n\nRequest: ${question}`;
+      let messages = [{ role: "user", content: userTurn }];
+      first = plan(client, env, data.prompt, messages).then((r) => { ms.plan = Date.now() - t0; return r; }, (e) => ({ error: e, cost: 0 }));
       const topic = await topicCheck(client, env, question, body.previous);
+      ms.topic = Date.now() - t0;
       spent += topic.cost;
       if (!topic.nba) {
         const spec = { chart: "none", reason: "refused", explanation: "I only answer questions about NBA players, teams and games, from this site's numbers.",
           suggestions: ["Who's winning MVP?", "Best three-point shooters this season"] };
-        settle({ question, spec, verdict: "off-topic" });
+        ctx.waitUntil(first.then((r) => { spent += r.cost || 0; settle({ question, spec, verdict: "off-topic" }); }));
         return reply(200, { spec, through: data.manifest.through });
       }
 
       // 2. the spec, then the check; one repair with the error if the check fails
-      const userTurn = context(data.manifest, body) + `\n\nRequest: ${question}`;
-      let messages = [{ role: "user", content: userTurn }];
       let spec, err, repaired = false;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const r = await plan(client, env, data.prompt, messages);
+        const r = attempt === 0 ? await first : await plan(client, env, data.prompt, messages);
+        if (attempt === 0) first = null;
+        if (r.error) throw r.error;
         spent += r.cost;
         if (r.refused) {
           spec = { chart: "none", reason: "refused", explanation: "I can't help with that one. Ask me about NBA players, teams or games." };
@@ -160,6 +186,7 @@ export default {
       if (cacheable && spec.chart !== "clarify") ctx.waitUntil(call("remember", { day, q, spec }));
       return reply(200, { spec, describe: describe(spec, data.manifest), repaired, through: data.manifest.through });
     } catch (e) {
+      if (first) { const r = await first; spent += r.cost || 0; }     // a topic-check failure: count the main call's cost too
       settle({ question, spec: null, verdict: `error: ${e && e.name}${e && e.status ? " " + e.status : ""}: ${String((e && e.message) || "").replace(/sk-ant-[\w-]+/g, "[key]").slice(0, 300)}` });
       return reply(502, { error: "upstream", text: "Ask couldn't be reached. Try again in a minute." });
     }
@@ -261,7 +288,7 @@ function who(b) {
   return {
     anon: ID.test(b.anon_id || "") ? b.anon_id : null,
     session: ID.test(b.session_id || "") ? b.session_id : null,
-    entry: ["example", "typed", "follow", "clarify"].includes(b.entry) ? b.entry : null,
+    entry: ["example", "typed", "follow", "clarify", "name"].includes(b.entry) ? b.entry : null,
     page: typeof b.page === "string" ? b.page.slice(0, 80) : null,
     self: b.self === true,
   };

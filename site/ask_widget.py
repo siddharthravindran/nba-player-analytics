@@ -9,6 +9,7 @@ Off until Ask is live (build_awards.ASK_TAB, or NBN_ASK_TAB=1 for a preview). Un
 On phones the panel opens as a sheet across the bottom of the screen. It remembers whether you left it open.
 """
 import html
+import json
 import re
 
 ENDPOINT = "https://api.nothingbutnumbers.net/api/ask"   # the Cloudflare Worker, on its own subdomain
@@ -111,6 +112,7 @@ CSS = """
 .ask-msg.you{align-self:flex-end;background:linear-gradient(135deg,#2B4C86,#3B3A7A);border-bottom-right-radius:4px}
 .ask-msg.bot{align-self:flex-start;background:#1A1D24;border:1px solid #2A2E37;border-bottom-left-radius:4px}
 .ask-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#7C828D;animation:askb 1s infinite}
+.ask-slow{color:#9AA0AB;font-size:13px;margin-left:4px}
 .ask-dots span:nth-child(2){animation-delay:.15s}.ask-dots span:nth-child(3){animation-delay:.3s}
 @keyframes askb{0%,80%,100%{opacity:.3;transform:none}40%{opacity:1;transform:translateY(-3px)}}
 #ask-form{display:flex;align-items:flex-end;gap:8px;margin:0 12px 10px;padding:8px 8px 8px 14px;background:#0C0E12;border:1px solid #2A2E37;border-radius:14px}
@@ -146,42 +148,71 @@ JS = """
     if(tab.hasAttribute('data-live')) navigator.sendBeacon(tab.getAttribute('data-endpoint')+'/event', new Blob([b],{type:'text/plain'})); }catch(e){} }
   function grow(){ if(!q.offsetParent){ go.disabled=!q.value.trim(); return; } q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=busy||!q.value.trim(); }
   function set(open){ tab.classList.toggle('open',open); document.getElementById('ask-open').setAttribute('aria-expanded',open);
-    if(open){ grow(); if(!opened){ opened=true; beacon('open'); } } if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
+    if(open){ grow(); if(!opened){ opened=true; beacon('open'); if(tab.hasAttribute('data-live')) answer().then(function(){ window.NBNAsk.warm&&window.NBNAsk.warm(); }).catch(function(){}); } } if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
   document.getElementById('ask-open').onclick=function(){set(true);};
   document.getElementById('ask-min').onclick=function(){set(false);};
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&tab.classList.contains('open')) set(false); });
   q.addEventListener('input',grow);
   q.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); send('typed'); } });
   document.getElementById('ask-ex').onclick=function(){ body.classList.toggle('ex'); if(body.classList.contains('ex')) body.scrollTop=0; };
-  tab.querySelectorAll('.ask-chip').forEach(function(b){ b.onclick=function(){ q.value=b.getAttribute('data-q'); send('example'); }; });
+  var EX=[];
+  tab.querySelectorAll('.ask-chip').forEach(function(b){ var sp=null; try{ sp=JSON.parse(b.getAttribute('data-spec')||'null'); }catch(e){}
+    var t=b.getAttribute('data-q'); EX.push({q:t,spec:sp});
+    b.onclick=function(){ if(sp){ local(t,sp,'example'); return; } q.value=t; send('example'); }; });
   body.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a'); if(a&&body.contains(a)&&a.closest('.ans')) beacon('source',{href:a.getAttribute('href')}); });
   function say(text,cls){ var d=document.createElement('div'); d.className='ask-msg '+cls; d.textContent=text;
     body.appendChild(d); return d; }
   function show(d){ var top=d.offsetTop-body.offsetTop-8, fit=d.offsetHeight+16<=body.clientHeight;   // the chat scrolls, never the page
     body.scrollTop=Math.max(0, fit ? top+d.offsetHeight+16-body.clientHeight : top); }   // all of it if it fits (follow-up buttons too), else its top
+  // a button is a plain question (sent to the Worker) or carries its own spec (drawn here: instant, free, no Claude)
   function chips(d,list,entry,wrap){ if(!list||!list.length) return; var w=document.createElement('div'); w.className='ask-follow';
-    list.forEach(function(x){ var b=document.createElement('button'); b.type='button'; b.textContent=x;
-      b.onclick=function(){ q.value=wrap?wrap(x):x; send(entry); }; w.appendChild(b); }); d.appendChild(w); }
+    list.forEach(function(x){ var label=typeof x==='string'?x:x.q, spec=typeof x==='string'?null:x.spec;
+      var b=document.createElement('button'); b.type='button'; b.textContent=label;
+      b.onclick=function(){ if(spec){ local(label,spec,entry); return; } q.value=wrap?wrap(label):label; send(entry); }; w.appendChild(b); }); d.appendChild(w); }
   function answer(){ if(!loader) loader=new Promise(function(ok,no){ var s=document.createElement('script'); s.src='/ask/answer.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); return loader; }
+  var EP=tab.getAttribute('data-endpoint');
+  // the free log of an answer drawn here (fast path) or a timeout: fired after the answer shows, never in its way
+  function logLocal(t,spec,entry,ms,verdict){ try{ if(!tab.hasAttribute('data-live')) return;
+    var b=JSON.stringify({question:t,spec:spec,entry:entry,ms:ms,verdict:verdict||'local',anon_id:anon,session_id:sess,self:self,page:location.pathname});
+    navigator.sendBeacon(EP+'/local', new Blob([b],{type:'text/plain'})); }catch(e){} }
+  function start(t){ q.value=''; busy=true; grow(); body.classList.add('used'); body.classList.remove('ex'); say(t,'you');
+    var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; body.scrollTop=body.scrollHeight; return wait; }
+  function done(){ busy=false; grow(); }
+  function draw(wait,t,spec,through,choices){
+    return answer().then(function(){ return window.NBNAsk.render(spec,{through:through,question:t}); }).then(function(r){
+      wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
+      chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow');
+      prev={question:t,spec:spec}; show(wait); done(); });
+  }
+  function local(t,spec,entry,choices){
+    if(busy) return; var wait=start(t), t0=performance.now();
+    draw(wait,t,spec,null,choices).then(function(){ logLocal(t,spec,entry,Math.round(performance.now()-t0)); })
+      .catch(function(){ wait.textContent="Something went wrong drawing that. Try asking another way."; show(wait); done(); });
+  }
   function send(entry){
-    var t=q.value.trim(); if(!t||busy) return; q.value=''; busy=true; grow();
-    body.classList.add('used'); body.classList.remove('ex'); say(t,'you');
-    var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; body.scrollTop=body.scrollHeight;
-    var done=function(){ busy=false; grow(); };
-    if(!tab.hasAttribute('data-live')){ setTimeout(function(){ wait.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; show(wait); done(); },600); return; }
+    var t=q.value.trim(); if(!t||busy) return;
+    if(!tab.hasAttribute('data-live')){ var w0=start(t); setTimeout(function(){ w0.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; show(w0); done(); },600); return; }
+    // a bare player name is answered here: one match -> his card, several -> "which one?" (never picked silently)
+    if(entry==='typed'){ busy=true; answer().then(function(){ return window.NBNAsk.byName(t); }).catch(function(){ return null; }).then(function(m){
+      busy=false; if(m) local(t,m.spec,'name',m.choices); else model(t,entry); }); return; }
+    model(t,entry);
+  }
+  function model(t,entry){
+    var wait=start(t), t0=performance.now(), ctl=window.AbortController?new AbortController():null, over=false;
+    // never silent: a note at 3 seconds, and an honest stop at 12 with examples that answer instantly
+    var slow=setTimeout(function(){ if(wait.className==='ask-msg bot') wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span> <span class="ask-slow">Still working on it…</span>'; },3000);
+    var stop=setTimeout(function(){ over=true; if(ctl) ctl.abort(); clearTimeout(slow);
+      wait.textContent="That took too long, sorry. Try one of these:"; chips(wait,EX,'example'); show(wait); done();
+      logLocal(t,null,entry,Math.round(performance.now()-t0),'timeout'); },12000);
     answer();
-    fetch(tab.getAttribute('data-endpoint'),{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch(EP,{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl?ctl.signal:undefined,
       body:JSON.stringify({question:t,page:location.pathname,previous:prev,anon_id:anon,session_id:sess,entry:entry||'typed',self:self})})
       .then(function(r){return r.json();})
-      .then(function(a){
+      .then(function(a){ if(over) return; clearTimeout(slow); clearTimeout(stop);
         if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; show(wait); done(); return; }
-        return answer().then(function(){ return window.NBNAsk.render(a.spec,{through:a.through,question:t}); }).then(function(r){
-          wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
-          chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; });
-          chips(wait,r.follow,'follow');
-          prev={question:t,spec:a.spec}; show(wait); done(); });
+        return draw(wait,t,a.spec,a.through).then(function(){ beacon('shown',{ms:Math.round(performance.now()-t0),entry:entry||'typed',cached:!!a.cached}); });
       })
-      .catch(function(){ wait.textContent="Ask couldn't be reached. Try again in a minute."; show(wait); done(); });
+      .catch(function(){ if(over) return; clearTimeout(slow); clearTimeout(stop); wait.textContent="Ask couldn't be reached. Try again in a minute."; show(wait); done(); });
   }
   document.getElementById('ask-form').onsubmit=function(e){ e.preventDefault(); send('typed'); };
   grow();
@@ -193,14 +224,95 @@ ICONS = [("rank", "#"), ("odds", "%"), ("contract", "$"), ("salary", "$"), ("inj
          ("mvp", "★"), ("deserve", "★"), ("record", "%"), ("play", "▶"), ("game", "▶"), ("comeback", "▶"), ("last night", "▶")]
 
 
+CODES = {}      # team page file -> team code, set by build_awards.finish_page
+
+_POS = {"guards": ["PG", "SG"], "centers": ["C"], "point guards": ["PG"], "forwards": ["SF", "PF"]}
+_STATIC = {
+    "Who's winning MVP?": {"fact": "awards", "award": "MVP"},
+    "Who actually deserves MVP?": {"fact": "deserving", "award": "MVP"},
+    "Who's the Most Improved favorite?": {"fact": "awards", "award": "Most Improved"},
+    "Rookie of the Year odds": {"fact": "awards", "award": "Rookie of the Year"},
+    "Who's the favorite to win the title?": {"fact": "standings"},
+    "Who are the top 10 players right now?": {"fact": "players", "top_n": 10},
+    "Who's the best player right now?": {"fact": "players", "top_n": 10},
+    "Is Cooper Flagg a top-5 player?": {"fact": "players", "players": ["Cooper Flagg"]},
+    "Who's better, Luka or Giannis?": {"fact": "players", "players": ["Luka Dončić", "Giannis Antetokounmpo"]},
+    "Curry vs SGA this season": {"fact": "players", "players": ["Stephen Curry", "Shai Gilgeous-Alexander"]},
+    "Best rebounding point guards": {"chart": "player_bar", "stat": "REB", "positions": ["PG"], "filters": [{"column": "GP", "op": ">=", "value": 10}]},
+    "Best three-point shooters this season": {"chart": "player_bar", "stat": "FG3_PCT", "filters": [{"column": "GP", "op": ">=", "value": 10}, {"column": "FG3A", "op": ">=", "value": 4}]},
+    "Which centers shoot the most threes?": {"chart": "player_bar", "stat": "FG3A", "positions": ["C"], "filters": [{"column": "GP", "op": ">=", "value": 10}]},
+    "What's the best contract in the league?": {"fact": "contracts", "top_n": 10},
+    "Who has the best contract?": {"fact": "contracts", "top_n": 10},
+    "Worst contract in the NBA?": {"fact": "contracts", "direction": "bottom", "top_n": 10},
+    "Jaden Hardy salary": {"fact": "contracts", "players": ["Jaden Hardy"]},
+    "Aaron Gordon contract": {"fact": "contracts", "players": ["Aaron Gordon"]},
+    "Best net rating teams": {"chart": "team_bar", "stat": "NET_RATING"},
+    "Who has the best defense?": {"chart": "team_bar", "stat": "DEF_RATING"},
+    "Fastest pace teams": {"chart": "team_bar", "stat": "PACE"},
+    "Biggest comeback last night?": {"fact": "stories"},
+    "Who had the most points last night?": {"fact": "games"},
+    "Will the Warriors make the playoffs?": {"fact": "standings", "teams": ["GSW"]},
+    "What's the Sixers' projected record?": {"fact": "standings", "teams": ["PHI"]},
+    "Biggest scoring jumps from last season": {"chart": "player_season_change", "stat": "PTS", "filters": [{"column": "GP", "op": ">=", "value": 10}]},
+}
+
+
+def example_spec(q, path, team_names, who=None, rival=None, skill_col=None):
+    """The spec for an example question, when its intent is known; None sends it to Claude like a typed one.
+    Checked against the manifest by check_examples() before a build ships them."""
+    if q in _STATIC:
+        return dict(_STATIC[q])
+    if who:
+        if q.startswith("Where does "):
+            return {"fact": "players", "players": [who]}
+        if " vs " in q:
+            return {"fact": "players", "players": [who, rival]}
+        if q.startswith("Is ") and "contract" in q:
+            return {"fact": "contracts", "players": [who]}
+        if q.endswith("scoring by season"):
+            return {"chart": "player_trend_seasons", "stat": "PTS", "players": [who]}
+    code = CODES.get(path.name)
+    if code and path.name in team_names:
+        if "playoffs" in q:
+            return {"fact": "standings", "teams": [code]}
+        if "best player" in q:
+            return {"fact": "players", "teams": [code], "top_n": 5}
+        if "injured" in q:
+            return {"fact": "injuries", "teams": [code]}
+        if "contract" in q:
+            return {"fact": "contracts", "teams": [code], "top_n": 5}
+    if skill_col:
+        if q.startswith("Best guards"):
+            return {"chart": "player_bar", "stat": skill_col, "positions": ["PG", "SG"]}
+        if q.startswith("Which centers"):
+            return {"chart": "player_bar", "stat": skill_col, "positions": ["C"]}
+        if q.startswith("Who's the best at"):
+            return {"chart": "player_bar", "stat": skill_col}
+    if q == "Who's the best rim protector?":
+        return {"chart": "player_bar", "stat": "SKILL_RIM_PROTECTION"}
+    return None
+
+
+def _full(spec):
+    out = {"chart": "fact", "stat": None, "stat_y": None, "season": None, "season_from": None, "season_type": "Regular Season",
+           "players": [], "teams": [], "positions": [], "filters": [], "top_n": 10, "direction": "top", "fact": None, "award": None,
+           "options": [], "reason": None, "title": "", "explanation": "", "substitute": False}
+    out.update(spec)
+    if out["chart"] != "fact":
+        out["fact"] = None
+    return out
+
+
 def _icon(q):
     low = q.lower()
     return next((ic for k, ic in ICONS if k in low), "▮")
 
 
-def widget(questions, bottom=20, live=False, through=None):
-    chips = "".join(f'<button type="button" class="ask-chip" data-q="{html.escape(x)}"><span class="ic">{_icon(x)}</span>'
-                    f'<span>{html.escape(x)}</span><span class="ar">&#8594;</span></button>' for x in questions)
+def widget(questions, bottom=20, live=False, through=None, specs=None):
+    specs = specs or [None] * len(questions)
+    sp = lambda x: f' data-spec="{html.escape(json.dumps(_full(x), ensure_ascii=False))}"' if x else ""
+    chips = "".join(f'<button type="button" class="ask-chip" data-q="{html.escape(x)}"{sp(y)}><span class="ic">{_icon(x)}</span>'
+                    f'<span>{html.escape(x)}</span><span class="ar">&#8594;</span></button>' for x, y in zip(questions, specs))
     style = f' style="bottom:{bottom}px"' if bottom != 20 else ""
     bubble = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" aria-hidden="true">'
               '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>')
@@ -228,5 +340,15 @@ def add(path, text, team_names, live=False):
         return text
     bottom = 88 if path.name == "trade.html" else 20          # above the trade machine's sticky verdict bar
     m = re.search(r"games through ([A-Z][a-z]{2} \d{1,2})", text, re.I)    # the page's own date, so the two never disagree
-    block = f"<style>{CSS}</style>\n{widget(suggestions(path, text, team_names), bottom, live, m.group(1) if m else None)}\n<script>{JS}</script>\n"
+    qs = suggestions(path, text, team_names)
+    who = rival = skill_col = None
+    if path.parent.name == "players":
+        title = _title(text)
+        who = re.split(r" Stats(?:, Contract)? & Ratings", title)[0].strip()
+        who = who if who != title else None
+        rival = "Luka Dončić" if who and "Wembanyama" in who else "Victor Wembanyama"
+    if path.parent.name == "skills":
+        skill_col = "SKILL_" + path.stem.upper().replace("-", "_")
+    specs = [example_spec(x, path, team_names, who, rival, skill_col) for x in qs]
+    block = f"<style>{CSS}</style>\n{widget(qs, bottom, live, m.group(1) if m else None, specs)}\n<script>{JS}</script>\n"
     return text.replace("</body>", block + "</body>", 1)

@@ -22,6 +22,10 @@ export class Budget extends DurableObject {
         anon TEXT, session TEXT, entry TEXT, page TEXT, self INTEGER);
       CREATE TABLE IF NOT EXISTS events (at INTEGER, day TEXT, type TEXT, anon TEXT, session TEXT, page TEXT, self INTEGER);
       CREATE TABLE IF NOT EXISTS cache (day TEXT, q TEXT, spec TEXT, PRIMARY KEY (day, q));`);
+    // added Dec 20: path (fast = drawn in the browser, model, cached, timeout) and ms (timings) on the log, ms on events
+    for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"]]) {
+      try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* already there */ }
+    }
   }
 
   async fetch(request) {
@@ -84,22 +88,22 @@ export class Budget extends DurableObject {
     return { ok: true, id };
   }
 
-  settle({ id, day, cost, question, spec, verdict, who = {} }) {
+  settle({ id, day, cost, question, spec, verdict, who = {}, path = "model", ms = null }) {
     const p = this.sql.exec("SELECT day, cost FROM pending WHERE id = ?", id).toArray()[0];
     if (p) {
       this.sql.exec("UPDATE spend SET reserved = MAX(0, reserved - ?), spent = spent + ? WHERE day = ?", p.cost, cost, p.day);
       this.sql.exec("DELETE FROM pending WHERE id = ?", id);
     }
-    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self, path, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       Date.now(), day, outcome(spec, verdict), String(question || "").slice(0, 300), JSON.stringify(spec), verdict, cost,
-      who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0);
+      who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0, path, ms ? JSON.stringify(ms) : null);
     this.sql.exec("UPDATE log SET question = NULL, spec = NULL WHERE at < ?", Date.now() - 90 * 86400_000);
     return { ok: true };
   }
 
-  event({ day, type, anon, session, page, self }) {
-    this.sql.exec("INSERT INTO events (at, day, type, anon, session, page, self) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      Date.now(), day, type, anon || null, session || null, page || null, self ? 1 : 0);
+  event({ day, type, anon, session, page, self, entry, ms }) {
+    this.sql.exec("INSERT INTO events (at, day, type, anon, session, page, self, entry, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      Date.now(), day, type, anon || null, session || null, page || null, self ? 1 : 0, entry || null, Number.isFinite(ms) ? Math.round(ms) : null);
     this.sql.exec("DELETE FROM events WHERE at < ?", Date.now() - 400 * 86400_000);
     return { ok: true };
   }
@@ -129,14 +133,28 @@ export class Budget extends DurableObject {
       refused_share_pct: rate(out.refused || 0, all), failed_pct: rate(out.failed || 0, all),
       source_clicks: clicks, source_click_pct: rate(clicks, out.answered || 0),
       returners_7d: returners(7), returners_28d: returners(28),
+      questions_by_path: by("path"), timeouts: out.timeout || 0,
+      // second-question rate for sessions whose first question went to Claude, apart from instant ones
+      second_question_pct_model_first: (() => {
+        const firsts = this.sql.exec(`SELECT session, path FROM log l WHERE self = 0 AND at > ? AND session IS NOT NULL AND at = (SELECT MIN(at) FROM log l2 WHERE l2.session = l.session)`, since).toArray();
+        const m = firsts.filter((r) => r.path === "model").map((r) => r.session);
+        if (!m.length) return null;
+        const two = m.filter((s) => this.sql.exec("SELECT COUNT(*) n FROM log WHERE session = ?", s).one().n >= 2).length;
+        return rate(two, m.length);
+      })(),
+      shown_ms_model: (() => {
+        const v = this.sql.exec(`SELECT ms ${E} AND type = 'shown' AND ms IS NOT NULL ORDER BY ms`, since).toArray().map((r) => r.ms);
+        const q = (p) => (v.length ? v[Math.min(v.length - 1, Math.floor(p * v.length))] : null);
+        return { n: v.length, median: q(0.5), p95: q(0.95) };
+      })(),
     };
   }
 
   read(which, days) {
     const since = Date.now() - days * 86400_000;
     const rows = which
-      ? this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self FROM log WHERE outcome = ? AND at > ? ORDER BY at DESC", which, since)
-      : this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self FROM log WHERE at > ? ORDER BY at DESC", since);
+      ? this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self, path, ms FROM log WHERE outcome = ? AND at > ? ORDER BY at DESC", which, since)
+      : this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self, path, ms FROM log WHERE at > ? ORDER BY at DESC", since);
     return rows.toArray();
   }
 
@@ -154,6 +172,7 @@ export function outcome(spec, verdict) {
   if (verdict === "off-topic") return "refused";
   if (/^(invalid|error)/.test(verdict || "")) return "failed";
   if (verdict === "capped") return "capped";
+  if (verdict === "timeout") return "timeout";
   if (spec && spec.substitute && spec.chart !== "none" && spec.chart !== "clarify") return "substitute";
   if (!spec || spec.chart !== "none") return "answered";
   return spec.reason === "refused" ? "refused" : "unanswered";
