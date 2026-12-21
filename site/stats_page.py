@@ -35,7 +35,7 @@ def _unit(vol):
 
 def _what(label, fmt, vol, need):
     base = WHAT.get(label) or {"ppp": "Points per play", "n": "Per game", "n2": ""}.get(fmt, "")
-    return "; ".join(x for x in (base, f"{need:g}+ {_unit(vol)} a game" if vol else "") if x)
+    return "; ".join(x for x in (base, f"{need:g}+ {_unit(vol)} a game, {S.ENOUGH}+ in all" if vol else "") if x)
 
 
 def tables(master, B):
@@ -49,10 +49,30 @@ def tables(master, B):
                 continue
             order, n = ranks[label]
             order = order.sort_values(kind="stable")
-            rows = [(int(k), pid, S.FMT[fmt](m.at[pid, col]), round(float(m.at[pid, vol]), 1) if vol else None) for pid, k in order.items()]
+            total = S.total(m, vol) if vol else None
+            rows = [(int(k), pid, S.FMT[fmt](m.at[pid, col]), int(total[pid]) if vol else None) for pid, k in order.items()]
             got.append(dict(label=SHORT.get(label, label), slug=slug(label), what=_what(label, fmt, vol, need), unit=_unit(vol) if vol else "", rows=rows))
         out.append((group, note, got))
     return m, out
+
+
+# what else a fan might type for a stat in the search box
+THREES = ("Three-point %", "Threes made", "Corner threes", "Above-the-break threes", "Catch-and-shoot threes", "Pull-up threes",
+              "Open threes (defender 4+ feet away)", "Contested threes (defender within 4 feet)")
+WORDS = {"Points": "ppg scoring", "Rebounds": "rpg boards", "Assists": "apg", "Field goal %": "fg fg%", "Three-point %": "3p% 3pt% 3pt", "Free throw %": "ft ft%",
+         "Threes made": "3pm", "Minutes": "mpg", "True shooting": "ts ts%", "Effective field goal %": "efg efg%", "Steals": "spg", "Blocks": "bpg",
+         "Pick-and-roll, handling": "pnr", "Pick-and-roll, rolling": "pnr", "Isolation": "iso", "Usage: share of team plays he finishes": "usg",
+         "Net rating, on minus off": "plus minus on-off", "Points allowed per 100, on minus off": "on-off defensive rating"}
+
+
+def search_rows():
+    """The stats, for the menu's search box: [label, link, "stat", what else to match]."""
+    out = []
+    for _, _, stats in S.GROUPS:
+        for label, *_ in stats:
+            also = WORDS.get(label, "") + (" 3s 3-point 3-pointers three-pointers" if label in THREES else "")
+            out.append([SHORT.get(label, label), f"{FILE}#{slug(label)}", "stat"] + ([also.strip()] if also.strip() else []))
+    return out
 
 
 def build(d, B, master):
@@ -118,7 +138,7 @@ def build(d, B, master):
 <section id="stlist" hidden><a class="stback" href="{FILE}">← All stats</a><h2 id="stname" tabindex="-1"></h2><div class="sub" id="stwhat"></div>
 <div class="stf"><select id="stteam" aria-label="Team"><option value="">Every team</option>{teams}</select><span id="stpos" role="group" aria-label="Position"><button type="button" class="pill on" data-p="" aria-pressed="true">All</button><button type="button" class="pill" data-p="G" aria-pressed="false">Guards</button><button type="button" class="pill" data-p="F" aria-pressed="false">Forwards</button><button type="button" class="pill" data-p="C" aria-pressed="false">Centers</button></span></div>
 <div class="sub" id="stcount" aria-live="polite"></div><ol id="strows"></ol><button type="button" class="pill" id="stmore" hidden></button></section>
-<p class="sub" style="margin: 0; font-size: 12px">Ranked players average {S.MIN_MIN:g}+ minutes in at least half their team’s games. Percentages and points per play also need enough attempts, shown under each name, so a few lucky shots can’t top a list. Tied players share a rank.</p>
+<p class="sub" style="margin: 0; font-size: 12px">Ranked players average {S.MIN_MIN:g}+ minutes in at least half their team’s games. Percentages and points per play also need enough attempts, a game and in all, shown under each name, so a few lucky shots can’t top a list. Tied players share a rank.</p>
 <footer style="font-size: 12px; color: {B.DIM}; line-height: 1.6; border-top: 1px solid {B.LINE}; padding-top: 20px">
 Regular-season stats from NBA.com, including its tracking and play-type numbers. Games through {B.day(d['today'])}.</footer>
 </div></div>
@@ -130,7 +150,7 @@ Regular-season stats from NBA.com, including its tracking and play-type numbers.
 
 CSS = """
 .sttabs{display:flex;flex-wrap:wrap;gap:8px}.sttabs .pill,.stf .pill,#stmore{background:none;font:inherit;font-size:13px;cursor:pointer}.sttabs .pill.on,.stf .pill.on{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.10)}
-#sthubs{display:flex;flex-direction:column;gap:28px}#sthubs[hidden],#stlist[hidden],.stg[hidden]{display:none}.stg{display:flex;flex-direction:column;gap:12px;border:0;padding:0}
+#sthubs{display:flex;flex-direction:column;gap:28px}#sthubs[hidden],#stlist[hidden],#stmore[hidden],.stg[hidden]{display:none}.stg{display:flex;flex-direction:column;gap:12px;border:0;padding:0}
 .sthub{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
 .stc{border:1px solid #23262D;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px}.stc h3{margin:0;font-size:15px;font-weight:600}
 .stc ol,#strows{margin:6px 0;padding:0;list-style:none}.stc li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;font-size:14px;padding:5px 0}.sr{color:#7C828D}.sw{min-width:0}
@@ -156,7 +176,7 @@ SCRIPT = r"""<script>(function () {
     $("stname").textContent = s.label; $("stwhat").textContent = s.what;
     $("stcount").textContent = rows.length ? (t || pos ? rows.length + " of " + s.rows.length + " ranked players. The number is his league rank." : s.rows.length + " ranked players") : "No ranked player here fits that.";
     $("strows").innerHTML = (full ? rows : rows.slice(0, SHOW)).map(function (r) { var p = D.players[r[1]];
-      return '<li><span class="sr num">' + r[0] + '</span><span class="sw">' + (p[3] ? '<a class="plink" style="color:#EEF0F3" href="' + p[3] + '#all-stats">' + esc(p[0]) + "</a>" : esc(p[0])) + ' <span style="color:#7C828D;font-size:12px">' + esc(p[1]) + '</span></span><span class="sv">' + (r.length > 3 ? r[3].toFixed(1) + " " + esc(s.unit) : "") + '</span><span class="num sx">' + esc(r[2]) + "</span></li>"; }).join("");
+      return '<li><span class="sr num">' + r[0] + '</span><span class="sw">' + (p[3] ? '<a class="plink" style="color:#EEF0F3" href="' + p[3] + '#all-stats">' + esc(p[0]) + "</a>" : esc(p[0])) + ' <span style="color:#7C828D;font-size:12px">' + esc(p[1]) + '</span></span><span class="sv">' + (r.length > 3 ? r[3] + " " + esc(s.unit) : "") + '</span><span class="num sx">' + esc(r[2]) + "</span></li>"; }).join("");
     $("stmore").hidden = full || rows.length <= SHOW; $("stmore").textContent = "Show all " + rows.length;
   }
   function route() {

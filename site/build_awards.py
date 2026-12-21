@@ -5380,11 +5380,16 @@ def search_index(d):
     for k, who in PLAYER_EXTRA.items():
         names.setdefault(k, [accent_names(show(who["name"])), PLAYER_FILES[k], who["team"]])
     rows = list(names.values()) + [[team_name(t), team_file(t), "team"] for t in _ALL_TEAMS]
+    try:
+        import stats_page
+        rows += stats_page.search_rows()
+    except Exception as ex:
+        print(f"⚠️ stats left out of the search box ({type(ex).__name__}: {ex})")
     return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
 
 
-NAV_SEARCH = """<div class="navs" style="position: relative"><input id="navq" type="search" placeholder="Search players, teams" autocomplete="off"
-aria-label="Search players and teams" style="width: 190px; background: #14161B; border: 1px solid #23262D; border-radius: 8px; color: #EEF0F3;
+NAV_SEARCH = """<div class="navs" style="position: relative"><input id="navq" type="search" placeholder="Search players, stats" autocomplete="off"
+aria-label="Search players, teams and stats" style="width: 190px; background: #14161B; border: 1px solid #23262D; border-radius: 8px; color: #EEF0F3;
 font: inherit; font-size: 13px; padding: 6px 10px"><div id="navr" style="display: none; position: absolute; right: 0; top: 36px; z-index: 30; min-width: 260px;
 background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px; flex-direction: column"></div></div>
 <script>(function () {
@@ -5394,15 +5399,17 @@ background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px
   function show() {
     var v = fold(q.value.trim());
     if (!v) { box.style.display = "none"; return; }
-    hits = all.filter(function (x) { return fold(x[0]).split(/[ .'-]+/).some(function (w) { return w.indexOf(v) === 0; }) || fold(x[0]).indexOf(v) === 0; }).slice(0, 8);
+    var parts = v.split(/[ .'-]+/).filter(Boolean);           // every word typed starts a word of the name ("corner 3")
+    hits = all.filter(function (x) { var w = fold(x[0] + " " + (x[3] || "")).split(/[ .'-]+/);
+      return fold(x[0]).indexOf(v) === 0 || (parts.length && parts.every(function (p) { return w.some(function (y) { return y.indexOf(p) === 0; }); })); }).slice(0, 8);
     box.innerHTML = hits.length ? hits.map(function (x, i) { return '<a href="' + x[1] + '" style="padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px"' + (i ? '' : ' class="navhit"') + '><span style="color: #EEF0F3">' + x[0].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</span><span style="color: #7C828D; font-size: 12px">' + (x[2] === "team" ? "team" : x[2]) + '</span></a>'; }).join("")
-      : '<span style="padding: 7px 10px; color: #7C828D">No player or team by that name</span>';
+      : '<span style="padding: 7px 10px; color: #7C828D">No player, team or stat by that name</span>';
     box.style.display = "flex";
   }
   q.addEventListener("focus", load);
   q.addEventListener("input", function () { load(); show(); });
   q.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && hits.length) location.href = hits[0][1]; if (ev.key === "Escape") { q.value = ""; box.style.display = "none"; } });
-  document.addEventListener("click", function (ev) { if (!ev.target.closest(".navs")) box.style.display = "none"; });
+  document.addEventListener("click", function (ev) { if (!ev.target.closest(".navs") || ev.target.closest("#navr a")) box.style.display = "none"; });
 })();</script>"""
 
 

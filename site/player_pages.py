@@ -389,8 +389,9 @@ def player_page(d, B, key, who, ctx):
 
     # hurt: a tag above the headline, like the box scores' Upset one. A white cross on red: the red cross on white is
     # the Red Cross's own protected emblem
+    ail = f" · {ctx['ails'][key]}" if ctx.get("ails", {}).get(key) else ""          # the report's body part: "Ankle"
     hurt = (f'<span class="hurt"><svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><rect width="13" height="13" rx="3" fill="#DC2626"/>'
-            f'<path d="M5.2 2.5h2.6v2.7h2.7v2.6H7.8v2.7H5.2V7.8H2.5V5.2h2.7z" fill="#fff"/></svg>Injured</span>') if out else ""
+            f'<path d="M5.2 2.5h2.6v2.7h2.7v2.6H7.8v2.7H5.2V7.8H2.5V5.2h2.7z" fill="#fff"/></svg>Injured{B.e(ail)} · out {out} game{"s" if out != 1 else ""}</span>') if out else ""
     links = []
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')
@@ -492,6 +493,12 @@ def context(d, B, master=None):
         for rk_name, col in (("wins_rank", p["WINS"]), ("wpg_rank", p["WINS"] / p["GP"].clip(lower=1))):
             order = col.rank(ascending=False, method="min").astype(int)
             ctx[rk_name] = {nk(n): int(o) for n, o in zip(p["Player"], order)}
+    try:                                     # what hurts, from the injury report we already read: "Out (Ankle) - ..."
+        rep = pd.read_parquet(B.ROOT / "data" / "bbref_injuries.parquet")
+        part = rep["Description"].str.extract(r"^[^()]*\(([^)]+)\)")[0]
+        ctx["ails"] = {nk(n): x.strip().lower() for n, x in zip(rep["Player"], part) if isinstance(x, str)}
+    except Exception as ex:
+        print(f"⚠️ injured body parts left out ({type(ex).__name__}: {ex})")
     st = d.get("standings")
     try:                                     # height, weight, position (NBA.com player index), by name as the site keys players
         from player_bio import load_bio, POSITIONS, _path

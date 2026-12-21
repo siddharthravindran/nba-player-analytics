@@ -74,7 +74,7 @@ def stat_columns(m):
     return [c for c in num if c not in IDENTITY and not c.endswith("_ID") and not c.endswith(SKIP_SUFFIX)]
 
 
-ROWS_VERSION = 3          # bump when the row index changes shape, so the frozen history is rewritten
+ROWS_VERSION = 4          # bump when the row index changes shape, so the frozen history is rewritten
 
 
 def positions(m):
@@ -461,7 +461,7 @@ def build(d, master, out, B=None):
     m = _master(raw)
     import all_stats                       # the stats tab's open/contested threes and its rule for who can be ranked
     m = all_stats._derived(m)
-    m["ROTATION"] = all_stats.rotation(m).astype(int)
+    m["ROTATION"], m["FLOOR"] = all_stats.rotation(m).astype(int), all_stats.floor(m).astype(int)
     cols = stat_columns(m)
     season = B.SEASON
     hist, cur = m[m["SEASON"] != season], m[m["SEASON"] == season].copy()
@@ -546,9 +546,9 @@ def build(d, master, out, B=None):
         "through": f"{pd.Timestamp(d['today']):%Y-%m-%d}" if d.get("today") is not None else None,
         "max_gp": max_gp,
         # who Ask ranks: the same as a player page's All stats tab (all_stats.GROUPS), so the two never disagree
-        "minimums": {"rotation": "ROTATION", "min": all_stats.MIN_MIN, "gp_share": all_stats.GP_SHARE,
+        "minimums": {"rotation": "ROTATION", "floor": "FLOOR", "min": all_stats.MIN_MIN, "gp_share": all_stats.GP_SHARE,
                      "columns": all_stats.minimums()},
-        "columns": {c: _tab_info(_col_info(m, c, is_lower_better(c)), c) for c in cols if c != "ROTATION"},
+        "columns": {c: _tab_info(_col_info(m, c, is_lower_better(c)), c) for c in cols if c not in ("ROTATION", "FLOOR")},
         "team_columns": {c: _col_info(t, c, _team_lower_better(c, is_lower_better)) for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), "label": c[6:].replace("_", " ").capitalize() + " (skill)",
                               "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},

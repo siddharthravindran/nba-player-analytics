@@ -125,15 +125,18 @@
     var set = {}; (spec.filters || []).forEach(function (f) { set[f.column] = 1; });
     var rot = !set.GP && !set.MIN, vols = [];
     stats.forEach(function (c) { var m = M.columns[c]; if (m && !set[m[0]]) vols.push({ stat: c, col: m[0], need: m[1] }); });
-    return { rot: rot, vols: vols, cols: (rot ? [M.rotation] : []).concat(vols.map(function (v) { return v.col; })) };
+    return { rot: rot, vols: vols, cols: (rot ? [M.rotation] : []).concat(vols.map(function (v) { return v.col; }), vols.length && M.floor ? ["GP", M.floor] : []) };
   }
+  function total(r, v) { return Math.floor((r.v[v.col] || 0) * r.v.GP + 0.5 + 1e-6); }     // attempts in all, as all_stats.total
+  function enough(r, v, man) { return (r.v[v.col] || 0) >= v.need && (!man.minimums.floor || total(r, v) >= r.v[man.minimums.floor]); }
   function qualifies(r, sm, man) {
-    return (!sm.rot || r.v[man.minimums.rotation] === 1) && sm.vols.every(function (v) { return (r.v[v.col] || 0) >= v.need; });
+    return (!sm.rot || r.v[man.minimums.rotation] === 1) && sm.vols.every(function (v) { return enough(r, v, man); });
   }
   function minNote(man, sm) {
     if (!sm.rot && !sm.vols.length) return "";
     var M = man.minimums, t = sm.rot ? "Ranks rotation players: " + M.min + "+ minutes a game in at least half their team’s games" : "Ranks players";
     sm.vols.forEach(function (v, i) { t += (i ? " and " : ", with ") + v.need + "+ " + unit(man, v) + " a game"; });
+    if (sm.vols.length && M.floor) t += " (25+ in all, once teams have played that many)";
     return '<p class="ask-sub">' + esc(t) + ".</p>";
   }
   function unit(man, v) { return info(man, v.stat).unit || "attempts"; }
@@ -148,7 +151,8 @@
   }
   function whyNot(man, sm, r) {          // why a named player has a number but no rank
     if (sm.rot && r.v[man.minimums.rotation] !== 1) return "he hasn’t played enough to be ranked";
-    var v = sm.vols.filter(function (x) { return (r.v[x.col] || 0) < x.need; })[0];
+    var v = sm.vols.filter(function (x) { return !enough(r, x, man); })[0];
+    if (v && (r.v[v.col] || 0) >= v.need) return "that’s on only " + total(r, v) + " " + unit(man, v) + " all season, and it takes " + r.v[man.minimums.floor] + " to be ranked";
     return v ? "that’s on " + (+(r.v[v.col] || 0)).toFixed(1) + " " + unit(man, v) + " a game, and it takes " + v.need + "+ to be ranked" : "he doesn’t meet the minimum you set";
   }
   function lc(label) { return label.replace(/^[A-Z](?=[a-z])/, function (c) { return c.toLowerCase(); }); }
