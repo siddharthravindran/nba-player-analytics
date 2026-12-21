@@ -45,7 +45,7 @@ def one_game(model, gid, season, games, pre):
     # names on the play are short ("Harper"); within one team in one game they map to one player
     ids = {}
     for r in raw[(raw["personId"].fillna(0) > 0)][["teamTricode", "playerName", "personId"]].drop_duplicates().itertuples():
-        ids.setdefault((r.teamTricode, r.playerName), r.personId)
+        ids.setdefault((r.teamTricode, W.plain(r.playerName)), r.personId)       # the assist text drops accents
     other = {g.HOME: g.AWAY, g.AWAY: g.HOME}
     box = {}
 
@@ -81,8 +81,8 @@ def one_game(model, gid, season, games, pre):
             if v == 3:
                 add(pid, team, "FG3M"); add(pid, team, "FG3A")
             m = re.search(r"\(([^()]+?) \d+ AST\)", dsc)
-            if m and (team, m.group(1)) in ids:
-                add(ids[(team, m.group(1))], team, "AST")
+            if m and (team, W.plain(m.group(1))) in ids:
+                add(ids[(team, W.plain(m.group(1)))], team, "AST")
         elif a == "Missed Shot":
             add(pid, team, "FGA")
             if int(r.shotValue or 0) == 3:

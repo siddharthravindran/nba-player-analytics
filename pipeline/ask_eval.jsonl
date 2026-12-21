@@ -200,6 +200,10 @@
 {"id": "R10", "group": "R", "question": "who's leading the knicks in assists lately", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "teams": ["NYK"], "stat": ["AST"]}]}
 {"id": "R11", "group": "R", "question": "how did cade play in his last 3 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "players": ["Cade Cunningham"], "last_n": 3}]}
 {"id": "R12", "group": "R", "question": "celtics net rating last 10 games", "conv": null, "expect": [{"chart": ["fact"], "fact": "recent", "teams": ["BOS"], "note": "margin per game, labeled a stand-in"}, {"chart": ["none"]}]}
+{"id": "S01", "group": "S", "question": "best defensive bigs who aren't on the spurs", "conv": null, "expect": [{"chart": ["player_bar"], "positions": ["PF", "C"], "leave_out": ["SAS"]}]}
+{"id": "S02", "group": "S", "question": "best scorers besides Luka", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["PTS"], "leave_out": ["Luka Dončić"]}]}
+{"id": "S03", "group": "S", "question": "who's winning mvp and who actually deserves it", "conv": null, "expect": [{"chart": ["fact"], "fact": "deserving", "award": "MVP"}]}
+{"id": "S04", "group": "S", "question": "best contracts not counting the thunder", "conv": null, "expect": [{"chart": ["fact"], "fact": "contracts", "leave_out": ["OKC"]}]}
 {"id": "P03", "group": "P", "question": "Curry's catch and shoot percentage", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["CATCH_SHOOT_FG3_PCT", "CATCH_SHOOT_FG_PCT"], "players": ["Stephen Curry"], "note": "the rank on his page"}]}
 {"id": "P04", "group": "P", "question": "who has the most hockey assists", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["SECONDARY_AST"], "direction": "top"}]}
 {"id": "P05", "group": "P", "question": "best corner three shooters", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["Corner_3_FG_PCT"], "volume": "Corner_3_FGA"}]}

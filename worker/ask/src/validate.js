@@ -29,7 +29,7 @@ export function validate(spec, man, names) {
   const season = (s, what) => (s && !man.seasons.includes(s) ? `${what} ${JSON.stringify(s)} is not in the data (${man.seasons[0]} to ${man.season})` : null);
 
   for (const t of spec.teams || []) if (!TEAMS.has(t)) return `team ${JSON.stringify(t)} is not a three-letter team code`;
-  const nameErr = checkNames(spec.players || [], names);
+  const nameErr = checkNames(spec.players || [], names) || checkNames((spec.leave_out || []).filter((x) => !TEAMS.has(x)), names);
   if (nameErr) return nameErr;
   let e = season(spec.season, "season") || season(spec.season_from, "season_from");
   if (e) return e;
@@ -114,6 +114,7 @@ export function describe(spec, man) {
   if (spec.award) parts.push(spec.award);
   if (spec.players && spec.players.length) parts.push(spec.players.join(", "));
   if (spec.teams && spec.teams.length) parts.push(spec.teams.join(", "));
+  if (spec.leave_out && spec.leave_out.length) parts.push(`without ${spec.leave_out.join(", ")}`);
   if (spec.positions && spec.positions.length) parts.push(spec.positions.join("/"));
   if (spec.chart !== "fact") {
     parts.push(spec.season_from ? `${spec.season_from} → ${spec.season || man.season}` : spec.season || man.season);

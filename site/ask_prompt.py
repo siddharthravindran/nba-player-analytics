@@ -63,6 +63,7 @@ SCHEMA = {
         "direction": {"type": "string", "enum": ["top", "bottom", "both"]},
         "fact": {"anyOf": [{"type": "string", "enum": list(FACTS)}, {"type": "null"}]},     # the API rejects enum on a type list
         "award": _NULL_STR,
+        "leave_out": {"type": "array", "items": {"type": "string"}},
         "last_n": {"type": ["integer", "null"]},
         "last_days": {"type": ["integer", "null"]},
         "options": {"type": "array", "items": {"type": "string"}},
@@ -72,7 +73,7 @@ SCHEMA = {
         "substitute": {"type": "boolean"},
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
-                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "options", "reason", "title", "explanation", "substitute"],
+                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute"],
     "additionalProperties": False,
 }
 
@@ -113,6 +114,8 @@ Choosing well:
   "isn't a center" = PG, SG, SF, PF. Put them in `positions`, never in a filter.
 - Teams go in `teams` as three-letter codes (GSW, LAL, NYK). Named players go in `players`, written in full as on
   a roster ("Stephen Curry", not "Steph"; "Victor Wembanyama" for "Wemby"; "Shai Gilgeous-Alexander" for "SGA").
+- EXCLUSIONS. "Who aren't on the Spurs", "besides Curry", "other than Jokic", "outside the top two teams": put the team
+  codes and full player names in `leave_out`, and never list the other 29 teams. The page drops them and says so.
 - "This season" is the active season in the request; "last season" is the one before. No season named = this one.
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
 - A bare player name ("joel embiid"), "how good is X", "how's X doing", "what kind of player is X", or "how good
@@ -127,6 +130,10 @@ Choosing well:
   FT_PCT, EFG_PCT, TS_PCT. No team, player or stat = every team ranked by record. It has no team shooting or ratings and
   no head-to-head, home/away or past-season stretches: for those use none/no_data or a clearly labeled substitute.
   "What happened last night" is still games or stories. `last_n` and `last_days` are null for everything else.
+- "Who's winning MVP and who deserves it" (both halves of any award): fact deserving. It also prints the voters' favorite and
+  the odds, so nothing is missing: explanation "". Any other two-part question: answer the first part, and say in
+  `explanation` which part this isn't.
+- "Biggest comeback last night", "best game last night": fact stories, no teams. The page names the biggest comeback.
 - "Most clutch" / "clutch player": fact deserving, award "Clutch Player of the Year" (who has earned it); add
   awards only if they ask who will win it.
 - SUBSTITUTES. When the exact thing isn't in the data but a close, genuinely useful version is (team shot zones

@@ -31,7 +31,7 @@
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function day(iso) { if (!iso) return ""; var p = iso.split("-"); return MONTHS[+p[1] - 1] + " " + (+p[2]); }
-  var BLANK = { chart: "fact", last_n: null, last_days: null, stat: null, stat_y: null, season: null, season_from: null, season_type: "Regular Season", players: [], teams: [],
+  var BLANK = { chart: "fact", last_n: null, last_days: null, leave_out: [], stat: null, stat_y: null, season: null, season_from: null, season_type: "Regular Season", players: [], teams: [],
     positions: [], filters: [], top_n: 10, direction: "top", fact: null, award: null, options: [], reason: null, title: "", explanation: "", substitute: false };
   function F(q, spec) { return { q: q, spec: spec ? Object.assign({}, BLANK, spec) : null }; }     // a follow-up button
   function card(name) { return { chart: "fact", fact: "players", players: [name] }; }
@@ -81,6 +81,9 @@
     }
     return out;
   }
+  // "aren't on the Spurs", "besides Curry": spec.leave_out holds team codes and player names
+  function outSet(spec) { var s = {}; (spec.leave_out || []).forEach(function (x) { s[TEAMS[x] ? x : fold(x)] = 1; }); return s; }
+  function leftOut(out, team, player) { return !!(out[team] || (player && out[fold(player)])); }
   function posSet(man, list) {
     var s = {};
     (list || []).forEach(function (p) { var g = man.positions[p]; (Array.isArray(g) ? g : [p]).forEach(function (x) { s[x] = 1; }); });
@@ -104,14 +107,14 @@
     var need = {}; [spec.stat, spec.stat_y, "GP"].concat(extra || []).forEach(function (c) { if (c) need[c] = 1; });
     (spec.filters || []).forEach(function (f) { need[f.column] = 1; });
     var all = await rows(man, seasons, Object.keys(need));
-    var po = spec.season_type === "Playoffs" ? 1 : 0, ps = posSet(man, spec.positions), tm = spec.teams || [];
+    var gone = outSet(spec), po = spec.season_type === "Playoffs" ? 1 : 0, ps = posSet(man, spec.positions), tm = spec.teams || [];
     var named = null;
     if ((spec.players || []).length) {
       var res = resolver(all.map(function (r) { return r.player; }));
       named = {}; spec.players.forEach(function (p) { var n = res(p); if (n) named[n] = 1; });
     }
     return { all: all, keep: function (r, withFilters, anyone) {
-      return r.playoffs === po && (!ps || ps[r.pos]) && (!tm.length || tm.indexOf(r.team) >= 0) && (!named || anyone || named[r.player])
+      return r.playoffs === po && !leftOut(gone, r.team, r.player) && (!ps || ps[r.pos]) && (!tm.length || tm.indexOf(r.team) >= 0) && (!named || anyone || named[r.player])
         && (!withFilters || (spec.filters || []).every(function (f) { return passes(r, f); }));
     }, named: named };
   }
@@ -128,7 +131,9 @@
     return { rot: rot, vols: vols, cols: (rot ? [M.rotation] : []).concat(vols.map(function (v) { return v.col; }), vols.length && M.floor ? ["GP", M.floor] : []) };
   }
   function total(r, v) { return Math.floor((r.v[v.col] || 0) * r.v.GP + 0.5 + 1e-6); }     // attempts in all, as all_stats.total
-  function enough(r, v, man) { return (r.v[v.col] || 0) >= v.need && (!man.minimums.floor || total(r, v) >= r.v[man.minimums.floor] * v.times); }
+  var EXACT = { FGA: 1, FG3A: 1, FTA: 1 };       // exact this season; checked as shown, one decimal (all_stats.a_game)
+  function aGame(r, v) { var x = r.v[v.col] || 0; return EXACT[v.col] ? Math.floor(x * 10 + 0.5 + 1e-6) / 10 : x; }
+  function enough(r, v, man) { return aGame(r, v) >= v.need && (!man.minimums.floor || total(r, v) >= r.v[man.minimums.floor] * v.times); }
   function qualifies(r, sm, man) {
     return (!sm.rot || r.v[man.minimums.rotation] === 1) && sm.vols.every(function (v) { return enough(r, v, man); });
   }
@@ -152,7 +157,7 @@
   function whyNot(man, sm, r) {          // why a named player has a number but no rank
     if (sm.rot && r.v[man.minimums.rotation] !== 1) return "he hasn’t played enough to be ranked";
     var v = sm.vols.filter(function (x) { return !enough(r, x, man); })[0];
-    if (v && (r.v[v.col] || 0) >= v.need) return "that’s on only " + total(r, v) + " " + unit(man, v) + " all season, and it takes " + r.v[man.minimums.floor] * v.times + " to be ranked";
+    if (v && aGame(r, v) >= v.need) return "that’s on only " + (r.season === man.season && EXACT[v.col] ? "" : "about ") + total(r, v) + " " + unit(man, v) + " all season, and it takes " + r.v[man.minimums.floor] * v.times + " to be ranked";
     return v ? "that’s on " + (+(r.v[v.col] || 0)).toFixed(1) + " " + unit(man, v) + " a game, and it takes " + v.need + "+ to be ranked" : "he doesn’t meet the minimum you set";
   }
   function lc(label) { return label.replace(/^[A-Z](?=[a-z])/, function (c) { return c.toLowerCase(); }); }
@@ -321,15 +326,16 @@
     var series = names.map(function (n) { var p = {}; list.forEach(function (r) { if (r.player === n) { p[r.season] = r.v[spec.stat]; used[r.season] = 1; } }); return { name: n, pts: p }; });
     var shown = seasons.filter(function (s) { return used[s]; });
     var link = names.length === 1 ? (await pages())[fold(names[0])] : null, verdict = "";
+    var per = /^(PTS|REB|AST|STL|BLK|TOV|MIN|FGM|FGA|FG3M|FG3A|FTM|FTA|OREB|DREB)$/.test(spec.stat) ? " " + lc(inf.label) + " a game" : "";
     if (series.length === 1) {
       var ks = Object.keys(series[0].pts).sort(function (a, b) { return inf.lower_better ? series[0].pts[a] - series[0].pts[b] : series[0].pts[b] - series[0].pts[a]; });
-      if (ks.length) verdict = "<b>" + esc(names[0]) + "</b>’s best season: " + esc(ks[0]) + ", " + esc(fmt(series[0].pts[ks[0]], inf)) + ".";
+      if (ks.length) verdict = "<b>" + esc(names[0]) + "</b>’s best season: " + esc(ks[0]) + ", " + esc(fmt(series[0].pts[ks[0]], inf)) + esc(per) + ".";
     } else if (series.length > 1) {
       var latest = shown[shown.length - 1], have = series.filter(function (x) { return x.pts[latest] != null; });
       have.sort(function (a, b) { return inf.lower_better ? a.pts[latest] - b.pts[latest] : b.pts[latest] - a.pts[latest]; });
       if (have.length > 1) verdict = "In " + esc(latest) + ", <b>" + esc(have[0].name) + "</b> is ahead: " + esc(fmt(have[0].pts[latest], inf)) + " to " + esc(have[1].name) + "’s " + esc(fmt(have[1].pts[latest], inf)) + ".";
     }
-    return { verdict: verdict, html: lines(series, shown, inf), source: link || "players.html", follow: names.length === 1 ? [F(last(names[0]) + "'s contract", { fact: "contracts", players: [names[0]] }), F(last(names[0]) + "'s card", card(names[0]))] : [] };
+    return { verdict: verdict, html: (per ? '<p class="ask-sub">' + esc(inf.label) + " a game, by season.</p>" : "") + lines(series, shown, inf), source: link || "players.html", follow: names.length === 1 ? [F(last(names[0]) + "'s contract", { fact: "contracts", players: [names[0]] }), F(last(names[0]) + "'s card", card(names[0]))] : [] };
   };
   DRAW.player_season_change = async function (man, spec) {
     var to = spec.season || man.season, from = spec.season_from, inf = info(man, spec.stat), sm = siteMin(man, spec);
@@ -355,7 +361,7 @@
   }
   function teamOnly(man, spec) { return spec.season && spec.season !== man.season ? '<p class="ask-sub">Team stats here are this season only, so this is ' + esc(man.season) + ".</p>" : ""; }
   DRAW.team_bar = async function (man, spec) {
-    var inf = info(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && (!(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
+    var inf = info(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && !outSet(spec)[r.team] && (!(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
     var lower = !!inf.lower_better, asc = lower !== (spec.direction === "bottom");
     list.sort(function (a, b) { return asc ? a.v[spec.stat] - b.v[spec.stat] : b.v[spec.stat] - a.v[spec.stat]; });
     var tavg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
@@ -373,6 +379,7 @@
   // ---------- facts ----------
   var FACT = {};
   function pick(list, key, spec) {       // the named players' rows, else everything
+    var gone = outSet(spec); list = list.filter(function (r) { return !leftOut(gone, r.team || r.TEAM, r[key]); });
     if (!(spec.players || []).length) return list;
     var res = resolver(list.map(function (r) { return r[key]; })), want = {};
     spec.players.forEach(function (p) { var n = res(p); if (n) want[n] = 1; });
@@ -383,7 +390,7 @@
     var gone = (spec.players || []).filter(function (p) { var f = fold(p); return !have.some(function (h) { return h === f || (" " + h + " ").indexOf(" " + f + " ") >= 0; }); });
     return gone.length ? '<p class="ask-sub">' + (why ? esc(why) + ": " : "Not in this data: ") + esc(gone.join(", ")) + ".</p>" : "";
   }
-  function byTeam(list, spec, key) { var t = spec.teams || []; return t.length ? list.filter(function (r) { return t.indexOf(r[key || "team"]) >= 0; }) : list; }
+  function byTeam(list, spec, key) { var t = spec.teams || [], gone = outSet(spec); list = list.filter(function (r) { return !gone[r[key || "team"]]; }); return t.length ? list.filter(function (r) { return t.indexOf(r[key || "team"]) >= 0; }) : list; }
   function stint(hist) {        // [["2020-21","MIA"],["2021-22","TOR"],...] -> "Heat 2020-21, Raptors 2021-23, ..."
     var out = [];
     (hist || []).forEach(function (h) { var o = out[out.length - 1]; if (o && o.t === h[1]) o.b = h[0]; else out.push({ t: h[1], a: h[0], b: h[0] }); });
@@ -470,7 +477,7 @@
       verdict = "<b>" + esc(s2[0].Player) + "</b> ranks " + ordinal(+s2[0].RANK) + ", " + s2.slice(1).map(function (x) { return esc(x.Player) + " " + ordinal(+x.RANK); }).join(", ") + ".";
       var hi = s2.slice().sort(function (a, b) { return b.RATING - a.RATING; })[0];
       if (hi !== s2[0]) verdict += " " + esc(hi.Player) + " rates higher per possession (" + hi.RATING.toFixed(1) + ") but has added fewer wins in " + esc(hi.GP) + " games.";
-    } else if (list.length && !named && spec.direction !== "bottom") verdict = "<b>" + esc(list[0].Player) + "</b> is first on our player ratings.";
+    } else if (list.length && !named && spec.direction !== "bottom") verdict = "<b>" + esc(list[0].Player) + "</b> is " + ((spec.leave_out || []).length ? "the highest of the rest" : "first") + " on our player ratings.";
     return { verdict: verdict, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + table(["Rank", "Player", "Team", "Rating", "Wins added", "Games"], body) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model. Ranked by wins added, which counts games played. Of ' + all.length + " ranked.</p>", source: "players.html" };
   };
   FACT.contracts = async function (man, spec) {
@@ -491,7 +498,7 @@
       var o = list[0];
       verdict = "<b>" + esc(o.Player) + "</b> is paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ". "
         + (o.NOT_VALUED ? "The deal is too new to value: not enough minutes this season."
-          : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed.");
+          : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed" + (o.VALUE_M >= 1 ? ": underpaid." : o.VALUE_M <= -1 ? ": overpaid." : ", about right."));
     }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
@@ -517,7 +524,11 @@
   };
   FACT.deserving = async function (man, spec) {
     var d = await get("f/deserving.json"), race = d[spec.award] || { rows: [] };
-    var list = pick(race.rows, "name", spec);
+    var list = pick(race.rows, "name", spec), what = race.value === "VALUE" && ["MVP", "All-Star", "All-NBA"].indexOf(spec.award) >= 0 ? "wins added so far" : "", vote = "";
+    try {                                  // "who's winning and who deserves it": the voters' favorite too
+      var fav = ((await get("f/awards.json")).races[spec.award] || [])[0];
+      if (fav && !/^All-/.test(spec.award)) vote = '<p class="ask-sub"><b>Voters:</b> our model has ' + esc(fav.player) + " as the favorite, at " + pct(fav.chance) + ".</p>";
+    } catch (e) {}
     if (!(spec.players || []).length) list = list.slice(0, Math.min(spec.top_n || 10, 15));
     var items = [];
     if (race.value == null || list.some(function (r) { return r.value == null; })) {      // races ranked without one number
@@ -525,11 +536,11 @@
       for (var j = 0; j < list.length; j++) body.push([esc(list[j].rank), await nameLink(list[j].name), esc(list[j].team), esc(list[j].deserves || "")]);
       var head = ["Rank", "Player", "Team"].concat(list.some(function (r) { return r.deserves; }) ? ["Deserves"] : []);
       return { verdict: list.length ? "<b>" + esc(list[0].name) + "</b> " + ((spec.players || []).length && list.length === 1 ? "ranks " + ordinal(list[0].rank) + " on" : "leads") + " the numbers for " + esc(spec.award) + "." : "",
-        html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick.</p>" + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
+        html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick.</p>" + vote + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
     }
     for (var i = 0; i < list.length; i++) items.push({ name: list[i].name, team: list[i].team, link: await nameLink(list[i].name), v: list[i].value, label: list[i].value.toFixed(2) });
-    return { verdict: items.length ? "<b>" + esc(items[0].name) + "</b> " + ((spec.players || []).length && items.length === 1 ? "scores " + esc(items[0].label) + " on" : "leads") + " the numbers for " + esc(spec.award) + "." : "",
-      html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick.</p>" + (await bars(items, { fmt: "num" }, false)), source: "index.html" };
+    return { verdict: items.length ? "<b>" + esc(items[0].name) + "</b> " + ((spec.players || []).length && items.length === 1 ? "scores " + esc(items[0].label) + " on" : "leads") + " the numbers for " + esc(spec.award) + (what ? ", with " + esc(items[0].label) + " " + what : "") + "." : "",
+      html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick." + (what ? " The number is " + what + "." : "") + "</p>" + vote + (await bars(items, { fmt: "num" }, false)), source: "index.html" };
   };
   FACT.standings = async function (man, spec) {
     var all = await get("f/standings.json"), list = byTeam(all, spec, "TEAM").slice();
@@ -549,11 +560,16 @@
     return { html: '<p class="ask-sub">' + esc(day(g.date)) + "</p>" + html, source: "latest-games.html", asof: g.date, game: true };
   };
   FACT.stories = async function (man, spec) {
-    var all = await get("f/stories.json"), t = spec.teams || [];
-    var list = all.filter(function (s) { return !t.length || t.indexOf(s.home) >= 0 || t.indexOf(s.away) >= 0; });
-    list.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    var all = await get("f/stories.json"), t = spec.teams || [], verdict = "", gone = outSet(spec);
+    var list = all.filter(function (s) { return !gone[s.home] && !gone[s.away] && (!t.length || t.indexOf(s.home) >= 0 || t.indexOf(s.away) >= 0); });
+    list.sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.winner_lowest_chance - b.winner_lowest_chance; });
     list = list.slice(0, t.length ? 3 : 5);
     if (!list.length) return { html: '<p class="ask-none">No game stories for that team yet.</p>' };
+    if (!t.length) {                       // the latest night, biggest comeback first
+      var c = list[0], cl = c.winner === c.home ? c.away : c.home, hi = Math.max(c.home_pts, c.away_pts), lo = Math.min(c.home_pts, c.away_pts);
+      verdict = c.winner_lowest_chance < 0.35 ? "The biggest comeback on " + esc(day(c.date)) + ": the <b>" + esc(TEAMS[c.winner]) + "</b>, down to a " + pct(c.winner_lowest_chance) + " chance before beating the " + esc(TEAMS[cl]) + " " + hi + "–" + lo + "."
+        : "No big comebacks on " + esc(day(c.date)) + ": no winner’s chances fell below " + pct(c.winner_lowest_chance) + ".";
+    }
     var html = list.map(function (s) {
       var w = s.winner, l = w === s.home ? s.away : s.home, wp = w === s.home ? s.home_pts : s.away_pts, lp = w === s.home ? s.away_pts : s.home_pts;
       // the biggest swing can belong to the team that lost (Hornets' 8-0 run to 95%, then the Blazers won): say so
@@ -564,7 +580,7 @@
         + '<div class="ask-sub">' + esc("Before tip: " + pct(s.winner_chance_at_tip) + " for the " + TEAMS[w] + (s.winner_lowest_chance < 0.25 ? ", down to " + pct(s.winner_lowest_chance) + " at their lowest" : "") + ". " + sw)
         + "</div>" + (s.page ? '<a class="ask-more" href="/' + esc(s.page) + '">The full game →</a>' : "") + "</div>";
     }).join("");
-    return { html: html, source: list.length === 1 && list[0].page ? list[0].page : "latest-games.html" };
+    return { verdict: verdict, html: html, source: list.length === 1 && list[0].page ? list[0].page : "latest-games.html" };
   };
   FACT.injuries = async function (man, spec) {
     var inj = await get("f/injuries.json"), list = inj.out || [];
@@ -675,10 +691,10 @@
     }
 
     if (spec.stat) {                       // the league's (or a team's) leaders over each team's own last N games
-      var st = spec.stat, vol = RVOL[st], ps = posSet(man, spec.positions), items = [], cache = {};
+      var st = spec.stat, vol = RVOL[st], ps = posSet(man, spec.positions), items = [], cache = {}, gone = outSet(spec);
       Object.keys(R.players).forEach(function (n) {
         var p = R.players[n], t = p.g[p.g.length - 1][1];
-        if ((spec.teams || []).length && spec.teams.indexOf(t) < 0) return;
+        if (leftOut(gone, t, n) || ((spec.teams || []).length && spec.teams.indexOf(t) < 0)) return;
         if ((spec.positions || []).length && !ps[p.pos]) return;
         var tw = cache[t] = cache[t] || rcut(teamGames(t), w, date); if (!tw.length) return;
         var from = tw[0].i, rows = p.g.filter(function (r) { return r[0] >= from; }), s = rsum(box, rows);
@@ -693,7 +709,7 @@
         html: '<p class="ask-sub">' + (/_PCT$/.test(st) ? "" : "Per game. ") + (w.days ? "Games " + esc(w.say) : "Each team’s last " + w.n + " games") + "; players who played at least half of them" + (vol ? ", with " + vol[1] + "+ " + vol[2] + " a team game" : "") + ".</p>" + (await bars(top, { fmt: "num" }, false)), source: "stats.html", follow: [other] };
     }
 
-    var ts = (spec.teams || []).length ? spec.teams : Object.keys(TEAMS).filter(function (t) { return teamGames(t).length; });
+    var ts = (spec.teams || []).length ? spec.teams : Object.keys(TEAMS).filter(function (t) { return !outSet(spec)[t] && teamGames(t).length; });
     var T = ts.map(function (t) { var all = teamGames(t); return { t: t, all: all, cut: rcut(all, w, date) }; }).filter(function (x) { return x.cut.length; });
     if (!T.length) return { html: '<p class="ask-none">No games for that team ' + esc(w.say || "yet") + ".</p>", source: "latest-games.html" };
     var over = function (x) { return w.days ? w.say : x.cut.length === 1 ? "in their last game" : "in their last " + x.cut.length + " games"; };
@@ -746,9 +762,10 @@
         opts = opts.map(function (o) { var t = tm[fold(o)]; return t && o.indexOf("(") < 0 ? o + " (" + t + ")" : o; });
       } catch (e) {}
     }
+    var left = spec.chart !== "none" && spec.chart !== "clarify" && (spec.leave_out || []).length ? '<p class="ask-sub">Leaving out ' + esc(spec.leave_out.map(function (x) { return TEAMS[x] ? "the " + TEAMS[x] : x; }).join(", ")) + ".</p>" : "";
     // a stand-in: the limitation comes first and can't be missed, then the answer
     var lead = spec.substitute && spec.explanation ? '<p class="ask-standin"><b>Not exactly what you asked.</b> ' + esc(spec.explanation) + "</p>" : "";
-    return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + "</p>" : "") + (!lead && spec.explanation ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + out.html + foot,
+    return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + "</p>" : "") + (!lead && spec.explanation ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + left + out.html + foot,
       follow: (out.follow || []).map(function (x) { return typeof x === "string" ? F(x, null) : x; }), options: opts };
   }
 

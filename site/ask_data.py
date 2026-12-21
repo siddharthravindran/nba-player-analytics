@@ -25,6 +25,7 @@ do last night"). The answer is filled in from these rows by code, so a number ca
     ask/f/past_awards.json  past MVP, DPOY, Most Improved, Clutch and Coach of the Year results (top five a season)
     ask/manifest.json       what exists: columns per frame with label and lower-is-better, seasons, as-of date, floors
 """
+import functools
 import json
 import math
 import unicodedata
@@ -232,6 +233,7 @@ def _standings(d):
     return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in st[cols].to_dict("records")]
 
 
+@functools.lru_cache(maxsize=1)
 def _log():
     """Every player's official line in every standings game this season (NBA.com's game log, saved each build by
     awards._last_played), or None if it isn't there or is an old copy without the box score."""

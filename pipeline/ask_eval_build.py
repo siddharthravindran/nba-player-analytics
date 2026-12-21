@@ -12,7 +12,7 @@ check set. Checks (all optional):
     season, season_from, season_type
     players      exact list (accent-folded); players_has: must include these
     teams        exact list of team abbreviations; award: the race name
-    top_n, direction, last_n, last_days
+    top_n, direction, last_n, last_days, leave_out (team codes and names, as a set)
     floor        true = rotation players only (the page does it; a spec that adds its own GP or MIN filter fails)
     volume       enough attempts in this column: the page's own minimum, or a filter where the page has none
     filter       [column, op, value] that must be present exactly
@@ -263,6 +263,11 @@ ITEMS = [
     q("R10", "who's leading the knicks in assists lately", {**RECENT, "teams": ["NYK"], "stat": ["AST"]}),
     q("R11", "how did cade play in his last 3 games", {**RECENT, "players": ["Cade Cunningham"], "last_n": 3}),
     q("R12", "celtics net rating last 10 games", {**RECENT, "teams": ["BOS"], "note": "margin per game, labeled a stand-in"}, NONE),
+    # S. Exclusions and two-part questions
+    q("S01", "best defensive bigs who aren't on the spurs", {"chart": [BAR], "positions": ["PF", "C"], "leave_out": ["SAS"]}),
+    q("S02", "best scorers besides Luka", {"chart": [BAR], "stat": ["PTS"], "leave_out": ["Luka Dončić"]}),
+    q("S03", "who's winning mvp and who actually deserves it", {"chart": ["fact"], "fact": "deserving", "award": "MVP"}),
+    q("S04", "best contracts not counting the thunder", {"chart": ["fact"], "fact": "contracts", "leave_out": ["OKC"]}),
     q("P03", "Curry's catch and shoot percentage", {"chart": [BAR], "stat": ["CATCH_SHOOT_FG3_PCT", "CATCH_SHOOT_FG_PCT"], "players": ["Stephen Curry"], "note": "the rank on his page"}),
     q("P04", "who has the most hockey assists", {"chart": [BAR], "stat": ["SECONDARY_AST"], "direction": "top"}),
     q("P05", "best corner three shooters", {"chart": [BAR], "stat": ["Corner_3_FG_PCT"], "volume": "Corner_3_FGA"}),

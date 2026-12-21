@@ -159,6 +159,8 @@ def check(spec, e, raw, mins):
             bad.append(f"filter {c} {op} {v} missing")
     if "substitute" in e and bool(spec.get("substitute")) != e["substitute"]:
         bad.append(f"substitute {spec.get('substitute')}")
+    if "leave_out" in e and {fold(x) for x in e["leave_out"]} != {fold(x) for x in spec.get("leave_out") or []}:
+        bad.append(f"leave_out {spec.get('leave_out')}")
     for k in ("last_n", "last_days"):
         if k in e and spec.get(k) != e[k]:
             bad.append(f"{k} {spec.get(k)}")

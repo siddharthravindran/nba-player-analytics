@@ -12,6 +12,7 @@ Play-by-play comes from pipeline/pbp_backfill.py (data/pbp/<season>/<GAME_ID>.pa
 """
 import re
 import sys
+import unicodedata
 import warnings
 from pathlib import Path
 
@@ -26,6 +27,11 @@ PBP = ROOT / "data" / "pbp"
 SHRINK_GAMES = 10          # pregame edge: a team's average margin so far, shrunk as if it had also played this many even games
 SWING_MAX_SEC = 6 * 60     # the swing: the biggest move in win probability over at most this much game clock
 FEATURES = ["T_LEFT", "MARGIN", "POSS", "PRE", "MARGIN_PER_T"]
+
+
+def plain(name):
+    """A name without its accents."""
+    return "".join(c for c in unicodedata.normalize("NFKD", str(name)) if not unicodedata.combining(c))
 
 
 def _secs(clock):
@@ -246,6 +252,7 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
     win_wp = wp if home_won else 1 - wp
     # who drove it: the swing team's points, assists, steals and blocks inside the window
     box = {}
+    spelled = {plain(n): n for n in st["playerName"].dropna().unique() if n}      # the assist text drops accents: "Jokic" is Jokić
     for r in st.iloc[i + 1:j + 1].itertuples():
         if r.teamTricode != (g.HOME if to_home else g.AWAY):
             continue
@@ -255,7 +262,7 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
             add(who, "pts", int(r.shotValue or 0))
             m = re.search(r"\(([^()]+?) \d+ AST\)", dsc)
             if m:
-                add(m.group(1), "ast")
+                add(spelled.get(plain(m.group(1)), m.group(1)), "ast")
         elif k == "Free Throw" and who and not dsc.startswith("MISS"):
             add(who, "pts")
         elif "STEAL" in dsc and who:

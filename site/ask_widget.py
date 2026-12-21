@@ -298,7 +298,7 @@ def example_spec(q, path, team_names, who=None, rival=None, skill_col=None):
 def _full(spec):
     out = {"chart": "fact", "stat": None, "stat_y": None, "season": None, "season_from": None, "season_type": "Regular Season",
            "players": [], "teams": [], "positions": [], "filters": [], "top_n": 10, "direction": "top", "fact": None, "award": None,
-           "options": [], "reason": None, "title": "", "explanation": "", "substitute": False, "last_n": None, "last_days": None}
+           "options": [], "reason": None, "title": "", "explanation": "", "substitute": False, "last_n": None, "last_days": None, "leave_out": []}
     out.update(spec)
     if out["chart"] != "fact":
         out["fact"] = None

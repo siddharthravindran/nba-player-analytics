@@ -29,8 +29,31 @@ def _tot(m, cols):
     return sum((m[c].fillna(0) * m["GP"]).round() for c in cols)
 
 
+EXACT = ("FGA", "FG3A", "FTA")
+
+
+def _exact(m):
+    """This season's shots, threes and free throws a game from NBA.com's game log. The averages come with one decimal,
+    so times games they can miss by a few (Moritz Wagner: 1.8 x 19 = 34, he had taken 35)."""
+    try:
+        import ask_data
+        import build_awards as B
+        log = ask_data._log()
+        if log is None:
+            return m
+        t = log.groupby(log["PLAYER_ID"].astype("int64")).agg(G=("GAME_ID", "nunique"), **{c: (c, "sum") for c in EXACT})
+    except Exception as ex:
+        print(f"⚠️ exact attempts not read ({type(ex).__name__}: {ex})")
+        return m
+    pid = m["PLAYER_ID"].astype("int64")
+    ok = (m["SEASON"] == B.SEASON) & (m["SEASON_TYPE"] == "Regular Season") & (pid.map(t["G"]) == m["GP"])
+    for c in EXACT:
+        m[c] = m[c].where(~ok, pid.map(t[c]) / m["GP"])
+    return m
+
+
 def _derived(m):
-    m = m.copy()
+    m = _exact(m.copy())
     for name, parts in (("OPEN3", ("4_6", "6P")), ("TIGHT3", ("0_2", "2_4"))):
         made = _tot(m, [f"CLOSESTDEF_{p}_FG3M" for p in parts])
         att = _tot(m, [f"CLOSESTDEF_{p}_FG3A" for p in parts])
@@ -139,8 +162,15 @@ def floor(m):
 
 
 def total(m, vol):
-    """A season's attempts, from the average a game (whole numbers, as Ask rounds them)."""
+    """A season's attempts, from the average a game (whole numbers, as Ask rounds them): exact for EXACT this season,
+    within a few for the rest."""
     return (m[vol].fillna(0) * m["GP"] + 0.5 + 1e-6) // 1
+
+
+def a_game(m, vol):
+    """The attempts a game the minimum is checked on: as shown, one decimal, for the exact ones (3.96 reads 4.0)."""
+    v = m[vol].fillna(0)
+    return (v * 10 + 0.5 + 1e-6) // 1 / 10 if vol in EXACT else v
 
 
 def minimums():
@@ -165,7 +195,7 @@ def prepare(master, B):
         for label, col, _, vol, need, low in stats:
             if col not in m:
                 continue
-            ok = in_rotation & m[col].notna() & ((m[vol].fillna(0) >= need) & (total(m, vol) >= least * times(col)) if vol else True)
+            ok = in_rotation & m[col].notna() & ((a_game(m, vol) >= need) & (total(m, vol) >= least * times(col)) if vol else True)
             ranks[label] = (_shown(m.loc[ok, col]).rank(ascending=low, method="min").astype(int), int(ok.sum()))
     return m, in_rotation, ranks
 
