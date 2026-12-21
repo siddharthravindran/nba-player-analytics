@@ -817,5 +817,51 @@
       choices: hits.slice(0, 4).map(function (b) { return F(b.player + " (" + b.team + ")", card(b.player)); }) };
   }
   function warm() { get("f/bio.json"); get("f/players.json"); get("manifest.json"); }
-  window.NBNAsk = { ranking: ranking, render: render, fold: fold, byName: byName, warm: warm };
+  // ---------- common questions the page can read by itself: instant, free, no Claude call ----------
+  // Only a whole-question match counts, and only when every name is certain. Anything else returns null and goes to the model.
+  var AWARD_SAID = [["MVP", "mvp|most valuable player"], ["Defensive Player of the Year", "dpoy|defensive player of the year"], ["Rookie of the Year", "roty|roy|rookie of the year"],
+    ["Most Improved", "mip|most improved player|most improved"], ["Sixth Man of the Year", "smoy|6moy|6th man of the year|sixth man of the year|sixth man"],
+    ["Coach of the Year", "coy|coach of the year"], ["Clutch Player of the Year", "cpoy|clutch player of the year"]];
+  var NICK = { curry: "Stephen Curry", sga: "Shai Gilgeous-Alexander", shai: "Shai Gilgeous-Alexander", wemby: "Victor Wembanyama", steph: "Stephen Curry", kd: "Kevin Durant", bron: "LeBron James", lebron: "LeBron James",
+    giannis: "Giannis Antetokounmpo", luka: "Luka Dončić", kat: "Karl-Anthony Towns", jokic: "Nikola Jokić", kawhi: "Kawhi Leonard", kyrie: "Kyrie Irving", embiid: "Joel Embiid" };
+  function awardSaid(t) { for (var i = 0; i < AWARD_SAID.length; i++) if (new RegExp("^(?:the )?(?:" + AWARD_SAID[i][1] + ")(?: award| race)?$").test(t)) return AWARD_SAID[i][0]; return null; }
+  function teamSaid(t) { t = t.replace(/^the /, ""); for (var c in TEAMS) if (fold(TEAMS[c]) === t) return c; return t === "sixers" ? "PHI" : t === "blazers" ? "POR" : t === "wolves" ? "MIN" : t === "mavs" ? "DAL" : t === "cavs" ? "CLE" : null; }
+  function whoSaid(bio, t) {               // one player for sure, else null
+    var nick = NICK[t] && fold(NICK[t]);
+    var hit = bio.filter(function (b) { return fold(b.player) === (nick || t); });
+    if (!hit.length && !nick) hit = bio.filter(function (b) { return fold(last(b.player)) === t; });
+    if (!hit.length && !nick && t.indexOf(" ") < 0) hit = bio.filter(function (b) { return fold(b.player).split(" ")[0] === t; });
+    return hit.length === 1 ? hit[0].player : null;
+  }
+  async function route(text) {
+    // fold drops apostrophes, so a possessive ("Wemby's last 5 games") comes off first
+    var t = fold(String(text).replace(/['’]s(?= (?:(?:stats|numbers) )?(?:(?:over|in) )?(?:(?:the|his) )?(?:last|past) )/gi, "")).replace(/[?!]+\s*$/, "").replace(/,/g, " ").replace(/\s+/g, " ").trim(), m, a;
+    if (!t || t.length > 90) return null;
+    var S = function (o) { return { spec: Object.assign({}, BLANK, o) }; };
+    var WIN = "(?:who'?s|who is|who's gonna be|who will|who's going to) (?:winning|win|leading|the favorite for|favored for|favored to win|going to win) (.+?)";
+    var DES = "who (?:actually |really |truly )?(?:deserves|should win)(?: to win)?";
+    // "who's winning MVP and who actually deserves it", either way round: the answer shows both
+    if ((m = t.match(new RegExp("^" + WIN + " (?:and|vs|but) " + DES + "(?: it| to win it)?$"))) || (m = t.match(new RegExp("^" + DES + " (.+?) (?:and|vs|but) (?:who'?s|who is|who will) (?:winning|win|going to win)(?: it)?$")))) {
+      a = awardSaid(m[1]); return a ? S({ fact: "deserving", award: a }) : null;
+    }
+    if (m = t.match(new RegExp("^" + DES + " (.+)$"))) { a = awardSaid(m[1]); return a ? S({ fact: "deserving", award: a }) : null; }
+    if ((m = t.match(new RegExp("^" + WIN + "$"))) || (m = t.match(/^(.+) odds$/))) { a = awardSaid(m[1]); return a ? S({ fact: "awards", award: a }) : null; }
+    // "Curry vs SGA", "who's better, Luka or Giannis", "compare Tatum and Brown"
+    if ((m = t.match(/^(.+?) (?:vs\.?|versus) (.+?)(?: this season| this year)?$/)) || (m = t.match(/^(?:who'?s|who is) (?:the )?better(?: player)?:? (.+?) or (.+?)(?: this season| this year| right now)?$/)) || (m = t.match(/^compare (.+?) (?:and|to|with|vs) (.+?)(?: this season| this year)?$/))) {
+      var bio = await get("f/bio.json"), one = whoSaid(bio, m[1]), two = whoSaid(bio, m[2]);
+      if (!one || !two || one === two) return null;
+      var ranked = {}; (await get("f/players.json")).forEach(function (r) { ranked[fold(r.Player)] = 1; });
+      return ranked[fold(one)] && ranked[fold(two)] ? S({ fact: "players", players: [one, two] }) : null;
+    }
+    // "Lakers last 5 games", "how have the Raptors done recently", "how did Cade play in his last 3 games"
+    var n = null, who = null;
+    if (m = t.match(/^(?:how (?:have|has|did|are) )?(.+?)(?: (?:done|been doing|been|do|doing|played|play|playing|looked|look|stats|numbers))?(?: (?:in|over))?(?: (?:his|their|the))? (?:last|past) (\d{1,2}) games?$/)) { who = m[1]; n = +m[2]; }
+    else if (m = t.match(/^how (?:have|has|are) (.+?) (?:done|been doing|been|doing|played|playing|looked) (?:lately|recently)$/)) { who = m[1]; n = 10; }
+    if (who && n >= 1 && n <= 82) {
+      a = teamSaid(who); if (a) return S({ fact: "recent", teams: [a], last_n: n });
+      var p = whoSaid(await get("f/bio.json"), who); return p ? S({ fact: "recent", players: [p], last_n: n }) : null;
+    }
+    return null;
+  }
+  window.NBNAsk = { route: route, ranking: ranking, render: render, fold: fold, byName: byName, warm: warm };
 })();

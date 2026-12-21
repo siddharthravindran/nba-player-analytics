@@ -114,6 +114,8 @@ CSS = """
 .ask-msg.bot{align-self:flex-start;background:#1A1D24;border:1px solid #2A2E37;border-bottom-left-radius:4px}
 .ask-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#7C828D;animation:askb 1s infinite}
 .ask-slow{color:#9AA0AB;font-size:13px;margin-left:4px}
+.ask-sk{display:block;min-width:210px}.ask-sk>i{display:block;height:9px;margin-top:9px;border-radius:5px;background:#2B303A;animation:asks 1.2s ease-in-out infinite}
+@keyframes asks{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){.ask-sk>i{animation:none}}
 .ask-dots span:nth-child(2){animation-delay:.15s}.ask-dots span:nth-child(3){animation-delay:.3s}
 @keyframes askb{0%,80%,100%{opacity:.3;transform:none}40%{opacity:1;transform:translateY(-3px)}}
 #ask-form{display:flex;align-items:flex-end;gap:8px;margin:0 12px 10px;padding:8px 8px 8px 14px;background:#0C0E12;border:1px solid #2A2E37;border-radius:14px}
@@ -193,15 +195,18 @@ JS = """
   function send(entry){
     var t=q.value.trim(); if(!t||busy) return;
     if(!tab.hasAttribute('data-live')){ var w0=start(t); setTimeout(function(){ w0.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; show(w0); done(); },600); return; }
-    // a bare player name is answered here: one match -> his card, several -> "which one?" (never picked silently)
-    if(entry==='typed'){ busy=true; answer().then(function(){ return window.NBNAsk.byName(t); }).catch(function(){ return null; }).then(function(m){
+    // a bare player name is answered here: one match -> his card, several -> "which one?" (never picked silently).
+    // So are the commonest whole questions (NBNAsk.route): two players compared, an award race, a team or player's last N games
+    if(entry==='typed'){ busy=true; answer().then(function(){ return window.NBNAsk.byName(t).then(function(m){ return m||window.NBNAsk.route(t); }); }).catch(function(){ return null; }).then(function(m){
       busy=false; if(m) local(t,m.spec,'name',m.choices); else model(t,entry); }); return; }
     model(t,entry);
   }
   function model(t,entry){
     var wait=start(t), t0=performance.now(), ctl=window.AbortController?new AbortController():null, over=false;
     // never silent: a note at 3 seconds, and an honest stop at 12 with examples that answer instantly
-    var slow=setTimeout(function(){ if(wait.className==='ask-msg bot') wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span> <span class="ask-slow">Still working on it…</span>'; },3000);
+    // the shape of an answer straight away, so a slow one doesn't look stuck
+    wait.innerHTML='<span class="ask-sk" role="status"><span class="ask-slow" style="margin:0">Looking it up…</span><i style="width:92%"></i><i style="width:74%"></i><i style="width:58%"></i></span>'; body.scrollTop=body.scrollHeight;
+    var slow=setTimeout(function(){ var s=wait.querySelector('.ask-sk .ask-slow'); if(s) s.textContent="Still working on it…"; },3000);
     var stop=setTimeout(function(){ over=true; if(ctl) ctl.abort(); clearTimeout(slow);
       wait.textContent="That took too long, sorry. Try one of these:"; chips(wait,EX,'example'); show(wait); done();
       logLocal(t,null,entry,Math.round(performance.now()-t0),'timeout'); },12000);
