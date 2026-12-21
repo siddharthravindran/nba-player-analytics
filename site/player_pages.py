@@ -291,6 +291,10 @@ def player_page(d, B, key, who, ctx):
                     f" per game played he's {B.ordinal(pr)[0]}.")
             short += f" {B.ordinal(pr)[0]} in wins added per game played, {B.ordinal(wr)[0]} in total because of the games he's missed."
     out = int(ro.get("OUT") or 0) if ro is not None else 0
+    if ro is None and team_ok and c is not None:          # hurt before he played this season: no minutes, so not in the roster table
+        from trade_value import NOT_RETURNING
+        if key not in {nk(n) for n in NOT_RETURNING}:
+            out = next((int(g or 0) for n, g in B.A.KNOWN_ABSENCES.items() if nk(n) == key), 0)
     if out:
         sub += f" Injured: expected to miss the next {out} game{'s' if out != 1 else ''}."
 
@@ -395,8 +399,9 @@ def player_page(d, B, key, who, ctx):
     # hurt: a tag above the headline, like the box scores' Upset one. A white cross on red: the red cross on white is
     # the Red Cross's own protected emblem
     ail = f" · {ctx['ails'][key]}" if ctx.get("ails", {}).get(key) else ""          # the report's body part: "Ankle"
+    gone = "out for the season" if tgp and out >= 82 - tgp else f"out {out} more game{'s' if out != 1 else ''}"
     hurt = (f'<span class="hurt"><svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><rect width="13" height="13" rx="3" fill="#DC2626"/>'
-            f'<path d="M5.2 2.5h2.6v2.7h2.7v2.6H7.8v2.7H5.2V7.8H2.5V5.2h2.7z" fill="#fff"/></svg>Injured{B.e(ail)} · out {out} more game{"s" if out != 1 else ""}</span>') if out else ""
+            f'<path d="M5.2 2.5h2.6v2.7h2.7v2.6H7.8v2.7H5.2V7.8H2.5V5.2h2.7z" fill="#fff"/></svg>Injured{B.e(ail)} · {B.e(gone)}</span>') if out else ""
     links = []
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')

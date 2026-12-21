@@ -20,11 +20,13 @@ Results: data/ask_eval/<timestamp>.jsonl and a summary on screen.
 """
 import argparse
 import json
+import threading
 import subprocess
 import time
 import unicodedata
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +93,7 @@ def ask(question, previous, tok):
         out["status"] = e.code
     except Exception as e:
         out = {"error": f"{type(e).__name__}: {e}"}
-    out["seconds"] = round(time.time() - t, 1)
+    out["seconds"] = round(time.time() - t, 2)
     return out
 
 
@@ -171,6 +173,7 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--ids")
     ap.add_argument("--pause", type=float, default=1.0)
+    ap.add_argument("--jobs", type=int, default=3)          # questions in flight at once; a conversation stays in order
     a = ap.parse_args()
     items = [json.loads(l) for l in open(ROOT / "pipeline" / "ask_eval.jsonl")]
     if a.only:
@@ -183,8 +186,9 @@ def main():
     out_dir = ROOT / "data" / "ask_eval"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{time.strftime('%Y%m%d_%H%M')}.jsonl"
-    prev, rows, stop = {}, [], False
-    for x in items:
+    prev, rows, stop, lock = {}, [], threading.Event(), threading.Lock()
+
+    def one(x):
         previous = prev.get(x["conv"]) if x["conv"] else None
         r = ask(x["question"], previous, tok)
         spec = r.get("spec")
@@ -199,17 +203,29 @@ def main():
         notes = [e["note"] for e in x["expect"] if "note" in e]
         row = {"id": x["id"], "group": x["group"], "question": x["question"], "pass": not fails, "fails": fails,
                "notes": notes, "spec": spec, "repaired": r.get("repaired"), "seconds": r["seconds"], "reply": None if spec else r}
-        rows.append(row)
-        with open(path, "a") as f:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        with lock:
+            rows.append(row)
+            with open(path, "a") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
         print(f"{'ok  ' if row['pass'] else 'FAIL'} {x['id']:5} {r['seconds']:5.1f}s  {x['question'][:60]}" + ("" if row["pass"] else f"  -> {'; '.join(fails)[:120]}"), flush=True)
         if r.get("error") == "budget":
             print("daily cap reached: stopping")
-            stop = True
-            break
+            stop.set()
+            return
         time.sleep(a.pause)
+    def chain(xs):
+        for x in xs:
+            if not stop.is_set():
+                one(x)
+
+    chains = {}
+    for x in items:
+        chains.setdefault(x["conv"] or x["id"], []).append(x)
+    chain(chains.pop(next(iter(chains))))          # the first alone: it saves the instructions the rest reuse
+    with ThreadPoolExecutor(a.jobs) as ex:
+        list(ex.map(chain, chains.values()))
     n, ok = len(rows), sum(r["pass"] for r in rows)
-    print(f"\n{ok}/{n} passed ({100 * ok / max(n, 1):.0f}%)" + (" (stopped early)" if stop else ""))
+    print(f"\n{ok}/{n} passed ({100 * ok / max(n, 1):.0f}%)" + (" (stopped early)" if stop.is_set() else ""))
     by = {}
     for r in rows:
         by.setdefault(r["group"], [0, 0])
