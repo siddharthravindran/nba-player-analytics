@@ -30,13 +30,13 @@ OVERRIDES = {
     "Tyrese Haliburton": (17, "2026-12-18"),     # re-aggravated left hamstring strain (Shams, Dec 18): "several weeks"; same strain cost 5 weeks earlier; Dec 18: rehab with Dr. Heiderscheit, update in ~3 weeks: re-check ~Jan 8
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
     "Cade Cunningham": (20 ,"2026-11-23", "2026-12-10"), # right knee tendinopathy, 4-6 weeks; length not announced until about Dec 10
-    "Donte DiVincenzo": (45, "2026-10-20"), # torn achilles: 8-9 months
+    "Donte DiVincenzo": (10, "2026-12-21"),     # torn Achilles: practiced in full Dec 20, expected around New Year's (Shams); user: 10 games, conservative after an Achilles tear
     "Moses Moody": (40, "2026-10-20"), #torn patella tendon: 8-9 months
     "Myles Turner": (25, "2026-11-30"), # right MCL sprain: 6-8 weeks
     "Bradley Beal": (40, "2026-10-20"), # right knee inflammation: indefinitely
     "Jordan Miller": (82, "2026-10-20"), # torn leftrotator cuff: 7-8 months,
     "Mouhamed Gueye": (35, "2026-10-20"), # fractured left foot: 8-10 weeks
-    "Dereck Lively II": (41, "2026-10-20"), # fractured right foot: 8-10 weeks
+    "Dereck Lively II": (10, "2026-12-21"),     # right foot: cleared for full contact Dec 21, no game date; user: 10 games, conservative (injury prone)
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
@@ -64,6 +64,8 @@ PAST = {
     "Cameron Boozer": (12, "2026-11-20", "2026-12-16"),
     "Paolo Banchero": (25, "2026-10-24", "2026-12-21"),
     "Damian Lillard": (10, "2026-11-26", "2026-12-21"),
+    "Donte DiVincenzo": (45, "2026-10-20", "2026-12-21"),
+    "Dereck Lively II": (41, "2026-10-20", "2026-12-21"),
 }
 
 
