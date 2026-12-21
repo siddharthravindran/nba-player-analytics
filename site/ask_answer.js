@@ -514,7 +514,11 @@
     var t = (spec.teams || []).map(function (c) { return TEAMS[c]; });
     if (t.length) list = list.filter(function (r) { return t.some(function (n) { return String(r.team).indexOf(n) >= 0; }); });
     list = pick(list, "player", spec);
-    if (!list.length) return { html: (spec.players || []).length ? '<p class="ask-none">' + esc(spec.players.join(", ")) + " isn’t on our injury list as of " + esc(day(inj.date)) + ".</p>" : '<p class="ask-none">No one out long-term for that team.</p>', asof: inj.date };
+    var scope = "Day-to-day and game-time decisions aren’t counted.";
+    var tn = (spec.teams || []).length === 1 ? "the " + (TEAMS[spec.teams[0]] || spec.teams[0]) : null;
+    if (!list.length) return { verdict: (spec.players || []).length ? esc(spec.players.join(", ")) + " isn’t expected to miss games as of " + esc(day(inj.date)) + "."
+        : "No one on " + esc(tn || "that team") + " is expected to miss games as of " + esc(day(inj.date)) + ".",
+      html: '<p class="ask-sub">' + scope + "</p>", asof: inj.date, source: tn ? TEAM_FILE(spec.teams[0]) : "players.html" };
     var body = [];
     for (var i = 0; i < Math.min(list.length, 15); i++) {
       var r = list[i], what = r.injury || (String(r.report || "").match(/^Out \(([^)]+)\)/) || [])[1] || "";
@@ -523,7 +527,8 @@
     // the source: his player page (it shows the same note), else the team's page, else the rankings
     var src = list.length === 1 ? (await pages())[fold(list[0].player)] : null;
     if (!src && (spec.teams || []).length === 1) src = TEAM_FILE(spec.teams[0]);
-    return { html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Expected games missed are our estimate from team reports, as of ' + esc(day(inj.date)) + ".</p>", asof: inj.date, source: src || "players.html" };
+    var verdict = tn && !(spec.players || []).length ? list.length + " " + (list.length === 1 ? "player" : "players") + " on " + esc(tn) + (list.length === 1 ? " is" : " are") + " expected to miss games." : "";
+    return { verdict: verdict, html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Players expected to miss games, our estimate from team reports, as of ' + esc(day(inj.date)) + ". " + scope + "</p>", asof: inj.date, source: src || "players.html" };
   };
   FACT.past_awards = async function (man, spec) {
     var p = await get("f/past_awards.json"), aw = p[spec.award] || {}, seasons = Object.keys(aw).sort();
