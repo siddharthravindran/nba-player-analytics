@@ -1976,6 +1976,7 @@ def about_page(d):
     pages = [("./", "Awards race", "every major NBA award, each player's chance today, and a chart of how each race has moved"),
              ("standings.html", "Teams", "the projected standings (records, playoff and title odds), how every defense guards ball screens, and a page for each team"),
              ("players.html", "Players", "every rotation player, ranked by the wins he adds per game played"),
+             ("stats.html", "Stats", "the league leaders in 60 stats, with every ranked player behind each one"),
              ("compare.html", "Compare", "any two players side by side: ratings, stats, shooting, skills, award chances and contracts"),
              ("lineups.html", "Lineups", "the best and worst pairs, trios, 4-man groups and 5-man lineups, and which beat expectations"),
              ("skills.html", "Skills", "who's best at one thing: rim protection, catch-and-shoot threes, isolation and eight more, ranked"),
@@ -5407,7 +5408,7 @@ def nav(here):
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
-            f'{link("players.html", "Players", "players")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
+            f'{link("players.html", "Players", "players")}{link("stats.html", "Stats", "stats")}{link("compare.html", "Compare", "compare")}{link("lineups.html", "Lineups", "lineups")}{link("skills.html", "Skills", "skills")}{link("contracts.html", "Contracts", "contracts")}'
             f'{link("trade.html", "Trades", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
 
@@ -5419,7 +5420,7 @@ a{color:#A3A8B2;text-decoration:none}a:hover{color:#EEF0F3}
 a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,168,178,.35);text-underline-offset:3px}a.plink:hover{text-decoration-color:currentColor}
 @media (min-width:900px){html{scroll-padding-top:64px}.page{overflow:clip !important}.wrap>nav{position:sticky;top:0;z-index:25;padding:12px 0;margin:-12px 0}
 .wrap>nav::before{content:"";position:absolute;inset:0 calc(50% - 50vw);background:rgba(12,13,16,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:-1}}
-.navl{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center}
+.navl{display:flex;gap:12px 18px;flex-wrap:wrap;align-items:center}
 .navdd{position:relative;display:inline-flex}.ddm{display:none;position:absolute;top:100%;left:-14px;padding-top:10px;z-index:40}
 .ddm::before{content:"";position:absolute;inset:10px 0 0;background:#15171C;border:1px solid #2A2E36;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:-1}
 .ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
@@ -5512,7 +5513,7 @@ button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;ou
 .navl{order:2;flex:0 0 100%;min-width:0;flex-wrap:nowrap;gap:20px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:6px 28px 6px 0;box-sizing:border-box;
   -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .navl::-webkit-scrollbar{display:none}
-.navl a{order:2;padding:4px 0}.navl a:first-child{order:0}.navl a[href$="players.html"],.navl a[href$="trade.html"]{order:1}
+.navl a{order:2;padding:4px 0}.navl a:first-child{order:0}.navl a[href$="players.html"],.navl a[href$="stats.html"],.navl a[href$="trade.html"]{order:1}
 .wrap>nav,#yourteam,.hero,#chart{order:-1}
 .signup-hero{display:none}
 .signup-late{display:block}
@@ -5762,6 +5763,12 @@ def main():
         except Exception as ex:
             print(f"⚠️ player pages left out ({type(ex).__name__}: {ex})")
         (out.parent / "search.json").write_text(search_index(d))
+        try:                                         # the stat leaders: the page, and the full lists it fetches
+            import stats_page
+            for rel, text in stats_page.build(d, me, master):
+                pages.append((out.with_name(rel), accent_names(text))) if rel.endswith(".html") else out.with_name(rel).write_text(text)
+        except Exception as ex:
+            print(f"⚠️ stats page left out ({type(ex).__name__}: {ex})")
         try:
             import compare as CMP
             pages.append((out.with_name(CMP.FILE), CMP.page(d, me, master)))
@@ -5977,7 +5984,7 @@ def finish_page(path, text, site_dir):
         text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS})
     foot = text.rfind("<footer")
     sect = {"standings.html": "m-standings", "players.html": "m-players", "players-2yr.html": "m-players", "players-3yr.html": "m-players", "compare.html": "m-players", "lineups.html": "m-lineups", "contracts.html": "m-contracts",
-            "trade.html": "m-trades", "skills.html": "m-skills", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings", "latest-games.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
+            "trade.html": "m-trades", "skills.html": "m-skills", "stats.html": "m-players", "teams.html": "m-standings", "ball-screens.html": "m-standings", "play-types.html": "m-standings", "shots.html": "m-standings", "latest-games.html": "m-standings"}.get(path.name, "m-players" if path.parent.name == "players" else
                                            "m-standings" if path.parent.name == "games" else
                                            "m-skills" if path.parent.name == "skills" else
                                            "m-standings" if path.name in {team_file(t) for t in _ALL_TEAMS} else "")
@@ -5993,7 +6000,7 @@ def finish_page(path, text, site_dir):
         text = text[:foot] + signup() + "\n" + text[foot:]
     # the slim signup bar right under the page's top section (the homepage places its own; the trade machine's
     # first screen belongs to the verdict)
-    if (path.parent.name in ("players", "skills", "games") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html", "latest-games.html"}
+    if (path.parent.name in ("players", "skills", "games") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "stats.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html", "latest-games.html"}
             or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
         spot = "<!--signup-->" if "<!--signup-->" in text else "</header>"     # player pages: under his numbers
         hd = text.find(spot)
@@ -6051,7 +6058,7 @@ def publish(out):
     git = ["git", "-C", str(SITE)]
     rel = [str(f.resolve().relative_to(SITE)) for f in (out, out.with_name("method.html"), out.with_name("about.html"), out.with_name("standings.html"), out.with_name("teams.html"), out.with_name("ball-screens.html"), out.with_name("play-types.html"), out.with_name("shots.html"), out.with_name("latest-games.html"), out.with_name("last-night.html"), *sorted((out.parent / "games").glob("*.html")),
                                                        out.with_name("contracts.html"), out.with_name("trade.html"), out.with_name("og.png"),
-                                                       out.with_name("players.html"), out.with_name("players-2yr.html"), out.with_name("players-3yr.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"),
+                                                       out.with_name("players.html"), out.with_name("players-2yr.html"), out.with_name("players-3yr.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"), out.with_name("stats.html"), out.with_name("stats.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),
