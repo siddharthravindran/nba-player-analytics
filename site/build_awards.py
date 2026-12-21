@@ -424,10 +424,30 @@ def table(label, cls, cols, heads, rows, lead="", sortable=False, accent=None, s
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}">{lead}'
             f'<span role="columnheader">Player</span>' + "".join(h(i, t) for i, t in enumerate(heads)) + "</div>")
     body = ""
+    coach = label.startswith("Coach")                 # a coach has no season line to open
     for name, team, vals, pre, line, *attrs in rows:
-        body += (f'<div role="row" class="trow body"{attrs[0] if attrs else ""} style="grid-template-columns: {cols}; border-bottom-color: {line}">{pre}'
+        who = "" if coach else f' data-p="{e(A.norm_name(name))}"'
+        body += (f'<div role="row" class="trow body"{attrs[0] if attrs else ""}{who} style="grid-template-columns: {cols}; border-bottom-color: {line}">{pre}'
                  + name_cell(name, team) + "".join(cell(v, accent) for v in vals) + "</div>")
-    return f'<div role="table" class="tbl {cls}{" sortable" if sortable else ""}" aria-label="{e(label)}">{head}{body}</div>'
+    return (f'<div role="table" class="tbl {cls}{" sortable" if sortable else ""}" aria-label="{e(label)}">{head}{body}</div>'
+            + ("" if coach else '<p class="foot taphint">Tap a player’s row for his season stats.</p>'))
+
+
+def table_stats(html):
+    """{name key: [games, minutes, points, rebounds, assists, steals, blocks, FG%, 3P%]} for the players in the awards
+    tables, this regular season: what a tapped row opens. The same rows his player page shows."""
+    import re
+    from html import unescape
+    want = {unescape(x) for x in re.findall(r'data-p="([^"]*)"', html)}
+    m = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
+    m = m[(m["SEASON"] == SEASON) & (m["SEASON_TYPE"] == "Regular Season")]
+    m = m.assign(K=m["PLAYER_NAME"].map(A.norm_name))
+    out = {}
+    for x in m[m["K"].isin(want) & m["PTS"].notna()].drop_duplicates("K").itertuples():
+        share = lambda v, a: f"{v * 100:.1f}%" if pd.notna(v) and pd.notna(a) and a > 0 else "—"
+        out[x.K] = [str(int(x.GP))] + [f"{v:.1f}" for v in (x.MIN, x.PTS, x.REB, x.AST, x.STL, x.BLK)] \
+            + [share(x.FG_PCT, x.FGA), share(x.FG3_PCT, x.FG3A)]
+    return out
 
 
 def bars(rows, top):
@@ -1072,19 +1092,28 @@ function tier(box, t) {
   const byTeam = t !== 'all' && all.some((r) => r.dataset.ch);
   // one team: the players likeliest to make that team (5 spots and the next two), highest first, plus whoever deserves it
   const top = byTeam ? new Set([...all].sort((a, b) => chOf(b) - chOf(a)).slice(0, 7)) : null;
-  const order = byTeam ? [...all].sort((a, b) => chOf(b) - chOf(a)) : [...all].sort((a, b) => a.dataset.i - b.dataset.i);
-  // a sortable table (All-Star) keeps the order you picked when you switch conference
-  if (all.length && !all[0].parentElement.classList.contains('sortable')) order.forEach((r) => all[0].parentElement.appendChild(r));
   all.forEach((r) => {
     r.hidden = byTeam ? !(top.has(r) || r.dataset.d === t)
       : !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t);
     if (r.dataset.ch) {                       // chance of making the team shown (any team under "All")
-      const v = JSON.parse(r.dataset.ch)[t], c = r.querySelectorAll('[role=cell]'), last = c[c.length - 1];
+      const v = JSON.parse(r.dataset.ch)[t], c = r.querySelectorAll('[role=cell]:not(.pstat)'), last = c[c.length - 1];
+      last.dataset.v = v || 0;                // so Chance sorts by the team shown
       const acc = RACES[box.closest('.view').dataset.view].accent, a = .10 + .55 * Math.pow(Math.min(v, 1), .6);
       const rgb = [1, 3, 5].map((i) => parseInt(acc.slice(i, i + 2), 16)).join(',');
       last.innerHTML = v >= .01 ? `<span class="heat" style="background:rgba(${rgb},${a.toFixed(2)})">${pc(v)}</span>` : pc(v); } });
   const hd = box.querySelectorAll('.tan .thead [role=columnheader]');
-  if (box.querySelector('[data-ch]') && hd.length) hd[hd.length - 1].textContent = t === 'all' ? 'Any team' : 'This team';
+  if (box.querySelector('[data-ch]') && hd.length) { const b = hd[hd.length - 1].querySelector('button.sort');
+    b.firstChild.textContent = t === 'all' ? 'Any team' : 'This team'; }
+  box.querySelectorAll('.tbl.sortable').forEach(resort);          // keep the order you picked
+}
+// put a sortable table in the order its header shows; blanks last both ways
+function resort(t) {
+  const b = t.querySelector('button.sort.on'); if (!b) return;
+  const col = +b.dataset.col, up = b.classList.contains('up');
+  const at = (r) => { const c = r.querySelectorAll('[data-v]')[col];
+    return !c || c.textContent.trim() === '—' || +c.dataset.v <= -999 ? null : +c.dataset.v; };
+  [...t.querySelectorAll('.trow.body')].map((r) => [r, at(r)])
+    .sort(([, a], [, c]) => (a === null) - (c === null) || (a === null ? 0 : up ? a - c : c - a)).forEach(([r]) => t.appendChild(r));
 }
 document.querySelectorAll('.seg:not(.cseg)').forEach((g) => { const box = g.parentElement;
   const key = box.closest('.view') ? box.closest('.view').dataset.view : null;
@@ -1104,13 +1133,29 @@ function syncTable(key) {
 document.querySelectorAll('.tbl.sortable').forEach((t) => {
   const btns = t.querySelectorAll('button.sort');
   btns.forEach((b) => b.addEventListener('click', () => {
-    const col = +b.dataset.col, rows = [...t.querySelectorAll('.trow.body')];
     const flip = b.classList.contains('on') && !b.classList.contains('up');
     btns.forEach((o) => o.classList.remove('on', 'up')); b.classList.add('on'); if (flip) b.classList.add('up');
-    const val = (r) => { const c = r.querySelectorAll('[data-v]')[col]; return c ? +c.dataset.v : -1e9; };
-    const none = (r) => { const c = r.querySelectorAll('[data-v]')[col]; return !c || c.textContent.trim() === '—'; };   // blanks last both ways
-    rows.sort((a, c) => (none(a) - none(c)) || (flip ? val(a) - val(c) : val(c) - val(a))).forEach((r) => t.appendChild(r));
+    resort(t);
   }));
+});
+
+// tap a player's row in any awards table: his season line opens under it (it lives in the row, so it moves with a sort)
+const PSTATS = __PSTATS__, PHEAD = ['Games', 'Minutes', 'Points', 'Rebounds', 'Assists', 'Steals', 'Blocks', 'FG', '3P'];
+document.querySelectorAll('.view .trow.body[data-p]').forEach((r) => {
+  const st = PSTATS[r.dataset.p]; if (!st) return;
+  const b = document.createElement('button'), name = r.querySelector('.who').firstElementChild.textContent;
+  b.type = 'button'; b.className = 'more'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', `${name}: season stats`);
+  const w = r.querySelector('.who'), keep = document.createElement('span'), tag = w.children[1];   // the arrow stays beside the team
+  keep.style.whiteSpace = 'nowrap'; if (tag) { tag.before(keep); keep.append(tag, ' ', b); } else w.append(' ', b);
+  r.classList.add('tap');
+  r.addEventListener('click', (ev) => {
+    if (ev.target.closest('a, .pstat') || String(getSelection())) return;
+    let box = r.querySelector('.pstat');
+    if (!box) { box = document.createElement('div'); box.className = 'pstat'; box.setAttribute('role', 'cell'); box.hidden = true;
+      box.innerHTML = st.map((v, i) => `<div><b class="num">${v}</b><span>${PHEAD[i]}</span></div>`).join(''); r.appendChild(box); }
+    box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden));
+    if (!box.hidden && !window._ps) { window._ps = 1; if (window.goatcounter && goatcounter.count) goatcounter.count({path: 'awards/stats', title: 'awards/stats', event: true}); }
+  });
 });
 """
 
@@ -1426,8 +1471,9 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
             ups.append((name, v))
         elif dn and vn and vn > dn:
             downs.append((name, v))
-        rows.append((name, team, [with_sub(("@chip:" + deserves if deserves else "—", DIM), wins_sub(dval.get(k), nd=2 if dcol == "DVALUE" else 1)),
-                                  (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ""), INK if arrow else "#5B616B"),
+        rows.append((name, team, [with_sub(("@chip:" + deserves if deserves else "—", DIM, -99999 if rank is None or pd.isna(rank) else -int(rank)), wins_sub(dval.get(k), nd=2 if dcol == "DVALUE" else 1)),
+                                  (("@chip:" + v if v else "—") + ("@arrow:" + arrow if arrow else ""), INK if arrow else "#5B616B",
+                                   -99999 if vn is None else round(float(chance.get(k) or 0) - 10 * vn, 4)),    # by team, then chance
                                   pct(chance.get(k))],
                      f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if rank is None or pd.isna(rank) else int(rank)}</span>',
                      "#1A1C21", f' data-d="{deserves}" data-v="{v}"'
@@ -1470,14 +1516,14 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
                         f'{word[t]} Team</button>' for t in tiers)
               + f'<button class="segb" data-tier="all" style="--tc: #EEF0F3; --tb: rgba(238,240,243,.08)">All {spots}</button></div>')
     html_out = picker + table(award, "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
-                              lead='<span role="columnheader" class="r">#</span>', accent=ACCENT[key])
+                              lead='<span role="columnheader" class="r">#</span>', accent=ACCENT[key], sortable=True, sorted_by=2 if per_team else 0)
     agree = len(set(vote["Player"].map(A.norm_name)) & set(deserving["Player"].map(A.norm_name)))
     inn, out_ = vote, voters[voters["PROJECTED"] == ""]           # in the voter model's own order (if he plays enough games)
     h = f"The {award} First Team " + ("looks settled" if firsts_d == firsts_v else "is up for grabs")
     sub = f"Voters and {measure} agree on {agree} of {spots} spots."
     if len(inn) and len(out_):
         sub += f" Last one in: {inn.nsmallest(1, 'CHANCE').iloc[0]['Player']}; first one out: {out_.iloc[0]['Player']}."
-    return _chips(html_out), notes(paras, "An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot), (h, sub)
+    return _chips(html_out), notes(paras, "Click a column to sort by it. An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot), (h, sub)
 
 
 def allstar_table(d):
@@ -5404,6 +5450,11 @@ button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .mark{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .heat{display:inline-block;padding:2px 6px;border-radius:4px;margin:-2px -6px -2px 0}
 .dsub{display:block;font-size:11px;line-height:1.25;font-weight:400;color:#7C828D;margin-top:1px;white-space:nowrap}
+.tap{cursor:pointer}.tap:hover{background:rgba(238,240,243,.025)}
+.more{all:unset;cursor:pointer;display:inline-block;width:18px;text-align:center;color:#7C828D}.more::before{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.more[aria-expanded=true]{color:#EEF0F3}.more[aria-expanded=true]::before{transform:rotate(225deg) translate(-1px,-1px)}.more:focus-visible{outline:2px solid #6EA8FF;border-radius:4px}
+.pstat{grid-column:1/-1;display:grid;grid-template-columns:repeat(9,auto);justify-content:space-between;gap:8px;padding:10px 12px;margin-top:4px;background:#14161B;border-radius:8px;cursor:default}.pstat[hidden]{display:none}
+.pstat div{display:flex;flex-direction:column;gap:1px}.pstat b{font-size:15px !important;font-weight:600;color:#EEF0F3}.pstat span{font-size:11px;color:#7C828D}
 .chip{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:500}
 .arr{margin-left:4px;color:#EEF0F3}
 button.sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;letter-spacing:inherit}
@@ -5436,6 +5487,7 @@ h1{font-size:40px}
 .tbl .who{white-space:normal;overflow:visible}
 .tbl .thead{font-size:9.5px;letter-spacing:.02em}
 .tbl .thead .arrow{display:none}
+.pstat{grid-template-columns:repeat(5,1fr);gap:10px 6px}
 .t3 .trow{grid-template-columns:minmax(0,1fr) 48px 48px 64px !important}
 .t4 .trow{grid-template-columns:minmax(0,1fr) 42px 44px 58px 64px !important}
 .tan .trow{grid-template-columns:20px minmax(0,1fr) 54px 54px 40px !important}
@@ -5472,6 +5524,7 @@ def page(d):
     races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h, "allrookie": rook_h})
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
+    pstats = table_stats("".join((mvp_t, mip_t, dpoy_t, nba_t, def_t, rook_t, clutch_t, star_t, smoy_t)))
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -5582,7 +5635,7 @@ Early in the season a hot or cold week moves these a lot.
 </footer>
 
 </div></div>
-<script>{"".join((Path(__file__).parent / f).read_text() for f in ("save_image.js", "award_image.js"))}{CHART_JS.replace("__THROUGH__", day(d["today"])).replace("__RACES__", races).replace("__TIERC__", json.dumps(TIER))}</script>
+<script>{"".join((Path(__file__).parent / f).read_text() for f in ("save_image.js", "award_image.js"))}{CHART_JS.replace("__PSTATS__", json.dumps(pstats)).replace("__THROUGH__", day(d["today"])).replace("__RACES__", races).replace("__TIERC__", json.dumps(TIER))}</script>
 </body>
 </html>
 """
