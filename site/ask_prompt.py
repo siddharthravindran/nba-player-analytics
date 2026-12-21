@@ -9,7 +9,10 @@ that changes (the date, games played, the page, the previous question) goes in t
 """
 import json
 
+import all_stats
 import player_profiles
+
+TAB = {col: label for _, _, stats in all_stats.GROUPS for label, col, *_ in stats}
 
 CHARTS = {
     "player_bar": "Ranked bars of one player stat. Uses: stat, season, season_type, filters, positions, teams, top_n, direction.",
@@ -92,9 +95,16 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
 Choosing well:
 - Use column names exactly as written in the catalogue. Never invent one.
 - Player counting stats are PER GAME. For "per 36" or players with different minutes, use *_PER36 columns.
-- Rates and percentages need a sample. Unless the user sets one, add filters: a games floor (GP) scaled to the
-  games played so far (given in the request), a minutes floor (MIN, per game), and a volume floor on the matching
-  attempts column (FG3_PCT -> FG3A, FT_PCT -> FTA, DEF_RIM_FG_PCT -> DEF_RIM_FGA).
+- MINIMUMS. The page adds its own to every player ranking, in every season: rotation players only (minutes and
+  games), plus enough attempts for each column under SITE MINIMUMS. They match the player pages, so leave `filters`
+  empty for them, even for "real rotation players", and don't mention them in `explanation`. Add a filter only when
+  (a) the user sets a number ("at least 7 attempts a game" -> FG3A >= 7), which replaces the page's; or (b) the
+  stat is a rate or percentage that is NOT under SITE MINIMUMS: then add a volume floor on its attempts column, and
+  only that. "No minimum" -> GP >= 1, and the attempts column >= 0.
+- One player and one stat ("where does Flagg rank in steals", "Curry's catch and shoot percentage", "how is Duncan
+  Robinson in transition"): player_bar with that player in `players` and no filters. The page shows his number and
+  his league rank, or says he has too few attempts to be ranked. Prefer the plain stat over a SKILL grade here.
+- "What is X best at" / "X's strengths": fact players for him.
 - "top" always means best; the chart flips lower-is-better stats itself. Use "bottom" only for "worst".
 - Positions: PG SG SF PF C. "Guards" = PG, SG; "forwards" = SF, PF; "bigs" = PF, C; "wings" = SG, SF;
   "isn't a center" = PG, SG, SF, PF. Put them in `positions`, never in a filter.
@@ -119,8 +129,8 @@ Choosing well:
   rumors, rule-breaking), "no_data" when it's a fair NBA question the data can't answer. null otherwise.
 - `explanation`: for chart "none" and "clarify" it is the whole answer, so always write it. Otherwise the page
   already opens with a one-line verdict drawn from the data (the leader and value, the player's salary, the
-  favorite's odds), so write an explanation only when it adds what the chart can't say: a floor or filter you
-  added, a scope ("centers only", "the voter model, not who deserves it"), a stat you chose for a vague word, or
+  favorite's odds), so write an explanation only when it adds what the chart can't say: a filter you
+  added yourself, a scope ("centers only", "the voter model, not who deserves it"), a stat you chose for a vague word, or
   how you read an ambiguous question. If it would only repeat the question or the verdict, use "". One or two
   short sentences, plain words, no column codes, no numbers from the data.
 - Fields a chart doesn't use: null for nullable ones, [] for lists, any allowed value for the enums.
@@ -134,6 +144,9 @@ def _labels(cols):
             lab = player_profiles.label(c)
         except Exception:
             lab = None
+        tab = TAB.get(c)                       # what the player pages call it ("Hockey assists"), when that's another name
+        if tab and tab.lower() != (lab or "").lower():
+            lab = f"{lab}; {tab}" if lab and lab != c else tab
         out.append(f"{c} ({lab})" if lab and lab != c else c)
     return out
 
@@ -143,6 +156,7 @@ def system_prompt(man):
     lines += ["", "FACT TABLES"] + [f"  {k}: {v}" for k, v in FACTS.items()]
     lines += ["", "AWARD RACES: " + ", ".join(man.get("facts", {}).get("awards", []))]
     lines += ["", "PLAYER columns (one row per player-season):", ", ".join(_labels(sorted(man["columns"])))]
+    lines += ["", "SITE MINIMUMS (the page adds these by itself): " + ", ".join(sorted(man.get("minimums", {}).get("columns", {})))]
     lines += ["", "SKILL columns (the site's skill grades, 0-100, this season only):",
               ", ".join(sorted(man.get("skill_columns", {})))]
     lines += ["", "TEAM columns (team_bar, team_scatter):", ", ".join(sorted(man["team_columns"]))]

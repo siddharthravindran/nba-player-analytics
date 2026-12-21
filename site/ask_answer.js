@@ -41,6 +41,7 @@
   function fmt(v, info) {
     if (v == null || isNaN(v)) return "—";
     var f = info && info.fmt;
+    if (info && info.dec) return (+v).toFixed(info.dec);
     if (f === "pct") return (v * 100).toFixed(1) + "%";
     if (f === "pct100") return (+v).toFixed(1) + "%";
     if (Number.isInteger(v)) return String(v);
@@ -109,11 +110,48 @@
       var res = resolver(all.map(function (r) { return r.player; }));
       named = {}; spec.players.forEach(function (p) { var n = res(p); if (n) named[n] = 1; });
     }
-    return { all: all, keep: function (r, withFilters) {
-      return r.playoffs === po && (!ps || ps[r.pos]) && (!tm.length || tm.indexOf(r.team) >= 0) && (!named || named[r.player])
+    return { all: all, keep: function (r, withFilters, anyone) {
+      return r.playoffs === po && (!ps || ps[r.pos]) && (!tm.length || tm.indexOf(r.team) >= 0) && (!named || anyone || named[r.player])
         && (!withFilters || (spec.filters || []).every(function (f) { return passes(r, f); }));
     }, named: named };
   }
+
+  // ---------- who can be ranked ----------
+  // The same minimums as the All stats tab on the player pages (manifest.minimums, from site/all_stats.py): rotation
+  // players, and enough attempts for a percentage. A minimum the fan sets on the same thing replaces the site's.
+  function siteMin(man, spec) {
+    var M = man.minimums, stats = [spec.stat, spec.stat_y].filter(function (c) { return c && c.indexOf("SKILL_") !== 0; });
+    if (!M || !stats.length) return { rot: false, vols: [], cols: [] };
+    var set = {}; (spec.filters || []).forEach(function (f) { set[f.column] = 1; });
+    var rot = !set.GP && !set.MIN, vols = [];
+    stats.forEach(function (c) { var m = M.columns[c]; if (m && !set[m[0]]) vols.push({ stat: c, col: m[0], need: m[1] }); });
+    return { rot: rot, vols: vols, cols: (rot ? [M.rotation] : []).concat(vols.map(function (v) { return v.col; })) };
+  }
+  function qualifies(r, sm, man) {
+    return (!sm.rot || r.v[man.minimums.rotation] === 1) && sm.vols.every(function (v) { return (r.v[v.col] || 0) >= v.need; });
+  }
+  function minNote(man, sm) {
+    if (!sm.rot && !sm.vols.length) return "";
+    var M = man.minimums, t = sm.rot ? "Ranks rotation players: " + M.min + "+ minutes a game in at least half their team’s games" : "Ranks players";
+    sm.vols.forEach(function (v, i) { t += (i ? " and " : ", with ") + v.need + "+ " + unit(man, v) + " a game"; });
+    return '<p class="ask-sub">' + esc(t) + ".</p>";
+  }
+  function unit(man, v) { return info(man, v.stat).unit || "attempts"; }
+  // everyone who can be ranked in spec.stat, best first, with ties sharing a rank; and the named players' own rows
+  async function ranking(man, spec) {
+    var season = spec.season || man.season, st = spec.stat, inf = info(man, st), sm = siteMin(man, spec), sel = await selected(man, spec, [season], sm.cols);
+    var of = function (anyone, filters) { return onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, filters, anyone) && r.v[st] != null; })); };
+    var pool = of(true, true).filter(function (r) { return qualifies(r, sm, man); }), lower = !!inf.lower_better, ranks = {};
+    pool.sort(function (a, b) { return lower ? a.v[st] - b.v[st] : b.v[st] - a.v[st]; });
+    pool.forEach(function (r, i) { ranks[r.player] = i && pool[i - 1].v[st] === r.v[st] ? ranks[pool[i - 1].player] : i + 1; });
+    return { pool: pool, ranks: ranks, named: sel.named ? of(false, false) : null, sm: sm, inf: inf, lower: lower };
+  }
+  function whyNot(man, sm, r) {          // why a named player has a number but no rank
+    if (sm.rot && r.v[man.minimums.rotation] !== 1) return "he hasn’t played enough to be ranked";
+    var v = sm.vols.filter(function (x) { return (r.v[x.col] || 0) < x.need; })[0];
+    return v ? "that’s on " + (+(r.v[v.col] || 0)).toFixed(1) + " " + unit(man, v) + " a game, and it takes " + v.need + "+ to be ranked" : "he doesn’t meet the minimum you set";
+  }
+  function lc(label) { return label.replace(/^[A-Z](?=[a-z])/, function (c) { return c.toLowerCase(); }); }
 
   // ---------- drawing ----------
   async function nameLink(n) {
@@ -133,7 +171,7 @@
     var html = "";
     for (var i = 0; i < items.length; i++) {
       var x = items[i];
-      html += '<div class="ab-row' + (items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
+      html += '<div class="ab-row' + (items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (x.n || i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
         + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
         + '<span class="ab-dot">' + (avg != null ? '<b style="left:' + at(avg) + '%"></b>' : "") + '<i style="left:' + at(x.v) + '%"></i></span></div>';
     }
@@ -153,7 +191,7 @@
     for (var i = 0; i < items.length; i++) {
       var x = items[i], a = (Math.min(x.v, 0) - lo) / span, b = (Math.max(x.v, 0) - lo) / span;
       var left = Math.round(a * 1000) / 10, w = Math.max(1.5, Math.round((b - a) * 1000) / 10);
-      html += '<div class="ab-row' + (items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
+      html += '<div class="ab-row' + (items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (x.n || i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
         + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
         + '<span class="ab-bar">' + (lo < 0 ? '<b style="left:' + Math.round(zero * 1000) / 10 + '%"></b>' : "") + '<i style="left:' + left + "%;width:" + w + '%"></i></span></div>';
     }
@@ -225,19 +263,34 @@
   // ---------- charts ----------
   var DRAW = {};
   DRAW.player_bar = async function (man, spec) {
-    var season = spec.season || man.season, inf = info(man, spec.stat), sel = await selected(man, spec, [season]);
-    var list = onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, true) && r.v[spec.stat] != null; }));
-    var lower = !!inf.lower_better, asc = lower !== (spec.direction === "bottom");
-    list.sort(function (a, b) { return asc ? a.v[spec.stat] - b.v[spec.stat] : b.v[spec.stat] - a.v[spec.stat]; });
+    var R = await ranking(man, spec), inf = R.inf, lower = R.lower, list = R.pool;
+    if (R.named) return namedBar(man, spec, R);
+    if (spec.direction === "bottom") list = list.slice().reverse();
     var avg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
     list = list.slice(0, Math.min(spec.top_n || 15, 25));
-    var items = await Promise.all(list.map(async function (r) { return { name: r.player, team: r.team, v: r.v[spec.stat], link: await nameLink(r.player) }; }));
+    var items = await Promise.all(list.map(async function (r) { return { name: r.player, team: r.team, v: r.v[spec.stat], n: spec.direction === "bottom" ? null : R.ranks[r.player], link: await nameLink(r.player) }; }));
     var verdict = items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "has the highest" : "has the lowest") : "leads") : "";
-    return { html: await bars(items, inf, lower, { dots: true, avg: avg }), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
+    return { html: await bars(items, inf, lower, { dots: true, avg: avg }) + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
   };
+  // "where does Flagg rank in steals": his number and his rank among everyone who qualifies, never "he leads" a list of one
+  async function namedBar(man, spec, R) {
+    var st = spec.stat, inf = R.inf, list = R.named.slice().sort(function (a, b) { return R.lower ? a.v[st] - b.v[st] : b.v[st] - a.v[st]; });
+    if (!list.length) return { html: '<p class="ask-none">' + esc((spec.players || []).join(", ")) + ": no " + esc(lc(inf.label)) + " to show for that.</p>" };
+    var place = function (r) { return R.ranks[r.player] ? ordinal(R.ranks[r.player]) + " of " + R.pool.length : null; };
+    if (list.length === 1) {
+      var r = list[0], page = (await pages())[fold(r.player)], what = esc(lc(inf.label)), v = esc(fmt(r.v[st], inf));
+      var cur = !spec.season || spec.season === man.season;
+      return { verdict: place(r) ? "<b>" + esc(r.player) + "</b> ranks " + place(r) + " in " + what + ", at " + v + "." : "<b>" + esc(r.player) + "</b>: " + v + " in " + what + ", but " + esc(whyNot(man, R.sm, r)) + ".",
+        html: minNote(man, R.sm), source: page ? page + (inf.tab && cur && spec.season_type !== "Playoffs" ? "#all-stats" : "") : "players.html",
+        follow: [F("Who leads the league?", Object.assign({}, spec, { players: [], explanation: "", title: "" })), F(last(r.player) + "'s card", card(r.player))] };
+    }
+    var items = await Promise.all(list.map(async function (r) { return { name: r.player, team: r.team, v: r.v[st], n: R.ranks[r.player] || "–", link: await nameLink(r.player) }; }));
+    var verdict = "<b>" + esc(list[0].player) + "</b> is ahead: " + esc(fmt(list[0].v[st], inf)) + " to " + esc(list[1].player) + "’s " + esc(fmt(list[1].v[st], inf)) + ".";
+    return { verdict: verdict, html: await bars(items, inf, R.lower) + '<p class="ask-sub">The number beside each name is his league rank' + (list.some(function (r) { return !place(r); }) ? "; – means he isn’t ranked" : "") + ".</p>" + minNote(man, R.sm), source: "players.html" };
+  }
   DRAW.player_scatter = async function (man, spec) {
-    var season = spec.season || man.season, ix = info(man, spec.stat), iy = info(man, spec.stat_y), sel = await selected(man, spec, [season]);
-    var list = onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, true) && r.v[spec.stat] != null && r.v[spec.stat_y] != null; }));
+    var season = spec.season || man.season, ix = info(man, spec.stat), iy = info(man, spec.stat_y), sm = siteMin(man, spec), sel = await selected(man, spec, [season], sm.cols);
+    var list = onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, true) && r.v[spec.stat] != null && r.v[spec.stat_y] != null && (sel.named || qualifies(r, sm, man)); }));
     if (!list.length) return { html: '<p class="ask-none">No one matches that.</p>' };
     var score = function (r, c, i) { return i.lower_better ? -r.v[c] : r.v[c]; };
     var ranked = list.slice().sort(function (a, b) { return (score(b, spec.stat, ix) + 0) - (score(a, spec.stat, ix) + 0); });
@@ -253,7 +306,7 @@
     var hl = pts.filter(function (p) { return p.hl; }).sort(function (a, b) { return (rx[b.name] + ry[b.name]) - (rx[a.name] + ry[a.name]); }).slice(0, 6), body = [];
     for (var i = 0; i < hl.length; i++) body.push([await nameLink(hl[i].name), esc(fmt(hl[i].x, ix)), esc(fmt(hl[i].y, iy))]);
     if (spec.substitute) verdict = "";        // "best at both" only means something for the exact question
-    return { html: scatter(pts, ix, iy) + '<p class="ask-sub">' + list.length + " players. Hover or tap a dot for its numbers. The labeled ones:</p>" + table(["Player", ix.label, iy.label], body, true), verdict: verdict, source: "players.html" };
+    return { html: scatter(pts, ix, iy) + '<p class="ask-sub">' + list.length + " players. Hover or tap a dot for its numbers. The labeled ones:</p>" + table(["Player", ix.label, iy.label], body, true) + (sel.named ? "" : minNote(man, sm)), verdict: verdict, source: "players.html" };
   };
   DRAW.player_trend_seasons = async function (man, spec) {
     var inf = info(man, spec.stat), from = spec.season_from || man.seasons[0];
@@ -275,12 +328,12 @@
     return { verdict: verdict, html: lines(series, shown, inf), source: link || "players.html", follow: names.length === 1 ? [F(last(names[0]) + "'s contract", { fact: "contracts", players: [names[0]] }), F(last(names[0]) + "'s card", card(names[0]))] : [] };
   };
   DRAW.player_season_change = async function (man, spec) {
-    var to = spec.season || man.season, from = spec.season_from, inf = info(man, spec.stat);
-    var sel = await selected(man, spec, [from, to]);
+    var to = spec.season || man.season, from = spec.season_from, inf = info(man, spec.stat), sm = siteMin(man, spec);
+    var sel = await selected(man, spec, [from, to], sm.cols), ok = function (r) { return sel.named || qualifies(r, sm, man); };
     var a = {}, b = {};
     onePer(sel.all.filter(function (r) { return sel.keep(r, false) && r.v[spec.stat] != null; })).forEach(function (r) { (r.season === from ? a : b)[r.player] = r; });
     var items = [];
-    for (var n in b) if (a[n] && (spec.filters || []).every(function (f) { return passes(b[n], f) && passes(a[n], f); })) items.push({ name: n, team: b[n].team, from: a[n].v[spec.stat], to: b[n].v[spec.stat] });
+    for (var n in b) if (a[n] && ok(a[n]) && ok(b[n]) && (spec.filters || []).every(function (f) { return passes(b[n], f) && passes(a[n], f); })) items.push({ name: n, team: b[n].team, from: a[n].v[spec.stat], to: b[n].v[spec.stat] });
     var lower = !!inf.lower_better, worse = spec.direction === "bottom";
     items.forEach(function (x) { x.v = (x.to - x.from) * (lower ? -1 : 1); });
     items.sort(function (p, q) { return worse ? p.v - q.v : q.v - p.v; });
@@ -290,7 +343,7 @@
       items[i].label = fmt(items[i].from, inf) + " → " + fmt(items[i].to, inf);
     }
     var verdict = items.length ? "Biggest " + (worse ? "drop" : "jump") + ": <b>" + esc(items[0].name) + "</b>, " + esc(items[0].label) + "." : "";
-    return { verdict: verdict, html: '<p class="ask-sub">' + esc(inf.label) + ", " + esc(from) + " → " + esc(to) + "</p>" + (await bars(items.map(function (x) { return Object.assign({}, x, { v: Math.abs(x.v) }); }), inf, false)), source: "players.html" };
+    return { verdict: verdict, html: '<p class="ask-sub">' + esc(inf.label) + ", " + esc(from) + " → " + esc(to) + "</p>" + (await bars(items.map(function (x) { return Object.assign({}, x, { v: Math.abs(x.v) }); }), inf, false)) + (sel.named ? "" : minNote(man, sm)), source: "players.html" };
   };
   async function teamRows(man, cols) {
     var got = await Promise.all([get("t/cur/_rows.json")].concat(cols.map(function (c) { return get("t/cur/" + c + ".json"); })));
@@ -628,5 +681,5 @@
       choices: hits.slice(0, 4).map(function (b) { return F(b.player + " (" + b.team + ")", card(b.player)); }) };
   }
   function warm() { get("f/bio.json"); get("f/players.json"); get("manifest.json"); }
-  window.NBNAsk = { render: render, fold: fold, byName: byName, warm: warm };
+  window.NBNAsk = { ranking: ranking, render: render, fold: fold, byName: byName, warm: warm };
 })();

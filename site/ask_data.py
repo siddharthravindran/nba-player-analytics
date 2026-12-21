@@ -74,7 +74,7 @@ def stat_columns(m):
     return [c for c in num if c not in IDENTITY and not c.endswith("_ID") and not c.endswith(SKIP_SUFFIX)]
 
 
-ROWS_VERSION = 2          # bump when the row index changes shape, so the frozen history is rewritten
+ROWS_VERSION = 3          # bump when the row index changes shape, so the frozen history is rewritten
 
 
 def positions(m):
@@ -437,6 +437,20 @@ def _col_info(frame, c, lower):
     return {"lower_better": bool(lower), "label": lab, "fmt": fmt}
 
 
+def _tab_info(info, c):
+    """A stat on the All stats tab keeps the tab's name and direction, and is marked so an answer can link there."""
+    import all_stats
+    for _, _, stats in all_stats.GROUPS:
+        for label, col, f, vol, _, low in stats:
+            if col == c:
+                info = {**info, "lower_better": low, "tab": label}
+                if f in ("ppp", "n2"):
+                    info["dec"] = 2
+                if vol:
+                    info["unit"] = all_stats.UNIT.get(vol) or ("plays" if vol.endswith("_POSS") else "free throws" if vol == "FTA" else "shots")
+    return info
+
+
 def build(d, master, out, B=None):
     """Write everything under `out` (the site's ask/ folder). Returns a short summary for the build log."""
     if B is None:
@@ -445,6 +459,9 @@ def build(d, master, out, B=None):
     out = Path(out)
     raw = master.reset_index() if isinstance(master.index, pd.MultiIndex) else master
     m = _master(raw)
+    import all_stats                       # the stats tab's open/contested threes and its rule for who can be ranked
+    m = all_stats._derived(m)
+    m["ROTATION"] = all_stats.rotation(m).astype(int)
     cols = stat_columns(m)
     season = B.SEASON
     hist, cur = m[m["SEASON"] != season], m[m["SEASON"] == season].copy()
@@ -528,7 +545,10 @@ def build(d, master, out, B=None):
                       "G": ["PG", "SG"], "F": ["SF", "PF"], "BIG": ["PF", "C"], "WING": ["SG", "SF"]},
         "through": f"{pd.Timestamp(d['today']):%Y-%m-%d}" if d.get("today") is not None else None,
         "max_gp": max_gp,
-        "columns": {c: _col_info(m, c, is_lower_better(c)) for c in cols},
+        # who Ask ranks: the same as a player page's All stats tab (all_stats.GROUPS), so the two never disagree
+        "minimums": {"rotation": "ROTATION", "min": all_stats.MIN_MIN, "gp_share": all_stats.GP_SHARE,
+                     "columns": all_stats.minimums()},
+        "columns": {c: _tab_info(_col_info(m, c, is_lower_better(c)), c) for c in cols if c != "ROTATION"},
         "team_columns": {c: _col_info(t, c, _team_lower_better(c, is_lower_better)) for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), "label": c[6:].replace("_", " ").capitalize() + " (skill)",
                               "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},

@@ -157,3 +157,16 @@ Each item is pass or fail. A pass needs every property in its "must contain" cel
 - 5–10 questions from fan review, the testers' own wording, not ours.
 - Spelling and slang variants of a few items ("3pt%", "trey", "dimes", "boards", "Ant" for Anthony Edwards). Check whether nicknames like "Ant" resolve; `_names` has no nickname map.
 - A playoff item once 2026-27 playoff rows exist.
+
+## P. The player pages' All stats tab (added Dec 21, 2026)
+
+Ask ranks players with the same minimums as the tab, so its ranks must match his page (free check: `pipeline/ask_rank_check.py`).
+
+- P01 where does Flagg rank in steals
+- P02 what is Wemby best at
+- P03 Curry's catch and shoot percentage
+- P04 who has the most hockey assists
+- P05 best corner three shooters
+- P06 how is Duncan Robinson in transition
+- P07 Bronny James shooting percentage (a number, no rank: hasn't played enough)
+- P08 how good is Flagg in the post (a number, no rank: too few post-ups)

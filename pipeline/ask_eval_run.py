@@ -10,9 +10,12 @@ logged as the site's own testing. Follow-ups ("conv") send the previous question
 
 Grading is on the spec, not wording: an item passes when the spec matches any one of its expected sets. Fields:
 chart, stat, stat_xy, fact, award, players / players_has, teams, positions, season, season_type, season_from,
-direction, top_n, floor (a games or minutes filter), volume (a filter on that attempts column), filter, no_filter_on,
+direction, top_n, floor (rotation players only), volume (enough attempts), filter, no_filter_on,
 not_text (strings that must not appear anywhere in the reply). "note" is the expected answer for a person to check
 against the drawn result, so those items are listed for review, not graded on it.
+Minimums: the page applies the player pages' own (manifest.minimums), so a spec that adds its own games, minutes or
+attempts filter fails ("own minimum") unless the question set that number. Ask's ranks themselves are checked against
+the player pages without Claude: pipeline/ask_rank_check.py.
 Results: data/ask_eval/<timestamp>.jsonl and a summary on screen.
 """
 import argparse
@@ -31,6 +34,16 @@ FACT = {"award": "awards", "contract": "contracts", "game": "games", "injury": "
         "story": "stories", "player": "players"}
 GROUPS = {"G": ["PG", "SG"], "F": ["SF", "PF"], "BIG": ["PF", "C"], "WING": ["SG", "SF"]}
 CURRENT = "2026-27"
+RANKED = {"player_bar", "player_scatter", "player_season_change"}
+MANIFEST = ROOT.parent / "nothing-but-numbers" / "ask" / "manifest.json"
+
+
+def site_minimums():
+    """{stat: [attempts column, how many]} the page applies by itself."""
+    m = json.loads(MANIFEST.read_text()).get("minimums")
+    if not m:
+        raise SystemExit("the site's ask/manifest.json has no minimums yet: publish the site first")
+    return m["columns"]
 
 
 def fold(s):
@@ -89,7 +102,7 @@ def positions(ps):
     return s
 
 
-def check(spec, e, raw):
+def check(spec, e, raw, mins):
     """The fields of expected set e that the spec gets wrong ([] = pass)."""
     bad = []
     filt = spec.get("filters") or []
@@ -128,9 +141,15 @@ def check(spec, e, raw):
         bad.append(f"direction {spec.get('direction')}")
     if "top_n" in e and spec.get("top_n") != e["top_n"]:
         bad.append(f"top_n {spec.get('top_n')}")
-    if e.get("floor") and not ({"GP", "MIN"} & cols):
+    site = [mins[c][0] for c in (spec.get("stat"), spec.get("stat_y")) if c in mins]        # attempts the page checks itself
+    if spec.get("chart") in RANKED:
+        asked = {e["filter"][0]} if "filter" in e else set()
+        own = ({"GP", "MIN"} | set(site)) & cols - asked
+        if own:
+            bad.append(f"own minimum on {', '.join(sorted(own))}")
+    elif e.get("floor") and not ({"GP", "MIN"} & cols):
         bad.append("no games/minutes floor")
-    if "volume" in e and not any(c and c.startswith(e["volume"]) for c in cols):
+    if "volume" in e and not any(c and c.startswith(e["volume"]) for c in cols | set(site)):
         bad.append(f"no {e['volume']} volume floor")
     if "filter" in e:
         c, op, v = e["filter"]
@@ -158,6 +177,7 @@ def main():
         items = [x for x in items if x["group"] in a.only.split(",")]
     if a.ids:
         items = [x for x in items if x["id"] in a.ids.split(",")]
+    mins = site_minimums()
     tok = token()
     _pin_dns()
     out_dir = ROOT / "data" / "ask_eval"
@@ -172,7 +192,7 @@ def main():
         if spec is None:
             fails = [f"no spec: {r.get('error')} {r.get('detail') or r.get('text') or ''}".strip()]
         else:
-            tries = [check(spec, e, raw) for e in x["expect"]]
+            tries = [check(spec, e, raw, mins) for e in x["expect"]]
             fails = [] if any(not t for t in tries) else min(tries, key=len)
             if x["conv"]:
                 prev[x["conv"]] = {"question": x["question"], "spec": spec}

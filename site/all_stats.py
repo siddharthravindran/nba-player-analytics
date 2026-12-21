@@ -114,26 +114,42 @@ FMT = {"pct": lambda v: f"{v * 100:.1f}%", "ppp": lambda v: f"{v:.2f}", "n": lam
        "pm": lambda v: f"{v:+.1f}".replace("-", "−"), "pmpct": lambda v: f"{v:+.1f}".replace("-", "−") + " pts"}
 
 
+def rotation(m):
+    """Who can be ranked: MIN_MIN minutes a game and GP_SHARE of his team's games. Ask uses the same rule, for every
+    season and for the playoffs (grouped by season and season type)."""
+    team_gp = m.groupby(["SEASON", "SEASON_TYPE", "TEAM_ABBREVIATION"])["GP"].transform("max")
+    return (m["MIN"] >= MIN_MIN) & (m["GP"] >= GP_SHARE * team_gp)
+
+
+def minimums():
+    """{stat column: [attempts column, how many a game]} for every stat that needs a volume to be ranked."""
+    return {col: [vol, need] for _, _, stats in GROUPS for _, col, _, vol, need, _ in stats if vol}
+
+
+def _shown(v):
+    """Four significant figures, as Ask's data files keep them: two players level at +1.3 tie, whatever the 15th decimal."""
+    return v.map(lambda x: float(f"{x:.4g}"))
+
+
 def prepare(master, B):
     """This season's rows with every stat's rank among the players who qualify: {stat: (ranks by player id, pool size)}."""
     m = master[(master["SEASON"] == B.SEASON) & (master["SEASON_TYPE"] == "Regular Season")].drop_duplicates("PLAYER_ID")
     m = _derived(m)
     m.index = m["PLAYER_ID"].astype(int)
-    team_gp = m.groupby("TEAM_ABBREVIATION")["GP"].transform("max")
-    rotation = (m["MIN"] >= MIN_MIN) & (m["GP"] >= GP_SHARE * team_gp)
+    in_rotation = rotation(m)
     ranks = {}
     for _, _, stats in GROUPS:
         for label, col, _, vol, need, low in stats:
             if col not in m:
                 continue
-            ok = rotation & m[col].notna() & ((m[vol].fillna(0) >= need) if vol else True)
-            ranks[label] = (m.loc[ok, col].rank(ascending=low, method="min").astype(int), int(ok.sum()))
-    return m, rotation, ranks
+            ok = in_rotation & m[col].notna() & ((m[vol].fillna(0) >= need) if vol else True)
+            ranks[label] = (_shown(m.loc[ok, col]).rank(ascending=low, method="min").astype(int), int(ok.sum()))
+    return m, in_rotation, ranks
 
 
 def section(ready, pid, B, last):
     """The section's html for one player, or "" when he has no numbers yet."""
-    m, rotation, ranks = ready
+    m, in_rotation, ranks = ready
     if pid not in m.index or pd.isna(m.at[pid, "PTS"]):
         return ""
     r = m.loc[pid]
@@ -158,7 +174,7 @@ def section(ready, pid, B, last):
                         best.append((k, -n, k / n, label, label.split(":")[0].split(" (")[0],
                                      val + (" points a play" if fmt == "ppp" else " a game" if fmt == "n" else "")))
                 else:
-                    rk, bar, dim = (f"needs {need:g}+" if rotation.get(pid) else "few minutes"), "", True
+                    rk, bar, dim = (f"needs {need:g}+" if in_rotation.get(pid) else "few minutes"), "", True
             unit = UNIT.get(vol) or ("plays" if str(vol).endswith("_POSS") else "free throws" if vol == "FTA" else "shots")
             vtxt = "" if a is None or pd.isna(a) else f'{a:.1f} <small>{unit}</small>'
             rows += (f'<div class="trow body asr" role="row"><span role="cell">{B.e(label)}</span>'
@@ -179,7 +195,7 @@ def section(ready, pid, B, last):
     best = picks[:BEST_SHOWN]
     top = ('<div class="asbest">' + "".join(f'<div><b>{B.ordinal(k)[0]}</b><span>{B.e(lab)}</span><span class="num">{val}</span></div>'
                                             for k, _, _, _, lab, val in best) + "</div>") if best else ""
-    pool = ("" if rotation.get(pid) else f" {B.e(last)} hasn’t played enough to be ranked yet.")
+    pool = ("" if in_rotation.get(pid) else f" {B.e(last)} hasn’t played enough to be ranked yet.")
     return (f'<section class="card" id="all-stats">{B.section_head("All stats", f"{B.SEASON} regular season. Ranked best first among rotation players: 12 minutes a game and half their team’s games")}'
             f'<div class="sub">{int(r["GP"])} game{"" if r["GP"] == 1 else "s"}, {r["MIN"]:.1f} minutes a game</div>'
             + (f'<div class="sub">Where he ranks highest</div>{top}' if top else "")
