@@ -1,0 +1,181 @@
+"""The "All stats" section on a player's page: shooting, play types, playmaking, advanced, defense, rebounding and
+hustle, each stat with how much he does it and his rank in the league.
+
+Two rules keep the ranks honest:
+  - The pool is rotation players: MIN_MIN minutes a game and half his team's games (as the Skills pages).
+  - A rate (a percentage, points a play) is ranked only among players with enough attempts a game; a player short of
+    that still sees his number, marked "too few", and never a rank.
+All from NBA.com's tracking, play-type, hustle and advanced numbers in the master (refreshed nightly).
+"""
+import pandas as pd
+
+MIN_MIN, GP_SHARE = 12.0, 0.5
+BEST_SHOWN, BEST_MAX_RANK = 4, 30         # "where he ranks highest": up to four, top 30 only, one from each group
+NOT_BEST = {"Miles run", "Average speed, mph", "Loose balls recovered", "Passes", "Touches", "Minutes with the ball", "Box-outs",
+            "Team net rating with him on", "Turnovers per 100 plays"}   # how much he's out there or on a good team, not what he's best at
+
+
+def _tot(m, cols):
+    """Season totals from per-game columns with two decimals (exact: per game x games, rounded)."""
+    return sum((m[c].fillna(0) * m["GP"]).round() for c in cols)
+
+
+def _derived(m):
+    m = m.copy()
+    for name, parts in (("OPEN3", ("4_6", "6P")), ("TIGHT3", ("0_2", "2_4"))):
+        made = _tot(m, [f"CLOSESTDEF_{p}_FG3M" for p in parts])
+        att = _tot(m, [f"CLOSESTDEF_{p}_FG3A" for p in parts])
+        m[f"{name}_PCT"], m[f"{name}_A"] = made / att.where(att > 0), att / m["GP"]
+    return m
+
+
+# (label, value column, format, volume column or None, volume needed a game to be ranked, lower is better)
+# formats: pct (a share, shown x100), ppp (two decimals), n (one decimal), n2 (two decimals), pm (signed), pmpct
+GROUPS = [
+    ("Shooting", "a game: his attempts", [
+        ("At the rim", "Restricted_Area_FG_PCT", "pct", "Restricted_Area_FGA", 1.5, False),
+        ("In the paint, outside the rim", "In_The_Paint_Non_RA_FG_PCT", "pct", "In_The_Paint_Non_RA_FGA", 1.0, False),
+        ("Mid-range", "Mid_Range_FG_PCT", "pct", "Mid_Range_FGA", 1.0, False),
+        ("Corner threes", "Corner_3_FG_PCT", "pct", "Corner_3_FGA", 0.8, False),
+        ("Above-the-break threes", "Above_the_Break_3_FG_PCT", "pct", "Above_the_Break_3_FGA", 1.5, False),
+        ("Catch-and-shoot threes", "CATCH_SHOOT_FG3_PCT", "pct", "CATCH_SHOOT_FG3A", 1.5, False),
+        ("Pull-up threes", "PULL_UP_FG3_PCT", "pct", "PULL_UP_FG3A", 1.0, False),
+        ("Pull-up jumpers, twos and threes", "PULL_UP_FG_PCT", "pct", "PULL_UP_FGA", 2.0, False),
+        ("Open threes (defender 4+ feet away)", "OPEN3_PCT", "pct", "OPEN3_A", 1.5, False),
+        ("Contested threes (defender within 4 feet)", "TIGHT3_PCT", "pct", "TIGHT3_A", 0.7, False),
+        ("Free throws", "FT_PCT", "pct", "FTA", 1.5, False)]),
+    ("Play types", "a game: his possessions. The number is points per possession", [
+        ("Pick-and-roll, handling", "PNRBH_PPP", "ppp", "PNRBH_POSS", 2.0, False),
+        ("Pick-and-roll, rolling", "RM_PPP", "ppp", "RM_POSS", 1.0, False),
+        ("Isolation", "ISO_PPP", "ppp", "ISO_POSS", 1.0, False),
+        ("Post-ups", "POST_PPP", "ppp", "POST_POSS", 0.8, False),
+        ("Spot-ups", "SPOT_PPP", "ppp", "SPOT_POSS", 1.5, False),
+        ("Transition", "TRANS_PPP", "ppp", "TRANS_POSS", 1.5, False),
+        ("Handoffs", "DHO_PPP", "ppp", "DHO_POSS", 0.8, False),
+        ("Off screens", "OFFSCREEN_PPP", "ppp", "OFFSCREEN_POSS", 0.8, False),
+        ("Cuts", "CUT_PPP", "ppp", "CUT_POSS", 0.8, False),
+        ("Putbacks", "PUTBACK_PPP", "ppp", "PUTBACK_POSS", 0.6, False)]),
+    ("Playmaking", "per game", [
+        ("Touches", "TOUCHES", "n", None, 0, False),
+        ("Minutes with the ball", "TIME_OF_POSS", "n", None, 0, False),
+        ("Drives", "DRIVES", "n", None, 0, False),
+        ("Shooting on drives", "DRIVE_FG_PCT", "pct", "DRIVE_FGA", 2.0, False),
+        ("Passes", "PASSES_MADE", "n", None, 0, False),
+        ("Potential assists", "POTENTIAL_AST", "n", None, 0, False),
+        ("Points from his assists", "AST_POINTS_CREATED", "n", None, 0, False),
+        ("Hockey assists", "SECONDARY_AST", "n", None, 0, False),
+        ("Assists per turnover", "AST_TO", "n2", "AST", 2.0, False)]),
+    ("Advanced", "", [
+        ("Usage: share of team plays he finishes", "USG_PCT", "pct", None, 0, False),
+        ("True shooting", "TS_PCT", "pct", "FGA", 4.0, False),
+        ("Effective field goal %", "EFG_PCT", "pct", "FGA", 4.0, False),
+        ("Assist rate: teammates' baskets he assists", "AST_PCT", "pct", None, 0, False),
+        ("Turnovers per 100 plays", "TM_TOV_PCT", "n", None, 0, True),
+        ("Baskets nobody assisted", "PCT_UAST_FGM", "pct", "FGM", 2.0, False),
+        ("Team net rating with him on", "ONCOURT_NET_RATING", "pm", None, 0, False),
+        ("Net rating, on minus off", "ONOFF_NET_RATING", "pm", None, 0, False)]),
+    ("Defense", "a game: shots he defends", [
+        ("Opponents' shooting at the rim", "DEF_RIM_FG_PCT", "pct", "DEF_RIM_FGA", 2.0, True),
+        ("Opponents' shooting against their usual", "PCT_PLUSMINUS", "pmpct", "D_FGA", 6.0, True),
+        ("Shots contested", "CONTESTED_SHOTS", "n", None, 0, False),
+        ("Deflections", "DEFLECTIONS", "n", None, 0, False),
+        ("Steals", "STL", "n", None, 0, False),
+        ("Blocks", "BLK", "n", None, 0, False),
+        ("Points allowed per 100, on minus off", "ONOFF_DEF_RATING", "pm", None, 0, True)]),
+    ("Rebounding & hustle", "per game unless it's a %", [
+        ("Offensive rebound rate", "OREB_PCT", "pct", None, 0, False),
+        ("Defensive rebound rate", "DREB_PCT", "pct", None, 0, False),
+        ("Contested rebounds", "REB_CONTEST", "n", None, 0, False),
+        ("Rebound chances he grabs", "REB_CHANCE_PCT", "pct", "REB_CHANCES", 4.0, False),
+        ("Box-outs", "BOX_OUTS", "n", None, 0, False),
+        ("Screen assists", "SCREEN_ASSISTS", "n", None, 0, False),
+        ("Loose balls recovered", "LOOSE_BALLS_RECOVERED", "n", None, 0, False),
+        ("Miles run", "DIST_MILES", "n", None, 0, False),
+        ("Average speed, mph", "AVG_SPEED", "n2", None, 0, False)]),
+]
+FMT = {"pct": lambda v: f"{v * 100:.1f}%", "ppp": lambda v: f"{v:.2f}", "n": lambda v: f"{v:.1f}", "n2": lambda v: f"{v:.2f}",
+       "pm": lambda v: f"{v:+.1f}".replace("-", "−"), "pmpct": lambda v: f"{v:+.1f}".replace("-", "−") + " pts"}
+
+
+def prepare(master, B):
+    """This season's rows with every stat's rank among the players who qualify: {stat: (ranks by player id, pool size)}."""
+    m = master[(master["SEASON"] == B.SEASON) & (master["SEASON_TYPE"] == "Regular Season")].drop_duplicates("PLAYER_ID")
+    m = _derived(m)
+    m.index = m["PLAYER_ID"].astype(int)
+    team_gp = m.groupby("TEAM_ABBREVIATION")["GP"].transform("max")
+    rotation = (m["MIN"] >= MIN_MIN) & (m["GP"] >= GP_SHARE * team_gp)
+    ranks = {}
+    for _, _, stats in GROUPS:
+        for label, col, _, vol, need, low in stats:
+            if col not in m:
+                continue
+            ok = rotation & m[col].notna() & ((m[vol].fillna(0) >= need) if vol else True)
+            ranks[label] = (m.loc[ok, col].rank(ascending=low, method="min").astype(int), int(ok.sum()))
+    return m, rotation, ranks
+
+
+def section(ready, pid, B, last):
+    """The section's html for one player, or "" when he has no numbers yet."""
+    m, rotation, ranks = ready
+    if pid not in m.index or pd.isna(m.at[pid, "PTS"]):
+        return ""
+    r, accent = m.loc[pid], "#6EA8FF"
+    tabs, panels, best = "", "", []
+    for i, (group, volnote, stats) in enumerate(GROUPS):
+        rows, has_vol = "", any(s[3] for s in stats)
+        for label, col, fmt, vol, need, low in stats:
+            if label not in ranks:
+                continue
+            v, a = r[col], (r[vol] if vol else None)
+            if pd.isna(v) or (vol and (pd.isna(a) or a <= 0)):
+                val, rk, bar = "—", "none", ""
+            else:
+                val, (order, n) = FMT[fmt](v), ranks[label]
+                if pid in order.index:
+                    k = int(order[pid])
+                    share = 1 - (k - 1) / max(n - 1, 1)
+                    rk = f'<b>{B.ordinal(k)[0]}</b> of {n}'
+                    bar = f'<i style="width:{max(share * 100, 2):.0f}%"></i>'
+                    if label not in NOT_BEST:
+                        best.append((k / n, k, group, label.split(":")[0].split(" (")[0],
+                                     val + (" points a play" if fmt == "ppp" else " a game" if fmt == "n" else "")))
+                else:
+                    rk, bar = ("too few" if rotation.get(pid) else "—"), ""
+            vtxt = "" if a is None or pd.isna(a) else f"{a:.1f}"
+            rows += (f'<div class="trow body asr" role="row"><span role="cell">{B.e(label)}</span>'
+                     f'<span role="cell" class="num r" style="color:{B.DIM}">{vtxt}</span><span role="cell" class="num r">{val}</span>'
+                     f'<span role="cell" class="ask"><span>{rk}</span><span class="asb" aria-hidden="true">{bar}</span></span></div>')
+        head = (f'<div class="trow thead asr" role="row"><span role="columnheader">{B.e(group)}</span>'
+                f'<span role="columnheader" class="r">{"A game" if has_vol else ""}</span><span role="columnheader" class="r">{"PPP" if group == "Play types" else ""}</span>'
+                f'<span role="columnheader">League rank</span></div>')
+        tabs += f'<button type="button" class="pill{" on" if i == 0 else ""}" data-as="{i}" aria-pressed="{"true" if i == 0 else "false"}">{B.e(group)}</button>'
+        note = f'<p class="foot">{B.e(volnote[0].upper() + volnote[1:])}.</p>' if volnote else ""
+        panels += f'<div class="asp" data-as="{i}"><div class="tbl" role="table" aria-label="{B.e(group)}">{head}{rows}</div>{note}</div>'
+    seen, picks = set(), []
+    for b in sorted(best):
+        if b[1] <= BEST_MAX_RANK and b[2] not in seen:
+            seen.add(b[2])
+            picks.append(b)
+    best = picks[:BEST_SHOWN]
+    top = ('<div class="asbest">' + "".join(f'<div><b>{B.ordinal(k)[0]}</b><span>{B.e(lab)}</span><span class="num">{val}</span></div>'
+                                            for _, k, _, lab, val in best) + "</div>") if best else ""
+    pool = ("" if rotation.get(pid) else f" {B.e(last)} hasn’t played enough to be ranked yet.")
+    return (f'<section class="card" id="all-stats">{B.section_head("All stats", f"{B.SEASON} regular season. Ranked best first among rotation players: 12 minutes a game and half their team’s games")}'
+            + (f'<div class="sub">Where he ranks highest</div>{top}' if top else "")
+            + f'<div class="astabs" role="group" aria-label="Kind of stat">{tabs}</div>{panels}'
+            f'<p class="foot">A percentage is ranked only among players with enough attempts; “too few” means he’s short of that. '
+            f'On defense and turnovers, 1st is the lowest where lower is better.{pool}</p>{SCRIPT}</section>')
+
+
+CSS = """
+.astabs{display:flex;flex-wrap:wrap;gap:8px}.astabs .pill{background:none;font:inherit;font-size:13px;cursor:pointer}.astabs .pill.on{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.10)}
+.asr{grid-template-columns:minmax(0,1fr) 64px 84px 190px}.ask{display:flex;align-items:center;gap:10px;font-size:13px;color:#7C828D;padding-left:14px}.ask>span:first-child{width:86px;white-space:nowrap}.ask b{color:#EEF0F3;font-weight:600}
+.thead.asr>:last-child{padding-left:14px}
+.asb{flex:1;height:4px;border-radius:2px;background:#1E2128;overflow:hidden}.asb i{display:block;height:100%;border-radius:2px;background:#6EA8FF}
+.asbest{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.asbest div{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid #23262D;border-radius:10px;font-size:13px;color:#A3A8B2}.asbest b{font-size:22px;font-weight:600;color:#EEF0F3}
+@media (max-width:600px){.asr{grid-template-columns:minmax(0,1fr) 40px 58px 84px !important}.ask{padding-left:6px;flex-direction:column;align-items:stretch;gap:5px}.ask>span:first-child{width:auto}.thead.asr>:last-child{padding-left:6px}.asb{flex:none}.asbest{grid-template-columns:1fr 1fr}}
+"""
+SCRIPT = ("<script>(function(){var s=document.getElementById('all-stats'),b=s.querySelectorAll('button[data-as]'),p=s.querySelectorAll('.asp');"
+          "function show(i){b.forEach(function(x){var on=x.dataset.as===i;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});"
+          "p.forEach(function(x){x.hidden=x.dataset.as!==i})}"
+          "b.forEach(function(x){x.onclick=function(){show(x.dataset.as)}});show('0')})()</script>")

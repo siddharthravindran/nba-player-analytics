@@ -60,6 +60,9 @@ def roster(d, B):
     return keep
 
 
+ALL_STATS_FOR = {"Cooper Flagg"}      # the "All stats" section: a sample page first; None = everyone
+
+
 def _season_stats(master, name, B):
     if master is None:
         return None
@@ -378,6 +381,13 @@ def player_page(d, B, key, who, ctx):
                                        pc(x.EFG_PCT), pc(x.TS_PCT)),
                             "80px 50px 84px 52px 76px 52px 76px 52px 56px 56px"))
 
+    if ctx.get("all_stats") and (ALL_STATS_FOR is None or disp in ALL_STATS_FOR):
+        import all_stats
+        pid = ctx["pid"].get(B.A.norm_name(name))
+        block = all_stats.section(ctx["all_stats"], pid, B, last) if pid is not None else ""
+        if block:
+            blocks.append(block)
+
     links = []
     if team_ok:
         links.append(f'<a href="{B.team_file(t)}" style="text-decoration: underline">{B.e(tname)} page</a>')
@@ -415,6 +425,7 @@ def player_page(d, B, key, who, ctx):
 .pline{{display:flex;gap:14px 34px;flex-wrap:wrap}}.pline div{{display:flex;flex-direction:column;gap:2px}}
 .pline b{{font-size:26px;font-weight:600;line-height:1.15;color:{B.INK}}}.pline span{{font-size:13px;color:{B.DIM}}}
 @media (max-width:600px){{.pline{{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:6px}}.pline b{{font-size:18px}}.pline span{{font-size:11.5px}}}}
+{__import__("all_stats").CSS if any('id="all-stats"' in x for x in blocks) else ""}
 .pstats{{overflow-x:auto}}.pstats .trow{{min-width:620px}}
 @media (max-width:600px){{.pscroll{{overflow-x:auto;direction:rtl}}.pscroll .pwrap{{min-width:620px;direction:ltr}}}}
 .kv{{display:flex;justify-content:space-between;gap:24px;font-size:14px;color:{B.MUTED}}}.kv b{{color:{B.INK};font-weight:600}}</style>
@@ -446,6 +457,14 @@ def context(d, B, master=None):
     ctx = dict(contracts={}, ratings={}, roster={}, hist={}, bio={}, years={}, trade_name={}, value_rank={}, rating_rank={},
                n_contracts=0, n_rated=0, master=master, today=d["hist"]["DATE"].max(),
                accent={r[2]: r[4] for r in B.RACES})
+    if master is not None:
+        try:
+            import all_stats
+            ctx["all_stats"] = all_stats.prepare(master, B)
+            cur = ctx["all_stats"][0]
+            ctx["pid"] = {nk(n): i for i, n in cur["PLAYER_NAME"].items()}
+        except Exception as ex:
+            print(f"⚠️ all stats left out ({type(ex).__name__}: {ex})")
     if c is not None:
         t = c.copy()
         rnd = lambda v: round(v) if abs(v) >= 9.95 else round(v, 1)
