@@ -384,6 +384,8 @@ def player_page(d, B, key, who, ctx):
         block = all_stats.section(ctx["all_stats"], pid, B, last) if pid is not None else ""
         if block:
             blocks.append(block)
+            # straight to them from the top (the whole path: the page's <base> would send a bare #all-stats elsewhere)
+            line += (f'<a class="tostats" href="{page_path(disp)}#all-stats">Stats <span>shooting, defense, league ranks</span> ↓</a>')
 
     links = []
     if team_ok:
@@ -419,6 +421,7 @@ def player_page(d, B, key, who, ctx):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{B._rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{B._rgba(c2, 0.26)},transparent)}}
+.tostats{{align-self:flex-start;padding:9px 16px;border:1px solid #6EA8FF;border-radius:999px;background:rgba(110,168,255,.10);font-size:14px;font-weight:600;color:{B.INK}}}.tostats span{{font-weight:400;color:{B.MUTED};margin:0 4px}}.tostats:hover{{background:rgba(110,168,255,.18)}}@media (max-width:600px){{.tostats{{font-size:13px;padding:8px 13px}}}}
 .pline{{display:flex;gap:14px 34px;flex-wrap:wrap}}.pline div{{display:flex;flex-direction:column;gap:2px}}
 .pline b{{font-size:26px;font-weight:600;line-height:1.15;color:{B.INK}}}.pline span{{font-size:13px;color:{B.DIM}}}
 @media (max-width:600px){{.pline{{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:6px}}.pline b{{font-size:18px}}.pline span{{font-size:11.5px}}}}
