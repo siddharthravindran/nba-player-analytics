@@ -799,7 +799,6 @@ CHART_JS = r"""
 const RACES = __RACES__;
 const W = 700, X0 = 44, X1 = 640, ns = 'http://www.w3.org/2000/svg';
 const TIERC = __TIERC__;
-const INJ = __INJ__;                               // first day the chances count the injury report
 const pc = (v) => (v < .01 ? '<1' : Math.round(v * 100)) + '%';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
 const lastName = (n) => { const p = n.split(' '); return ['Jr.', 'Sr.', 'II', 'III', 'IV'].includes(p[p.length - 1]) && p.length > 2 ? p[p.length - 2] + ' ' + p[p.length - 1] : p[p.length - 1]; };
@@ -942,11 +941,6 @@ function draw(key) {
   ends.sort((a, b) => a[0] - b[0]); let last = -99;
   for (const [yy, t, c] of ends) { const yv = Math.max(yy, last + 14); last = yv;
     g += `<text x="650" y="${yv + 4}" fill="${c}" font-size="12" font-family="JetBrains Mono, monospace">${esc(t)}</text>`; }
-  const inj = Math.round((new Date(INJ + 'T12:00:00') - new Date(r.start + 'T12:00:00')) / 864e5);
-  if (inj > 0 && inj <= r.days[r.days.length - 1]) {           // from here on the chances count the injury report
-    const xi = x(inj).toFixed(1), right = inj > span / 2;
-    g += `<line x1="${xi}" x2="${xi}" y1="20" y2="260" stroke="#7C828D" stroke-width="1" stroke-dasharray="1 3"/>`
-      + `<text x="${right ? +xi - 5 : +xi + 5}" y="16" fill="#7C828D" font-size="11" text-anchor="${right ? 'end' : 'start'}" font-family="JetBrains Mono, monospace">model adds injury reports</text>`; }
   g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   document.getElementById('chart-svg').innerHTML = g;
@@ -5514,9 +5508,8 @@ def page(d):
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
 <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap">{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button><select id="savewho" aria-label="Player on the saved image" hidden style="font: inherit; font-size: 13px; color: {INK}; background: #0C0D10; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 10px; max-width: 190px"></select></div>
-<p class="sub" id="injnote" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The dotted line is Dec 9, when the model started counting
-the injury report. There are no saved reports from before, so on earlier days a player sitting out a few games still
-counts as available.</p>
+<p class="sub" id="injnote" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The model has counted the injury report since Dec 9.
+There are no saved reports from before, so on earlier days a player sitting out a few games still counts as available.</p>
 <div id="movers-left"></div>
 </div>
 <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
@@ -5587,7 +5580,7 @@ Early in the season a hot or cold week moves these a lot.
 </footer>
 
 </div></div>
-<script>{"".join((Path(__file__).parent / f).read_text() for f in ("save_image.js", "award_image.js"))}{CHART_JS.replace("__THROUGH__", day(d["today"])).replace("__RACES__", races).replace("__TIERC__", json.dumps(TIER)).replace("__INJ__", json.dumps(A.INJURIES_FROM))}</script>
+<script>{"".join((Path(__file__).parent / f).read_text() for f in ("save_image.js", "award_image.js"))}{CHART_JS.replace("__THROUGH__", day(d["today"])).replace("__RACES__", races).replace("__TIERC__", json.dumps(TIER))}</script>
 </body>
 </html>
 """
