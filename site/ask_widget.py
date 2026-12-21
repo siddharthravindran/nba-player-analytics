@@ -115,6 +115,7 @@ CSS = """
 .ask-msg.bot{align-self:flex-start;background:#1A1D24;border:1px solid #2A2E37;border-bottom-left-radius:4px}
 .ask-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#7C828D;animation:askb 1s infinite}
 .ask-slow{color:#9AA0AB;font-size:13px;margin-left:4px}
+.ask-left{margin:10px 0 0;font-size:12px;color:#9AA0AB}
 .ask-sk{display:block;min-width:210px}.ask-sk>i{display:block;height:9px;margin-top:9px;border-radius:5px;background:#2B303A;animation:asks 1.2s ease-in-out infinite}
 @keyframes asks{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){.ask-sk>i{animation:none}}
 .ask-dots span:nth-child(2){animation-delay:.15s}.ask-dots span:nth-child(3){animation-delay:.3s}
@@ -216,8 +217,10 @@ JS = """
       body:JSON.stringify({question:t,page:location.pathname,previous:prev,anon_id:anon,session_id:sess,entry:entry||'typed',self:self})})
       .then(function(r){return r.json();})
       .then(function(a){ if(over) return; clearTimeout(slow); clearTimeout(stop);
-        if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; show(wait); done(); return; }
-        return draw(wait,t,a.spec,a.through).then(function(){ beacon('shown',{ms:Math.round(performance.now()-t0),entry:entry||'typed',cached:!!a.cached}); });
+        if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; if(a.why==='day'||a.error==='budget') chips(wait,EX,'example'); show(wait); done(); return; }
+        return draw(wait,t,a.spec,a.through).then(function(){
+          if(a.left!=null&&a.left<=5){ var n=document.createElement('p'); n.className='ask-left'; n.textContent=(a.left?a.left+' typed question'+(a.left===1?'':'s')+' left today.':"That was today's last typed question.")+' Example questions don\u2019t count.'; wait.appendChild(n); show(wait); }
+          beacon('shown',{ms:Math.round(performance.now()-t0),entry:entry||'typed',cached:!!a.cached}); });
       })
       .catch(function(){ if(over) return; clearTimeout(slow); clearTimeout(stop); wait.textContent="Ask couldn't be reached. Try again in a minute."; show(wait); done(); });
   }

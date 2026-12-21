@@ -338,7 +338,8 @@ def _deserving(d):
         groups = t.groupby("CONF") if "CONF" in t.columns else [(None, t)]
         rows = []
         for conf, g in groups:
-            for r in g.sort_values("RANK").head(15).itertuples():
+            # deeper for the defensive races, so "best defensive bigs" still has a full list after the position filter
+            for r in g.sort_values("RANK").head(60 if award == "Defensive Player of the Year" else 15).itertuples():
                 row = {"rank": int(r.RANK), "name": getattr(r, name), "team": r.TEAM}
                 if conf is not None:
                     row["conf"] = conf

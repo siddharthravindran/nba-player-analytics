@@ -23,7 +23,7 @@ export class Budget extends DurableObject {
       CREATE TABLE IF NOT EXISTS events (at INTEGER, day TEXT, type TEXT, anon TEXT, session TEXT, page TEXT, self INTEGER);
       CREATE TABLE IF NOT EXISTS cache (day TEXT, q TEXT, spec TEXT, PRIMARY KEY (day, q));`);
     // added Dec 20: path (fast = drawn in the browser, model, cached, timeout) and ms (timings) on the log, ms on events
-    for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"]]) {
+    for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"], ["hits", "free INTEGER DEFAULT 0"]]) {
       try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* already there */ }
     }
   }
@@ -45,20 +45,22 @@ export class Budget extends DurableObject {
 
   // per visitor: a burst of perMinute (6) in any minute, but no more than per5 (15) in five minutes, so tapping
   // follow-ups quickly works while a steady stream is held to about 3 a minute
+  // (saved answers cost nothing, so they count toward the bursts but never toward the day)
+  used(visitor) { return this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ? AND COALESCE(free, 0) = 0", visitor).one().n; }
   limits(visitor, perMinute, per5, perDay) {
     const now = Date.now(), n = (ms) => this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ? AND at > ?", visitor, now - ms).one().n;
     if (n(60_000) >= perMinute || n(300_000) >= per5) return { ok: false, why: "minute", retry_after: 60 };
-    if (this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ?", visitor).one().n >= perDay) return { ok: false, why: "day", retry_after: 3600 };
+    if (this.used(visitor) >= perDay) return { ok: false, why: "day", retry_after: 3600 };
     return { ok: true };
   }
 
   // the same first question the same day gets the same spec, free (the examples, mostly). Follow-ups aren't cached.
-  cached({ day, q, visitor, perMinute, per5, perDay }) {
+  cached({ day, q, visitor, perMinute, per5 }) {
     const row = this.sql.exec("SELECT spec FROM cache WHERE day = ? AND q = ?", day, q).toArray()[0];
     if (!row) return { hit: false };
-    const lim = this.limits(visitor, perMinute, per5, perDay);
+    const lim = this.limits(visitor, perMinute, per5, Infinity);
     if (!lim.ok) return { hit: true, ...lim };
-    this.sql.exec("INSERT INTO hits (visitor, at) VALUES (?, ?)", visitor, Date.now());
+    this.sql.exec("INSERT INTO hits (visitor, at, free) VALUES (?, ?, 1)", visitor, Date.now());
     return { hit: true, ok: true, spec: JSON.parse(row.spec) };
   }
   remember({ day, q, spec }) {
@@ -85,7 +87,7 @@ export class Budget extends DurableObject {
       ON CONFLICT(day) DO UPDATE SET reserved = reserved + excluded.reserved`, day, cost);
     this.sql.exec("INSERT INTO hits (visitor, at) VALUES (?, ?)", visitor, now);
     const id = this.sql.exec("INSERT INTO pending (day, cost) VALUES (?, ?) RETURNING id", day, cost).one().id;
-    return { ok: true, id };
+    return { ok: true, id, left: Math.max(0, perDay - this.used(visitor)) };
   }
 
   settle({ id, day, cost, question, spec, verdict, who = {}, path = "model", ms = null }) {

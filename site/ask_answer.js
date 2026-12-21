@@ -460,6 +460,19 @@
           source: pg || "players.html", follow: [F(nm2 + "'s contract", { fact: "contracts", players: [b.player] }), F(nm2 + " points by season", { chart: "player_trend_seasons", stat: "PTS", players: [b.player] })] };
       }
     }
+    if ((spec.players || []).length > 1) {      // a comparison with someone too few minutes to rank: this season's averages for everyone
+      var RR = await get("f/recent.json"), rs = resolver(Object.keys(RR.players)), who = [], un = [];
+      spec.players.forEach(function (p) { var n = rs(p); if (n && who.indexOf(n) < 0) { who.push(n); if (!all.some(function (r) { return fold(r.Player) === fold(n); })) un.push(n); } });
+      if (un.length && who.length > 1) {
+        var hurt = []; try { hurt = (await get("f/injuries.json")).out || []; } catch (e) {}
+        var rowsC = [], lines = [], ranked = list.slice().sort(function (a, b) { return a.RANK - b.RANK; });
+        for (var c = 0; c < who.length; c++) { var s0 = rsum(RR.box, RR.players[who[c]].g); rowsC.push([await nameLink(who[c]), esc(s0.G)].concat(["PTS", "REB", "AST", "TS_PCT"].map(function (k) { return rfmt(rval(s0, k), k); }))); }
+        un.forEach(function (n) { var g0 = RR.players[n].g.length, h = hurt.filter(function (x) { return fold(x.player) === fold(n); })[0];
+          lines.push(esc(n) + " has played " + g0 + " game" + (g0 === 1 ? "" : "s") + ", not enough to rank" + (h && h.games_out ? ", and is expected to miss " + esc(h.games_out) + " more" : "") + "."); });
+        return { own: true, verdict: (ranked.length ? "<b>" + esc(ranked[0].Player) + "</b> ranks " + ordinal(+ranked[0].RANK) + " of " + all.length + " on our player ratings. " : "") + lines.join(" "),
+          html: '<p class="ask-sub">This season, per game:</p>' + table(["Player", "Games", "Pts", "Reb", "Ast", "True shooting"], rowsC), source: "players.html" };
+      }
+    }
     if ((spec.players || []).length && list.length === 1) {
       var one = list[0], nm = last(one.Player), page = (await pages())[fold(one.Player)];
       return { verdict: "<b>" + esc(one.Player) + "</b> ranks " + ordinal(+one.RANK) + " of " + all.length + " on our player ratings.",
@@ -524,7 +537,11 @@
   };
   FACT.deserving = async function (man, spec) {
     var d = await get("f/deserving.json"), race = d[spec.award] || { rows: [] };
-    var list = pick(race.rows, "name", spec), what = race.value === "VALUE" && ["MVP", "All-Star", "All-NBA"].indexOf(spec.award) >= 0 ? "wins added so far" : "", vote = "";
+    var def = spec.award === "Defensive Player of the Year", ps = posSet(man, spec.positions), rated = {}, RP = null;
+    if (ps || def) { try { RP = (await get("f/recent.json")).players; (await get("f/players.json")).forEach(function (p) { rated[fold(p.Player)] = p; }); } catch (e) {} }
+    var list = pick(race.rows, "name", spec);
+    if (ps && RP) list = list.filter(function (r) { return RP[r.name] && ps[RP[r.name].pos]; });      // "best defensive bigs"
+    var what = race.value === "VALUE" && ["MVP", "All-Star", "All-NBA"].indexOf(spec.award) >= 0 ? "wins added so far" : "", vote = "";
     try {                                  // "who's winning and who deserves it": the voters' favorite too
       var fav = ((await get("f/awards.json")).races[spec.award] || [])[0];
       if (fav && !/^All-/.test(spec.award)) vote = '<p class="ask-sub"><b>Voters:</b> our model has ' + esc(fav.player) + " as the favorite, at " + pct(fav.chance) + ".</p>";
@@ -533,8 +550,15 @@
     var items = [];
     if (race.value == null || list.some(function (r) { return r.value == null; })) {      // races ranked without one number
       var body = [];
-      for (var j = 0; j < list.length; j++) body.push([esc(list[j].rank), await nameLink(list[j].name), esc(list[j].team), esc(list[j].deserves || "")]);
-      var head = ["Rank", "Player", "Team"].concat(list.some(function (r) { return r.deserves; }) ? ["Deserves"] : []);
+      for (var j = 0; j < list.length; j++) {
+        var pr = rated[fold(list[j].name)], row = [esc(ps ? j + 1 : list[j].rank), await nameLink(list[j].name), esc(list[j].team)];
+        if (def) row.push(pr && pr.BLK != null ? pr.BLK.toFixed(1) : "—", pr && pr.STL != null ? pr.STL.toFixed(1) : "—");
+        else row.push(esc(list[j].deserves || ""));
+        body.push(row);
+      }
+      var head = ["Rank", "Player", "Team"].concat(def ? ["Blocks", "Steals"] : list.some(function (r) { return r.deserves; }) ? ["Deserves"] : []);
+      if (ps && !(spec.players || []).length) return { verdict: list.length ? "<b>" + esc(list[0].name) + "</b> ranks highest of that group on the numbers for " + esc(spec.award) + "." : "",
+        html: '<p class="ask-sub">Our ' + esc(spec.award) + " ranking on the numbers, " + esc(spec.positions.map(function (p) { return { PG: "point guards", SG: "shooting guards", SF: "small forwards", PF: "power forwards", C: "centers" }[p] || p; }).join(" and ")) + " only" + (def ? ". Blocks and steals are per game" : "") + ".</p>" + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
       return { verdict: list.length ? "<b>" + esc(list[0].name) + "</b> " + ((spec.players || []).length && list.length === 1 ? "ranks " + ordinal(list[0].rank) + " on" : "leads") + " the numbers for " + esc(spec.award) + "." : "",
         html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick.</p>" + vote + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
     }
@@ -641,7 +665,7 @@
   function rec(rows) { var w = rows.filter(function (g) { return g.d > 0; }).length; return w + "–" + (rows.length - w); }
   function marg(rows) { return rows.reduce(function (t, g) { return t + g.d; }, 0) / rows.length; }
   function sgn(v) { var s = Math.abs(v).toFixed(1); return s === "0.0" ? s : (v > 0 ? "+" : "−") + s; }
-  FACT.recent = async function (man, spec) {
+  FACT.recent = async function (man, spec, extra) {
     var R = await get("f/recent.json"), G = R.games, last1 = G[G.length - 1][0], w = rwin(spec, last1), box = R.box;
     var link = function (g) { return g[5] ? "games/" + g[0] + "-" + g[2].toLowerCase() + "-" + g[1].toLowerCase() + ".html" : null; };
     var teamGames = function (t) {
@@ -727,6 +751,15 @@
     T.forEach(function (x) { x.st = streak(x.all); });
     var runs = T.filter(function (x) { return x.st.w; }).sort(function (a, b) { return b.st.n - a.st.n; }), tied = runs.filter(function (x) { return x.st.n === runs[0].st.n; });
     var best = !(spec.teams || []).length && runs.length && runs[0].st.n > 1 ? '<p class="ask-sub"><b>Longest win streak right now:</b> ' + esc(tied.map(function (x) { return "the " + nm(x.t); }).join(" and ")) + ", " + runs[0].st.n + (tied.length > 1 ? " straight each." : " straight.") + "</p>" : "";
+    var sq = ((extra && extra.question) || "").match(/\b(win(?:ning)?|los(?:ing|s)|)\s*streaks?\b/i);
+    if (sq && !(spec.teams || []).length) {      // "longest win streak": ranked by the streak itself
+      var lose = /^los/i.test(sq[1]), S1 = T.filter(function (x) { return x.st.w !== lose; }).sort(function (a, b) { return b.st.n - a.st.n || (lose ? -1 : 1) * (marg(b.all) - marg(a.all)); });
+      if (S1.length) {
+        var lead = S1.filter(function (x) { return x.st.n === S1[0].st.n; });
+        return { verdict: (lead.length > 3 ? lead.length + " teams have" : lead.map(function (x) { return "The <b>" + esc(nm(x.t)) + "</b>"; }).join(" and ").replace(/ and The /g, " and the ") + " have") + (lose ? " lost " : " won ") + S1[0].st.n + (lead.length > 1 ? " straight each" : " straight") + ", the longest " + (lose ? "losing" : "win") + " streak right now.",
+          own: true, html: table(["Team", lose ? "Losing streak" : "Win streak", "Last 10", "Season"], S1.slice(0, 10).map(function (x) { return [tl(x.t), String(x.st.n), rec(x.all.slice(-10)), rec(x.all)]; })), source: "standings.html" };
+      }
+    }
     T.sort(function (a, b) { var p = function (x) { return x.cut.filter(function (g) { return g.d > 0; }).length / x.cut.length; }; return (spec.direction === "bottom" ? -1 : 1) * (p(b) - p(a) || marg(b.cut) - marg(a.cut)); });
     if (!(spec.teams || []).length) T = T.slice(0, Math.min(spec.top_n || 10, 30));
     return { verdict: "The <b>" + esc(nm(T[0].t)) + "</b> " + (spec.direction === "bottom" ? "have the worst record " : (spec.teams || []).length ? "have been better " : "have the best record ") + (w.days ? esc(w.say) : "over the last " + w.n + " games") + ", " + rec(T[0].cut) + ".",
@@ -769,7 +802,7 @@
     var left = spec.chart !== "none" && spec.chart !== "clarify" && (spec.leave_out || []).length ? '<p class="ask-sub">Leaving out ' + esc(spec.leave_out.map(function (x) { return TEAMS[x] ? "the " + TEAMS[x] : x; }).join(", ")) + ".</p>" : "";
     // a stand-in: the limitation comes first and can't be missed, then the answer
     var lead = spec.substitute && spec.explanation ? '<p class="ask-standin"><b>Not exactly what you asked.</b> ' + esc(spec.explanation) + "</p>" : "";
-    return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + "</p>" : "") + (!lead && spec.explanation ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + left + out.html + foot,
+    return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + "</p>" : "") + (!lead && spec.explanation && !out.own ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + left + out.html + foot,
       follow: (out.follow || []).map(function (x) { return typeof x === "string" ? F(x, null) : x; }), options: opts };
   }
 

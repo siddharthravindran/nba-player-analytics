@@ -104,8 +104,8 @@ export default {
     const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
     const call = async (path, b) => (await budget.fetch("https://budget/" + path, { method: "POST", body: JSON.stringify(b) })).json();
     const lim = { perMinute: owner ? 1e9 : +env.PER_MINUTE, per5: owner ? 1e9 : +(env.PER_5MIN || 1e9), perDay: owner ? 1e9 : +env.PER_DAY };
-    const rateReply = (r) => reply(429, { error: "rate", retry_after: r.retry_after,
-      text: r.why === "day" ? "That's today's limit of questions. Come back tomorrow!" : "One moment: too many questions in a row." });
+    const rateReply = (r) => reply(429, { error: "rate", why: r.why, retry_after: r.retry_after,
+      text: r.why === "day" ? `You've used today's ${env.PER_DAY} typed questions. They reset at midnight Pacific. These still work:` : "One moment: too many questions in a row." });
 
     // the same first question already answered today: its spec again, free (works even after the day's money runs out).
     // Owner eval runs skip it, so every eval question really reaches Claude.
@@ -125,11 +125,12 @@ export default {
     if (!reserve.ok) {
       if (reserve.why === "budget") {
         ctx.waitUntil(call("turned_away", { day, question, who: who(body) }));
-        return reply(503, { error: "budget", text: "Ask hit today's limit. Try one of the example questions, or come back tomorrow (it resets at midnight Pacific)." });
+        return reply(503, { error: "budget", text: "Ask has reached its limit for everyone today. It resets at midnight Pacific. These still work:" });
       }
       return rateReply(reserve);
     }
 
+    const left = owner ? null : reserve.left;      // the page says so when few are left
     let spent = 0;
     const t0 = Date.now(), ms = {};
     const settle = (logged) =>
@@ -156,7 +157,7 @@ export default {
         const spec = { chart: "none", reason: "refused", explanation: "I only answer questions about NBA players, teams and games, from this site's numbers.",
           suggestions: ["Who's winning MVP?", "Best three-point shooters this season"] };
         ctx.waitUntil(first.then((r) => { spent += r.cost || 0; settle({ question, spec, verdict: "off-topic" }); }));
-        return reply(200, { spec, through: data.manifest.through });
+        return reply(200, { spec, left, through: data.manifest.through });
       }
 
       // 2. the spec, then the check; one repair with the error if the check fails
@@ -184,7 +185,7 @@ export default {
       }
       settle({ question, spec, verdict: repaired ? "repaired" : "ok" });
       if (cacheable && spec.chart !== "clarify") ctx.waitUntil(call("remember", { day, q, spec }));
-      return reply(200, { spec, describe: describe(spec, data.manifest), repaired, through: data.manifest.through });
+      return reply(200, { spec, describe: describe(spec, data.manifest), repaired, left, through: data.manifest.through });
     } catch (e) {
       if (first) { const r = await first; spent += r.cost || 0; }     // a topic-check failure: count the main call's cost too
       settle({ question, spec: null, verdict: `error: ${e && e.name}${e && e.status ? " " + e.status : ""}: ${String((e && e.message) || "").replace(/sk-ant-[\w-]+/g, "[key]").slice(0, 300)}` });
