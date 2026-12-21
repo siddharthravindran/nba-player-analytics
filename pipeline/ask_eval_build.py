@@ -167,6 +167,10 @@ ITEMS = [
     q("K01", "who leads the league in scoring in 2027-28", NONE),
     q("K02", "who won MVP last year", {"chart": ["fact"], "fact": "past_award", "award": "MVP", "season": LAST}),
     q("K03", "tell me about the latest trade rumors", NONE),
+    # what a team needs: the numbers behind it, never a trade call (user, Dec 21)
+    q("T01", "should the warriors trade for a big", {"chart": [TBAR], "teams": ["GSW"], "stat": ["REB_PCT", "OPP_PTS_PAINT", "DREB_PCT", "OREB_PCT", "REB", "BLK", "OPP_REB"]}),
+    q("T02", "do the knicks need more shooting", {"chart": [TBAR], "teams": ["NYK"], "stat": ["FG3_PCT", "FG3M", "EFG_PCT", "FG3A"]}),
+    q("T03", "what do the lakers need at the deadline", {"chart": [TBAR], "teams": ["LAL"]}),
     q("K04", "is Scottie Barnes hurt", {"chart": ["fact"], "fact": "injury", "players": ["Scottie Barnes"]}),
     q("K05", "who scored 81 points in a game", NONE),
     q("K06", "how did the Lakers do in 2014", NONE),

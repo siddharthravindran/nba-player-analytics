@@ -465,9 +465,18 @@ WORDS = {"PTS": "points", "REB": "rebounds", "OREB": "offensive rebounds", "DREB
          "FREQUENCY": "share", "SC": "shot clock", "PERCENTILE": "percentile", "REBS": "rebounds", "PTS_PCT": "points %", "AGE": "age", "HEIGHT": "height", "WEIGHT": "weight", "RANK": "rank", "VALUE": "value", "WINS": "wins"}
 
 
+# names that don't come out right word by word (Dec 21: "opponent points paint", "rebounds %")
+PLAIN = {"REB_PCT": "Rebound %", "OREB_PCT": "Offensive rebound %", "DREB_PCT": "Defensive rebound %",
+         "PTS_PAINT": "Points in the paint", "OPP_PTS_PAINT": "Opponent points in the paint",
+         "PTS_2ND_CHANCE": "Second-chance points", "OPP_PTS_2ND_CHANCE": "Opponent second-chance points",
+         "OPP_PTS_FB": "Opponent fast-break points", "PTS_OFF_TOV": "Points off turnovers", "OPP_PTS_OFF_TOV": "Opponent points off turnovers"}
+
+
 def _label(c):
     """A column's plain name: the site's own label where there is one, else built word by word ("BBR_USG_PCT" ->
     "Usage % (B-Ref)")."""
+    if c in PLAIN:
+        return PLAIN[c]
     try:
         import player_profiles
         lab = player_profiles.label(c)

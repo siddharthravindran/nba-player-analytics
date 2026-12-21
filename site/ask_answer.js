@@ -200,7 +200,7 @@
     for (var i = 0; i < items.length; i++) {
       var x = items[i], a = (Math.min(x.v, 0) - lo) / span, b = (Math.max(x.v, 0) - lo) / span;
       var left = Math.round(a * 1000) / 10, w = Math.max(1.5, Math.round((b - a) * 1000) / 10);
-      html += '<div class="ab-row' + (items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (x.n || i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
+      html += '<div class="ab-row' + (x.hl ? " ab-hl" : items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (x.n || i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
         + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
         + '<span class="ab-bar">' + (lo < 0 ? '<b style="left:' + Math.round(zero * 1000) / 10 + '%"></b>' : "") + '<i style="left:' + left + "%;width:" + w + '%"></i></span></div>';
     }
@@ -361,11 +361,20 @@
   }
   function teamOnly(man, spec) { return spec.season && spec.season !== man.season ? '<p class="ask-sub">Team stats here are this season only, so this is ' + esc(man.season) + ".</p>" : ""; }
   DRAW.team_bar = async function (man, spec) {
-    var inf = info(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && !outSet(spec)[r.team] && (!(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
+    var me = (spec.teams || []).length === 1 ? spec.teams[0] : null;      // one team named: the whole league, that team marked
+    var inf = info(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && !outSet(spec)[r.team] && (me || !(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
     var lower = !!inf.lower_better, asc = lower !== (spec.direction === "bottom");
     list.sort(function (a, b) { return asc ? a.v[spec.stat] - b.v[spec.stat] : b.v[spec.stat] - a.v[spec.stat]; });
     var tavg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
     var items = list.slice(0, Math.min(spec.top_n || 30, 30)).map(function (r) { return { name: TEAMS[r.team] || r.team, link: '<a href="/' + TEAM_FILE(r.team) + '">' + esc(TEAMS[r.team] || r.team) + "</a>", v: r.v[spec.stat] }; });
+    if (me) {
+      var at = list.findIndex(function (r) { return r.team === me; });
+      if (at >= 0) {
+        var all = list.map(function (r, i) { return { name: TEAMS[r.team] || r.team, link: '<a href="/' + TEAM_FILE(r.team) + '">' + esc(TEAMS[r.team] || r.team) + "</a>", v: r.v[spec.stat], hl: i === at }; });
+        return { html: teamOnly(man, spec) + (await bars(all, inf, lower)), source: TEAM_FILE(me),
+          verdict: "The <b>" + esc(TEAMS[me] || me) + "</b> rank " + ordinal(at + 1) + " of " + list.length + " in " + esc(lc(inf.label)) + ", at " + esc(fmt(list[at].v[spec.stat], inf)) + "." };
+      }
+    }
     if (items.length) items[0] = Object.assign({}, items[0], { name: "The " + items[0].name });     // "The Celtics lead"
     return { html: teamOnly(man, spec) + (await bars(items, inf, lower, { dots: true, avg: tavg })), verdict: items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "", source: "teams.html" };
   };
@@ -814,6 +823,7 @@
     + ".ab-who a,.acard a,.at a{color:#EEF0F3;text-decoration:none;border-bottom:1px solid #3A3F4B}.ab-who a:hover{border-color:var(--ask)}"
     + ".ab-tm{font-size:11px;color:#7C828D;letter-spacing:.04em}.ab-v{font:500 12.5px 'JetBrains Mono',monospace;color:#EEF0F3;text-align:right}"
     + ".ab-bar{grid-column:2/4;position:relative;height:5px;background:#23262D;border-radius:3px;overflow:hidden}.ab-bar i{position:absolute;top:0;display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--ask),var(--ask2))}"
+    + ".ab-hl .ab-who,.ab-hl .ab-v{color:#fff;font-weight:700}.ab-hl .ab-bar i{background:var(--ask2)}"
     + ".ab-bar b{position:absolute;top:-2px;bottom:-2px;width:1px;background:#7C828D}"
     + ".ab-dot{grid-column:2/4;position:relative;height:10px;border-top:1px solid #2A2E37;margin-top:4px}.ab-dot i{position:absolute;top:-5px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--ask);box-shadow:0 0 0 2px #1A1D24}"
     + ".ab-dot b{position:absolute;top:-6px;height:11px;width:1px;background:#7C828D}"
