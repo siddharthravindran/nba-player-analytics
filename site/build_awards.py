@@ -1073,7 +1073,8 @@ function tier(box, t) {
   // one team: the players likeliest to make that team (5 spots and the next two), highest first, plus whoever deserves it
   const top = byTeam ? new Set([...all].sort((a, b) => chOf(b) - chOf(a)).slice(0, 7)) : null;
   const order = byTeam ? [...all].sort((a, b) => chOf(b) - chOf(a)) : [...all].sort((a, b) => a.dataset.i - b.dataset.i);
-  if (all.length) order.forEach((r) => all[0].parentElement.appendChild(r));
+  // a sortable table (All-Star) keeps the order you picked when you switch conference
+  if (all.length && !all[0].parentElement.classList.contains('sortable')) order.forEach((r) => all[0].parentElement.appendChild(r));
   all.forEach((r) => {
     r.hidden = byTeam ? !(top.has(r) || r.dataset.d === t)
       : !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t);
@@ -1107,7 +1108,8 @@ document.querySelectorAll('.tbl.sortable').forEach((t) => {
     const flip = b.classList.contains('on') && !b.classList.contains('up');
     btns.forEach((o) => o.classList.remove('on', 'up')); b.classList.add('on'); if (flip) b.classList.add('up');
     const val = (r) => { const c = r.querySelectorAll('[data-v]')[col]; return c ? +c.dataset.v : -1e9; };
-    rows.sort((a, c) => flip ? val(a) - val(c) : val(c) - val(a)).forEach((r) => t.appendChild(r));
+    const none = (r) => { const c = r.querySelectorAll('[data-v]')[col]; return !c || c.textContent.trim() === '—'; };   // blanks last both ways
+    rows.sort((a, c) => (none(a) - none(c)) || (flip ? val(a) - val(c) : val(c) - val(a))).forEach((r) => t.appendChild(r));
   }));
 });
 """
@@ -1500,8 +1502,8 @@ def allstar_table(d):
         for vr, name, team, spot, avail, gp in entries:
             k = A.norm_name(name)
             dr = rank.get(k)
-            rows.append((name, team, [with_sub(ordinal(dr, good=12), wins_sub(sval.get(k))) if dr is not None else ("—", DIM),
-                                      ("@spot:" + spot.title() if spot else "—", INK if spot else "#5B616B"),
+            rows.append((name, team, [with_sub(ordinal(dr, good=12), wins_sub(sval.get(k))) if dr is not None else ("—", DIM, -999),
+                                      ("@spot:" + spot.title() if spot else "—", INK if spot else "#5B616B", -(int(vr) if vr is not None else 999)),
                                       pct(chance.get(k))],
                          f'<span role="cell" class="num r" style="font-size: 12px; color: {DIM}">{"—" if vr is None else int(vr)}</span>',
                          "#1A1C21", f' data-c="{conf}"'))
@@ -1526,14 +1528,14 @@ def allstar_table(d):
               + "".join(f'<button class="segb{" on" if c == "East" else ""}" data-tier="{c}" style="--tc: {ACCENT["allstar"]}; '
                         f'--tb: rgba(244,114,182,.14)">{c}</button>' for c in ("East", "West")) + "</div>")
     html_out = picker + table("All-Star", "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
-                              lead='<span role="columnheader" class="r">#</span>', accent=ACCENT["allstar"])
+                              lead='<span role="columnheader" class="r">#</span>', accent=ACCENT["allstar"], sortable=True, sorted_by=1)
     import re
     html_out = re.sub(r"@spot:(Starter|Reserve)", lambda m: f'<span class="chip" style="color: {ACCENT["allstar"] if m.group(1) == "Starter" else MUTED}; '
                       f'background: {"rgba(244,114,182,.14)" if m.group(1) == "Starter" else "rgba(163,168,178,.10)"}">{m.group(1)}</span>', html_out)
     h = "Voters and the numbers mostly agree" if shared >= 20 else "Voters and the numbers split on the All-Star bubble"
     bits = [f"in the {c}, {i} is the last one in and {o} the first one out" for c, (i, o) in bubble.items() if i and o]
     sub = f"They share {shared} of 24 spots. " + (_cap("; ".join(bits)) + "." if bits else "")
-    return html_out, (h, sub), notes(paras, "The # column is where voters rank him in his conference (five starters, then seven reserves); Deserves "
+    return html_out, (h, sub), notes(paras, "Click a column to sort by it. The # column is where voters rank him in his conference (five starters, then seven reserves); Deserves "
                                   "ranks him by wins added. Chance also counts games missed and the teammate tax (coaches rarely pick two from "
                                   "a middling team), which the chart above leaves out, so the two can differ, most for Stephen Curry.")
 
