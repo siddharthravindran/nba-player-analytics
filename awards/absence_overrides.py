@@ -11,6 +11,7 @@ OVERRIDES = {
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
     "Joel Embiid": (7, "2026-12-20"),            # left ankle sprain/bone bruise (Dec 20): out Mon vs CHA, re-evaluated in a week; 7 = through Jan 1 at MIL (user: expects extra caution)
+    "Kyrie Irving": (2, "2026-12-20"),           # left knee soreness (Dec 21): out Tue at GSW and Wed at SAC (coach); next chance Sat Dec 26 vs PHX, not a promised return; user: 2 games
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
     "Scottie Barnes": (5, "2026-12-19"),         # right knee hyperextension, no structural damage (Dec 20): out at least a week, then re-evaluated; user: 5 games (HOU, WAS, MEM, ORL, NOP)
     "Aaron Wiggins": (10, "2026-12-19"),         # left Achilles tendinitis (Hawks, Dec 19): re-evaluated in 10-14 days
@@ -22,7 +23,7 @@ OVERRIDES = {
     "Caleb Wilson": (8, "2026-12-16"),          # fractured hand, surgery: not cleared for contact as of Dec 13 (Hoops Rumors)
     "CJ McCollum": (20, "2026-11-16"),           # left calf sprain: 4-6 weeks
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
-    "Paolo Banchero": (25, "2026-10-24"),         # 6-8 weeks
+    "Paolo Banchero": (8, "2026-12-21"),         # right high ankle sprain: non-contact work only, no return date (Sweeney, Dec 14); user: 8 games from tonight vs SAC
     "Kawhi Leonard": (60, "2026-10-24"),          # left knee swelling 4 months; Dec 17: arthroscopic knee surgery, re-evaluated in 2 months
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
     "Cameron Boozer": (5, "2026-12-16"),        # right ankle: re-evaluated around Dec 21
@@ -39,7 +40,7 @@ OVERRIDES = {
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
-    "Damian Lillard": (10, "2026-11-26"), # right calf tightness: 2-3 weeks; Dec 17: fitness-to-play panel reviewing a possible blood clot, ruling expected soon (ESPN)
+    "Damian Lillard": (5, "2026-12-21"), # right calf: says no clot, but the league's fitness-to-play panel has to clear him, no ruling yet (Dec 21); user: 5 games from tonight at BKN
     # "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
@@ -61,12 +62,17 @@ PAST = {
     "Zach LaVine": (15, "2026-11-24", "2026-12-13"),
     "Caleb Wilson": (17, "2026-11-11", "2026-12-16"),
     "Cameron Boozer": (12, "2026-11-20", "2026-12-16"),
+    "Paolo Banchero": (25, "2026-10-24", "2026-12-21"),
+    "Damian Lillard": (10, "2026-11-26", "2026-12-21"),
 }
 
 
 # The injury, in a few words, for the site's "why it moved" lines (optional; players left out just say "out N games").
 INJURY = {
     "Joel Embiid": "left ankle sprain and bone bruise",
+    "Kyrie Irving": "left knee soreness",
+    "Paolo Banchero": "right high ankle sprain",
+    "Damian Lillard": "right calf",
     "Goga Bitadze": "ruptured left pectoral tendon",
     "Ajay Mitchell": "torn left ACL and MCL",
     "Aaron Wiggins": "left Achilles tendinitis",
