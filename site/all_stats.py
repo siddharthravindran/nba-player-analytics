@@ -4,15 +4,24 @@ hustle, each stat with how much he does it and his rank in the league.
 Two rules keep the ranks honest:
   - The pool is rotation players: MIN_MIN minutes a game and half his team's games (as the Skills pages).
   - A rate (a percentage, points a play) is ranked only among players with enough attempts a game; a player short of
-    that still sees his number, marked "too few", and never a rank.
+    that still sees his number, dimmed, with the volume it takes ("needs 1.5+"), and never a rank.
 All from NBA.com's tracking, play-type, hustle and advanced numbers in the master (refreshed nightly).
 """
 import pandas as pd
 
 MIN_MIN, GP_SHARE = 12.0, 0.5
-BEST_SHOWN, BEST_MAX_RANK = 4, 30         # "where he ranks highest": up to four, top 30 only, one from each group
+BEST_SHOWN, BEST_MAX_RANK, BEST_TOP_SHARE = 4, 30, 0.25     # "where he ranks highest": his four best ranks, in the top quarter
 NOT_BEST = {"Miles run", "Average speed, mph", "Loose balls recovered", "Passes", "Touches", "Minutes with the ball", "Box-outs",
-            "Team net rating with him on", "Turnovers per 100 plays"}   # how much he's out there or on a good team, not what he's best at
+            "Minutes", "Turnovers per 100 plays"}   # how much he's out there, not what he's best at
+# near-twins: only the better of each pair gets a box
+FAMILY = {k: i for i, ks in enumerate([
+    ("Assists", "Potential assists", "Points from his assists", "Hockey assists", "Assist rate: teammates' baskets he assists"),
+    ("Catch-and-shoot threes", "Open threes (defender 4+ feet away)", "Above-the-break threes", "Three-point %", "Threes made", "Spot-ups"),
+    ("True shooting", "Effective field goal %", "Field goal %"),
+    ("Rebounds", "Defensive rebound rate", "Contested rebounds", "Offensive rebound rate", "Rebound chances he grabs"),
+    ("Drives", "Shooting on drives"), ("Steals", "Deflections"), ("Points", "Usage: share of team plays he finishes"),
+    ("Net rating, on minus off", "Points allowed per 100, on minus off"),
+    ("Opponents' shooting at the rim", "Opponents' shooting against their usual")]) for k in ks}
 
 
 def _tot(m, cols):
@@ -32,7 +41,16 @@ def _derived(m):
 # (label, value column, format, volume column or None, volume needed a game to be ranked, lower is better)
 # formats: pct (a share, shown x100), ppp (two decimals), n (one decimal), n2 (two decimals), pm (signed), pmpct
 GROUPS = [
-    ("Shooting", "a game: his attempts", [
+    ("Basics", "", [
+        ("Points", "PTS", "n", None, 0, False),
+        ("Rebounds", "REB", "n", None, 0, False),
+        ("Assists", "AST", "n", None, 0, False),
+        ("Field goal %", "FG_PCT", "pct", "FGA", 4.0, False),
+        ("Three-point %", "FG3_PCT", "pct", "FG3A", 1.5, False),
+        ("Free throw %", "FT_PCT", "pct", "FTA", 1.5, False),
+        ("Threes made", "FG3M", "n", None, 0, False),
+        ("Minutes", "MIN", "n", None, 0, False)]),
+    ("Shooting", "", [
         ("At the rim", "Restricted_Area_FG_PCT", "pct", "Restricted_Area_FGA", 1.5, False),
         ("In the paint, outside the rim", "In_The_Paint_Non_RA_FG_PCT", "pct", "In_The_Paint_Non_RA_FGA", 1.0, False),
         ("Mid-range", "Mid_Range_FG_PCT", "pct", "Mid_Range_FGA", 1.0, False),
@@ -42,9 +60,8 @@ GROUPS = [
         ("Pull-up threes", "PULL_UP_FG3_PCT", "pct", "PULL_UP_FG3A", 1.0, False),
         ("Pull-up jumpers, twos and threes", "PULL_UP_FG_PCT", "pct", "PULL_UP_FGA", 2.0, False),
         ("Open threes (defender 4+ feet away)", "OPEN3_PCT", "pct", "OPEN3_A", 1.5, False),
-        ("Contested threes (defender within 4 feet)", "TIGHT3_PCT", "pct", "TIGHT3_A", 0.7, False),
-        ("Free throws", "FT_PCT", "pct", "FTA", 1.5, False)]),
-    ("Play types", "a game: his possessions. The number is points per possession", [
+        ("Contested threes (defender within 4 feet)", "TIGHT3_PCT", "pct", "TIGHT3_A", 0.7, False)]),
+    ("Play types", "1.00 points a play is about average for a half-court play; transition and cuts run higher", [
         ("Pick-and-roll, handling", "PNRBH_PPP", "ppp", "PNRBH_POSS", 2.0, False),
         ("Pick-and-roll, rolling", "RM_PPP", "ppp", "RM_POSS", 1.0, False),
         ("Isolation", "ISO_PPP", "ppp", "ISO_POSS", 1.0, False),
@@ -55,7 +72,7 @@ GROUPS = [
         ("Off screens", "OFFSCREEN_PPP", "ppp", "OFFSCREEN_POSS", 0.8, False),
         ("Cuts", "CUT_PPP", "ppp", "CUT_POSS", 0.8, False),
         ("Putbacks", "PUTBACK_PPP", "ppp", "PUTBACK_POSS", 0.6, False)]),
-    ("Playmaking", "per game", [
+    ("Playmaking", "", [
         ("Touches", "TOUCHES", "n", None, 0, False),
         ("Minutes with the ball", "TIME_OF_POSS", "n", None, 0, False),
         ("Drives", "DRIVES", "n", None, 0, False),
@@ -72,9 +89,8 @@ GROUPS = [
         ("Assist rate: teammates' baskets he assists", "AST_PCT", "pct", None, 0, False),
         ("Turnovers per 100 plays", "TM_TOV_PCT", "n", None, 0, True),
         ("Baskets nobody assisted", "PCT_UAST_FGM", "pct", "FGM", 2.0, False),
-        ("Team net rating with him on", "ONCOURT_NET_RATING", "pm", None, 0, False),
         ("Net rating, on minus off", "ONOFF_NET_RATING", "pm", None, 0, False)]),
-    ("Defense", "a game: shots he defends", [
+    ("Defense", "", [
         ("Opponents' shooting at the rim", "DEF_RIM_FG_PCT", "pct", "DEF_RIM_FGA", 2.0, True),
         ("Opponents' shooting against their usual", "PCT_PLUSMINUS", "pmpct", "D_FGA", 6.0, True),
         ("Shots contested", "CONTESTED_SHOTS", "n", None, 0, False),
@@ -82,7 +98,7 @@ GROUPS = [
         ("Steals", "STL", "n", None, 0, False),
         ("Blocks", "BLK", "n", None, 0, False),
         ("Points allowed per 100, on minus off", "ONOFF_DEF_RATING", "pm", None, 0, True)]),
-    ("Rebounding & hustle", "per game unless it's a %", [
+    ("Rebounding & hustle", "", [
         ("Offensive rebound rate", "OREB_PCT", "pct", None, 0, False),
         ("Defensive rebound rate", "DREB_PCT", "pct", None, 0, False),
         ("Contested rebounds", "REB_CONTEST", "n", None, 0, False),
@@ -93,6 +109,7 @@ GROUPS = [
         ("Miles run", "DIST_MILES", "n", None, 0, False),
         ("Average speed, mph", "AVG_SPEED", "n2", None, 0, False)]),
 ]
+UNIT = {"FGM": "baskets", "AST": "assists", "D_FGA": "shots", "REB_CHANCES": "chances"}      # what a volume counts; "plays" and "shots" otherwise
 FMT = {"pct": lambda v: f"{v * 100:.1f}%", "ppp": lambda v: f"{v:.2f}", "n": lambda v: f"{v:.1f}", "n2": lambda v: f"{v:.2f}",
        "pm": lambda v: f"{v:+.1f}".replace("-", "−"), "pmpct": lambda v: f"{v:+.1f}".replace("-", "−") + " pts"}
 
@@ -119,7 +136,8 @@ def section(ready, pid, B, last):
     m, rotation, ranks = ready
     if pid not in m.index or pd.isna(m.at[pid, "PTS"]):
         return ""
-    r, accent = m.loc[pid], "#6EA8FF"
+    r = m.loc[pid]
+    dimst, asb = f'style="color:{B.DIM}"', '<span class="asb" aria-hidden="true">{}</span>'
     tabs, panels, best = "", "", []
     for i, (group, volnote, stats) in enumerate(GROUPS):
         rows, has_vol = "", any(s[3] for s in stats)
@@ -128,53 +146,56 @@ def section(ready, pid, B, last):
                 continue
             v, a = r[col], (r[vol] if vol else None)
             if pd.isna(v) or (vol and (pd.isna(a) or a <= 0)):
-                val, rk, bar = "—", "none", ""
+                val, rk, bar, a, dim = "none", "", "", None, True
             else:
-                val, (order, n) = FMT[fmt](v), ranks[label]
+                val, (order, n), dim = FMT[fmt](v), ranks[label], False
                 if pid in order.index:
                     k = int(order[pid])
                     share = 1 - (k - 1) / max(n - 1, 1)
                     rk = f'<b>{B.ordinal(k)[0]}</b> of {n}'
                     bar = f'<i style="width:{max(share * 100, 2):.0f}%"></i>'
                     if label not in NOT_BEST:
-                        best.append((k / n, k, group, label.split(":")[0].split(" (")[0],
+                        best.append((k, -n, k / n, label, label.split(":")[0].split(" (")[0],
                                      val + (" points a play" if fmt == "ppp" else " a game" if fmt == "n" else "")))
                 else:
-                    rk, bar = ("too few" if rotation.get(pid) else "—"), ""
-            vtxt = "" if a is None or pd.isna(a) else f"{a:.1f}"
+                    rk, bar, dim = (f"needs {need:g}+" if rotation.get(pid) else "few minutes"), "", True
+            unit = UNIT.get(vol) or ("plays" if str(vol).endswith("_POSS") else "free throws" if vol == "FTA" else "shots")
+            vtxt = "" if a is None or pd.isna(a) else f'{a:.1f} <small>{unit}</small>'
             rows += (f'<div class="trow body asr" role="row"><span role="cell">{B.e(label)}</span>'
-                     f'<span role="cell" class="num r" style="color:{B.DIM}">{vtxt}</span><span role="cell" class="num r">{val}</span>'
-                     f'<span role="cell" class="ask"><span>{rk}</span><span class="asb" aria-hidden="true">{bar}</span></span></div>')
+                     f'<span role="cell" class="num r" style="color:{B.DIM}">{vtxt}</span><span role="cell" class="num r"{chr(32) + dimst if dim else ""}>{val}</span>'
+                     f'<span role="cell" class="ask"><span>{rk}</span>{asb.format(bar) if bar else ""}</span></div>')
         head = (f'<div class="trow thead asr" role="row"><span role="columnheader">{B.e(group)}</span>'
-                f'<span role="columnheader" class="r">{"A game" if has_vol else ""}</span><span role="columnheader" class="r">{"PPP" if group == "Play types" else ""}</span>'
+                f'<span role="columnheader" class="r">{"A game" if has_vol else ""}</span><span role="columnheader" class="r">{"Points a play" if group == "Play types" else ""}</span>'
                 f'<span role="columnheader">League rank</span></div>')
         tabs += f'<button type="button" class="pill{" on" if i == 0 else ""}" data-as="{i}" aria-pressed="{"true" if i == 0 else "false"}">{B.e(group)}</button>'
         note = f'<p class="foot">{B.e(volnote[0].upper() + volnote[1:])}.</p>' if volnote else ""
         panels += f'<div class="asp" data-as="{i}"><div class="tbl" role="table" aria-label="{B.e(group)}">{head}{rows}</div>{note}</div>'
     seen, picks = set(), []
     for b in sorted(best):
-        if b[1] <= BEST_MAX_RANK and b[2] not in seen:
-            seen.add(b[2])
+        fam = FAMILY.get(b[3], b[3])
+        if b[0] <= BEST_MAX_RANK and b[2] <= BEST_TOP_SHARE and fam not in seen:
+            seen.add(fam)
             picks.append(b)
     best = picks[:BEST_SHOWN]
     top = ('<div class="asbest">' + "".join(f'<div><b>{B.ordinal(k)[0]}</b><span>{B.e(lab)}</span><span class="num">{val}</span></div>'
-                                            for _, k, _, lab, val in best) + "</div>") if best else ""
+                                            for k, _, _, _, lab, val in best) + "</div>") if best else ""
     pool = ("" if rotation.get(pid) else f" {B.e(last)} hasn’t played enough to be ranked yet.")
     return (f'<section class="card" id="all-stats">{B.section_head("All stats", f"{B.SEASON} regular season. Ranked best first among rotation players: 12 minutes a game and half their team’s games")}'
+            f'<div class="sub">{int(r["GP"])} game{"" if r["GP"] == 1 else "s"}, {r["MIN"]:.1f} minutes a game</div>'
             + (f'<div class="sub">Where he ranks highest</div>{top}' if top else "")
             + f'<div class="astabs" role="group" aria-label="Kind of stat">{tabs}</div>{panels}'
-            f'<p class="foot">A percentage is ranked only among players with enough attempts; “too few” means he’s short of that. '
+            f'<p class="foot">“Needs 1.5+” means a player has to average that many a game to be ranked, so a few lucky shots can’t top a list. '
             f'On defense and turnovers, 1st is the lowest where lower is better.{pool}</p>{SCRIPT}</section>')
 
 
 CSS = """
 #all-stats{scroll-margin-top:70px}
 .astabs{display:flex;flex-wrap:wrap;gap:8px}.astabs .pill{background:none;font:inherit;font-size:13px;cursor:pointer}.astabs .pill.on{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.10)}
-.asr{grid-template-columns:minmax(0,1fr) 64px 84px 190px}.ask{display:flex;align-items:center;gap:10px;font-size:13px;color:#7C828D;padding-left:14px}.ask>span:first-child{width:86px;white-space:nowrap}.ask b{color:#EEF0F3;font-weight:600}
+.asr{grid-template-columns:minmax(0,1fr) 120px 84px 190px}.asr small{font:12px Inter,sans-serif;color:#7C828D}.ask{display:flex;align-items:center;gap:10px;font-size:13px;color:#7C828D;padding-left:14px}.ask>span:first-child{width:86px;white-space:nowrap}.ask b{color:#EEF0F3;font-weight:600}
 .thead.asr>:last-child{padding-left:14px}
 .asb{flex:1;height:4px;border-radius:2px;background:#1E2128;overflow:hidden}.asb i{display:block;height:100%;border-radius:2px;background:#6EA8FF}
 .asbest{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.asbest div{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid #23262D;border-radius:10px;font-size:13px;color:#A3A8B2}.asbest b{font-size:22px;font-weight:600;color:#EEF0F3}
-@media (max-width:600px){.asr{grid-template-columns:minmax(0,1fr) 40px 58px 84px !important}.ask{padding-left:6px;flex-direction:column;align-items:stretch;gap:5px}.ask>span:first-child{width:auto}.thead.asr>:last-child{padding-left:6px}.asb{flex:none}.asbest{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.asr{grid-template-columns:minmax(0,1fr) 52px 56px 84px !important}.asr small{display:block;font-size:11px}.ask{padding-left:6px;flex-direction:column;align-items:stretch;gap:5px}.ask>span:first-child{width:auto}.thead.asr>:last-child{padding-left:6px}.asb{flex:none}.asbest{grid-template-columns:1fr 1fr}}
 """
 SCRIPT = ("<script>(function(){var s=document.getElementById('all-stats'),b=s.querySelectorAll('button[data-as]'),p=s.querySelectorAll('.asp');"
           "function show(i){b.forEach(function(x){var on=x.dataset.as===i;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});"

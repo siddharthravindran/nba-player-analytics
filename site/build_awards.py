@@ -422,15 +422,22 @@ def table(label, cls, cols, heads, rows, lead="", sortable=False, accent=None, s
         return (f'<span role="columnheader" class="r"><button class="sort{on}" data-col="{i}" style="--accent: {accent or INK}">'
                 f'{e(t)}<span class="arrow" aria-hidden="true"></span></button></span>')
     head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}">{lead}'
-            f'<span role="columnheader">Player</span>' + "".join(h(i, t) for i, t in enumerate(heads)) + "</div>")
+            f'<span role="columnheader">{"Coach" if label.startswith("Coach") else "Player"}</span>' + "".join(h(i, t) for i, t in enumerate(heads)) + "</div>")
     body = ""
     coach = label.startswith("Coach")                 # a coach has no season line to open
     for name, team, vals, pre, line, *attrs in rows:
         who = "" if coach else f' data-p="{e(A.norm_name(name))}"'
         body += (f'<div role="row" class="trow body"{attrs[0] if attrs else ""}{who} style="grid-template-columns: {cols}; border-bottom-color: {line}">{pre}'
                  + name_cell(name, team) + "".join(cell(v, accent) for v in vals) + "</div>")
-    return (f'<div role="table" class="tbl {cls}{" sortable" if sortable else ""}" aria-label="{e(label)}">{head}{body}</div>'
-            + ("" if coach else '<p class="foot taphint">Tap a player’s row for his season stats.</p>'))
+    return (("" if coach else '<p class="taphint"><span aria-hidden="true"></span>Tap a row for his season stats</p>')
+            + f'<div role="table" class="tbl {cls}{" sortable" if sortable else ""}" aria-label="{e(label)}">{head}{body}</div>')
+
+
+def season_rows():
+    """This regular season's rows of the master, one a player, with K: his name key."""
+    m = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
+    m = m[(m["SEASON"] == SEASON) & (m["SEASON_TYPE"] == "Regular Season")]
+    return m.assign(K=m["PLAYER_NAME"].map(A.norm_name)).drop_duplicates("K")
 
 
 def table_stats(html):
@@ -439,11 +446,9 @@ def table_stats(html):
     import re
     from html import unescape
     want = {unescape(x) for x in re.findall(r'data-p="([^"]*)"', html)}
-    m = pd.read_parquet(ROOT / "data" / "df_master_current.parquet")
-    m = m[(m["SEASON"] == SEASON) & (m["SEASON_TYPE"] == "Regular Season")]
-    m = m.assign(K=m["PLAYER_NAME"].map(A.norm_name))
+    m = season_rows()
     out = {}
-    for x in m[m["K"].isin(want) & m["PTS"].notna()].drop_duplicates("K").itertuples():
+    for x in m[m["K"].isin(want) & m["PTS"].notna()].itertuples():
         share = lambda v, a: f"{v * 100:.1f}%" if pd.notna(v) and pd.notna(a) and a > 0 else "—"
         out[x.K] = [str(int(x.GP))] + [f"{v:.1f}" for v in (x.MIN, x.PTS, x.REB, x.AST, x.STL, x.BLK)] \
             + [share(x.FG_PCT, x.FGA), share(x.FG3_PCT, x.FG3A)]
@@ -1271,7 +1276,7 @@ def mip_table(d):
     if len(saved):
         p["WIN_PCT"] = p["Player"].map(saved.set_index("Player")["CHANCE"] * 100).fillna(0.0)
     full = p.sort_values("WIN_PCT", ascending=False)
-    p = full.head(6)
+    p = full.head(8)                     # as many as the list by the chart
     market = d["markets"]["mip"][0]
     des = lookup(d["mip_des"], "RANK")
     climb = {A.norm_name(r.Player): f"{ordinal(r.STATURE_BEFORE)[0]} → {ordinal(r.STATURE_NOW)[0]}" for r in d["mip_des"].itertuples()
@@ -1308,6 +1313,38 @@ def mip_table(d):
                  sortable=True, accent=ACCENT["mip"]), notes(
         paras, "Under each deserving rank: where his rating ranked in the league before, and now. "
         "A dash under Deserving: under 1,000 minutes in his last full season, so there’s nothing to measure from.")
+
+
+def roy_table(d):
+    """Rookie of the Year: the voter model's chance (the chart's), his scoring, and wins added among rookies."""
+    p = d["now"][d["now"]["AWARD"] == "Rookie of the Year"].sort_values("CHANCE", ascending=False)
+    des = d["rook_des"]
+    rank, val = lookup(des, "RANK"), lookup(des, "VALUE")
+    m = season_rows()
+    pts = dict(zip(m["K"], m["PTS"]))
+    best = des.iloc[0]
+    shown = [(r.Player, r.TEAM, r.CHANCE) for r in p.head(8).itertuples()]
+    if A.norm_name(best["Player"]) not in {A.norm_name(x[0]) for x in shown}:      # the notes name him: he gets a row
+        chance = dict(zip(p["Player"].map(A.norm_name), p["CHANCE"]))
+        shown.append((best["Player"], best["TEAM"], chance.get(A.norm_name(best["Player"]), 0.0)))
+    rows = []
+    for name, team, ch in shown:
+        k = A.norm_name(name)
+        ppg = pts.get(k)
+        rows.append((name, team, [pct(ch), ("—", DIM, -999) if ppg is None or pd.isna(ppg) else (f"{ppg:.1f}", INK, float(ppg)),
+                                  with_sub(ordinal(rank.get(k)), wins_sub(val.get(k)))], "", "#1A1C21"))
+    ours = shown[0][0]
+    if A.norm_name(ours) == A.norm_name(best["Player"]):
+        paras = [("Same answer twice.", f"{show(ours)} leads both our voter model and the deserving ranking.")]
+    else:
+        k = A.norm_name(ours)
+        paras = [("Two different answers.", f"Our voter model favors {show(ours)}, but {show(best['Player'])} has added the most wins"
+                  + (f" ({show(ours)} is {ordinal(rank[k])[0]})" if k in rank else "") + ".")]
+    paras.append(("Why they can differ.", "Rookie voters reward scoring most, then minutes and games played. Wins added also counts his "
+                  "shooting efficiency, passing and defense."))
+    return table("Rookie of the Year", "t3", "minmax(0, 1fr) 64px 64px 76px", ["Voters", "Points", "Deserving"], rows,
+                 sortable=True, accent=ACCENT["roy"]), notes(
+        paras, "The eight likeliest winners. Points is per game. Deserving ranks rookies by wins added so far.")
 
 
 def smoy_table(d):
@@ -1359,7 +1396,7 @@ def dpoy_table(d):
     saved = d["now"][d["now"]["AWARD"] == "Defensive Player of the Year"]        # what the chart shows, when saved
     if len(saved):
         p["WIN_CHANCE"] = p["Player"].map(saved.set_index("Player")["CHANCE"]).fillna(0.0)
-    p = p.sort_values("WIN_CHANCE", ascending=False).head(6)
+    p = p.sort_values("WIN_CHANCE", ascending=False).head(8)      # as many as the list by the chart
     market = d["markets"]["dpoy"][0]
     des = d["dpoy_des"]
     rank, asg = lookup(des, "RANK"), lookup(des, "ASSIGNMENT_RANK")
@@ -1505,7 +1542,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
         more = max(0, swaps - 2)
         out_d, extra = out_d[:2], extra.head(2)
         for r in out_d:
-            bits.append(f"{r.Player} is {ordinal(r.RANK)[0]} in {measure}, but voters give him {short(chance.get(A.norm_name(r.Player), 0))}")
+            bits.append(f"{r.Player} is {ordinal(r.RANK)[0]} in {measure}, but voters give him {short(chance.get(A.norm_name(r.Player), 0))} to make {'either' if len(tiers) == 2 else 'any'} team")
         for r in extra.itertuples():
             k = A.norm_name(r.Player)
             rk = rank_all.get(k)
@@ -1526,7 +1563,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
     sub = f"Voters and {measure} agree on {agree} of {spots} spots."
     if len(inn) and len(out_):
         sub += f" Last one in: {inn.nsmallest(1, 'CHANCE').iloc[0]['Player']}; first one out: {out_.iloc[0]['Player']}."
-    return _chips(html_out), notes(paras, "Click a column to sort by it. An arrow marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot), (h, sub)
+    return _chips(html_out), notes(paras, f"Click a column to sort by it. The # column is his rank in {measure}. An arrow by his team marks a disagreement: ↑ voters put him on a higher team, ↓ lower or off. " + foot), (h, sub)
 
 
 def allstar_table(d):
@@ -1631,7 +1668,7 @@ def clutch_table(d):
     for i, r in p.loc[shown].iterrows():
         dr = des_rank.get(A.norm_name(r["Player"]))
         rows.append((show(r["Player"]), r["TEAM"], [(f"{r['PTS']}", INK, float(r["PTS"])),
-                                                    (f"{r['PTS_ADDED']:+.0f}", INK if r["PTS_ADDED"] > 0 else DIM, float(r["PTS_ADDED"])),
+                                                    (f"{round(r['PTS_ADDED']) or 0:+d}", INK if r["PTS_ADDED"] > 0 else DIM, float(r["PTS_ADDED"])),
                                                     ordinal(dr, good=3),
                                                     pct(r["CHANCE"])], "", "#1A1C21"))
     lead = p.iloc[0]
@@ -5453,8 +5490,9 @@ button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .mark{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .heat{display:inline-block;padding:2px 6px;border-radius:4px;margin:-2px -6px -2px 0}
 .dsub{display:block;font-size:11px;line-height:1.25;font-weight:400;color:#7C828D;margin-top:1px;white-space:nowrap}
-.tap{cursor:pointer}.tap:hover{background:rgba(238,240,243,.025)}
-.more{all:unset;cursor:pointer;display:inline-block;width:18px;text-align:center;color:#7C828D}.more::before{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.taphint{margin:0;font-size:13px;color:#A3A8B2}.taphint span{display:inline-block;width:7px;height:7px;border:solid #A3A8B2;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin:0 9px 0 3px}
+.tap{cursor:pointer}.tap:hover{background:rgba(238,240,243,.06)}.tap:hover .more{color:#EEF0F3}
+.more{all:unset;cursor:pointer;display:inline-block;width:24px;text-align:center;color:#A3A8B2}.more::before{content:"";display:inline-block;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
 .more[aria-expanded=true]{color:#EEF0F3}.more[aria-expanded=true]::before{transform:rotate(225deg) translate(-1px,-1px)}.more:focus-visible{outline:2px solid #6EA8FF;border-radius:4px}
 .pstat{grid-column:1/-1;display:grid;grid-template-columns:repeat(9,auto);justify-content:space-between;gap:8px;padding:10px 12px;margin-top:4px;background:#14161B;border-radius:8px;cursor:default}.pstat[hidden]{display:none}
 .pstat div{display:flex;flex-direction:column;gap:1px}.pstat b{font-size:15px !important;font-weight:600;color:#EEF0F3}.pstat span{font-size:11px;color:#7C828D}.pstat .allst{grid-column:1/-1;font-size:13px;color:#6EA8FF;padding-top:4px;justify-self:start}.pstat .allst:hover{text-decoration:underline}
@@ -5464,8 +5502,8 @@ button.sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:
 button.sort:hover{color:#EEF0F3}
 button.sort.on{color:var(--accent)}
 button.sort .arrow::after{content:"";}
-button.sort.on .arrow::after{content:"↓"}
-button.sort.on.up .arrow::after{content:"↑"}
+button.sort.on .arrow::after{content:"▼";font-size:8px}
+button.sort.on.up .arrow::after{content:"▲"}
 button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
 #herotrack b{color:#EEF0F3;font-weight:600}
 @media (max-width:600px){
@@ -5516,6 +5554,7 @@ def page(d):
     chart_inner = chart.split(">", 2)[2].rsplit("</svg>", 1)[0] if "<svg" in chart else ""      # no-script fallback: MVP
     mvp_t, mvp_n = mvp_table(d)
     mip_t, mip_n = mip_table(d)
+    roy_t, roy_n = roy_table(d)
     dpoy_t, dpoy_n = dpoy_table(d)
     nba_t, nba_n, nba_h = allnba_table(d)
     def_t, def_n, def_h = alldef_table(d)
@@ -5527,7 +5566,7 @@ def page(d):
     races = race_data(d, {"allnba": nba_h, "alldef": def_h, "allstar": star_h, "allrookie": rook_h})
     mdays = [m[1] for m in d["markets"].values() if m[1] is not None]
     mday = day(max(mdays)) if mdays else "—"
-    pstats = table_stats("".join((mvp_t, mip_t, dpoy_t, nba_t, def_t, rook_t, clutch_t, star_t, smoy_t)))
+    pstats = table_stats("".join((mvp_t, roy_t, mip_t, dpoy_t, nba_t, def_t, rook_t, clutch_t, star_t, smoy_t)))
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -5583,6 +5622,11 @@ There are no saved reports from before, so on earlier days a player sitting out 
 <section class="pair view" data-view="mvp" id="mvp-views">
 <div class="main">{section_head('MVP · four ways to call it', 'Our voter model, the betting market, Basketball-Reference’s tracker, and who deserves it: rank by wins added so far', ACCENT['mvp'])}{mvp_t}</div>
 <div class="side">{mvp_n}</div>
+</section>
+
+<section class="pair view" data-view="roy" id="roy-view">
+<div class="main">{section_head('Rookie of the Year · who wins it, and who has earned it', 'Our voter model’s chance of winning, beside wins added so far among rookies', ACCENT['roy'])}{roy_t}</div>
+<div class="side">{roy_n}</div>
 </section>
 
 <section class="pair view" data-view="mip" id="mip-view">
