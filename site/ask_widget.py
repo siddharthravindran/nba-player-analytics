@@ -4,8 +4,8 @@ question box and example questions about the page you're on (a player's page ask
     import ask_widget
     text = ask_widget.add(path, text, site_dir)      # from build_awards.finish_page, when ASK_TAB is on
 
-Off until Ask is live (build_awards.ASK_TAB, or NBN_ASK_TAB=1 for a preview). Until the Worker exists
-(docs/ask_design.md, section 1) a question gets a "not open yet" note instead of an answer.
+Live for everyone since the soft launch, Dec 21, 2026 (build_awards.ASK_TAB). To turn it off: LIVE = "0" in the Worker's
+wrangler.toml and deploy (answers stop at once), or NBN_ASK_TAB=0 for a build without the tab.
 On phones the panel opens as a sheet across the bottom of the screen. It remembers whether you left it open.
 """
 import html
@@ -64,6 +64,7 @@ def suggestions(path, text, team_names):
         "skills.html": ["Who's the best rim protector?", "Best catch-and-shoot shooters", "Best isolation scorer"],
         "latest-games.html": ["Biggest comeback last night?", "Who had the most points last night?",
                               "What happened in the Blazers game?"],
+        "stats.html": ["Best three-point shooters this season", "Best catch-and-shoot shooters", "Best isolation scorer", "Who's the best rim protector?"],
         "lineups.html": ["Best defensive players who aren't centers", "Assists vs turnovers for guards"],
         "compare.html": ["Who's better, Luka or Giannis?", "Curry vs SGA this season"],
         "ball-screens.html": ["Who runs the most pick and roll?", "Most efficient roll men"],
@@ -253,6 +254,8 @@ _STATIC = {
     "Who had the most points last night?": {"fact": "games"},
     "Will the Warriors make the playoffs?": {"fact": "standings", "teams": ["GSW"]},
     "What's the Sixers' projected record?": {"fact": "standings", "teams": ["PHI"]},
+    "Best catch-and-shoot shooters": {"chart": "player_bar", "stat": "SKILL_CATCH_AND_SHOOT"},
+    "Best isolation scorer": {"chart": "player_bar", "stat": "SKILL_ISOLATION"},
     "Biggest scoring jumps from last season": {"chart": "player_season_change", "stat": "PTS", "filters": [{"column": "GP", "op": ">=", "value": 10}]},
 }
 

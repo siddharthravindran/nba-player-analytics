@@ -6004,7 +6004,7 @@ document.querySelectorAll('.share-btn').forEach(b => {
 </script>"""
 
 
-ASK_TAB = [os.environ.get("NBN_ASK_TAB") == "1"]   # the floating Ask tab (site/ask_widget.py): off until Ask is live
+ASK_TAB = [os.environ.get("NBN_ASK_TAB") != "0"]   # the floating Ask tab (site/ask_widget.py): on since the soft launch, Dec 21, 2026; "0" builds without it
 
 
 def finish_page(path, text, site_dir):
@@ -6013,7 +6013,7 @@ def finish_page(path, text, site_dir):
         import ask_widget
         if not ask_widget.CODES:
             ask_widget.CODES.update({team_file(t): t for t in _ALL_TEAMS})
-        text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS})
+        text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS}, live=True)
     here = {**{h: k for h, _, k in PLAYER_NAV}, "players-2yr.html": "players", "players-3yr.html": "players"}
     hero = text.find('<header class="hero"')
     if path.parent == site_dir and path.name in here and hero >= 0:          # the Players pages' link row, first thing on the page
