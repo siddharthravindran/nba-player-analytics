@@ -277,6 +277,10 @@ def player_page(d, B, key, who, ctx):
                                  bio.get("position")) if x)
     sub = f"{'The ' + tname if team_ok else tname}{', age ' + str(int(c['AGE'])) if c is not None and pd.notna(c['AGE']) else ''}{', ' + body if body else ''}. " \
           + "; ".join(bits)[0].upper() + "; ".join(bits)[1:] + "."
+    # what the page itself says is shorter (sub in full is the search-result text): his salary is in Contract, his injury
+    # in the tag, his age and size in a line at the bottom
+    short = bits[0][0].upper() + bits[0][1:] + "."
+    about = " · ".join(x for x in (f"Age {int(c['AGE'])}" if c is not None and pd.notna(c["AGE"]) else "", body.replace(", ", " · ")) if x)
     # missed time: say so when it, not his play, is why he ranks lower than his rating would put him
     tgp = ctx.get("team_gp", {}).get(t)
     if r is not None and tgp and r["GP"] <= 0.75 * tgp and key in ctx.get("wins_rank", {}):
@@ -285,6 +289,7 @@ def player_page(d, B, key, who, ctx):
             poss = tname + ("'" if tname.endswith("s") else "'s")
             sub += (f" He has played {int(r['GP'])} of the {poss} {tgp} games, which is why he's {B.ordinal(wr)[0]} in wins added:"
                     f" per game played he's {B.ordinal(pr)[0]}.")
+            short += f" {B.ordinal(pr)[0]} in wins added per game played, {B.ordinal(wr)[0]} in total because of the games he's missed."
     out = int(ro.get("OUT") or 0) if ro is not None else 0
     if out:
         sub += f" Injured: expected to miss the next {out} game{'s' if out != 1 else ''}."
@@ -428,7 +433,7 @@ def player_page(d, B, key, who, ctx):
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{B._rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{B._rgba(c2, 0.26)},transparent)}}
 .tostats{{align-self:flex-start;padding:9px 16px;border:1px solid #6EA8FF;border-radius:999px;background:rgba(110,168,255,.10);font-size:14px;font-weight:600;color:{B.INK}}}.tostats span{{font-weight:400;color:{B.MUTED};margin:0 4px}}.tostats:hover{{background:rgba(110,168,255,.18)}}@media (max-width:600px){{.tostats{{font-size:13px;padding:8px 13px}}}}
 h1{{font-size:50px}}@media (max-width:600px){{h1{{font-size:36px}}}}
-@media (max-width:600px){{.hurt{{margin:5px 0 0 !important}}}}
+@media (max-width:600px){{.hurt{{margin:5px 0 0 7px !important}}}}
 .hurt{{display:inline-flex;align-items:center;gap:6px;margin-left:12px;vertical-align:middle;font-size:11px;letter-spacing:.08em;color:#F87171;border:1px solid rgba(248,113,113,.45);border-radius:999px;padding:2px 9px 2px 5px}}
 .pline{{display:flex;gap:14px 34px;flex-wrap:wrap}}.pline div{{display:flex;flex-direction:column;gap:2px}}
 .pline b{{font-size:26px;font-weight:600;line-height:1.15;color:{B.INK}}}.pline span{{font-size:13px;color:{B.DIM}}}
@@ -445,10 +450,11 @@ h1{{font-size:50px}}@media (max-width:600px){{h1{{font-size:36px}}}}
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}"><a href="players.html" style="color: {B.DIM}">Players</a> · {B.team_tag(t, f"color: {B.DIM}") if team_ok else B.e(t)} · {B.SEASON} · games through {B.day(d['today'])}{hurt}</div>
 <h1>{B.e(head)}</h1>
 {line}
-<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(short)}</p>
 <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: center; font-size: 14px">{" ".join(links)}</div>
 </header>
 {"".join(blocks)}
+{f'<p class="sub" style="margin: 0; font-size: 13px"><span style="color: {B.MUTED}">{B.e(disp)}</span> · {B.e(about)}</p>' if about else ""}
 <footer style="font-size: 12px; color: {B.DIM}; line-height: 1.6; border-top: 1px solid {B.LINE}; padding-top: 20px">
 Games and stats from NBA.com; injuries from Basketball-Reference's injury report; contracts from public contract data.
 Games through {B.day(d['today'])}.</footer>

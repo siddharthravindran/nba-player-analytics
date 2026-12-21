@@ -223,7 +223,7 @@ def section(ready, pid, B, last):
             f'<div class="sub">{int(r["GP"])} game{"" if r["GP"] == 1 else "s"}, {r["MIN"]:.1f} minutes a game</div>'
             + (f'<div class="sub">Where he ranks highest</div>{top}' if top else "")
             + f'<div class="astabs" role="group" aria-label="Kind of stat">{tabs}</div>{panels}'
-            f'<p class="foot">“Needs 1.5+” means a player has to average that many a game to be ranked, so a few lucky shots can’t top a list. '
+            f'<p class="foot">“Needs 1.5+” means a player has to average that many a game to be ranked, and “25+ total” that he needs that many in all, so a few lucky shots can’t top a list. '
             f'On defense and turnovers, 1st is the lowest where lower is better.{pool}</p>{SCRIPT}</section>')
 
 
