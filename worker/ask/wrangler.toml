@@ -17,7 +17,7 @@ TOPIC_MODEL = "claude-haiku-5-5"
 DAILY_CAP_USD = "3"          # public since Dec 21, 2026: $3 for the first week (user), review Dec 28
 PER_MINUTE = "6"            # a burst for quick follow-ups…
 PER_5MIN = "15"             # …but about 3 a minute sustained (Muse, Dec 20)
-PER_DAY = "20"
+PER_DAY = "40"                # per connection; phones on one carrier can share one (user, Dec 21)
 LIVE = "1"                   # "0" turns Ask off without a deploy of new code
 
 [[durable_objects.bindings]]
