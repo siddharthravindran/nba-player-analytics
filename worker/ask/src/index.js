@@ -197,7 +197,9 @@ export default {
 
 async function topicCheck(client, env, question, previous) {
   // a follow-up ("what about assists?") inherits the previous question's topic
-  const text = previous && previous.question ? `Earlier question: ${previous.question}\nNew message: ${question}` : question;
+  // "hockey assist" (the pass before the assist) reads as the other sport, so the check sees the stat's formal name
+  const text = (previous && previous.question ? `Earlier question: ${previous.question}\nNew message: ${question}` : question)
+    .replace(/\bhockey[\s-]+assist/gi, "basketball secondary assist");
   const r = await client.messages.create({
     model: env.TOPIC_MODEL,
     max_tokens: 400,
