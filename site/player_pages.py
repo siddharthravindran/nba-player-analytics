@@ -289,6 +289,18 @@ def player_page(d, B, key, who, ctx):
     if out:
         sub += f" Injured: expected to miss the next {out} game{'s' if out != 1 else ''}."
 
+    # his per-game line, first thing under the headline: what most people who searched his name came for
+    st = _season_stats(ctx["master"], name, B)
+    now = st[st["SEASON"] == B.SEASON] if st is not None else None
+    now = now.iloc[0] if now is not None and len(now) and pd.notna(now.iloc[0]["PTS"]) else None
+    line = ""
+    if now is not None:
+        shots = [("FG", now["FG_PCT"], now["FGA"]), ("3P", now["FG3_PCT"], now["FG3A"])]
+        cells = [("Points", f"{now['PTS']:.1f}"), ("Rebounds", f"{now['REB']:.1f}"), ("Assists", f"{now['AST']:.1f}")] \
+            + [(k, f"{v * 100:.1f}%" if pd.notna(v) and pd.notna(a) and a > 0 else "—") for k, v, a in shots]
+        line = ('<div class="pline" role="group" aria-label="Per game this season">'
+                + "".join(f'<div><b class="num">{v}</b><span>{k}</span></div>' for k, v in cells) + "</div>")
+
     blocks = []
     # tiles
     tiles = []
@@ -301,6 +313,8 @@ def player_page(d, B, key, who, ctx):
                            "#6EA8FF" if shown >= 0 else "#F6AD55", B=B))
     if tiles:
         blocks.append(f'<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">{"".join(tiles)}</div>')
+
+    blocks.append("<!--signup-->")          # finish_page puts the email bar here: under his numbers, never above them
 
     # awards
     if races_now or series:
@@ -343,7 +357,6 @@ def player_page(d, B, key, who, ctx):
                       f'<p class="foot">{trade}<a href="contracts.html" style="text-decoration: underline">Every contract</a>.</p></section>')
 
     # stats
-    st = _season_stats(ctx["master"], name, B)
     if st is not None and len(st):
         f1 = lambda v: "—" if pd.isna(v) else f"{v:.1f}"
         pc = lambda v: "—" if pd.isna(v) else f"{v * 100:.1f}"
@@ -383,6 +396,9 @@ def player_page(d, B, key, who, ctx):
         card_tiles.append(["Contract value", B.money(shown, sign=True), "#6EA8FF" if shown >= 0 else "#F6AD55"])
     # search-result text: name the player and say "plays for" (sub alone starts "The Trail Blazers, age 36.")
     meta_desc = (f"{disp} plays for the {sub[4:]}" if sub.startswith("The ") else f"{disp}: {sub}")
+    if now is not None:           # his numbers first: the text under the link in search results
+        meta_desc = (f"{disp} {B.SEASON} stats: {now['PTS']:.1f} points, {now['REB']:.1f} rebounds, {now['AST']:.1f} assists a game. "
+                     + (f"Plays for the {sub[4:]}" if sub.startswith("The ") else sub))
     file = page_path(disp)
     return file, f"""<!doctype html>
 <html lang="en">
@@ -396,6 +412,9 @@ def player_page(d, B, key, who, ctx):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{B.CSS}
 .hero::before{{background:radial-gradient(closest-side at 30% 48%,{B._rgba(c1, 0.20)},transparent),radial-gradient(closest-side at 64% 40%,{B._rgba(c2, 0.26)},transparent)}}
+.pline{{display:flex;gap:14px 34px;flex-wrap:wrap}}.pline div{{display:flex;flex-direction:column;gap:2px}}
+.pline b{{font-size:26px;font-weight:600;line-height:1.15;color:{B.INK}}}.pline span{{font-size:13px;color:{B.DIM}}}
+@media (max-width:600px){{.pline{{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:6px}}.pline b{{font-size:18px}}.pline span{{font-size:11.5px}}}}
 .pstats{{overflow-x:auto}}.pstats .trow{{min-width:620px}}
 @media (max-width:600px){{.pscroll{{overflow-x:auto;direction:rtl}}.pscroll .pwrap{{min-width:620px;direction:ltr}}}}
 .kv{{display:flex;justify-content:space-between;gap:24px;font-size:14px;color:{B.MUTED}}}.kv b{{color:{B.INK};font-weight:600}}</style>
@@ -406,6 +425,7 @@ def player_page(d, B, key, who, ctx):
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {B.DIM}"><a href="players.html" style="color: {B.DIM}">Players</a> · {B.team_tag(t, f"color: {B.DIM}") if team_ok else B.e(t)} · {B.SEASON} · games through {B.day(d['today'])}</div>
 <h1>{B.e(head)}</h1>
+{line}
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
 <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: center; font-size: 14px">{" ".join(links)}</div>
 </header>

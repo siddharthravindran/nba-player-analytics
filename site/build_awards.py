@@ -3595,7 +3595,7 @@ def team_page(d, t):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {share_meta(h, sub, team_file(t), eyebrow=f"{name} · {SEASON}", card={"colors": [c1, c2], "tiles": [["Record now", f"{int(r['W'])}–{int(r['L'])}", None], ["Projected", f"{pw}–{pl}", None], ["Playoffs", pct(r['PLAYOFFS'])[0], None], ["Title", pct(r['TITLE'])[0], None]]})}
-<title>{e(name)} Stats, Projection &amp; Roster {SEASON} · Nothing But Numbers</title>
+<title>{e(name)} Projected Record, Stats &amp; Roster {SEASON} · Nothing But Numbers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <style>{CSS}
@@ -5900,9 +5900,10 @@ def finish_page(path, text, site_dir):
     # first screen belongs to the verdict)
     if (path.parent.name in ("players", "skills", "games") or path.name in {"standings.html", "players.html", "contracts.html", "skills.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html", "latest-games.html"}
             or path.name in {team_file(t) for t in _ALL_TEAMS}) and "signup-bar" not in text:
-        hd = text.find("</header>")
+        spot = "<!--signup-->" if "<!--signup-->" in text else "</header>"     # player pages: under his numbers
+        hd = text.find(spot)
         if hd >= 0:
-            hd += len("</header>")
+            hd += len(spot)
             hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html", "latest-games.html") or path.parent.name == "games" or path.name in {team_file(t) for t in _ALL_TEAMS}
                     else "trades" if path.name == "contracts.html" else "awards")
             text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]
