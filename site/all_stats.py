@@ -168,6 +168,7 @@ def section(ready, pid, B, last):
 
 
 CSS = """
+#all-stats{scroll-margin-top:70px}
 .astabs{display:flex;flex-wrap:wrap;gap:8px}.astabs .pill{background:none;font:inherit;font-size:13px;cursor:pointer}.astabs .pill.on{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.10)}
 .asr{grid-template-columns:minmax(0,1fr) 64px 84px 190px}.ask{display:flex;align-items:center;gap:10px;font-size:13px;color:#7C828D;padding-left:14px}.ask>span:first-child{width:86px;white-space:nowrap}.ask b{color:#EEF0F3;font-weight:600}
 .thead.asr>:last-child{padding-left:14px}

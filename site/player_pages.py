@@ -60,9 +60,6 @@ def roster(d, B):
     return keep
 
 
-ALL_STATS_FOR = {"Cooper Flagg"}      # the "All stats" section: a sample page first; None = everyone
-
-
 def _season_stats(master, name, B):
     if master is None:
         return None
@@ -381,7 +378,7 @@ def player_page(d, B, key, who, ctx):
                                        pc(x.EFG_PCT), pc(x.TS_PCT)),
                             "80px 50px 84px 52px 76px 52px 76px 52px 56px 56px"))
 
-    if ctx.get("all_stats") and (ALL_STATS_FOR is None or disp in ALL_STATS_FOR):
+    if ctx.get("all_stats"):
         import all_stats
         pid = ctx["pid"].get(B.A.norm_name(name))
         block = all_stats.section(ctx["all_stats"], pid, B, last) if pid is not None else ""

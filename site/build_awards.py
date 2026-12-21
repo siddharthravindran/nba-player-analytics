@@ -1152,7 +1152,10 @@ document.querySelectorAll('.view .trow.body[data-p]').forEach((r) => {
     if (ev.target.closest('a, .pstat') || String(getSelection())) return;
     let box = r.querySelector('.pstat');
     if (!box) { box = document.createElement('div'); box.className = 'pstat'; box.setAttribute('role', 'cell'); box.hidden = true;
-      box.innerHTML = st.map((v, i) => `<div><b class="num">${v}</b><span>${PHEAD[i]}</span></div>`).join(''); r.appendChild(box); }
+      box.innerHTML = st.map((v, i) => `<div><b class="num">${v}</b><span>${PHEAD[i]}</span></div>`).join('');
+      const a = r.querySelector('.who a.plink');               // the rest is on his page
+      if (a) box.insertAdjacentHTML('beforeend', `<a class="allst" href="${a.getAttribute('href')}#all-stats">See all his stats →</a>`);
+      r.appendChild(box); }
     box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden));
     if (!box.hidden && !window._ps) { window._ps = 1; if (window.goatcounter && goatcounter.count) goatcounter.count({path: 'awards/stats', title: 'awards/stats', event: true}); }
   });
@@ -5454,7 +5457,7 @@ button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .more{all:unset;cursor:pointer;display:inline-block;width:18px;text-align:center;color:#7C828D}.more::before{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px)}
 .more[aria-expanded=true]{color:#EEF0F3}.more[aria-expanded=true]::before{transform:rotate(225deg) translate(-1px,-1px)}.more:focus-visible{outline:2px solid #6EA8FF;border-radius:4px}
 .pstat{grid-column:1/-1;display:grid;grid-template-columns:repeat(9,auto);justify-content:space-between;gap:8px;padding:10px 12px;margin-top:4px;background:#14161B;border-radius:8px;cursor:default}.pstat[hidden]{display:none}
-.pstat div{display:flex;flex-direction:column;gap:1px}.pstat b{font-size:15px !important;font-weight:600;color:#EEF0F3}.pstat span{font-size:11px;color:#7C828D}
+.pstat div{display:flex;flex-direction:column;gap:1px}.pstat b{font-size:15px !important;font-weight:600;color:#EEF0F3}.pstat span{font-size:11px;color:#7C828D}.pstat .allst{grid-column:1/-1;font-size:13px;color:#6EA8FF;padding-top:4px;justify-self:start}.pstat .allst:hover{text-decoration:underline}
 .chip{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:500}
 .arr{margin-left:4px;color:#EEF0F3}
 button.sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;letter-spacing:inherit}
