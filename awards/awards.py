@@ -2388,11 +2388,12 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
     played_names = {norm_name(p): p for p in team}
     back = {norm_name(p): (p, v[0]) for p, v in RETURNING.items() if norm_name(p) not in played_names}
     seen = _last_played(season, min(v[1] for v in overrides.values())) if overrides else {}
-    hurt = {}                                             # when the injury report last wrote about each player
+    hurt, listed_out = {}, set()                          # when the injury report last wrote about each player; who it has Out
     if seen:
         try:
             rep = fetch_injuries()
             hurt = dict(zip(rep["Player"].map(norm_name), pd.to_datetime(rep["Update"])))
+            listed_out = set(rep.loc[rep["Description"].str.match(r"\s*Out\b", case=False, na=False), "Player"].map(norm_name))
         except Exception as e:
             print(f"⚠️ injury report dates not read ({type(e).__name__}: {e})")
     rows = []
@@ -2424,7 +2425,8 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
                 KNOWN_ABSENCES.pop(name, None)
             continue
         rows.append({"Player": name, "TEAM": t, "SET": since, "GAMES": n, "PLAYED_SINCE": played, "LEFT": left,
-                     "STATUS": "out" if left else "yet to play: update this line" if returning else "expired: delete this line"})
+                     "STATUS": "out" if left else "yet to play: update this line" if returning
+                     else "count used up, still listed out: update this line" if key in listed_out else "expired: delete this line"})
         if left or returning:
             KNOWN_ABSENCES[name] = left
         else:
@@ -2432,7 +2434,13 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
     out = pd.DataFrame(rows)
     done = out.loc[out["STATUS"] != "out", "Player"].tolist()
     late = out.loc[out["STATUS"].str.startswith("yet to play"), "Player"].tolist() if len(out) else []
-    done = [p for p in done if p not in late]
+    # used up, not played since, and the report still has him Out: the site would show him healthy (Banchero and Lillard,
+    # Dec 2026). Only a warning: how long he's out stays your call. update_master sends it as a notification
+    stale = out.loc[out["STATUS"].str.startswith("count used up"), "Player"].tolist() if len(out) else []
+    done = [p for p in done if p not in late and p not in stale]
+    out.attrs["stale"] = late + stale
+    if stale:
+        print(f"⚠️ games used up but still listed out, set a new number: {stale}")
     if late:
         print(f"⚠️ due back by your estimate but yet to play, update: {late}")
     if done:

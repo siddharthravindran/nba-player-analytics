@@ -224,7 +224,10 @@ def award_snapshot():
         use_injury_report(df, refresh=True)
     except Exception as e:
         print(f"⚠️ injury report not read ({type(e).__name__}: {e}); overrides only")
-    add_absences(df, load_overrides())
+    stale = add_absences(df, load_overrides()).attrs.get("stale", [])
+    if stale:                                    # the site is about to show them healthy
+        from health import notify
+        notify("Injury count ran out", ", ".join(stale) + ": still out, set a new number of games")
     print(f"🩹 {len(KNOWN_ABSENCES)} absences counted")
     snap = save_award_snapshot(df, fit_rating_model(df, verbose=False), date=GAME_DAY)
     print(f"🏆 award snapshot saved: {len(snap):,} rows, {snap['AWARD'].nunique()} races ({time.time() - started:.0f}s)")
