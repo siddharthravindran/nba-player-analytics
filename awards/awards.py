@@ -2442,6 +2442,9 @@ def add_absences(df_master, overrides, season="2026-27", today=None):
         else:
             KNOWN_ABSENCES.pop(name, None)       # the report may still list him; your read says he's back
     out = pd.DataFrame(rows)
+    if len(out):                                       # newest first, so this week's injuries are at the top
+        out["SET"] = pd.to_datetime(out["SET"])
+        out = out.sort_values("SET", ascending=False, kind="stable").reset_index(drop=True)
     done = out.loc[out["STATUS"] != "out", "Player"].tolist()
     late = out.loc[out["STATUS"].str.startswith("yet to play"), "Player"].tolist() if len(out) else []
     # used up, not played since, and the report still has him Out: the site would show him healthy (Banchero and Lillard,
