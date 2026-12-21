@@ -723,10 +723,14 @@
           + table(["Date", "Opponent", "Result"], o.cut.slice().reverse().slice(0, 20).map(function (g) { var r = (g.d > 0 ? "W " : "L ") + g.us + "–" + g.them; return [esc(day(g.date)), esc((g.home ? "vs " : "@ ") + nm(g.opp)), g.page ? '<a href="/' + esc(g.page) + '">' + esc(r) + "</a>" : esc(r)]; })),
         source: TEAM_FILE(o.t), follow: [other, F("Who's scoring most?", { fact: "recent", teams: [o.t], stat: "PTS", last_n: w.days ? null : w.n, last_days: w.days || null })] };
     }
+    var streak = function (L) { var n = 1, z = L.length - 1; while (n < L.length && (L[z - n].d > 0) === (L[z].d > 0)) n++; return { n: n, w: L[z].d > 0 }; };
+    T.forEach(function (x) { x.st = streak(x.all); });
+    var runs = T.filter(function (x) { return x.st.w; }).sort(function (a, b) { return b.st.n - a.st.n; }), tied = runs.filter(function (x) { return x.st.n === runs[0].st.n; });
+    var best = !(spec.teams || []).length && runs.length && runs[0].st.n > 1 ? '<p class="ask-sub"><b>Longest win streak right now:</b> ' + esc(tied.map(function (x) { return "the " + nm(x.t); }).join(" and ")) + ", " + runs[0].st.n + (tied.length > 1 ? " straight each." : " straight.") + "</p>" : "";
     T.sort(function (a, b) { var p = function (x) { return x.cut.filter(function (g) { return g.d > 0; }).length / x.cut.length; }; return (spec.direction === "bottom" ? -1 : 1) * (p(b) - p(a) || marg(b.cut) - marg(a.cut)); });
     if (!(spec.teams || []).length) T = T.slice(0, Math.min(spec.top_n || 10, 30));
     return { verdict: "The <b>" + esc(nm(T[0].t)) + "</b> " + (spec.direction === "bottom" ? "have the worst record " : (spec.teams || []).length ? "have been better " : "have the best record ") + (w.days ? esc(w.say) : "over the last " + w.n + " games") + ", " + rec(T[0].cut) + ".",
-      html: table(["Team", "Record", "Margin", "Season"], T.map(function (x) { return [tl(x.t), rec(x.cut), sgn(marg(x.cut)), rec(x.all)]; })) + '<p class="ask-sub">Margin is points per game. Ties in record go to the better margin.</p>', source: "standings.html", follow: [other] };
+      html: best + table(["Team", "Record", "Margin", "Streak", "Season"], T.map(function (x) { return [tl(x.t), rec(x.cut), sgn(marg(x.cut)), (x.st.w ? "W" : "L") + x.st.n, rec(x.all)]; })) + '<p class="ask-sub">Margin is points per game. Ties in record go to the better margin.</p>', source: "standings.html", follow: [other] };
   };
   function lcUp(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
