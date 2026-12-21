@@ -498,7 +498,7 @@
       var o = list[0];
       verdict = "<b>" + esc(o.Player) + "</b> is paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ". "
         + (o.NOT_VALUED ? "The deal is too new to value: not enough minutes this season."
-          : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed" + (o.VALUE_M >= 1 ? ": underpaid." : o.VALUE_M <= -1 ? ": overpaid." : ", about right."));
+          : Math.abs(o.VALUE_M) < 1 ? "By our numbers he’s worth about what he’s owed." : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed" + (o.VALUE_M > 0 ? ": underpaid." : ": overpaid."));
     }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
