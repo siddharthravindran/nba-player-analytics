@@ -181,7 +181,7 @@
     for (var i = 0; i < items.length; i++) {
       var x = items[i];
       html += '<div class="ab-row' + (items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (x.n || i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
-        + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
+        + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + (x.sub ? '<span class="ab-s">' + esc(x.sub) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
         + '<span class="ab-dot">' + (avg != null ? '<b style="left:' + at(avg) + '%"></b>' : "") + '<i style="left:' + at(x.v) + '%"></i></span></div>';
     }
     var ap = avg != null ? at(avg) : null, end = function (pos, x) { return ap != null && Math.abs(ap - pos) < 22 ? "<span></span>" : "<span>" + esc(fmt(x, inf)) + "</span>"; };
@@ -201,7 +201,7 @@
       var x = items[i], a = (Math.min(x.v, 0) - lo) / span, b = (Math.max(x.v, 0) - lo) / span;
       var left = Math.round(a * 1000) / 10, w = Math.max(1.5, Math.round((b - a) * 1000) / 10);
       html += '<div class="ab-row' + (x.hl ? " ab-hl" : items.length > FOLD_AT && i >= SHOW ? " ab-x" : "") + '"><span class="ab-n">' + (x.n || i + 1) + '</span><span class="ab-who">' + (x.link || esc(x.name))
-        + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
+        + (x.team ? ' <span class="ab-tm">' + esc(x.team) + "</span>" : "") + (x.sub ? '<span class="ab-s">' + esc(x.sub) + "</span>" : "") + '</span><span class="ab-v">' + esc(x.label != null ? x.label : fmt(x.v, inf)) + "</span>"
         + '<span class="ab-bar">' + (lo < 0 ? '<b style="left:' + Math.round(zero * 1000) / 10 + '%"></b>' : "") + '<i style="left:' + left + "%;width:" + w + '%"></i></span></div>';
     }
     return (lower ? '<p class="ask-sub">Lower is better, so the shortest bars are the best.</p>' : "") + '<div class="ab">' + html + more(items.length) + "</div>";
@@ -518,11 +518,11 @@
       thru = thru.slice(0, 25);
       var ends = thru.filter(function (r) { return r.THROUGH === spec.season; }), who = (spec.teams || []).length === 1 ? (TEAMS[spec.teams[0]] || spec.teams[0]) + " players" : "players";
       var its = [];
-      for (var j = 0; j < thru.length; j++) its.push({ name: thru[j].Player, team: thru[j].TEAM + " · through " + thru[j].THROUGH, link: await nameLink(thru[j].Player),
+      for (var j = 0; j < thru.length; j++) its.push({ name: thru[j].Player, team: thru[j].TEAM, sub: "Through " + thru[j].THROUGH, link: await nameLink(thru[j].Player),
         v: thru[j].SALARY_NOW_M || 0, label: money(thru[j].SALARY_NOW_M) + " now" });
       var vd = thru.length ? "<b>" + thru.length + "</b> " + esc(who) + " are under contract through " + esc(spec.season) + " or later"
         + (ends.length ? "; " + ends.length + " of those deals end that season (" + ends.slice(0, 5).map(function (r) { return esc(r.Player); }).join(", ") + (ends.length > 5 ? " and " + (ends.length - 5) + " more" : "") + ")." : ".") : "";
-      return { html: '<p class="ask-sub">Each deal’s last season is next to the team; the number is his salary this season. End years as on the Contracts page.</p>' + (await bars(its, { fmt: "num" }, false)),
+      return { html: '<p class="ask-sub">Each deal’s last season is under the name; the number is his salary this season. End years as on the Contracts page.</p>' + (await bars(its, { fmt: "num" }, false)),
         verdict: vd, source: "contracts.html" };
     }
     if (!named) {
@@ -530,7 +530,7 @@
       valued.sort(function (a, b) { return spec.direction === "bottom" ? a.VALUE_M - b.VALUE_M : b.VALUE_M - a.VALUE_M; });
       list = valued.slice(0, Math.min(spec.top_n || 10, 25));
       var items = [];
-      for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM + " · through " + list[i].THROUGH, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
+      for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM, sub: "Through " + list[i].THROUGH, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
       return { html: '<p class="ask-sub">Value: what his play is worth over the rest of the deal (our estimate) minus what he’s owed, as on the Contracts page.</p>' + (await bars(items, { fmt: "num" }, false)),
         verdict: items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "", source: "contracts.html" };
     }
@@ -841,7 +841,7 @@
     + ".ab-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:4px 0}"
     + ".ab-n{font:500 11px 'JetBrains Mono',monospace;color:#7C828D}.ab-who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#EEF0F3}"
     + ".ab-who a,.acard a,.at a{color:#EEF0F3;text-decoration:none;border-bottom:1px solid #3A3F4B}.ab-who a:hover{border-color:var(--ask)}"
-    + ".ab-tm{font-size:11px;color:#7C828D;letter-spacing:.04em}.ab-v{font:500 12.5px 'JetBrains Mono',monospace;color:#EEF0F3;text-align:right}"
+    + ".ab-tm{font-size:11px;color:#7C828D;letter-spacing:.04em}.ab-s{display:block;font-size:11.5px;color:#8B91A0;line-height:1.3}.ab-v{font:500 12.5px 'JetBrains Mono',monospace;color:#EEF0F3;text-align:right}"
     + ".ab-bar{grid-column:2/4;position:relative;height:5px;background:#23262D;border-radius:3px;overflow:hidden}.ab-bar i{position:absolute;top:0;display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--ask),var(--ask2))}"
     + ".ab-hl .ab-who,.ab-hl .ab-v{color:#fff;font-weight:700}.ab-hl .ab-bar i{background:var(--ask2)}"
     + ".ab-bar b{position:absolute;top:-2px;bottom:-2px;width:1px;background:#7C828D}"
