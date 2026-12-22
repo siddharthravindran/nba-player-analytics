@@ -3473,8 +3473,7 @@ def lately_card(t):
     span = f"{day(L['lo'])} to {day(L['hi'])}"
     lf = L["lift"]
     rows = [f'<p style="font-size: 15px; line-height: 1.55; color: {MUTED}; margin: 0"><b style="color: {INK}">Biggest lift:</b> '
-            f'{plink(lf["name"], "color: " + INK)}: his plays added the most win probability on the team'
-            + (f' (+{lf["wpa"]:.1f} wins’ worth)' if lf["wpa"] >= 0.05 else "") + ', '
+            f'{plink(lf["name"], "color: " + INK)}: his plays added the most win probability on the team, '
             f'{lf["pts"]:.1f} pts, {lf["reb"]:.1f} reb and {lf["ast"]:.1f} ast a game in {lf["g"]} game{"s" if lf["g"] != 1 else ""}.</p>']
     for k, lab in (("hot", "Heating up"), ("cold", "Cooling off")):
         m = L.get(k)
