@@ -2086,6 +2086,36 @@ def conf_toggle(s):
             f' document.addEventListener("DOMContentLoaded", () => set(c === "West" ? "West" : "East")); }})();</script>')
 
 
+def odds_note(s):
+    """Why the odds columns don't always follow the order, with today's clearest example in each (Muse, Dec 22: "OKC 7th,
+    8% title"). Title: a team ranked below at least two teams with lower title odds, the biggest such chance. Playoffs: a
+    team with better playoff odds than the one right above it, the biggest gap. "" when neither shows up."""
+    title, play = None, None
+    for conf in ("East", "West"):
+        c = s[s["CONF"] == conf].sort_values(["PROJ_W", "PLAYOFFS"], ascending=False).reset_index(drop=True)
+        for i, r in c.iterrows():
+            lower = int((c.loc[:i - 1, "TITLE"] < r["TITLE"]).sum()) if i else 0
+            if lower >= 2 and r["TITLE"] >= 0.02 and (title is None or r["TITLE"] > title[0]["TITLE"]):
+                title = (r, i + 1, lower, conf)
+            if i and r["PLAYOFFS"] - c.loc[i - 1, "PLAYOFFS"] >= 0.02 and (play is None or r["PLAYOFFS"] - c.loc[i - 1, "PLAYOFFS"] > play[2]):
+                play = (r, c.loc[i - 1], r["PLAYOFFS"] - c.loc[i - 1, "PLAYOFFS"], i + 1, conf)
+    if title is None and play is None:
+        return ""
+    out = (f'<p><span style="color: {INK}">Why the odds don’t always follow the order.</span> Teams are ranked by projected wins, '
+           "which count the games already played. Title odds depend on how strong a team is from here on, ")
+    if title is not None:
+        r, rk, lower, conf = title
+        out += (f"so the {team_name(r['TEAM'])}, {ordinal(rk)[0]} in the {conf} at {int(r['W'])}–{int(r['L'])}, are "
+                f"{pct(r['TITLE'])[0]} to win it all, higher than {lower} of the {rk - 1} teams above them. ")
+    else:
+        out += "so a team that started slowly can still have good title odds. "
+    if play is not None:
+        r, up, gap, rk, conf = play
+        out += (f"Playoff odds can cross too: the {team_name(r['TEAM'])} ({ordinal(rk)[0]}) are {pct(r['PLAYOFFS'])[0]} to make it and "
+                f"the {team_name(up['TEAM'])} one spot above {pct(up['PLAYOFFS'])[0]}, because a stronger team is likelier to win its play-in games.")
+    return out + "</p>"
+
+
 def standings_page(d):
     """Each conference in projected order: record now, projected final record (wins rounded, losses to 82), the 80%
     range of wins, and the chance of the playoffs (top six or through the play-in) and the title."""
@@ -2178,6 +2208,7 @@ both seasons). Every remaining game is then played out
 10,000 times, with known injuries and each player's history of missing games moving a team's strength game by game.
 Projected is the average finish, wins rounded and the losses to 82; Win range is the wins it lands between eight times out of ten.
 Playoffs counts the top six and the play-in winners. Click a team for its own page: roster, contracts, picks and award candidates.</p>
+{odds_note(s)}
 {check_p}
 </section>
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
