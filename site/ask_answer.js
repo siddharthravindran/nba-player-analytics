@@ -599,7 +599,7 @@
     if (A.r && B.r && A.r.GP - B.r.GP >= 4) gaps.push("games played (" + A.r.GP + " to " + B.r.GP + ")");
     var verdict = "<b>" + esc(B.n) + "</b> trails <b>" + esc(A.n) + "</b> " + esc(pct(B.c)) + " to " + esc(pct(A.c)) + " for " + esc(award) +
       (gaps.length ? ". The biggest gaps: " + esc(gaps.slice(0, 3).join(", ")) : "") + ".";
-    var sub = '<p class="ask-sub">What the race looks like today, side by side. Ask doesn\u2019t forecast: closing these gaps is what would move his chance.</p>';
+    var sub = '<p class="ask-sub">The race today, side by side, from our award model and projections. Ask won\u2019t invent what-ifs: these are the gaps between him and the favorite.</p>';
     return { verdict: verdict, html: sub + html, source: "index.html", asof: asof, own: true };
   }
   FACT.deserving = async function (man, spec) {
