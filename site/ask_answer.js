@@ -371,7 +371,13 @@
       var at = list.findIndex(function (r) { return r.team === me; });
       if (at >= 0) {
         var all = list.map(function (r, i) { return { name: TEAMS[r.team] || r.team, link: '<a href="/' + TEAM_FILE(r.team) + '">' + esc(TEAMS[r.team] || r.team) + "</a>", v: r.v[spec.stat], hl: i === at }; });
-        return { html: teamOnly(man, spec) + (await bars(all, inf, lower)), source: TEAM_FILE(me),
+        // what to look at next, by kind of need: free buttons, drawn here (Dec 21)
+        var tn = TEAMS[me] || me, shoot = /^(FG3_PCT|FG3M|FG3A|EFG_PCT|TS_PCT|FG_PCT)$/.test(spec.stat), size = /^(REB_PCT|OREB_PCT|DREB_PCT|REB|OREB|DREB|OPP_PTS_PAINT|BLK|OPP_REB|OPP_OREB_PCT|PTS_PAINT)$/.test(spec.stat);
+        var P = function (q, st) { return F(q, { chart: "player_bar", stat: st, teams: [me], top_n: 10 }); }, T = function (q, st) { return F(q, { chart: "team_bar", stat: st, teams: [me] }); };
+        var next = shoot ? [P(tn + " players: catch-and-shoot 3P%", "CATCH_SHOOT_FG3_PCT"), P(tn + " players: shooting gravity", "SKILL_GRAVITY")]
+          : size ? [P(tn + "' rim protectors", "SKILL_RIM_PROTECTION"), spec.stat === "OPP_PTS_PAINT" ? T(tn + ": rebound %", "REB_PCT") : T(tn + ": paint points allowed", "OPP_PTS_PAINT")]
+          : [T(tn + ": three-point %", "FG3_PCT"), T(tn + ": rebound %", "REB_PCT"), T(tn + ": defense", "DEF_RATING")];
+        return { html: teamOnly(man, spec) + (await bars(all, inf, lower)), source: TEAM_FILE(me), follow: next.filter(function (f) { return f.spec.stat !== spec.stat; }),
           verdict: "The <b>" + esc(TEAMS[me] || me) + "</b> rank " + ordinal(at + 1) + " of " + list.length + " in " + esc(lc(inf.label)) + ", at " + esc(fmt(list[at].v[spec.stat], inf)) + "." };
       }
     }
