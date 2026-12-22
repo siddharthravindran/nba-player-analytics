@@ -293,7 +293,8 @@ def _apply_moves(d):
 def pct(v):
     if v is None or pd.isna(v):
         return ("—", DIM, -1, None)
-    return ("<1%" if v < 0.01 else f"{int(np.floor(round(float(v), 4) * 100 + 0.5 + 1e-9))}%", INK, float(v), float(v))
+    # a simulated chance is never certain: 10,000 of 10,000 runs is ">99%", not 100% (Muse, Dec 22)
+    return ("<1%" if v < 0.01 else ">99%" if v >= 0.995 else f"{int(np.floor(round(float(v), 4) * 100 + 0.5 + 1e-9))}%", INK, float(v), float(v))
 
 
 def with_sub(v, sub):

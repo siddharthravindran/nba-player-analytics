@@ -36,7 +36,7 @@
   function F(q, spec) { return { q: q, spec: spec ? Object.assign({}, BLANK, spec) : null }; }     // a follow-up button
   function card(name) { return { chart: "fact", fact: "players", players: [name] }; }
   function last(n) { var p = String(n).split(" "); return p.length > 1 && /^(Jr|Sr|II|III|IV)\.?$/.test(p[p.length - 1]) ? p[p.length - 2] : p[p.length - 1]; }
-  function pct(v) { return v == null ? "—" : (v * 100 >= 99.5 && v < 1 ? ">99" : v * 100 < 0.5 && v > 0 ? "<1" : Math.round(v * 100)) + "%"; }
+  function pct(v) { return v == null ? "—" : (v * 100 >= 99.5 ? ">99" : v * 100 < 0.5 && v > 0 ? "<1" : Math.round(v * 100)) + "%"; }
   function money(m) { return m == null ? "—" : (m < 0 ? "−" : "") + "$" + (Math.abs(m) >= 9.95 ? Math.round(Math.abs(m)) : Math.abs(m).toFixed(1)) + "M"; }
   function fmt(v, info) {
     if (v == null || isNaN(v)) return "—";
@@ -597,9 +597,13 @@
   };
   FACT.standings = async function (man, spec) {
     var all = await get("f/standings.json"), list = byTeam(all, spec, "TEAM").slice();
-    list.sort(function (a, b) { return a.CONF === b.CONF ? b.PROJ_W - a.PROJ_W : (a.CONF < b.CONF ? -1 : 1); });
+    // league-wide by projected wins, so "who's projected the most wins" is the top row (Muse, Dec 22: East-first put Boston on top)
+    list.sort(function (a, b) { return b.PROJ_W - a.PROJ_W; });
     var body = list.map(function (r) { return ['<a href="/' + TEAM_FILE(r.TEAM) + '">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</a>", esc(r.W + "–" + r.L), esc(Math.round(r.PROJ_W)), pct(r.PLAYOFFS), pct(r.TITLE)]; });
-    var verdict = list.length === 1 ? "<b>" + esc(TEAMS[list[0].TEAM]) + "</b>: " + esc(list[0].W + "–" + list[0].L) + ", projected " + Math.round(list[0].PROJ_W) + " wins, " + pct(list[0].PLAYOFFS) + " to make the playoffs." : "";
+    var fav = list.slice().sort(function (a, b) { return b.TITLE - a.TITLE; })[0];
+    var verdict = list.length === 1 ? "<b>" + esc(TEAMS[list[0].TEAM]) + "</b>: " + esc(list[0].W + "–" + list[0].L) + ", projected " + Math.round(list[0].PROJ_W) + " wins, " + pct(list[0].PLAYOFFS) + " to make the playoffs."
+      : list.length ? "The <b>" + esc(TEAMS[list[0].TEAM]) + "</b> are projected for the most wins (" + Math.round(list[0].PROJ_W) + ")" +
+        (fav.TEAM === list[0].TEAM ? " and are the title favorite at " + pct(fav.TITLE) + "." : "; the title favorite is the <b>" + esc(TEAMS[fav.TEAM]) + "</b> at " + pct(fav.TITLE) + ".") : "";
     return { verdict: verdict, html: table(["Team", "Record", "Proj. W", "Playoffs", "Title"], body, list.length <= 15) + '<p class="ask-sub">Projected wins and chances from our season simulations. Playoffs counts the top six and the play-in winners.</p>', source: "standings.html" };
   };
   FACT.games = async function (man, spec) {

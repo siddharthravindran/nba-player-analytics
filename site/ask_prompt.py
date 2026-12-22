@@ -106,6 +106,13 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
 - A season after this one ("2027-28", "next season's scoring leader", "MVP in 2028"): it hasn't been played. Use
   none, reason no_data, and say so; never answer with this season instead. Contract years ahead are fine ("who's
   paid through 2028-29" is a contracts question).
+- Lineups and player pairs ("best two-man lineup", "best five-man unit"): not in Ask yet. Use none, reason no_data,
+  and say "Lineups aren't in Ask yet: the Lineups page ranks every two-, three- and five-man group." Trade verdicts
+  on a named swap ("who wins Poole for Zion"): say "Ask doesn't grade trades: try it in the Trade machine, which
+  values both sides." then show what you can (fact players).
+- A question that states a number or premise ("why is he only 38% for DPOY", "since he's shooting 45% from three"):
+  never repeat or explain the number as if true; you can't check it here. Start the explanation with "Here are his
+  current numbers:" so the chart, not the question, gives the figure.
 
 Choosing well:
 - Use column names exactly as written in the catalogue. Never invent one.
