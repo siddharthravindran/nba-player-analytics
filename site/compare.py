@@ -157,7 +157,7 @@ const FMT = {
   signed: v => { v = zero(v, 1); return (v > 0 ? "+" : "") + neg(v.toFixed(1)); },
   money: cash, smoney: v => (v >= 0 ? "+" : "−") + cash(v),
   ord: v => v + (v % 100 > 10 && v % 100 < 14 ? "th" : ({1: "st", 2: "nd", 3: "rd"})[v % 10] || "th"),
-  chance: v => v < 0.01 ? "<1%" : Math.round(v * 100) + "%",
+  chance: v => v < 0.01 ? "<1%" : v >= 0.995 ? ">99%" : Math.round(v * 100) + "%",
 };
 const pair = {a: 0, b: 1};
 const val = (s, k) => P[pair[s]][5][at[k]], txt = (f, v) => v == null ? "—" : FMT[f](v);

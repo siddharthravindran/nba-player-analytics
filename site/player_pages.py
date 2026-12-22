@@ -149,7 +149,7 @@ def _chart(series, B):
             f'<div id="ptip" class="tip" hidden></div></div></div>'
             f"""<script>(function () {{
 const D = {json.dumps(data)}, svg = document.getElementById("pchart"), tip = document.getElementById("ptip"), cr = document.getElementById("pcross");
-const pct = v => v < 0.01 ? "<1%" : Math.round(v * 100) + "%";
+const pct = v => v < 0.01 ? "<1%" : v >= 0.995 ? ">99%" : Math.round(v * 100) + "%";
 function at(ev) {{
   const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * {W} / r.width;
   let i = 0; D.xs.forEach((v, j) => {{ if (Math.abs(v - px) < Math.abs(D.xs[i] - px)) i = j; }});

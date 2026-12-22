@@ -2302,7 +2302,7 @@ def your_team(d):
 <script>
 (function () {{
   const T = {data}, KEY = "{FOLLOW_KEY}";
-  const pc = v => v < 0.01 ? "<1%" : Math.round(v * 100) + "%";          // as pct() rounds everywhere else
+  const pc = v => v < 0.01 ? "<1%" : v >= 0.995 ? ">99%" : Math.round(v * 100) + "%";          // as pct() rounds everywhere else
   const esc = s => String(s).replace(/[&<>"]/g, c => ({{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}})[c]);
   function ev(p) {{ if (window.goatcounter && goatcounter.count) goatcounter.count({{path: p, title: p, event: true}}); }}
   function draw() {{
