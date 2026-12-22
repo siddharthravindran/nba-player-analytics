@@ -55,7 +55,7 @@ RACES = [("mvp", "MVP", "MVP", "chance of winning", "#6EA8FF"),
          ("alldef", "All-Defensive", "All-Defensive", "chance of making a team", "#A3E635")]
 ACCENT = {r[0]: r[4] for r in RACES}
 TAB_GROUPS = [("Players", ["mvp", "roy", "mip", "dpoy", "smoy", "clutch"]),      # the tab bar, one row each on a phone
-              ("Teams", ["allnba", "alldef", "allstar", "allrookie"]),
+              ("Teams", ["allstar", "allnba", "alldef", "allrookie"]),
               ("Coaches", ["coy"])]
 assert sorted(k for _, ks in TAB_GROUPS for k in ks) == sorted(r[0] for r in RACES), "every race needs a tab group"
 
