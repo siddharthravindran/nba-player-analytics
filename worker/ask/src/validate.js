@@ -31,7 +31,9 @@ export function validate(spec, man, names) {
   for (const t of spec.teams || []) if (!TEAMS.has(t)) return `team ${JSON.stringify(t)} is not a three-letter team code`;
   const nameErr = checkNames(spec.players || [], names) || checkNames((spec.leave_out || []).filter((x) => !TEAMS.has(x)), names);
   if (nameErr) return nameErr;
-  let e = season(spec.season, "season") || season(spec.season_from, "season_from");
+  // contracts: season is the year a deal must run through ("paid through 2028-29"), so later seasons are fine
+  const thru = c === "fact" && spec.fact === "contracts" && /^\d{4}-\d\d$/.test(spec.season || "") && spec.season > man.season;
+  let e = (thru ? null : season(spec.season, "season")) || season(spec.season_from, "season_from");
   if (e) return e;
 
   if (PLAYER_CHARTS.has(c)) {

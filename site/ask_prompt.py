@@ -29,7 +29,7 @@ CHARTS = {
 FACTS = {
     "bio": "age, birthday, height, weight, position, draft year/round/pick, college, country, and teams since 2015-16, for every rostered player",
     "players": "the site's player ranking right now: rank, rating, wins per 82 games",
-    "contracts": "salary this season, years left, total owed, and the site's contract value (worth vs paid)",
+    "contracts": "salary this season, years left, total owed, and the site's contract value (worth vs paid). A question about deals running through a later season (\"who's paid through 2028-29\", \"under contract past 2028\") sets season to that season (2028-29); otherwise season stays null",
     "awards": "each player's chance today in each award race (MVP, DPOY, ROY, MIP, SMOY, Clutch, All-NBA, All-Defensive, All-Rookie, All-Star, COY)",
     "deserving": "who the numbers say deserves each award if the season ended today (top 15 per race), apart from the odds",
     "standings": "record, projected wins, playoff and title chances for every team",

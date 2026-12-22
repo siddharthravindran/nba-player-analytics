@@ -511,12 +511,26 @@
   FACT.contracts = async function (man, spec) {
     var all = await get("f/contracts.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
     var named = (spec.players || []).length;
+    if (!named && spec.season && /^\d{4}-\d\d$/.test(spec.season) && spec.season > man.season) {
+      // "who's paid through 2028-29": every deal that runs at least that long, the ones ending that season first
+      var thru = list.filter(function (r) { return r.THROUGH >= spec.season; });
+      thru.sort(function (a, b) { return a.THROUGH < b.THROUGH ? -1 : a.THROUGH > b.THROUGH ? 1 : (b.VALUE_M || 0) - (a.VALUE_M || 0); });
+      thru = thru.slice(0, 25);
+      var ends = thru.filter(function (r) { return r.THROUGH === spec.season; }), who = (spec.teams || []).length === 1 ? (TEAMS[spec.teams[0]] || spec.teams[0]) + " players" : "players";
+      var its = [];
+      for (var j = 0; j < thru.length; j++) its.push({ name: thru[j].Player, team: thru[j].TEAM + " · through " + thru[j].THROUGH, link: await nameLink(thru[j].Player),
+        v: thru[j].SALARY_NOW_M || 0, label: money(thru[j].SALARY_NOW_M) + " now" });
+      var vd = thru.length ? "<b>" + thru.length + "</b> " + esc(who) + " are under contract through " + esc(spec.season) + " or later"
+        + (ends.length ? "; " + ends.length + " of those deals end that season (" + ends.slice(0, 5).map(function (r) { return esc(r.Player); }).join(", ") + (ends.length > 5 ? " and " + (ends.length - 5) + " more" : "") + ")." : ".") : "";
+      return { html: '<p class="ask-sub">Each deal’s last season is next to the team; the number is his salary this season. End years as on the Contracts page.</p>' + (await bars(its, { fmt: "num" }, false)),
+        verdict: vd, source: "contracts.html" };
+    }
     if (!named) {
       var valued = list.filter(function (r) { return !r.NOT_VALUED; });
       valued.sort(function (a, b) { return spec.direction === "bottom" ? a.VALUE_M - b.VALUE_M : b.VALUE_M - a.VALUE_M; });
       list = valued.slice(0, Math.min(spec.top_n || 10, 25));
       var items = [];
-      for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
+      for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM + " · through " + list[i].THROUGH, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
       return { html: '<p class="ask-sub">Value: what his play is worth over the rest of the deal (our estimate) minus what he’s owed, as on the Contracts page.</p>' + (await bars(items, { fmt: "num" }, false)),
         verdict: items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "", source: "contracts.html" };
     }
