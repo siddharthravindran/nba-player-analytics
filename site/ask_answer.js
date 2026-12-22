@@ -886,6 +886,10 @@
     // fold drops apostrophes, so a possessive ("Wemby's last 5 games") comes off first
     var t = fold(String(text).replace(/['’]s(?= (?:(?:stats|numbers) )?(?:(?:over|in) )?(?:(?:the|his) )?(?:last|past) )/gi, "")).replace(/[?!]+\s*$/, "").replace(/,/g, " ").replace(/\s+/g, " ").trim(), m, a;
     if (!t || t.length > 90) return null;
+    // a season that hasn't been played ("2027-28", "in 2028"): leave it to the server, which says so
+    var man0 = await get("manifest.json"), y0 = +man0.season.slice(0, 4), fy;
+    if ((fy = String(text).match(/\b(20\d\d)\s*[-\u2013\/]\s*\d\d\b/)) && +fy[1] > y0) return null;
+    if ((fy = String(text).match(/\b(?:in|during|for|by)\s+(20\d\d)\b/i)) && +fy[1] > y0 + 1) return null;
     var S = function (o) { return { spec: Object.assign({}, BLANK, o) }; };
     var WIN = "(?:who'?s|who is|who's gonna be|who will|who's going to) (?:winning|win|leading|the favorite for|favored for|favored to win|going to win) (.+?)";
     var DES = "who (?:actually |really |truly )?(?:deserves|should win)(?: to win)?";

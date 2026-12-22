@@ -183,6 +183,12 @@ export default {
         return reply(422, { error: "invalid", detail: err,
           text: "I couldn't turn that into a chart. Try naming the stat or the player another way." });
       }
+      // a season that hasn't been played: say so, never quietly answer with this one (eval K01). Contract years
+      // ahead ("paid through 2028-29") are real, so contracts answers stay.
+      const ahead = futureSeason(question, data.manifest.season);
+      if (ahead && spec.chart !== "none" && spec.chart !== "clarify" && spec.fact !== "contracts")
+        spec = { ...spec, chart: "none", reason: "no_data", substitute: false,
+          explanation: `The ${ahead} season hasn't been played yet, so there are no numbers for it. Ask about this season (${data.manifest.season}) instead.` };
       settle({ question, spec, verdict: repaired ? "repaired" : "ok" });
       if (cacheable && spec.chart !== "clarify") ctx.waitUntil(call("remember", { day, q, spec }));
       return reply(200, { spec, describe: describe(spec, data.manifest), repaired, left, through: data.manifest.through });
@@ -193,6 +199,16 @@ export default {
     }
   },
 };
+
+// "2027-28" or "in 2028" when this is 2026-27 -> "2027-28"; null when no later season is named
+export function futureSeason(question, season) {
+  const y0 = +season.slice(0, 4), q = String(question || "");
+  const m = q.match(/\b(20\d\d)\s*[-\u2013\/]\s*(\d\d)\b/);
+  if (m && +m[1] > y0) return `${m[1]}-${m[2]}`;
+  const n = q.match(/\b(?:in|during|for|by)\s+(20\d\d)\b/i);
+  if (n && +n[1] > y0 + 1) return `${+n[1] - 1}-${String(n[1]).slice(2)}`;
+  return null;
+}
 
 // ------------------------------------------------------------------ the Claude calls
 

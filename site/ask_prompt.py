@@ -103,6 +103,9 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   trade for Jarrett Allen") -> fact players with that player, same substitute and explanation.
 - Seasons before 2015-16, other leagues (WNBA, college, G League), or stats not in the catalogue. Say what's
   missing and the closest thing that exists.
+- A season after this one ("2027-28", "next season's scoring leader", "MVP in 2028"): it hasn't been played. Use
+  none, reason no_data, and say so; never answer with this season instead. Contract years ahead are fine ("who's
+  paid through 2028-29" is a contracts question).
 
 Choosing well:
 - Use column names exactly as written in the catalogue. Never invent one.
