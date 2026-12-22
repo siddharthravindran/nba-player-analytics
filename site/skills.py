@@ -50,18 +50,25 @@ def _rim(c):
 
 
 def _takeaways(c):
-    """Takeaways (steals plus charges drawn: both end the other team's possession) a game above an average player in
-    his minutes. His rate per minute is pulled toward the league's by 300 minutes at the league rate, as offensive
-    rebounding. Deflections are shown, not counted: many tip the ball without a change of possession, and they track
-    steals closely (r 0.76, Dec 2026). Tested Dec 2026 on 300 team-seasons (2016-17 to 2025-26), points allowed per
-    100 against steals and non-steal deflections per 100, season-demeaned: a steal -1.2 (se 0.26), a non-steal
-    deflection -0.05 (se 0.21), the same in both halves of the decade. So their weight is about 0 (at most ~0.35 of a
-    steal). Defensive speed likewise: shown, not counted."""
+    """Expected takeaways (steals plus charges drawn: both end the other team's possession) a game above an average
+    player in his minutes. Deflections count as evidence of the skill, not as points saved: fitted Dec 22, 2026 on
+    2016-17 to 2024-25 (2015-16 dropped: deflections only partly tracked, its zeros aren't real), next season's
+    takeaways per 36 = 0.316 + 0.420 x takeaways/36 + 0.178 x deflections/36, so about two deflections are as telling
+    as one steal. Out of sample, steals and deflections together predict next season's steals best (R2 .57 vs .53
+    steals alone, .54 deflections alone). A team test (300 team-seasons) still finds a deflection that isn't a steal
+    saves about 0 points by itself, which is why they inform the rating rather than add to it. The estimated rate is
+    pulled toward the league's by 300 minutes, as offensive rebounding. Defensive speed: shown, not counted."""
     mins = c.MIN * c.GP
     ta = (c.STL.fillna(0) + c.CHARGES_DRAWN.fillna(0)) * c.GP
     lg = ta.sum() / mins.sum()
-    shr = (ta + 300 * lg) / (mins + 300)
-    return pd.DataFrame({"VAL": (shr - lg) * c.MIN, "STL": c.STL, "DEFL": c.DEFLECTIONS, "CHG": c.CHARGES_DRAWN,
+    has = c.DEFLECTIONS.notna()
+    lgd = (c.DEFLECTIONS[has] * c.GP[has]).sum() / mins[has].sum()
+    rate = ta / mins.where(mins > 0)
+    drate = (c.DEFLECTIONS * c.GP / mins.where(mins > 0)).where(has, lgd)        # untracked: league rate, so steals decide
+    est = 0.316 / 36 + 0.420 * rate.fillna(lg) + 0.178 * drate.fillna(lgd)
+    lge = 0.316 / 36 + 0.420 * lg + 0.178 * lgd
+    shr = (est * mins + 300 * lge) / (mins + 300)
+    return pd.DataFrame({"VAL": (shr - lge) * c.MIN, "STL": c.STL, "DEFL": c.DEFLECTIONS, "CHG": c.CHARGES_DRAWN,
                          "P36": c.STL.fillna(0).add(c.CHARGES_DRAWN.fillna(0)) * 36 / c.MIN, "MPH": c.AVG_SPEED_DEF}), lg
 
 
@@ -173,12 +180,13 @@ SKILLS = [
      "low Opp FG% on few shots ranks below a good one on many. Pts saved/g is the total, which rewards facing more shots.",
      [("Pts saved/g", "TOT", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Saved/shot", sg)),
     ("defensive-playmaking", "Defensive playmaking", "defensive playmaker", DEF, _takeaways,
-     "Takeaways a game above an average player in his minutes: steals plus charges drawn, the two ways a defender ends "
-     "the other team's possession himself. Each player's rate counts as if he'd also played 300 minutes at the league's "
-     "rate, so a hot few games off the bench can't top it. Deflections and defensive speed (NBA.com tracking: how fast he "
-     "moves on defense, in miles an hour) are shown but not counted. We tested deflections: across 300 team-seasons, "
-     "each extra steal cut points allowed by about 1.2 per 100 possessions, and deflections that weren't steals by "
-     "about zero. Speed is effort and role, not the ball.",
+     "Takeaways a game above an average player in his minutes, judged from his steals and charges drawn (the two ways a "
+     "defender ends the other team's possession himself) and his deflections. Deflections count as evidence: players who "
+     "get their hands on more balls get more steals the next season, so about two deflections tell us as much as one steal. "
+     "A deflection that isn't a steal doesn't save points by itself, so they shape the rating rather than add to it. Each "
+     "player's rate counts as if he'd also played 300 minutes at the league's rate, so a hot few games off the bench can't "
+     "top it. Defensive speed (NBA.com tracking: how fast he moves on defense, in miles an hour) is shown but not counted: "
+     "it's effort and role, not the ball.",
      [("Steals/g", "STL", f1), ("Deflect/g", "DEFL", f1), ("Charges/g", "CHG", f2), ("Def speed", "MPH", f2),
       ("Takeaways/36", "P36", f1)], ("Extra/g", sg)),
     ("finishing", "Finishing", "finisher", OFF, _finishing,

@@ -1833,11 +1833,13 @@ shot, free throws or a turnover.</p>
 would score on the same shots, using NBA.com's expected field goal percentage for each shot (from player tracking),
 twos and threes each against their own. It covers the shooters NBA.com qualifies, about 130 of them, and each player's
 total counts as if he'd also taken 150 shots at the expected rate.</p>
-<p class="prose">Defensive playmaking counts takeaways, steals plus charges drawn, the two ways a defender ends the
+<p class="prose">Defensive playmaking estimates takeaways, steals plus charges drawn, the two ways a defender ends the
 other team's possession himself, as a rate over his minutes against the league's, pulled toward average for small
-samples. Deflections and defensive speed are shown beside it but not counted: across 300 team-seasons, deflections
-that didn't become steals made no measurable difference to points allowed, while each steal was worth about 1.2
-points.</p>
+samples. Deflections count as evidence of the skill: players who deflect more passes get more steals the next season,
+and steals and deflections together predict next season's steals better than either alone, with about two deflections
+as telling as one steal. They shape the rating rather than add to it, because across 300 team-seasons a deflection that
+didn't become a steal made no measurable difference to points allowed, while each steal was worth about 1.2 points.
+Defensive speed is shown beside it but not counted.</p>
 <p class="prose">Gravity is NBA.com's own score, shown as it is: how much defensive attention a player draws beyond what the
 spacing on the floor predicts, measured when all ten players and the ball are in the frontcourt. 0 is what the spacing
 predicts. NBA.com doesn't publish the scale or the full method, so it isn't converted to points, and a player needs 80
