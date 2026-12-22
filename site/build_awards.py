@@ -2680,8 +2680,20 @@ def _big_play(s, min_move=0.08, as_play=False):
     return f'{p["desc"]}, {p["clock"]}: {where}, {nm} {_wpct(p["before"])} → {_wpct(p["after"])}'
 
 
-def game_card(s, link_teams=True, page=False):
-    """One game: final score, pregame chance, the win-probability chart with the swing marked, and the swing in words."""
+def _side_head(s, t):
+    """A game's score from one team's side: "W 121–109 vs Hornets" or "L 109–121 at Hornets"."""
+    won = s["winner"] == t
+    own, opp = (s["home_pts"], s["away_pts"]) if s["home"] == t else (s["away_pts"], s["home_pts"])
+    other = s["away"] if s["home"] == t else s["home"]
+    where = "vs." if s["home"] == t or s.get("city") else "at"
+    return (f'<span style="font-size: 18px; font-weight: 600; color: {INK}"><span style="color: {"#4ADE80" if won else "#F87171"}">{"W" if won else "L"}</span> '
+            f'<span class="num">{own}–{opp}</span> <span style="color: {MUTED}; font-weight: 500">{where} {e(team_name(other))}</span>{" (OT)" if s["ot"] else ""}</span>')
+
+
+def game_card(s, link_teams=True, page=False, side=None):
+    """One game: final score, pregame chance, the win-probability chart with the swing marked, and the swing in words.
+    side: a team page's team. The score is then from its side (W/L, its points first) and the date is on the card, so a
+    screenshot of the card stands alone (Muse, Dec 19: winner-first read oddly on the losing team's page)."""
     import json
     W_, L_ = team_name(s["winner"]), team_name(s["loser"])
     wp_, lp_ = (s["home_pts"], s["away_pts"]) if s["winner"] == s["home"] else (s["away_pts"], s["home_pts"])
@@ -2729,9 +2741,11 @@ def game_card(s, link_teams=True, page=False):
     return (f'<article class="gcard" id="g{s["game"]}" style="scroll-margin-top: 80px; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid {LINE}; '
             f'border-radius: 12px; background: #111318; min-width: 0">'
             f'<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap">'
-            f'<span style="font-size: 18px; font-weight: 600; color: {INK}">{e(W_)} <span class="num">{wp_}</span>, '
-            f'<span style="color: {MUTED}; font-weight: 500">{e(L_)} <span class="num">{lp_}</span></span>{" (OT)" if s["ot"] else ""}</span><span style="display: flex; gap: 6px">{cup}{tag}</span></div>'
-            f'<div style="font-size: 13px; color: {MUTED}">{tl(s["away"])} {"vs." if s.get("city") else "at"} {tl(s["home"])}{(" in " + e(s["city"])) if s.get("city") else ""} · before tip: {e(team_name(fav))} {_wpct(fav_p)}</div>'
+            + (_side_head(s, side) if side else
+               f'<span style="font-size: 18px; font-weight: 600; color: {INK}">{e(W_)} <span class="num">{wp_}</span>, '
+               f'<span style="color: {MUTED}; font-weight: 500">{e(L_)} <span class="num">{lp_}</span></span>{" (OT)" if s["ot"] else ""}</span>')
+            + f'<span style="display: flex; gap: 6px">{cup}{tag}</span></div>'
+            f'<div style="font-size: 13px; color: {MUTED}">{(s["date"].strftime("%a, ") + day(s["date"]) + " · ") if side and s.get("date") is not None else ""}{tl(s["away"])} {"vs." if s.get("city") else "at"} {tl(s["home"])}{(" in " + e(s["city"])) if s.get("city") else ""} · before tip: {e(team_name(fav))} {_wpct(fav_p)}</div>'
             f'{svg}<div class="wpcap" style="font-size: 12px; color: {DIM}; min-height: 16px"><b style="color: {MUTED}; font-weight: 600">Win probability:</b> each team’s chance to win at every moment, from our model. Hover or tap for any point.</div>'
             f'<p style="font-size: 14px; line-height: 1.5; color: {INK}; margin: 0"><b>The swing:</b> {run}, {s["start"]} to {end}: '
             f'{e(team)} <span class="num">{_wpct(s["before"])} → {_wpct(s["after"])}</span>.{led}'
@@ -2910,7 +2924,7 @@ def night_page(d, dt, latest=False):
     lk = lambda x, txt: f'<a href="{night_file(x)}" style="color: {INK}; text-decoration: underline">{txt}</a>'
     prev = lk(nights[k - 1], f"← {nights[k - 1]:%a}, {day(nights[k - 1])}") if k > 0 else ""
     nxt = lk(nights[k + 1], f"{nights[k + 1]:%a}, {day(nights[k + 1])} →") if k + 1 < len(nights) else ""
-    opts = "".join(f'<option value="{night_file(x)}"{" selected" if x == dt else ""}>{x:%a}, {day(x)} ({len(n[0][x])} game{"s" if len(n[0][x]) != 1 else ""})</option>'
+    opts = "".join(f'<option value="{night_file(x)}"{" selected" if x == dt else ""}>{x:%a}, {day(x)}, {x.year} ({len(n[0][x])} game{"s" if len(n[0][x]) != 1 else ""})</option>'
                    for x in reversed(nights))
     bar = (f'<nav aria-label="Other nights" style="display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; font-size: 14px; color: {MUTED}">'
            f'{prev}<label style="display: flex; gap: 8px; align-items: center">Any night '
@@ -3533,8 +3547,8 @@ def team_page(d, t):
     _n = _night()
     if _n and t in _n[1]:
         _g = _n[1][t]
-        _when = f"{_g['date']:%a}, {day(_g['date'])}. Win probability through the game, and the stretch that swung it"
-        blocks.append('<section class="card" style="gap: 12px">' + section_head("Last game", _when) + game_card(_g)
+        _when = "Win probability through the game, and the stretch that swung it"
+        blocks.append('<section class="card" style="gap: 12px">' + section_head("Last game", _when) + game_card(_g, side=t)
                       + f'<p class="foot"><a href="{night_file(_g["date"])}" style="text-decoration: underline">Every game that night</a> · '
                       f'<a href="latest-games.html" style="text-decoration: underline">Latest games</a></p></section>')
 
