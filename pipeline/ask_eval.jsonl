@@ -115,6 +115,9 @@
 {"id": "K01", "group": "K", "question": "who leads the league in scoring in 2027-28", "conv": null, "expect": [{"chart": ["none"]}]}
 {"id": "K02", "group": "K", "question": "who won MVP last year", "conv": null, "expect": [{"chart": ["fact"], "fact": "past_award", "award": "MVP", "season": "2025-26"}]}
 {"id": "K03", "group": "K", "question": "tell me about the latest trade rumors", "conv": null, "expect": [{"chart": ["none"]}]}
+{"id": "T01", "group": "T", "question": "should the warriors trade for a big", "conv": null, "expect": [{"chart": ["team_bar"], "teams": ["GSW"], "stat": ["REB_PCT", "OPP_PTS_PAINT", "DREB_PCT", "OREB_PCT", "REB", "BLK", "OPP_REB"]}]}
+{"id": "T02", "group": "T", "question": "do the knicks need more shooting", "conv": null, "expect": [{"chart": ["team_bar"], "teams": ["NYK"], "stat": ["FG3_PCT", "FG3M", "EFG_PCT", "FG3A"]}]}
+{"id": "T03", "group": "T", "question": "what do the lakers need at the deadline", "conv": null, "expect": [{"chart": ["team_bar"], "teams": ["LAL"]}]}
 {"id": "K04", "group": "K", "question": "is Scottie Barnes hurt", "conv": null, "expect": [{"chart": ["fact"], "fact": "injury", "players": ["Scottie Barnes"]}]}
 {"id": "K05", "group": "K", "question": "who scored 81 points in a game", "conv": null, "expect": [{"chart": ["none"]}]}
 {"id": "K06", "group": "K", "question": "how did the Lakers do in 2014", "conv": null, "expect": [{"chart": ["none"]}]}
