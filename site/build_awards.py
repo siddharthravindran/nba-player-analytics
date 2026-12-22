@@ -5403,6 +5403,23 @@ def _md(t):
     return re.sub(r"\[(.+?)\]\((.+?)\)", r'<a href="\2" style="color: #EEF0F3; text-decoration: underline">\1</a>', t)
 
 
+# extra words the nav search matches but doesn't show: nicknames fans type, and each team's city, code and short name
+NICKNAMES = {"Victor Wembanyama": "wemby", "Shai Gilgeous-Alexander": "sga", "Karl-Anthony Towns": "kat",
+             "Anthony Edwards": "ant antman", "Nikola Jokic": "joker", "Anthony Davis": "ad", "Kevin Durant": "kd",
+             "Paul George": "pg13", "Chris Paul": "cp3", "Stephen Curry": "steph chef", "Damian Lillard": "dame",
+             "Devin Booker": "book", "Donovan Mitchell": "spida", "Jaren Jackson Jr.": "jjj", "Joel Embiid": "jojo",
+             "Giannis Antetokounmpo": "greek freak", "Tyrese Haliburton": "hali", "Jimmy Butler": "jimmy buckets",
+             "Domantas Sabonis": "domas", "Jayson Tatum": "jt", "Kawhi Leonard": "the claw", "LeBron James": "bron king",
+             "Bam Adebayo": "bam", "Herbert Jones": "herb", "D'Angelo Russell": "dlo", "Alperen Sengun": "sengun baby jokic",
+             "Cooper Flagg": "flagg", "Tyrese Maxey": "maxey"}
+TEAM_WORDS = {"ATL": "atlanta", "BOS": "boston celts", "BKN": "brooklyn", "CHA": "charlotte", "CHI": "chicago",
+              "CLE": "cleveland cavs", "DAL": "dallas mavs", "DEN": "denver nugs", "DET": "detroit", "GSW": "golden state dubs gs",
+              "HOU": "houston", "IND": "indiana", "LAC": "la clips clipps", "LAL": "la los angeles", "MEM": "memphis grizz",
+              "MIA": "miami", "MIL": "milwaukee", "MIN": "minnesota wolves twolves", "NOP": "new orleans pels", "NYK": "new york ny",
+              "OKC": "oklahoma city okc", "ORL": "orlando", "PHI": "philadelphia philly sixers", "PHX": "phoenix", "POR": "portland blazers",
+              "SAC": "sacramento", "SAS": "san antonio", "TOR": "toronto", "UTA": "utah", "WAS": "washington wiz"}
+
+
 def search_index(d):
     """Every player with a page and every team, for the nav's search box: [[label, file, team]]."""
     names = {}
@@ -5411,16 +5428,21 @@ def search_index(d):
             for r in src.itertuples():
                 k = A.norm_name(getattr(r, col))
                 if k in PLAYER_FILES and k not in names:
-                    names[k] = [accent_names(show(getattr(r, col))), PLAYER_FILES[k], r.TEAM]
+                    names[k] = [accent_names(show(getattr(r, col))), PLAYER_FILES[k], r.TEAM, _nick(getattr(r, col))]
     for k, who in PLAYER_EXTRA.items():
-        names.setdefault(k, [accent_names(show(who["name"])), PLAYER_FILES[k], who["team"]])
-    rows = list(names.values()) + [[team_name(t), team_file(t), "team"] for t in _ALL_TEAMS]
+        names.setdefault(k, [accent_names(show(who["name"])), PLAYER_FILES[k], who["team"], _nick(who["name"])])
+    rows = list(names.values()) + [[team_name(t), team_file(t), "team", t.lower() + " " + TEAM_WORDS.get(t, "")] for t in _ALL_TEAMS]
     try:
         import stats_page
         rows += stats_page.search_rows()
     except Exception as ex:
         print(f"⚠️ stats left out of the search box ({type(ex).__name__}: {ex})")
     return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+
+
+def _nick(name):
+    k = A.norm_name(name)
+    return next((v for n, v in NICKNAMES.items() if A.norm_name(n) == k), "")
 
 
 NAV_SEARCH = """<div class="navs" style="position: relative"><input id="navq" type="search" placeholder="Search players, stats" autocomplete="off"
@@ -5436,9 +5458,22 @@ background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px
     if (!v) { box.style.display = "none"; return; }
     var parts = v.split(/[ .'-]+/).filter(Boolean);           // every word typed starts a word of the name ("corner 3")
     hits = all.filter(function (x) { var w = fold(x[0] + " " + (x[3] || "")).split(/[ .'-]+/);
-      return fold(x[0]).indexOf(v) === 0 || (parts.length && parts.every(function (p) { return w.some(function (y) { return y.indexOf(p) === 0; }); })); }).slice(0, 8);
-    box.innerHTML = hits.length ? hits.map(function (x, i) { return '<a href="' + x[1] + '" style="padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px"' + (i ? '' : ' class="navhit"') + '><span style="color: #EEF0F3">' + x[0].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</span><span style="color: #7C828D; font-size: 12px">' + (x[2] === "team" ? "team" : x[2]) + '</span></a>'; }).join("")
-      : '<span style="padding: 7px 10px; color: #7C828D">No player, team or stat by that name</span>';
+      return fold(x[0]).indexOf(v) === 0 || (parts.length && parts.every(function (p) { return w.some(function (y) { return y.indexOf(p) === 0; }); })); });
+    var exact = function (x) { return (" " + fold(x[3] || "") + " ").indexOf(" " + v + " ") >= 0 ? 0 : 1; };   // "steph" -> Curry first
+    hits = hits.map(function (x, i) { return [exact(x), i, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
+      .map(function (z) { return z[2]; }).slice(0, 8);
+    var near = false;
+    if (!hits.length && v.length >= 4) {                       // a typo ("jokich", "wembanyamma"): names one or two letters off
+      var ed = function (a, b) { var r = [], i, j, p; for (j = 0; j <= b.length; j++) r[j] = j;
+        for (i = 1; i <= a.length; i++) { p = r[0]; r[0] = i; for (j = 1; j <= b.length; j++) { var t = r[j]; r[j] = Math.min(r[j] + 1, r[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } }
+        return r[b.length]; };
+      var best = all.map(function (x) { var w = fold(x[0]).split(/[ .'-]+/), d = 99;
+        parts.forEach(function (p) { if (p.length < 4) return; w.forEach(function (y) { d = Math.min(d, ed(p, y)); }); });
+        return [d, x]; }).filter(function (z) { return z[0] <= (v.length >= 7 ? 2 : 1); }).sort(function (a, b) { return a[0] - b[0]; });
+      hits = best.slice(0, 5).map(function (z) { return z[1]; }); near = hits.length > 0;
+    }
+    box.innerHTML = (near ? '<span style="padding: 4px 10px; color: #7C828D; font-size: 12px">Did you mean</span>' : "") + (hits.length ? hits.map(function (x, i) { return '<a href="' + x[1] + '" style="padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px"' + (i ? '' : ' class="navhit"') + '><span style="color: #EEF0F3">' + x[0].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</span><span style="color: #7C828D; font-size: 12px">' + (x[2] === "team" ? "team" : x[2]) + '</span></a>'; }).join("")
+      : '<span style="padding: 7px 10px; color: #7C828D">No player, team or stat by that name</span>');
     box.style.display = "flex";
   }
   q.addEventListener("focus", load);
