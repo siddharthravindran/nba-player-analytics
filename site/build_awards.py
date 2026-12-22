@@ -2131,6 +2131,13 @@ def standings_page(d):
                f'{ck["LAST_SEASON"]:.1f} for last season\'s record, over {ck["SEASONS"]} seasons; {ck["IN_80"]:.0%} of teams finished inside '
                f'their 80% range. The playoff rounds are simulated the same way but '
                f'haven\'t been tested against past playoffs.</p>') if {"MODEL", "PACE", "LAST_SEASON"} <= set(ck) else ""
+    try:                                                # the weekly frozen copies, graded against the games since
+        import scorecard
+        from team_projection import load_games
+        score_card = scorecard.card(load_games(SEASON), team_name, team_file, section_head, INK, MUTED, DIM, LINE, STANDINGS_ACCENT)
+    except Exception as ex:
+        print(f"⚠️ projections scorecard skipped ({type(ex).__name__}: {ex})")
+        score_card = ""
     best = s.sort_values("PROJ_W", ascending=False).iloc[0]
     fav = s.sort_values("TITLE", ascending=False).iloc[0]
     h = f"The {team_name(best['TEAM'])} are headed for the best record"
@@ -2162,6 +2169,7 @@ def standings_page(d):
 {conf_toggle(s)}
 <section class="grid2" id="confs">{"".join(blocks)}</section>
 {style_card(d)}
+{score_card}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
 pulled toward its roster (last season's player ratings at this season's minutes; a player who has been traded is rated on
