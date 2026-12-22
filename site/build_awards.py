@@ -996,7 +996,7 @@ function draw(key) {
   const m = r.moves, mrow = (p, c) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span>`
     + `<span class="num" style="font-size:12px;color:#A3A8B2">${pc(p.was)} → <span style="color:${c}">${pc(p.now)}</span></span></div>`;
   document.getElementById('movers').innerHTML = !m || !(m.up.length + m.down.length) ? '' :
-    `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">Biggest moves in a week</div></div>`
+    `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">${esc(r.label)} · ${esc(((t) => t && r.label.includes(t[1] + " Team") ? r.what.replace(t[0], "it") : r.what)(r.what.match(/the (\w+) Team$/)))}, biggest moves in a week</div></div>`
     + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Rising</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
     + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Falling</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
   tabsOn(key); fitMovers();
