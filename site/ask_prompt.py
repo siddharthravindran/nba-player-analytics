@@ -71,9 +71,10 @@ SCHEMA = {
         "title": {"type": "string"},
         "explanation": {"type": "string"},
         "substitute": {"type": "boolean"},
+        "second": _NULL_STR,
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
-                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute"],
+                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute", "second"],
     "additionalProperties": False,
 }
 
@@ -106,6 +107,10 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
 - A season after this one ("2027-28", "next season's scoring leader", "MVP in 2028"): it hasn't been played. Use
   none, reason no_data, and say so; never answer with this season instead. Contract years ahead are fine ("who's
   paid through 2028-29" is a contracts question).
+- TWO QUESTIONS IN ONE ("what team is Giannis on and what's his MVP chance", "Brunson's age and his contract"): if one
+  answer covers both, use it (every player answer shows his team, so "his team and his MVP chance" is fact awards with
+  him). Otherwise answer the first part and put the second part in `second`, rewritten to stand alone ("Jalen
+  Brunson's contract"); the page asks it next by itself. One extra part at most; null when there's only one question.
 - Lineups and player pairs ("best two-man lineup", "best five-man unit"): not in Ask yet. Use none, reason no_data,
   and say "Lineups aren't in Ask yet: the Lineups page ranks every two-, three- and five-man group." Trade verdicts
   on a named swap ("who wins Poole for Zion"): say "Ask doesn't grade trades: try it in the Trade machine, which

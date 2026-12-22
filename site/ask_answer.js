@@ -32,7 +32,7 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function day(iso) { if (!iso) return ""; var p = iso.split("-"); return MONTHS[+p[1] - 1] + " " + (+p[2]); }
   var BLANK = { chart: "fact", last_n: null, last_days: null, leave_out: [], stat: null, stat_y: null, season: null, season_from: null, season_type: "Regular Season", players: [], teams: [],
-    positions: [], filters: [], top_n: 10, direction: "top", fact: null, award: null, options: [], reason: null, title: "", explanation: "", substitute: false };
+    positions: [], filters: [], top_n: 10, direction: "top", fact: null, award: null, options: [], reason: null, title: "", explanation: "", substitute: false, second: null };
   function F(q, spec) { return { q: q, spec: spec ? Object.assign({}, BLANK, spec) : null }; }     // a follow-up button
   function card(name) { return { chart: "fact", fact: "players", players: [name] }; }
   function last(n) { var p = String(n).split(" "); return p.length > 1 && /^(Jr|Sr|II|III|IV)\.?$/.test(p[p.length - 1]) ? p[p.length - 2] : p[p.length - 1]; }
@@ -412,7 +412,7 @@
     return out.map(function (o) { return (TEAMS[o.t] || o.t) + " " + (o.a === o.b ? o.a : o.a + " to " + o.b); }).join(", ");
   }
   var ASKED = [["Height", /\b(tall|height|weigh|weight|size|big is|lbs|pounds)\b/i], ["Age today", /\b(old|age|born|birthday)\b/i],
-    ["Draft", /\b(draft|drafted|pick)\b/i], ["College", /\b(college|school|university)\b/i], ["From", /\b(country|where .* from|from where|nationality)\b/i],
+    ["Draft", /\b(draft|drafted|pick)\b/i], ["Before the NBA", /\b(college|school|university|before the nba|played before)\b/i], ["From", /\b(country|where .* from|from where|nationality)\b/i],
     ["Teams since 2015-16", /\b(teams?|played for|still on)\b/i], ["Position", /\b(position|play what)\b/i]];
   FACT.bio = async function (man, spec, extra) {
     var q = (extra && extra.question) || "", asked = (ASKED.filter(function (a) { return a[1].test(q); })[0] || [])[0];
@@ -424,12 +424,12 @@
       html += '<div class="acard"><b>' + (await nameLink(b.player)) + '</b> <span class="ab-tm">' + esc(TEAMS[b.team] || b.team) + "</span>" + kv(asked, [
         ["Age today", b.age != null ? esc(b.age) + (born ? ' <span class="ask-dim">(born ' + esc(born) + ")</span>" : "") : null],
         ["Height", b.height ? esc(b.height) + (b.weight ? ", " + esc(b.weight) + " lbs" : "") : null],
-        ["Position", esc(b.position)], ["Draft", esc(b.draft)], ["College", esc(b.college)], ["From", esc(b.country)],
+        ["Position", esc(b.position)], ["Draft", esc(b.draft)], ["Before the NBA", esc(b.college)], ["From", esc(b.country)],
         ["Teams since 2015-16", esc(stint(b.teams_since_2015_16))]]) + "</div>";
     }
     var p = list.length === 1 ? (await pages())[fold(list[0].player)] : null, verdict = "";
     if (asked && list.length === 1) {
-      var o = list[0], val = { "Height": o.height ? o.height + (o.weight ? ", " + o.weight + " lbs" : "") : null, "Age today": o.age, "Draft": o.draft, "College": o.college,
+      var o = list[0], val = { "Height": o.height ? o.height + (o.weight ? ", " + o.weight + " lbs" : "") : null, "Age today": o.age, "Draft": o.draft, "Before the NBA": o.college,
         "From": o.country, "Teams since 2015-16": TEAMS[o.team] ? "plays for the " + TEAMS[o.team] : null, "Position": o.position }[asked];
       if (val != null) verdict = "<b>" + esc(o.player) + "</b>" + (asked === "Height" ? " is " + esc(val) : asked === "Age today" ? " is " + esc(val) : asked === "Teams since 2015-16" ? " " + esc(val) : ": " + esc(val)) + ".";
     }
@@ -560,7 +560,7 @@
     var items = [];
     for (var i = 0; i < list.length; i++) items.push({ name: list[i].player, team: list[i].team, link: await nameLink(list[i].player), v: list[i].chance, label: pct(list[i].chance) });
     var note = (spec.players || []).length && !list.length ? '<p class="ask-sub">' + esc(spec.players.join(", ")) + " isn’t among the contenders we track for " + esc(spec.award) + ".</p>" : "";
-    var verdict = items.length === 1 ? "Our voter model gives <b>" + esc(items[0].name) + "</b> " + esc(items[0].label) + " to win " + esc(spec.award) + "."
+    var verdict = items.length === 1 ? "Our voter model gives <b>" + esc(items[0].name) + "</b>" + (TEAMS[items[0].team] ? " (" + esc(TEAMS[items[0].team]) + ")" : "") + " " + esc(items[0].label) + " to win " + esc(spec.award) + "."
       : items.length ? "Our voter model has <b>" + esc(items[0].name) + "</b> as the " + esc(spec.award) + " favorite at " + esc(items[0].label) + (items[1] ? ", then " + esc(items[1].name) + " at " + esc(items[1].label) : "") + "." : "";
     return { verdict: verdict, html: note + (await bars(items, { fmt: "num" }, false)), source: "index.html", asof: a.date };
   };

@@ -182,12 +182,15 @@ JS = """
     navigator.sendBeacon(EP+'/local', new Blob([b],{type:'text/plain'})); }catch(e){} }
   function start(t){ q.value=''; busy=true; grow(); body.classList.add('used'); body.classList.remove('ex'); say(t,'you');
     var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; body.scrollTop=body.scrollHeight; return wait; }
+  var chained=false;
   function done(){ busy=false; grow(); }
   function draw(wait,t,spec,through,choices){
     return answer().then(function(){ return window.NBNAsk.render(spec,{through:through,question:t}); }).then(function(r){
       wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
       chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow');
-      prev={question:t,spec:spec}; show(wait); done(); });
+      prev={question:t,spec:spec}; show(wait); done();
+      // a two-part question: the second part is asked next, by itself (once; its own answer can't chain another)
+      if(spec&&spec.second&&!chained){ chained=true; setTimeout(function(){ q.value=spec.second; send('second'); },350); } else chained=false; });
   }
   function local(t,spec,entry,choices){
     if(busy) return; var wait=start(t), t0=performance.now();
