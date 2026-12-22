@@ -562,8 +562,46 @@
     var note = (spec.players || []).length && !list.length ? '<p class="ask-sub">' + esc(spec.players.join(", ")) + " isn’t among the contenders we track for " + esc(spec.award) + ".</p>" : "";
     var verdict = items.length === 1 ? "Our voter model gives <b>" + esc(items[0].name) + "</b>" + (TEAMS[items[0].team] ? " (" + esc(TEAMS[items[0].team]) + ")" : "") + " " + esc(items[0].label) + " to win " + esc(spec.award) + "."
       : items.length ? "Our voter model has <b>" + esc(items[0].name) + "</b> as the " + esc(spec.award) + " favorite at " + esc(items[0].label) + (items[1] ? ", then " + esc(items[1].name) + " at " + esc(items[1].label) : "") + "." : "";
+    // one player who isn't leading ("what would it take for Luka to win MVP"): him beside the leader, on what the race
+    // is decided by. Facts only, no forecast: the gap in odds, the "deserves it" rank, team, rating and box line.
+    if ((spec.players || []).length === 1 && items.length === 1 && race.length && fold(race[0].player) !== fold(items[0].name) && !/coach/i.test(spec.award)) {
+      var gap = await awardGap(spec.award, race[0], list[0], a.date);
+      if (gap) return gap;
+    }
     return { verdict: verdict, html: note + (await bars(items, { fmt: "num" }, false)), source: "index.html", asof: a.date };
   };
+  async function awardGap(award, top, me, asof) {
+    var P = await get("f/players.json"), S = await get("f/standings.json"), D = {};
+    try { D = (await get("f/deserving.json"))[award.replace(/ \(.*\)$/, "")] || {}; } catch (e) {}
+    var row = function (n) { return P.filter(function (x) { return fold(x.Player) === fold(n); })[0] || null; };
+    var team = function (t) { return S.filter(function (x) { return x.TEAM === t; })[0] || null; };
+    var dz = function (n) { var r = (D.rows || []).filter(function (x) { return fold(x.name) === fold(n); })[0]; return r ? r.rank : null; };
+    var pl = [top, me].map(function (x) { return { n: x.player, t: x.team, c: x.chance, r: row(x.player), s: team(x.team), d: dz(x.player) }; });
+    var A = pl[0], B = pl[1], nmA = last(A.n), nmB = last(B.n);
+    var head = '<div class="ab-cmp"><span></span><b>' + esc(nmB) + "</b><b>" + esc(nmA) + "</b></div>";
+    var line = function (lab, f) { var x = f(B), y = f(A); return x == null && y == null ? "" : '<div class="ab-cmp"><span>' + esc(lab) + "</span><span>" + (x == null ? "–" : x) + "</span><span>" + (y == null ? "–" : y) + "</span></div>"; };
+    var rec = function (p) { return p.s ? esc(p.s.W + "–" + p.s.L) + ' <span class="ask-dim">(' + esc(Math.round(p.s.PROJ_W)) + " proj. wins)</span>" : null; };
+    var html = '<div class="acard">' + head +
+      line("Chance to win", function (p) { return esc(pct(p.c)); }) +
+      line("Deserves it, our ranking", function (p) { return p.d ? esc(ordinal(p.d)) : null; }) +
+      line("Team record", rec) +
+      line("Our rating", function (p) { return p.r ? esc(p.r.RATING.toFixed(1)) : null; }) +
+      line("Offense / defense", function (p) { return p.r && p.r.O_RATING != null ? esc(p.r.O_RATING.toFixed(1) + " / " + p.r.D_RATING.toFixed(1)) : null; }) +
+      line("Per game", function (p) { return p.r && p.r.PTS != null ? esc(p.r.PTS.toFixed(1) + " / " + p.r.REB.toFixed(1) + " / " + p.r.AST.toFixed(1)) : null; }) +
+      line("True shooting", function (p) { return p.r && p.r.TS_PCT != null ? esc(pct(p.r.TS_PCT)) : null; }) +
+      line("Games played", function (p) { return p.r && p.r.GP != null ? esc(p.r.GP) : null; }) + "</div>";
+    // the biggest gaps, in words: where the leader is clearly ahead
+    var gaps = [];
+    if (A.s && B.s && A.s.PROJ_W - B.s.PROJ_W >= 4) gaps.push("team wins (" + Math.round(A.s.PROJ_W) + " projected to " + Math.round(B.s.PROJ_W) + ")");
+    var f1 = function (v) { return (v > 0 ? "+" : "") + v.toFixed(1); }, defOnly = /defens/i.test(award);
+    if (A.r && B.r && A.r.D_RATING != null && A.r.D_RATING - B.r.D_RATING >= 1) gaps.push("defense (" + f1(A.r.D_RATING) + " to " + f1(B.r.D_RATING) + " in our rating)");
+    if (!defOnly && A.r && B.r && A.r.O_RATING != null && A.r.O_RATING - B.r.O_RATING >= 1) gaps.push("offense (" + f1(A.r.O_RATING) + " to " + f1(B.r.O_RATING) + ")");
+    if (A.r && B.r && A.r.GP - B.r.GP >= 4) gaps.push("games played (" + A.r.GP + " to " + B.r.GP + ")");
+    var verdict = "<b>" + esc(B.n) + "</b> trails <b>" + esc(A.n) + "</b> " + esc(pct(B.c)) + " to " + esc(pct(A.c)) + " for " + esc(award) +
+      (gaps.length ? ". The biggest gaps: " + esc(gaps.slice(0, 3).join(", ")) : "") + ".";
+    var sub = '<p class="ask-sub">What the race looks like today, side by side. Ask doesn\u2019t forecast: closing these gaps is what would move his chance.</p>';
+    return { verdict: verdict, html: sub + html, source: "index.html", asof: asof, own: true };
+  }
   FACT.deserving = async function (man, spec) {
     var d = await get("f/deserving.json"), race = d[spec.award] || { rows: [] };
     var def = spec.award === "Defensive Player of the Year", ps = posSet(man, spec.positions), rated = {}, RP = null;
@@ -862,6 +900,7 @@
     + ".as-y{font-size:11px;color:#A3A8B2;margin:2px 0 2px}.as-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#EEF0F3;margin-top:6px}"
     + ".as-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}"
     + ".acard{padding:8px 0;border-top:1px solid #262A33}.acard:first-of-type{border-top:0}"
+    + ".ab-cmp{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 1fr;gap:10px;padding:4px 0;font-size:13.5px;border-bottom:1px solid #22252C}.ab-cmp:last-child{border-bottom:0}.ab-cmp span:first-child{color:#8B91A0}.ab-cmp span,.ab-cmp b{color:#EEF0F3;font-variant-numeric:tabular-nums}.ab-cmp b{font-weight:600}"
     + ".akv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0 0;font-size:13.5px}.akv dt{color:#8B91A0}.akv dd{margin:0;color:#EEF0F3}"
     + ".at{width:100%;border-collapse:collapse;font-size:13px}.at td,.at th{padding:5px 8px 5px 0;border-top:1px solid #262A33;text-align:left;vertical-align:top}"
     + ".at th{color:#7C828D;font-size:10.5px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;border-top:0}.at td{color:#EEF0F3}"

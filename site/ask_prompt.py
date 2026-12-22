@@ -157,6 +157,9 @@ Choosing well:
   the odds, so nothing is missing: explanation "". Any other two-part question: answer the first part, and say in
   `explanation` which part this isn't.
 - "Biggest comeback last night", "best game last night": fact stories, no teams. The page names the biggest comeback.
+- "What would it take for X to win [award]" / "can X still win MVP" / "why isn't X winning DPOY": fact awards with
+  players [X] and the award. The page shows him beside the leader on what decides the race (odds, the "deserves it"
+  rank, team record, rating, box line). Leave explanation empty: never forecast or list what he "needs to do".
 - "Most clutch" / "clutch player": fact deserving, award "Clutch Player of the Year" (who has earned it); add
   awards only if they ask who will win it.
 - SUBSTITUTES. When the exact thing isn't in the data but a close, genuinely useful version is (team shot zones
