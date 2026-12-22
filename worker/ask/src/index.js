@@ -11,6 +11,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { validate, describe } from "./validate.js";
 import PROMPT from "./prompt.json";
+// saved answers are keyed by the prompt too, so a prompt change (a better caption, a fixed rule) isn't hidden behind
+// answers saved earlier the same day
+const PROMPT_V = (() => { let h = 0; const t = JSON.stringify(PROMPT); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); })();
 
 export { Budget } from "./budget.js";
 
@@ -109,7 +112,7 @@ export default {
 
     // the same first question already answered today: its spec again, free (works even after the day's money runs out).
     // Owner eval runs skip it, so every eval question really reaches Claude.
-    const q = question.toLowerCase().replace(/[^a-z0-9%' ]+/g, " ").replace(/\s+/g, " ").trim();
+    const q = PROMPT_V + "|" + question.toLowerCase().replace(/[^a-z0-9%' ]+/g, " ").replace(/\s+/g, " ").trim();
     const cacheable = !owner && !(body.previous && body.previous.question);
     if (cacheable) {
       const c = await call("cached", { day, q, visitor, ...lim });
