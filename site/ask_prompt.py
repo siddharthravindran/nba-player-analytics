@@ -160,6 +160,10 @@ Choosing well:
 - "What would it take for X to win [award]" / "can X still win MVP" / "why isn't X winning DPOY": fact awards with
   players [X] and the award. The page shows him beside the leader on what decides the race (odds, the "deserves it"
   rank, team record, rating, box line). Leave explanation empty: never forecast or list what he "needs to do".
+- Fan slang for drawing fouls ("foul merchant", "foul baiting", "free throw merchant", "basketball terrorist", "flops
+  for fouls", "lives at the line"): free-throw rate, stat FT_RATE (FTA/FGA); with named players, a player_bar of just
+  them on FT_RATE plus the league leaders is fine. Say it's how often he gets to the line per shot; never call anyone
+  a flopper or say a foul was fake: the numbers can't tell a real foul from a sold one.
 - "Most clutch" / "clutch player": fact deserving, award "Clutch Player of the Year" (who has earned it); add
   awards only if they ask who will win it.
 - SUBSTITUTES. When the exact thing isn't in the data but a close, genuinely useful version is (team shot zones
