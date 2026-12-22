@@ -187,8 +187,9 @@ def system_prompt(man):
     lines += ["", "AWARD RACES: " + ", ".join(man.get("facts", {}).get("awards", []))]
     lines += ["", "PLAYER columns (one row per player-season):", ", ".join(_labels(sorted(man["columns"])))]
     lines += ["", "SITE MINIMUMS (the page adds these by itself): " + ", ".join(sorted(man.get("minimums", {}).get("columns", {})))]
-    lines += ["", "SKILL columns (the site's skill grades, 0-100, this season only):",
-              ", ".join(sorted(man.get("skill_columns", {})))]
+    lines += ["", "SKILL columns (the Skills pages' rankings, this season only; when you explain one, use its meaning here, "
+              "not your own words):"] + [f"  {k} ({v.get('label', k)}): {v.get('means', '')}".rstrip(": ")
+                                         for k, v in sorted(man.get("skill_columns", {}).items())]
     lines += ["", "TEAM columns (team_bar, team_scatter):", ", ".join(sorted(man["team_columns"]))]
     lines += ["", f"Seasons in the data: {', '.join(man['seasons'])}"]
     return "\n".join(lines)

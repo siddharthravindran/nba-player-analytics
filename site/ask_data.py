@@ -115,6 +115,17 @@ def _skills(d, B, raw):
     return out
 
 
+def _skill_info(col):
+    """A skill column's label (the Skills page's title and ranking unit) and its one-line meaning, from skills.SKILLS, so
+    Ask describes it the way the page does."""
+    import skills as SK
+    for row in SK.SKILLS:
+        if "SKILL_" + row[0].upper().replace("-", "_") == col:
+            first = row[5].split(". ")[0].rstrip(".") + "."
+            return {"label": f"{row[1]} ({row[7][0]})", "means": first}
+    return {"label": col[6:].replace("_", " ").capitalize() + " (skill)"}
+
+
 def _contracts(d):
     c = d.get("contracts")
     if c is None:
@@ -628,7 +639,7 @@ def build(d, master, out, B=None):
                      "columns": all_stats.minimums()},
         "columns": {c: _tab_info(_col_info(m, c, is_lower_better(c)), c) for c in cols if c not in ("ROTATION", "FLOOR")},
         "team_columns": {c: _col_info(t, c, _team_lower_better(c, is_lower_better)) for c in team_cols},
-        "skill_columns": {c: {**_col_info(cur, c, False), "label": c[6:].replace("_", " ").capitalize() + " (skill)",
+        "skill_columns": {c: {**_col_info(cur, c, False), **_skill_info(c),
                               "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
