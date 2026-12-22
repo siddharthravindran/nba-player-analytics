@@ -3961,7 +3961,9 @@ Stats from NBA.com. Games through {day(d['today'])}.</footer>
 const rowsAll = [...document.querySelectorAll('.tpl .trow.body')], q = document.getElementById('q'), tm = document.getElementById('team');
 function filt() {{
   const s = q.value.trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), v = tm.value;
-  rowsAll.forEach(r => r.classList.toggle('hide', (v && r.dataset.team !== v) || (s && !r.dataset.name.includes(s))));
+  // a team code ("SAS", "lal") finds that team's players, not names that happen to contain it (Sasser)
+  const code = /^[a-z]{{3}}$/.test(s) && rowsAll.some(r => r.dataset.team === s.toUpperCase()) ? s.toUpperCase() : '';
+  rowsAll.forEach(r => r.classList.toggle('hide', (v && r.dataset.team !== v) || (s && (code ? r.dataset.team !== code : !r.dataset.name.includes(s)))));
   document.getElementById('none').classList.toggle('hide', rowsAll.some(r => !r.classList.contains('hide')));
 }}
 q.addEventListener('input', filt); tm.addEventListener('change', filt);
