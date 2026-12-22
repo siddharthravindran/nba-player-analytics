@@ -26,7 +26,6 @@ OVERRIDES = {
     "Paolo Banchero": (8, "2026-12-21"),         # right high ankle sprain: non-contact work only, no return date (Sweeney, Dec 14); user: 8 games from tonight vs SAC
     "Kawhi Leonard": (60, "2026-10-24"),          # left knee swelling 4 months; Dec 17: arthroscopic knee surgery, re-evaluated in 2 months
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
-    "Cameron Boozer": (5, "2026-12-16"),        # right ankle: re-evaluated around Dec 21
     "Tyrese Haliburton": (17, "2026-12-18"),     # re-aggravated left hamstring strain (Shams, Dec 18): "several weeks"; same strain cost 5 weeks earlier; Dec 18: rehab with Dr. Heiderscheit, update in ~3 weeks: re-check ~Jan 8
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
     "Cade Cunningham": (20 ,"2026-11-23", "2026-12-10"), # right knee tendinopathy, 4-6 weeks; length not announced until about Dec 10
@@ -53,14 +52,14 @@ OVERRIDES = {
 }
 
 # Estimates taken out or replaced since: (games, the date set, the first day it no longer held). Used only to recompute past
-# days (pipeline/recompute_history.py), so the days he was out still count him out. Never read for today.
+# days (pipeline/recompute_history.py), so the days he was out still count him out. Never read for today. A player out twice gets a list of them.
 PAST = {
     "Jaren Jackson Jr.": (30, "2026-10-26", "2026-12-14"),
     "Jerami Grant": (13, "2026-11-19", "2026-12-12"),
     "Tobias Harris": (30, "2026-10-20", "2026-12-13"),
     "Zach LaVine": (15, "2026-11-24", "2026-12-13"),
     "Caleb Wilson": (17, "2026-11-11", "2026-12-16"),
-    "Cameron Boozer": (12, "2026-11-20", "2026-12-16"),
+    "Cameron Boozer": [(12, "2026-11-20", "2026-12-16"), (5, "2026-12-16", "2026-12-21")],    # two spells: a list
     "Paolo Banchero": (25, "2026-10-24", "2026-12-21"),
     "Damian Lillard": (10, "2026-11-26", "2026-12-21"),
     "Donte DiVincenzo": (45, "2026-10-20", "2026-12-21"),
