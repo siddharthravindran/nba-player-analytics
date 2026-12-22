@@ -350,13 +350,22 @@ def player_page(d, B, key, who, ctx):
                 opt = {"player": "player option", "team": "team option", "non-guaranteed": "not guaranteed"}.get(str(getattr(y, "OPTION", "") or ""), "")
                 if opt == "team option" and str(y.SEASON) == str(yrs["SEASON"].min()):
                     opt = ""                                  # this season's team option was already picked up
+                # a season past THROUGH is an option we expect to go unused: said on its row, since Owed leaves it out
+                if opt and str(c.get("THROUGH") or "") and str(y.SEASON) > str(c["THROUGH"]):
+                    opt += (": not counted, we expect him to decline it" if opt == "player option"
+                            else ": not counted, we don't expect it to be picked up")
                 trs += (f'<div class="trow body" style="grid-template-columns: 90px 100px minmax(0, 1fr)"><span class="num">{y.SEASON}</span>'
                         f'<span class="num r">{B.money(y.Salary / 1e6)}</span><span class="sub" style="padding-left: 16px">{opt}</span></div>')
             trs = (f'<div class="tbl" style="max-width: 520px"><div class="trow thead" style="grid-template-columns: 90px 100px minmax(0, 1fr)">'
                    f'<span>Season</span><span class="r">Salary</span><span></span></div>{trs}</div>')
+        # each total's makeup said next to it, not only in a hover (phones have none; Muse, Dec 22)
+        _sub = lambda x: f'<div style="font-size: 12px; color: {B.DIM}; margin: -4px 0 2px; max-width: 300px">{x}</div>'
+        _rights = float(c["RESIGN_M"] or 0)
         kv = (f'<div class="kv"><span>Worth</span><b class="num">{B.money(rnd(c["WORTH_FULL_M"] + c["RESIGN_M"]))}</b></div>'
-              f'<div class="kv"><span>Owed</span><b class="num">{B.money(rnd(c["OWED_FULL_M"]))}</b></div>'
-              f'<div class="kv"><span>Value</span><b class="num" style="color: {"#6EA8FF" if shown >= 0 else "#F6AD55"}">{B.money(shown, sign=True)}</b></div>'
+              + (_sub(f'{B.money(rnd(c["WORTH_FULL_M"]))} over the deal + {B.money(rnd(_rights))} for holding his rights after it') if abs(_rights) >= 0.5 else "")
+              + f'<div class="kv"><span>Owed</span><b class="num">{B.money(rnd(c["OWED_FULL_M"]))}</b></div>'
+              + (_sub(f'Salary from this season through {B.e(str(c["THROUGH"]))}') if c.get("THROUGH") else "")
+              + f'<div class="kv"><span>Value</span><b class="num" style="color: {"#6EA8FF" if shown >= 0 else "#F6AD55"}">{B.money(shown, sign=True)}</b></div>'
               f'<div class="kv"><span>Trade value today</span><b class="num">{B.money(c["TRADE_VALUE_M"], sign=True)}</b></div>')
         trade = (f'<a href="trade.html?a={t}&amp;ga={B.e("P:" + ctx["trade_name"].get(key, name))}" style="text-decoration: underline">'
                  f'Build a trade with {B.e(last)}</a>. ' if team_ok and key in ctx["trade_name"] else "")

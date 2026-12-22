@@ -3687,7 +3687,7 @@ def team_page(d, t):
                        f'<span class="num r">{money(k[1] * w) if k[1] * w >= 0.05 else "<$0.1M"}</span><span class="num r" style="color: {MUTED}">{money(k[1])}</span></div>' for k in pk)
         head = (f'<div class="trow thead" style="grid-template-columns: minmax(0, 1fr) 90px 90px"><span>Pick</span>'
                 f'<span class="r">As traded</span><span class="r">Model</span></div>')
-        blocks.append(f'<section class="card">{section_head("Draft picks it holds", "Its own and others’, by year. “As traded” is what teams have paid for picks in past trades; “Model” is what the pick is projected to produce")}'
+        blocks.append(f'<section class="card">{section_head("Draft picks it holds", "Its own and others’, by year. “As traded” is what teams have paid for picks in past trades; “Model” is what the pick is projected to produce. They can differ a lot: teams have usually traded picks cheaply, while the model counts the player a pick is expected to become")}'
                       f'<div class="tbl">{head}{rows}</div>'
                       f'<p class="foot"><a href="trade.html?a={t}" style="text-decoration: underline">Build a trade with the {e(name)}</a>.</p></section>')
 
@@ -4195,7 +4195,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
 </header>
 <section class="grid2">
-<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it")}{tbl(best, "Best contracts", cls="tct tcard")}</div>
+<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{tbl(best, "Best contracts", cls="tct tcard")}</div>
 <div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it")}{tbl(worst, "Worst contracts", cls="tct tcard")}</div>
 </section>
 <section class="card" id="every" style="gap: 14px">
