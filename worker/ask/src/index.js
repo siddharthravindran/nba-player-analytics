@@ -107,8 +107,8 @@ export default {
     const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
     const call = async (path, b) => (await budget.fetch("https://budget/" + path, { method: "POST", body: JSON.stringify(b) })).json();
     const lim = { perMinute: owner ? 1e9 : +env.PER_MINUTE, per5: owner ? 1e9 : +(env.PER_5MIN || 1e9), perDay: owner ? 1e9 : +env.PER_DAY };
-    const rateReply = (r) => reply(429, { error: "rate", why: r.why, retry_after: r.retry_after,
-      text: r.why === "day" ? `You've used today's ${env.PER_DAY} typed questions. They reset at midnight Pacific. These still work:` : "That's a lot of questions at once. Try again in a minute: Ask allows about 6 a minute so it stays free for everyone." });
+    const rateReply = (r) => (ctx.waitUntil(call("turned_away", { day, question, who: who(body), outcome: "limited", verdict: "limited: " + r.why })), reply(429, { error: "rate", why: r.why, retry_after: r.retry_after,
+      text: r.why === "day" ? `You've used today's ${env.PER_DAY} typed questions. They reset at midnight Pacific. These still work:` : "That's a lot of questions at once. Try again in a minute: Ask allows about 6 a minute so it stays free for everyone." }));
 
     // the same first question already answered today: its spec again, free (works even after the day's money runs out).
     // Owner eval runs skip it, so every eval question really reaches Claude.

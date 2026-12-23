@@ -69,9 +69,10 @@ export class Budget extends DurableObject {
     return { ok: true };
   }
   // a question turned away because the day's money ran out: kept as demand evidence (outcome "capped", no spec)
-  turnedAway({ day, question, who = {} }) {
-    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self) VALUES (?, ?, 'capped', ?, 'null', 'capped', 0, ?, ?, ?, ?, ?)",
-      Date.now(), day, String(question || "").slice(0, 300), who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0);
+  // turned away without reaching Claude: 'capped' (the day's money is gone) or 'limited' (one visitor's speed limit, Dec 22)
+  turnedAway({ day, question, who = {}, outcome = "capped", verdict = "capped" }) {
+    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self) VALUES (?, ?, ?, ?, 'null', ?, 0, ?, ?, ?, ?, ?)",
+      Date.now(), day, outcome === "limited" ? "limited" : "capped", String(question || "").slice(0, 300), String(verdict).slice(0, 40), who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0);
     return { ok: true };
   }
 
