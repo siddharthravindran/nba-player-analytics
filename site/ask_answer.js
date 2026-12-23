@@ -801,7 +801,11 @@
       var top = (x.players || []).slice(0, 3).map(function (p) { return esc(p.name) + " " + p.pts + " pts, " + p.reb + " reb, " + p.ast + " ast"; }).join(" · ");
       return '<div class="acard"><b>' + esc(TEAMS[t[0]] || t[0]) + " " + x.score[t[0]] + ", " + esc(TEAMS[t[1]] || t[1]) + " " + x.score[t[1]] + '</b><div class="ask-sub">' + top + "</div></div>";
     }).join("");
-    return { html: '<p class="ask-sub">' + esc(day(g.date)) + "</p>" + html, source: "latest-games.html", asof: g.date, game: true };
+    // a headline, not just box scores (Muse, Dec 23): the night's top scorer among these games
+    var best = null;
+    list.forEach(function (x) { (x.players || []).forEach(function (p) { if (!best || p.pts > best.p.pts) best = { p: p, x: x }; }); });
+    var verdict = best ? "<b>" + esc(best.p.name) + "</b> scored the most on " + esc(day(g.date)) + ": " + best.p.pts + " points, " + best.p.reb + " rebounds, " + best.p.ast + " assists." : "";
+    return { verdict: verdict, html: '<p class="ask-sub">' + esc(day(g.date)) + "</p>" + html, source: "latest-games.html", asof: g.date, game: true };
   };
   FACT.stories = async function (man, spec) {
     var all = await get("f/stories.json"), t = spec.teams || [], verdict = "", gone = outSet(spec);
@@ -865,6 +869,11 @@
     var col = { NET_RATING: 6, OFF_RATING: 7, DEF_RATING: 8, MIN: 3 }[spec.stat], key = function (r) { return spec.stat === "VS_EXP" ? r[6] - r[9] : r[col == null ? 5 : col]; };
     var lower = spec.stat === "DEF_RATING", worst = spec.direction === "bottom";
     list = list.slice().sort(function (a, b) { var d = key(b) - key(a); return (lower !== worst) ? -d : d; });
+    // "worst" from a small pool: only the bottom half, so an elite group can't appear under "worst" (Muse, Dec 23: 25
+    // five-man groups qualified and the Spurs' starters, +33 net, were #25 of the "worst")
+    var pool = list.length, poolNote = "";
+    if (worst && !narrow) list = list.slice(0, Math.ceil(pool / 2));
+    if (!narrow && pool < 60) poolNote = '<p class="ask-sub">Only ' + pool + " " + esc(PL[n]) + " have played enough minutes together to rank this season" + (worst ? "; this shows the worse half" : "") + ".</p>";
     var top = list.slice(0, Math.max(1, Math.min(spec.top_n || 10, 25)));
     if (!top.length) return { html: '<p class="ask-none">No ' + esc(NOUN[n]) + ' has played enough minutes together for that yet. <a href="/lineups.html">The Lineups page</a> has every group.</p>', source: "lineups.html" };
     var sg = function (v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1); }, small = false, od = spec.stat === "OFF_RATING" || spec.stat === "DEF_RATING";
@@ -892,7 +901,7 @@
     if (n !== 2) follow.push(F("Best pairs" + (t.length === 1 ? " on the " + (TEAMS[t[0]] || t[0]) : ""), Object.assign({}, spec, { group_size: 2, players: [], explanation: "", title: "" })));
     if (n !== 5) follow.push(F("Best 5-man lineups" + (t.length === 1 ? " on the " + (TEAMS[t[0]] || t[0]) : ""), Object.assign({}, spec, { group_size: 5, players: [], explanation: "", title: "" })));
     if (spec.stat !== "DEF_RATING") follow.push(F("Best defensive " + PL[n], Object.assign({}, spec, { stat: "DEF_RATING", direction: "top", explanation: "", title: "" })));
-    return { verdict: verdict, html: table([NOUN[n].charAt(0).toUpperCase() + NOUN[n].slice(1), "Adj.", "Net"].concat(od ? [spec.stat === "OFF_RATING" ? "Off." : "Def."] : [], [spec.stat === "VS_EXP" ? "Vs. exp." : "Min"]), body, top.length <= 15).replace('class="at"', 'class="at alu"') + '<p class="ask-sub">' + note + "</p>",
+    return { verdict: verdict, html: poolNote + table([NOUN[n].charAt(0).toUpperCase() + NOUN[n].slice(1), "Adj.", "Net"].concat(od ? [spec.stat === "OFF_RATING" ? "Off." : "Def."] : [], [spec.stat === "VS_EXP" ? "Vs. exp." : "Min"]), body, top.length <= 15).replace('class="at"', 'class="at alu"') + '<p class="ask-sub">' + note + "</p>",
       source: "lineups.html", asof: L.through, follow: follow };
   };
   FACT.past_awards = async function (man, spec) {
