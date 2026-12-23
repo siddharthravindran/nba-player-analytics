@@ -37,6 +37,7 @@ FACTS = {
     "stories": "the last 30 days of game stories: biggest swings, comebacks, the play that won it, each with a link to the game page: for \"what happened in the X game\", \"how did X win\", \"the biggest play\"",
     "recent": "any recent stretch THIS SEASON, regular season: a team's record, scoring and results; a player's averages against his season; the league's or a team's leaders in one stat; or every team ranked by record",
     "injuries": "who is out and for how long, with the injury",
+    "lineups": "this season's two-, three-, four- and five-man groups (the Lineups page): adjusted rating (our best guess at how the group does from here), net rating, offense, defense, minutes together, and how far above or below expectations it has played. Uses group_size, players, teams, stat, direction, top_n",
     "past_awards": "past winners and vote shares: MVP, DPOY, MIP, Clutch (2023-24 on), Coach of the Year (not ROY or Sixth Man)",
 }
 
@@ -72,9 +73,10 @@ SCHEMA = {
         "explanation": {"type": "string"},
         "substitute": {"type": "boolean"},
         "second": _NULL_STR,
+        "group_size": {"type": ["integer", "null"]},
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
-                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute", "second"],
+                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute", "second", "group_size"],
     "additionalProperties": False,
 }
 
@@ -111,8 +113,7 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   answer covers both, use it (every player answer shows his team, so "his team and his MVP chance" is fact awards with
   him). Otherwise answer the first part and put the second part in `second`, rewritten to stand alone ("Jalen
   Brunson's contract"); the page asks it next by itself. One extra part at most; null when there's only one question.
-- Lineups and player pairs ("best two-man lineup", "best five-man unit"): not in Ask yet. Use none, reason no_data,
-  and say "Lineups aren't in Ask yet: the Lineups page ranks every two-, three- and five-man group." Trade verdicts
+- Trade verdicts
   on a named swap ("who wins Poole for Zion"): say "Ask doesn't grade trades: try it in the Trade machine, which
   values both sides." then show what you can (fact players).
 - A question that states a number or premise ("why is he only 38% for DPOY", "since he's shooting 45% from three"):
@@ -164,6 +165,13 @@ Choosing well:
   for fouls", "lives at the line"): free-throw rate, stat FT_RATE (FTA/FGA); with named players, a player_bar of just
   them on FT_RATE plus the league leaders is fine. Say it's how often he gets to the line per shot; never call anyone
   a flopper or say a foul was fake: the numbers can't tell a real foul from a sold one.
+- LINEUPS ("best five-man lineup", "best duo in the league", "who does Curry play best with", "the Knicks' best trio",
+  "worst lineups", "best defensive lineup"): fact lineups. `group_size` 2 for a pair/duo/two-man/"plays best with", 3 trio,
+  4 four-man, 5 lineup/unit/five-man/starting five; a bare "lineup" is 5. Named players go in `players` (groups with
+  all of them), teams in `teams`. `stat` null ranks by our adjusted rating, the default for "best"; NET_RATING for "best
+  net rating"/"outscored teams most"; OFF_RATING "best offensive"; DEF_RATING "best defensive"; VS_EXP "beating
+  expectations"/"overperforming"; MIN "most used"/"plays the most". direction "bottom" for worst. `group_size` is null
+  for every other answer. Ask can't say which lineup a coach should play: show the numbers, never a recommendation.
 - "Most clutch" / "clutch player": fact deserving, award "Clutch Player of the Year" (who has earned it); add
   awards only if they ask who will win it.
 - SUBSTITUTES. When the exact thing isn't in the data but a close, genuinely useful version is (team shot zones

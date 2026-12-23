@@ -32,7 +32,7 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function day(iso) { if (!iso) return ""; var p = iso.split("-"); return MONTHS[+p[1] - 1] + " " + (+p[2]); }
   var BLANK = { chart: "fact", last_n: null, last_days: null, leave_out: [], stat: null, stat_y: null, season: null, season_from: null, season_type: "Regular Season", players: [], teams: [],
-    positions: [], filters: [], top_n: 10, direction: "top", fact: null, award: null, options: [], reason: null, title: "", explanation: "", substitute: false, second: null };
+    positions: [], filters: [], top_n: 10, direction: "top", fact: null, award: null, options: [], reason: null, title: "", explanation: "", substitute: false, second: null, group_size: null };
   function F(q, spec) { return { q: q, spec: spec ? Object.assign({}, BLANK, spec) : null }; }     // a follow-up button
   function card(name) { return { chart: "fact", fact: "players", players: [name] }; }
   function last(n) { var p = String(n).split(" "); return p.length > 1 && /^(Jr|Sr|II|III|IV)\.?$/.test(p[p.length - 1]) ? p[p.length - 2] : p[p.length - 1]; }
@@ -697,6 +697,51 @@
     if (!src && (spec.teams || []).length === 1) src = TEAM_FILE(spec.teams[0]);
     var verdict = tn && !(spec.players || []).length ? list.length + " " + (list.length === 1 ? "player" : "players") + " on " + esc(tn) + (list.length === 1 ? " is" : " are") + " expected to miss games." : "";
     return { verdict: verdict, html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Players expected to miss games, our estimate from team reports, as of ' + esc(day(inj.date)) + ". " + scope + "</p>", asof: inj.date, source: src || "players.html" };
+  };
+  FACT.lineups = async function (man, spec) {
+    var L = await get("f/lineups.json"), n = spec.group_size || ((spec.players || []).length > 1 ? Math.max(5, spec.players.length) : (spec.players || []).length ? 2 : 5);
+    if ((spec.players || []).length >= n) n = Math.min(5, spec.players.length + 1);
+    var NOUN = { 2: "pair", 3: "trio", 4: "4-man group", 5: "5-man lineup" }, PL = { 2: "pairs", 3: "trios", 4: "4-man groups", 5: "5-man lineups" };
+    var all = L.rows.filter(function (r) { return r[0] === n; }), gone = outSet(spec), t = spec.teams || [];
+    all = all.filter(function (r) { return !gone[r[1]] && !r[2].some(function (p) { return gone[fold(p)]; }) && (!t.length || t.indexOf(r[1]) >= 0); });
+    var want = [], miss = [];
+    if ((spec.players || []).length) {
+      var names = {}; L.rows.forEach(function (r) { r[2].forEach(function (p) { names[p] = 1; }); });
+      var res = resolver(Object.keys(names));
+      spec.players.forEach(function (p) { var x = res(p); if (x) want.push(x); else miss.push(p); });
+      if (miss.length) return { html: '<p class="ask-none">No ' + esc(NOUN[n]) + " with enough minutes includes " + esc(miss.join(", ")) + ' this season. <a href="/lineups.html">The Lineups page</a> lists every group that qualifies.</p>', source: "lineups.html" };
+      all = all.filter(function (r) { return want.every(function (w) { return r[2].indexOf(w) >= 0; }); });
+    }
+    var narrow = t.length || want.length, list = narrow ? all : all.filter(function (r) { return r[10]; });
+    var col = { NET_RATING: 6, OFF_RATING: 7, DEF_RATING: 8, MIN: 3 }[spec.stat], key = function (r) { return spec.stat === "VS_EXP" ? r[6] - r[9] : r[col == null ? 5 : col]; };
+    var lower = spec.stat === "DEF_RATING", worst = spec.direction === "bottom";
+    list = list.slice().sort(function (a, b) { var d = key(b) - key(a); return (lower !== worst) ? -d : d; });
+    var top = list.slice(0, Math.max(1, Math.min(spec.top_n || 10, 25)));
+    if (!top.length) return { html: '<p class="ask-none">No ' + esc(NOUN[n]) + ' has played enough minutes together for that yet. <a href="/lineups.html">The Lineups page</a> has every group.</p>', source: "lineups.html" };
+    var sg = function (v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1); }, small = false;
+    var body = [];
+    for (var i = 0; i < top.length; i++) {
+      var r = top[i], who = [];
+      for (var j = 0; j < r[2].length; j++) who.push(await nameLink(r[2][j]));
+      if (!r[10]) small = true;
+      body.push([who.join(" + ") + (r[10] ? "" : ' <span class="ask-dim">*</span>'), esc(TEAMS[r[1]] || r[1]), esc(sg(r[5])), esc(sg(r[6])), esc(r[7].toFixed(1)) + " / " + esc(r[8].toFixed(1)), esc(sg(r[6] - r[9])), esc(Math.round(r[3]))]);
+    }
+    var a = top[0], lbl = { NET_RATING: "net rating", OFF_RATING: "offense", DEF_RATING: "defense", VS_EXP: "how far they\u2019ve beaten expectations", MIN: "minutes together" }[spec.stat] || "adjusted rating";
+    var scope = (t.length === 1 ? "the " + (TEAMS[t[0]] || t[0]).replace(/s$/, "s\u2019").replace(/([^\u2019])$/, "$1\u2019s") + " " : "") + PL[n] + (want.length ? " with " + want.join(" and ") : "");
+    var val = spec.stat === "MIN" ? Math.round(a[3]) + " minutes" : spec.stat === "OFF_RATING" ? a[7].toFixed(1) + " points scored per 100" : spec.stat === "DEF_RATING" ? a[8].toFixed(1) + " allowed per 100" : spec.stat === "VS_EXP" ? sg(a[6] - a[9]) + " points per 100 against expected" : spec.stat === "NET_RATING" ? sg(a[6]) + " net" : sg(a[5]) + " adjusted";
+    var verdict = "<b>" + esc(a[2].join(", ").replace(/, ([^,]*)$/, " and $1")) + "</b> (" + esc(TEAMS[a[1]] || a[1]) + ") " + (worst ? "rank last among" : "top") + " " + esc(scope) + " by " + esc(lbl) + ", at " + esc(val) + (spec.stat ? "" : ", " + esc(sg(a[6])) + " net in " + Math.round(a[3]) + " minutes") + ".";
+    if (want.length === 1 && !spec.stat && !worst) {
+      var mates = a[2].filter(function (p) { return p !== want[0]; });
+      verdict = "<b>" + esc(want[0]) + "</b>\u2019s best " + (n === 2 ? "partner is <b>" + esc(mates[0]) + "</b>" : esc(NOUN[n]) + " has <b>" + esc(mates.join(", ").replace(/, ([^,]*)$/, " and $1")) + "</b>") +
+        " by our adjusted rating (" + esc(sg(a[5])) + "), " + esc(sg(a[6])) + " net in " + Math.round(a[3]) + " minutes together.";
+    }
+    var note = "Adjusted is our best guess at how the group does from here: its players\u2019 ratings and its team, moved toward its own results as it plays more. Net is points scored minus allowed per 100 possessions together. Vs. exp. is how far its net has been above or below that prediction." + (small ? " * Fewer than " + L.floor[n] + " minutes together, a small sample." : "") + " Games through " + esc(day(L.through)) + ".";
+    var follow = [];
+    if (n !== 2) follow.push(F("Best pairs" + (t.length === 1 ? " on the " + (TEAMS[t[0]] || t[0]) : ""), Object.assign({}, spec, { group_size: 2, players: [], explanation: "", title: "" })));
+    if (n !== 5) follow.push(F("Best 5-man lineups" + (t.length === 1 ? " on the " + (TEAMS[t[0]] || t[0]) : ""), Object.assign({}, spec, { group_size: 5, players: [], explanation: "", title: "" })));
+    if (spec.stat !== "DEF_RATING") follow.push(F("Best defensive " + PL[n], Object.assign({}, spec, { stat: "DEF_RATING", direction: "top", explanation: "", title: "" })));
+    return { verdict: verdict, html: table([NOUN[n].charAt(0).toUpperCase() + NOUN[n].slice(1), "Team", "Adjusted", "Net", "Off / Def", "Vs. exp.", "Min"], body, top.length <= 15) + '<p class="ask-sub">' + note + "</p>",
+      source: "lineups.html", asof: L.through, follow: follow };
   };
   FACT.past_awards = async function (man, spec) {
     var p = await get("f/past_awards.json"), aw = p[spec.award] || {}, seasons = Object.keys(aw).sort();

@@ -533,6 +533,21 @@ def _tab_info(info, c):
     return info
 
 
+def _lineups(d, B):
+    """Two- to five-man groups, as lineups.html lists them (lineups_page.table): every group with a third of its size's
+    minutes floor or more; `ranked` is 1 at the full floor. Columns: size, team, players (best rated first), minutes,
+    games, adjusted, net, offense, defense, expected."""
+    x = d.get("lineups")
+    if x is None or not len(x):
+        return None
+    show = lambda n: B.ACCENTS.get(B.show(n), B.show(n))
+    rows = [[int(r.N), r.TEAM, [show(n) for n in r.PLAYERS], round(float(r.MIN), 1), int(r.GP), round(float(r.ADJ), 1),
+             round(float(r.NET_RATING), 1), round(float(r.OFF_RATING), 1), round(float(r.DEF_RATING), 1), round(float(r.EXP), 1),
+             int(r.MIN >= r.FLOOR)] for r in x.itertuples()]
+    return {"through": f"{pd.Timestamp(x['THROUGH'].iloc[0]):%Y-%m-%d}",
+            "floor": {int(n): int(f) for n, f in x.groupby("N")["FLOOR"].first().items()}, "rows": rows}
+
+
 def build(d, master, out, B=None):
     """Write everything under `out` (the site's ask/ folder). Returns a short summary for the build log."""
     if B is None:
@@ -623,6 +638,13 @@ def build(d, master, out, B=None):
         print(f"⚠️ Ask: past awards left out ({type(ex).__name__}: {ex})")
         past = {}
     _dump(out / "f" / "past_awards.json", past)
+    try:
+        lineups = _lineups(d, B)
+    except Exception as ex:
+        print(f"⚠️ Ask: lineups left out ({type(ex).__name__}: {ex})")
+        lineups = None
+    if lineups:
+        _dump(out / "f" / "lineups.json", lineups)
 
     active = cur[cur["SEASON_TYPE"] == "Regular Season"]
     max_gp = int(pd.to_numeric(active["GP"], errors="coerce").max()) if len(active) else 0
@@ -643,7 +665,8 @@ def build(d, master, out, B=None):
                               "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
-                  "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()}},
+                  "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()},
+                  "lineups": len(lineups["rows"]) if lineups else 0},
     }
     _dump(out / "manifest.json", manifest)
     import shutil

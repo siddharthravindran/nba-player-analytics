@@ -5,7 +5,8 @@ const PLAYER_CHARTS = new Set(["player_bar", "player_scatter", "player_trend_sea
 const TEAM_CHARTS = new Set(["team_bar", "team_scatter"]);
 const TEAMS = new Set(("ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI " +
   "PHX POR SAC SAS TOR UTA WAS").split(" "));
-const FACTS = new Set(["bio", "players", "contracts", "awards", "deserving", "standings", "games", "stories", "injuries", "past_awards", "recent"]);
+const FACTS = new Set(["bio", "players", "contracts", "awards", "deserving", "standings", "games", "stories", "injuries", "past_awards", "recent", "lineups"]);
+const LINEUP_STATS = new Set(["NET_RATING", "OFF_RATING", "DEF_RATING", "VS_EXP", "MIN"]);
 const RECENT = new Set(["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FG3M", "FG3A", "FGA", "FTA", "FG_PCT", "FG3_PCT", "FT_PCT", "EFG_PCT", "TS_PCT"]);
 
 export function fold(s) {
@@ -63,6 +64,12 @@ export function validate(spec, man, names) {
       if (spec.last_days != null && !(spec.last_days >= 1 && spec.last_days <= 200)) return "last_days must be 1 to 200";
       if (spec.stat && !RECENT.has(spec.stat)) return `recent has only these stats: ${[...RECENT].join(", ")}`;
       if (spec.season && spec.season !== man.season) return "recent covers this season only";
+    }
+    if (spec.fact === "lineups") {
+      if (spec.group_size != null && !(spec.group_size >= 2 && spec.group_size <= 5)) return "group_size must be 2 to 5";
+      if (spec.stat && !LINEUP_STATS.has(spec.stat)) return `lineups ranks by null (adjusted) or ${[...LINEUP_STATS].join(", ")}`;
+      if ((spec.players || []).length > 5) return "a lineup has at most five players";
+      if (spec.season && spec.season !== man.season) return "lineups cover this season only";
     }
     if (spec.fact === "bio" && !(spec.players || []).length && !(spec.teams || []).length) return "bio needs a player or a team";
     return null;
