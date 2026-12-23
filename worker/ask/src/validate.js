@@ -71,6 +71,8 @@ export function validate(spec, man, names) {
       if ((spec.players || []).length > 5) return "a lineup has at most five players";
       if (spec.season && spec.season !== man.season) return "lineups cover this season only";
     }
+    if (spec.fact === "standings" && spec.stat && !["SEED_1", "TOP_4", "TOP_6", "PLAYOFFS", "TOP_10", "TITLE"].includes(spec.stat))
+      return "standings stat is null or a goal: SEED_1, TOP_4, TOP_6, PLAYOFFS, TOP_10, TITLE";
     if (spec.fact === "bio" && !(spec.players || []).length && !(spec.teams || []).length) return "bio needs a player or a team";
     return null;
   }

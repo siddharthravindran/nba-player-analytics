@@ -568,6 +568,18 @@
       var gap = await awardGap(spec.award, race[0], list[0], a.date);
       if (gap) return gap;
     }
+    // the favorite himself ("what would it take for Wembanyama to win MVP"): how he loses in the simulated seasons
+    if ((spec.players || []).length === 1 && items.length === 1 && race.length && fold(race[0].player) === fold(items[0].name)) {
+      var fv = await favoritePath(spec.award, race, a.date);
+      if (fv) return fv;
+    }
+    // asked about someone we don't track: say so, then show the race instead of an empty list
+    if (note && race.length) {
+      var top5 = [];
+      for (var q = 0; q < Math.min(5, race.length); q++) top5.push({ name: race[q].player, team: race[q].team, link: await nameLink(race[q].player), v: race[q].chance, label: pct(race[q].chance) });
+      return { verdict: esc(spec.players.join(", ")) + " isn\u2019t among the " + esc(spec.award) + " contenders our model tracks, so his chance is near zero. <b>" + esc(top5[0].name) + "</b> leads at " + esc(top5[0].label) + ".",
+        html: '<p class="ask-sub">The ' + esc(spec.award) + " race today, top five.</p>" + (await bars(top5, { fmt: "num" }, false)), source: "index.html", asof: a.date };
+    }
     return { verdict: verdict, html: note + (await bars(items, { fmt: "num" }, false)), source: "index.html", asof: a.date };
   };
   async function awardGap(award, top, me, asof) {
@@ -604,6 +616,26 @@
     var path = await awardPath(award, B, A);
     if (path) { verdict = path.verdict; sub = '<p class="ask-sub">The race today, side by side, and below it what the simulated seasons he wins look like.</p>'; html += path.html; }
     return { verdict: verdict, html: sub + html, source: "index.html", asof: asof, own: true };
+  }
+  async function favoritePath(award, race, asof) {
+    var all = null;
+    try { all = (await get("f/paths.json"))[award]; } catch (e) { return null; }
+    if (!all || !all.players) return null;
+    var P = null, nm = race[0].player;
+    Object.keys(all.players).forEach(function (k) { if (fold(k) === fold(nm)) P = all.players[k]; });
+    if (!P || P.win_if_65 == null) return null;
+    var me = last(nm), n = (all.sims || 0).toLocaleString("en-US"), items = [];
+    items.push("He reaches 65 games in about <b>" + esc(pct(P.reach_65)) + "</b> of them. In those, he wins <b>" + esc(pct(P.win_if_65)) + "</b>. Short of 65, he isn\u2019t eligible.");
+    var th = (P.threats_if_65 || []).map(function (t) { return esc(t.name) + " (" + esc(pct(t.chance)) + " of those seasons)"; });
+    if (th.length) items.push("When he does reach 65, the ones who still beat him: " + th.join(", ") + ".");
+    if (P.team_wins_proj) items.push("The " + esc(TEAMS[P.team] || P.team) + " are projected for " + Math.round(P.team_wins_proj) + " wins (" + esc(P.team_now.replace("-", "\u2013")) + " now).");
+    var html = '<div class="acard"><b>What it would take, simulated</b><div class="ask-sub">We simulated the rest of the season ' + esc(n) + " times.</div><ul class=\"ask-list\">" +
+      items.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
+      '<div class="ask-sub">Each simulated season varies how every player plays from here, each team\u2019s record and who reaches 65 games; the vote is our MVP model. A simulation of what tends to happen, not a prediction.</div></div>';
+    var rows = [];
+    for (var q = 0; q < Math.min(4, race.length); q++) rows.push({ name: race[q].player, team: race[q].team, link: await nameLink(race[q].player), v: race[q].chance, label: pct(race[q].chance) });
+    var verdict = "<b>" + esc(nm) + "</b> is the " + esc(award) + " favorite at " + esc(pct(race[0].chance)) + ". The main thing it takes: playing 65 games. When he does, he wins " + esc(pct(P.win_if_65)) + " of our simulated seasons.";
+    return { verdict: verdict, html: (await bars(rows, { fmt: "num" }, false)) + html, source: "index.html", asof: asof, own: true };
   }
   async function awardPath(award, B, A) {
     var all = null;
@@ -663,8 +695,40 @@
     return { verdict: items.length ? "<b>" + esc(items[0].name) + "</b> " + ((spec.players || []).length && items.length === 1 ? "scores " + esc(items[0].label) + " on" : "leads") + " the numbers for " + esc(spec.award) + (what ? ", with " + esc(items[0].label) + " " + what : "") + "." : "",
       html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick." + (what ? " The number is " + what + "." : "") + "</p>" + vote + (await bars(items, { fmt: "num" }, false)), source: "index.html" };
   };
+  var GOALS = { SEED_1: "finish 1st in the conference", TOP_4: "finish top 4 in the conference", TOP_6: "finish top 6 and skip the play-in",
+    PLAYOFFS: "make the playoffs", TOP_10: "make the play-in", TITLE: "win the title" };
+  async function teamPath(t, goal, row) {
+    var all = null;
+    try { all = await get("f/team_paths.json"); } catch (e) { return null; }
+    var T = all && all.teams && all.teams[t], G = T && T.goals[goal];
+    if (!G) return null;
+    var nm = TEAMS[t] || t, n = (all.sims || 0).toLocaleString("en-US"), what = GOALS[goal], items = [];
+    var verdict = "The <b>" + esc(nm) + "</b> " + esc(what) + " in " + esc(pct(G.chance)) + " of our " + esc(n) + " simulated seasons" + (G.chance >= 0.97 ? ": all but settled." : ".");
+    if (G.chance >= 0.97) return { verdict: verdict, html: "" };
+    if (G.wins == null) {
+      return { verdict: verdict, html: '<div class="acard"><b>What it would take, simulated</b><div class="ask-sub">' + (G.seasons ? "It happened in only " + G.seasons + " of " + esc(n) + " simulated seasons, too few to say what they have in common." : "It didn\u2019t happen in any of them.") + "</div></div>" };
+    }
+    var restW = G.rest_pct != null ? Math.round(G.rest_pct * T.left) : null, restP = G.rest_pct_proj != null ? Math.round(G.rest_pct_proj * T.left) : null;
+    items.push("They finish with about <b>" + Math.round(G.wins) + " wins</b> (projected " + Math.round(T.proj_w) + "); in 9 of 10 of those seasons they won at least " + G.wins_low + ".");
+    if (restW != null) items.push("From their " + esc(T.W + "\u2013" + T.L) + " start, that means going about <b>" + restW + "\u2013" + (T.left - restW) + "</b> over the " + T.left + " games left (projected " + restP + "\u2013" + (T.left - restP) + ").");
+    if (G.over >= 0.5) items.push("They play about " + G.over.toFixed(1) + " points a game better than our rating of them.");
+    var rv = (G.rivals || []).map(function (r) { return "the " + esc(TEAMS[r.team] || r.team) + " (" + Math.round(r.wins) + " wins, projected " + Math.round(r.proj_w) + ")"; });
+    if (rv.length) items.push("Teams that fall back in those seasons: " + rv.join(", ") + ".");
+    var html = '<div class="acard"><b>What it would take, simulated</b><div class="ask-sub">In the seasons the ' + esc(nm) + " " + esc(what) + ":</div><ul class=\"ask-list\">" +
+      items.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
+      '<div class="ask-sub">From the season simulations behind the standings page: every remaining game played out, with each team\u2019s strength allowed to drift. A simulation of what tends to happen, not a prediction.</div></div>';
+    return { verdict: verdict, html: html };
+  }
   FACT.standings = async function (man, spec) {
     var all = await get("f/standings.json"), list = byTeam(all, spec, "TEAM").slice();
+    if (list.length === 1 && spec.stat && GOALS[spec.stat]) {         // "what would it take for the Grizzlies to finish top 4"
+      var tp = await teamPath(list[0].TEAM, spec.stat, list[0]);
+      if (tp) {
+        var r0 = list[0];
+        var tbl = table(["Team", "Record", "Proj. W", "Playoffs", "Title"], [['<a href="/' + TEAM_FILE(r0.TEAM) + '">' + esc(TEAMS[r0.TEAM] || r0.TEAM) + "</a>", esc(r0.W + "\u2013" + r0.L), esc(Math.round(r0.PROJ_W)), pct(r0.PLAYOFFS), pct(r0.TITLE)]], true);
+        return { verdict: tp.verdict, html: tbl + tp.html, source: "standings.html", own: true };
+      }
+    }
     // league-wide by projected wins, so "who's projected the most wins" is the top row (Muse, Dec 22: East-first put Boston on top)
     list.sort(function (a, b) { return b.PROJ_W - a.PROJ_W; });
     var body = list.map(function (r) { return ['<a href="/' + TEAM_FILE(r.TEAM) + '">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</a>", esc(r.W + "–" + r.L), esc(Math.round(r.PROJ_W)), pct(r.PLAYOFFS), pct(r.TITLE)]; });

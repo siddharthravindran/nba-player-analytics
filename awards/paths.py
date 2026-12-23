@@ -130,6 +130,14 @@ def mvp_paths(voters, df_master, rating_model, season="2026-27", sims=SIMS, top=
             "team_now": f"{int(t_wins_now[k])}-{int(t_games[k] - t_wins_now[k])}",
             "reach_65": round(float(reach[i]), 3),
         }
+        if i == fav:                      # the favorite: how he loses. When he reaches 65 games, who beats him and how often
+            m65 = made[:, fav]
+            if m65.any():
+                row["win_if_65"] = round(float(P[m65, fav].mean()), 3)
+                lose = P[m65].mean(axis=0)
+                lose[fav] = 0
+                row["threats_if_65"] = [{"name": names[j], "chance": round(float(lose[j]), 3)} for j in np.argsort(-lose)[:3] if lose[j] >= 0.005]
+                row["threats"] = [{"name": names[j], "chance": round(float(published[j]), 4)} for j in np.argsort(-published)[1:4]]
         if i != fav:
             row["favorite"] = names[fav]
             row["fav_misses_65"] = round(float(wn @ (~made[:, fav])), 3)          # in the seasons he wins

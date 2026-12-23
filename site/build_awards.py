@@ -201,6 +201,11 @@ def gather():
         from team_projection import load_or_fit_projection, project_season
         proj = _quiet(load_or_fit_projection, df, model)
         d["standings"] = _quiet(project_season, proj, df, absences=dict(A.KNOWN_ABSENCES))
+        try:                                      # Ask's "what would it take for the Grizzlies to finish top 4"
+            from team_paths import team_paths
+            d["team_paths"] = team_paths()
+        except Exception as ex:
+            print(f"⚠️ team paths left out ({type(ex).__name__}: {ex})")
         import team_projection as TP
         d["roster"] = TP._LAST["roster"].copy()   # who plays where and how much, as that projection saw it (trade machine)
         # the projection's MPG is minutes per *team* game (his minutes x how often he's expected to play); pages show
@@ -1475,21 +1480,21 @@ def coy_table(d):
 
 def allnba_table(d):
     return teams_table(d, "allnba", d["nba"], d["nba_des"], "All-NBA", ("1st", "2nd", "3rd"), "wins added",
-                       "Chance is his chance of making the team shown (any team under All 15). It comes from simulating "
+                       "Chance is his chance of making the team shown (any team under All teams, which also lists the closest others). It comes from simulating "
                        "the vote 20,000 times, so each team's chances add up to its five spots; even the top players stop "
                        "near 80% for some team, because they still have to play 65 games.")
 
 
 def allrookie_table(d):
     return teams_table(d, "allrookie", d["rook"], d["rook_des"], "All-Rookie", ("1st", "2nd"), "wins added",
-                       "Chance is his chance of making the team shown (either team under All 10). There is no games minimum "
+                       "Chance is his chance of making the team shown (either team under All teams, which also lists the closest others). There is no games minimum "
                        "for this one. Early in the season the chances are pulled toward each other: in past seasons a "
                        "rookie's first weeks said much less about his spring than the model's full-season fit assumes.")
 
 
 def alldef_table(d):
     return teams_table(d, "alldef", d["def"], d["def_des"], "All-Defensive", ("1st", "2nd"), "defensive wins added",
-                       "Chance is his chance of making the team shown (either team under All 10). Voters lean on reputation here, so a first-timer "
+                       "Chance is his chance of making the team shown (either team under All teams, which also lists the closest others). Voters lean on reputation here, so a first-timer "
                        "needs better numbers than a past pick.")
 
 
@@ -1570,7 +1575,7 @@ def teams_table(d, key, voters, des, award, tiers, measure, foot):
     picker = ('<div class="seg" role="group" aria-label="Team shown">'
               + "".join(f'<button class="segb{" on" if t == "1st" else ""}" data-tier="{t}" style="--tc: {TIER[t][0]}; --tb: {TIER[t][1]}">'
                         f'{word[t]} Team</button>' for t in tiers)
-              + f'<button class="segb" data-tier="all" style="--tc: #EEF0F3; --tb: rgba(238,240,243,.08)">All {spots}</button></div>')
+              + f'<button class="segb" data-tier="all" style="--tc: #EEF0F3; --tb: rgba(238,240,243,.08)">All teams</button></div>')
     html_out = picker + table(award, "tan", "28px minmax(0, 1fr) 76px 76px 64px", ["Deserves", "Voters", "Chance"], rows,
                               lead='<span role="columnheader" class="r">#</span>', accent=ACCENT[key], sortable=True, sorted_by=2 if per_team else 0)
     agree = len(set(vote["Player"].map(A.norm_name)) & set(deserving["Player"].map(A.norm_name)))
@@ -2774,7 +2779,10 @@ def game_card(s, link_teams=True, page=False, side=None):
            f'{qs}<line x1="{X0}" x2="{X1}" y1="{y(0.5):.1f}" y2="{y(0.5):.1f}" stroke="#3A3F4A" stroke-dasharray="3 4"/>'
            f'<g fill="{DIM}" font-size="17" font-family="Inter, sans-serif">{ql}'
            f'<text x="0" y="{Y0 + 14}">{s["home"]}</text><text x="0" y="{Y1}">{s["away"]}</text>'
-           f'<text x="0" y="{y(0.5) + 6:.1f}">50%</text></g>'
+           f'<text x="0" y="{y(0.5) + 6:.1f}">50%</text>'
+           # 75% toward either team: the upper line is the home team's 75%, the lower the away team's (Muse #15)
+           f'<text x="0" y="{y(0.75) + 6:.1f}" font-size="14">75%</text><text x="0" y="{y(0.25) + 6:.1f}" font-size="14">75%</text></g>'
+           + "".join(f'<line x1="{X0}" x2="{X1}" y1="{y(q):.1f}" y2="{y(q):.1f}" stroke="#2A2E36" stroke-dasharray="1 5"/>' for q in (0.25, 0.75)) +
            f'<path d="{path}" fill="none" stroke="{MUTED}" stroke-width="2.5" stroke-linejoin="round"/>'
            f'<path d="{swp}" fill="none" stroke="#6EA8FF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>'
            f'<g class="wph" style="display: none"><line y1="{Y0}" y2="{Y1}" stroke="{DIM}"/><circle r="6" fill="{INK}" stroke="#111318" stroke-width="2"/></g></svg>')

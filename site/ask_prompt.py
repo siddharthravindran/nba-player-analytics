@@ -32,7 +32,7 @@ FACTS = {
     "contracts": "salary this season, years left, total owed, and the site's contract value (worth vs paid). A question about deals running through a later season (\"who's paid through 2028-29\", \"under contract past 2028\") sets season to that season (2028-29); otherwise season stays null",
     "awards": "each player's chance today in each award race (MVP, DPOY, ROY, MIP, SMOY, Clutch, All-NBA, All-Defensive, All-Rookie, All-Star, COY)",
     "deserving": "who the numbers say deserves each award if the season ended today (top 15 per race), apart from the odds",
-    "standings": "record, projected wins, playoff and title chances for every team",
+    "standings": "record, projected wins, playoff and title chances for every team; with one team and `stat` a goal (SEED_1, TOP_4, TOP_6, PLAYOFFS, TOP_10, TITLE), what the simulated seasons where that team reaches it look like (the record it takes, the rivals who fall back): the answer to what would it take / can they still",
     "games": "box scores (final score, top scorers) from the latest night of games: for \"who won\", \"what was the score\", \"how many did X score last night\"",
     "stories": "the last 30 days of game stories: biggest swings, comebacks, the play that won it, each with a link to the game page: for \"what happened in the X game\", \"how did X win\", \"the biggest play\"",
     "recent": "any recent stretch THIS SEASON, regular season: a team's record, scoring and results; a player's averages against his season; the league's or a team's leaders in one stat; or every team ranked by record",
@@ -167,6 +167,11 @@ Choosing well:
   players [X] and the award. The page shows him beside the leader on what decides the race (odds, the "deserves it"
   rank, team record, rating, box line), and for MVP what the simulated seasons he wins look like. Leave explanation
   empty: the page says it; never add your own forecast or list what he "needs to do".
+- "What would it take for the Grizzlies to finish top 4 / make the playoffs / get the 1 seed / win the title", "can the
+  Kings still make the playoffs", "how do the Lakers get home court": fact standings, `teams` that one team, and
+  `stat` the goal: SEED_1 (1st in the conference), TOP_4 (top 4, home court in round one), TOP_6 (no play-in),
+  PLAYOFFS, TOP_10 (the play-in), TITLE. The page shows the simulated seasons where they get there. Leave
+  explanation empty; never add your own forecast.
 - Fan slang for drawing fouls ("foul merchant", "foul baiting", "free throw merchant", "basketball terrorist", "flops
   for fouls", "lives at the line"): free-throw rate, stat FT_RATE (FTA/FGA); with named players, a player_bar of just
   them on FT_RATE plus the league leaders is fine. Say it's how often he gets to the line per shot; never call anyone

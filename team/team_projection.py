@@ -972,6 +972,10 @@ def project_season(proj, df_master=None, season=CURRENT, sims=SIMS, absences=Non
     })
     out = out.sort_values(["CONF", "PROJ_W"], ascending=[True, False]).reset_index(drop=True)
     out.attrs.update(season=season, home_court=round(h, 2), remaining=len(rest))
+    if moves is None:                   # every simulated season, for Ask's "what would it take" (team/team_paths.py)
+        _LAST["season_sims"] = {"teams": list(teams), "conf": conf, "wins": sim, "seed": seed, "playoffs": playoffs,
+                                "title": title, "strength": strength, "rating": r.to_numpy(), "wins_now": wins_now.to_numpy(),
+                                "gp": gp.to_numpy()}
     if return_sims:                     # every simulated season, for draft-pick odds: final wins and who made the playoffs
         return out, {"teams": list(teams), "wins": sim, "playoffs": playoffs}
     return out
