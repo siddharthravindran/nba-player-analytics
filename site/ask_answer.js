@@ -718,13 +718,16 @@
     list = list.slice().sort(function (a, b) { var d = key(b) - key(a); return (lower !== worst) ? -d : d; });
     var top = list.slice(0, Math.max(1, Math.min(spec.top_n || 10, 25)));
     if (!top.length) return { html: '<p class="ask-none">No ' + esc(NOUN[n]) + ' has played enough minutes together for that yet. <a href="/lineups.html">The Lineups page</a> has every group.</p>', source: "lineups.html" };
-    var sg = function (v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1); }, small = false;
+    var sg = function (v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1); }, small = false, od = spec.stat === "OFF_RATING" || spec.stat === "DEF_RATING";
     var body = [];
     for (var i = 0; i < top.length; i++) {
       var r = top[i], who = [];
       for (var j = 0; j < r[2].length; j++) who.push(await nameLink(r[2][j]));
       if (!r[10]) small = true;
-      body.push([who.join(" + ") + (r[10] ? "" : ' <span class="ask-dim">*</span>'), esc(TEAMS[r[1]] || r[1]), esc(sg(r[5])), esc(sg(r[6])), esc(r[7].toFixed(1)) + " / " + esc(r[8].toFixed(1)), esc(sg(r[6] - r[9])), esc(Math.round(r[3]))]);
+      var cells = [who.join(", ") + (r[10] ? "" : ' <span class="ask-dim">*</span>') + (t.length === 1 ? "" : '<div class="ask-dim">' + esc(TEAMS[r[1]] || r[1]) + "</div>"), esc(sg(r[5])), esc(sg(r[6]))];
+      if (od) cells.push(esc((spec.stat === "OFF_RATING" ? r[7] : r[8]).toFixed(1)));
+      cells.push(spec.stat === "VS_EXP" ? esc(sg(r[6] - r[9])) : esc(Math.round(r[3])));
+      body.push(cells);
     }
     var a = top[0], lbl = { NET_RATING: "net rating", OFF_RATING: "offense", DEF_RATING: "defense", VS_EXP: "how far they\u2019ve beaten expectations", MIN: "minutes together" }[spec.stat] || "adjusted rating";
     var scope = (t.length === 1 ? "the " + (TEAMS[t[0]] || t[0]).replace(/s$/, "s\u2019").replace(/([^\u2019])$/, "$1\u2019s") + " " : "") + PL[n] + (want.length ? " with " + want.join(" and ") : "");
@@ -735,12 +738,12 @@
       verdict = "<b>" + esc(want[0]) + "</b>\u2019s best " + (n === 2 ? "partner is <b>" + esc(mates[0]) + "</b>" : esc(NOUN[n]) + " has <b>" + esc(mates.join(", ").replace(/, ([^,]*)$/, " and $1")) + "</b>") +
         " by our adjusted rating (" + esc(sg(a[5])) + "), " + esc(sg(a[6])) + " net in " + Math.round(a[3]) + " minutes together.";
     }
-    var note = "Adjusted is our best guess at how the group does from here: its players\u2019 ratings and its team, moved toward its own results as it plays more. Net is points scored minus allowed per 100 possessions together. Vs. exp. is how far its net has been above or below that prediction." + (small ? " * Fewer than " + L.floor[n] + " minutes together, a small sample." : "") + " Games through " + esc(day(L.through)) + ".";
+    var note = "Adjusted is our best guess at how the group does from here: its players\u2019 ratings and its team, moved toward its own results as it plays more. Net is points scored minus allowed per 100 possessions together." + (od ? (spec.stat === "OFF_RATING" ? " Off. is points scored per 100." : " Def. is points allowed per 100.") : "") + (spec.stat === "VS_EXP" ? " Vs. exp. is how far its net has been above or below that prediction." : " Min is minutes together.") + (small ? " * Fewer than " + L.floor[n] + " minutes together, a small sample." : "") + " Games through " + esc(day(L.through)) + ".";
     var follow = [];
     if (n !== 2) follow.push(F("Best pairs" + (t.length === 1 ? " on the " + (TEAMS[t[0]] || t[0]) : ""), Object.assign({}, spec, { group_size: 2, players: [], explanation: "", title: "" })));
     if (n !== 5) follow.push(F("Best 5-man lineups" + (t.length === 1 ? " on the " + (TEAMS[t[0]] || t[0]) : ""), Object.assign({}, spec, { group_size: 5, players: [], explanation: "", title: "" })));
     if (spec.stat !== "DEF_RATING") follow.push(F("Best defensive " + PL[n], Object.assign({}, spec, { stat: "DEF_RATING", direction: "top", explanation: "", title: "" })));
-    return { verdict: verdict, html: table([NOUN[n].charAt(0).toUpperCase() + NOUN[n].slice(1), "Team", "Adjusted", "Net", "Off / Def", "Vs. exp.", "Min"], body, top.length <= 15) + '<p class="ask-sub">' + note + "</p>",
+    return { verdict: verdict, html: table([NOUN[n].charAt(0).toUpperCase() + NOUN[n].slice(1), "Adj.", "Net"].concat(od ? [spec.stat === "OFF_RATING" ? "Off." : "Def."] : [], [spec.stat === "VS_EXP" ? "Vs. exp." : "Min"]), body, top.length <= 15).replace('class="at"', 'class="at alu"') + '<p class="ask-sub">' + note + "</p>",
       source: "lineups.html", asof: L.through, follow: follow };
   };
   FACT.past_awards = async function (man, spec) {
@@ -946,6 +949,8 @@
     + ".as-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}"
     + ".acard{padding:8px 0;border-top:1px solid #262A33}.acard:first-of-type{border-top:0}"
     + ".atw{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}.atw .at{min-width:100%}"
+    + ".ask-msg.ans{min-width:0;overflow-wrap:anywhere}.ask-msg.ans>*{max-width:100%;box-sizing:border-box}.ask-msg.ans svg,.ask-msg.ans img{max-width:100%;height:auto}.akv dd{min-width:0}"
+    + ".at.alu td:first-child{min-width:110px;line-height:1.35}.at.alu td:not(:first-child),.at.alu th:not(:first-child){text-align:right;white-space:nowrap}"
     + ".ab-cmp{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 1fr;gap:10px;padding:4px 0;font-size:13.5px;border-bottom:1px solid #22252C}.ab-cmp:last-child{border-bottom:0}.ab-cmp span:first-child{color:#8B91A0}.ab-cmp span,.ab-cmp b{color:#EEF0F3;font-variant-numeric:tabular-nums}.ab-cmp b{font-weight:600}"
     + ".akv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0 0;font-size:13.5px}.akv dt{color:#8B91A0}.akv dd{margin:0;color:#EEF0F3}"
     + ".at{width:100%;border-collapse:collapse;font-size:13px}.at td,.at th{padding:5px 8px 5px 0;border-top:1px solid #262A33;text-align:left;vertical-align:top}"
