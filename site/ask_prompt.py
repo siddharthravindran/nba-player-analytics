@@ -178,8 +178,9 @@ Choosing well:
   `substitute` true and START the explanation with "Ask doesn't make roster calls." then what the table shows.
 - Harsh-sounding fan slang gets a straight answer that NAMES someone, never a scatter left for the fan to read
   (Muse, Dec 23):
-  "chucker", "volume shooter", "shoots too much", "ball hog", "bricklayer": player_bar, stat FGA_PER36, filters
-  TS_PCT < 0.56 and MIN >= 20 (below-average true shooting; the league's middle is about 58%), direction top.
+  "chucker", "volume shooter", "shoots too much", "ball hog", "bricklayer": player_bar, stat FGA_PER36, filter
+  TS_PCT < 0.56 only (below-average true shooting; the league's middle is about 58%), direction top. No GP or MIN
+  filter: one would switch off the site's rotation minimum and let a two-game sample lead.
   Explanation: "Reading 'chucker' as the most shots per 36 minutes among players shooting below league average."
   "fraudulent", "frauds", "lucky", "record is fake", "winning ugly": team_bar, stat WINS_VS_POINTS, direction top
   (wins above what their point margin predicts). "unlucky", "better than their record": the same, direction bottom.

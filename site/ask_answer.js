@@ -267,7 +267,9 @@
 
   function lead(items, inf, verb) {     // "Name leads at 31.2, ahead of Name2 (29.8)."
     var a = items[0], b = items[1], v = function (x) { return x.label != null ? x.label : fmt(x.v, inf); };
-    return "<b>" + esc(a.name) + "</b> " + verb + " at " + esc(v(a)) + (b ? ", then " + esc(b.name) + " at " + esc(v(b)) : "") + ".";
+    // always name the stat: "leads in shots per 36 minutes at 21.4", never a bare number (user, Dec 23)
+    var what = inf && inf.label ? (/^ha(s|ve) the/.test(verb) ? " " : " in ") + lc(inf.label) : "";
+    return "<b>" + esc(a.name) + "</b> " + verb + esc(what) + " at " + esc(v(a)) + (b ? ", then " + esc(b.name) + " at " + esc(v(b)) : "") + ".";
   }
   // ---------- charts ----------
   var DRAW = {};
@@ -279,7 +281,15 @@
     list = list.slice(0, Math.min(spec.top_n || 15, 25));
     var items = await Promise.all(list.map(async function (r) { return { name: r.player, team: r.team, v: r.v[spec.stat], n: spec.direction === "bottom" ? null : R.ranks[r.player], link: await nameLink(r.player) }; }));
     var verdict = items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "has the highest" : "has the lowest") : "leads") : "";
-    return { html: await bars(items, inf, lower, { dots: true, avg: avg }) + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
+    // a list cut by another stat ("chucker": below-average true shooting): show that stat too, so the cut can be checked
+    var cutNote = "";
+    (spec.filters || []).forEach(function (f) {
+      var ci = (man.columns || {})[f.column];
+      if (!ci || f.column === "GP" || f.column === "MIN" || f.column === spec.stat) return;
+      var vals = list.slice(0, 6).map(function (r) { return esc(last(r.player)) + " " + esc(fmt(r.v[f.column], ci)); });
+      if (vals.length) cutNote += '<p class="ask-sub">' + esc(ci.label || f.column) + " (only players " + esc(f.op === "<" ? "under" : f.op === "<=" ? "at or under" : f.op === ">" ? "over" : f.op === ">=" ? "at or over" : f.op) + " " + esc(fmt(f.value, ci)) + "): " + vals.join(", ") + ".</p>";
+    });
+    return { html: await bars(items, inf, lower, { dots: true, avg: avg }) + cutNote + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
   };
   // "where does Flagg rank in steals": his number and his rank among everyone who qualifies, never "he leads" a list of one
   async function namedBar(man, spec, R) {
@@ -543,13 +553,13 @@
       var core = list.filter(function (r) { return r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; }).slice(0, 8);
       if (core.length) {
         var rowsK = [];
-        for (var q = 0; q < core.length; q++) { var c = core[q]; rowsK.push([await nameLink(c.Player), esc(c.AGE != null ? Math.round(c.AGE) : "—"), esc(c.CORE_WINS_3.toFixed(1)), esc(c.RATING_IN_3 != null ? c.RATING_IN_3.toFixed(1) : "—"), esc(c.THROUGH || "—")]); }
+        for (var q = 0; q < core.length; q++) { var c = core[q]; rowsK.push([await nameLink(c.Player), esc(c.AGE != null ? Math.round(c.AGE) : "—"), esc(c.CORE_WINS_3.toFixed(1)), esc(c.RATING_IN_3 != null ? (c.RATING_IN_3 > 0 ? "+" : "") + c.RATING_IN_3.toFixed(1) : "—")]); }
         var who = (spec.teams || []).length === 1 ? "for the " + esc(TEAMS[spec.teams[0]] || spec.teams[0]) : "of any player";
         var k2 = core[1];
-        return { verdict: "<b>" + esc(core[0].Player) + "</b> projects to add the most wins for " + who + " over the next three seasons (" + esc(core[0].CORE_WINS_3.toFixed(1)) + ")" +
+        return { verdict: "<b>" + esc(core[0].Player) + "</b> projects to add the most wins " + who + " over the next three seasons (" + esc(core[0].CORE_WINS_3.toFixed(1)) + ")" +
             (k2 ? ", then " + esc(k2.Player) + " (" + esc(k2.CORE_WINS_3.toFixed(1)) + ")" : "") + ".",
-          html: table(["Player", "Age", "Wins, next 3 seasons", "Rating in 3 years", "Signed through"], rowsK) +
-            '<p class="ask-sub">Ask doesn\u2019t make roster calls. This is our contracts model\u2019s outlook: each player\u2019s level, how players his age tend to change, his likely minutes and how often he plays, over the next three seasons. Pay and contract length are left out; injured players count at their usual level.</p>',
+          html: table(["Player", "Age", "Wins, next 3 yrs", "Rating, 3 yrs on"], rowsK) +
+            '<p class="ask-sub">Ask doesn\u2019t make roster calls. This is our contracts model\u2019s outlook: each player\u2019s level, how players his age tend to change, his likely minutes and how often he plays, over the next three seasons. Pay and contract length are left out; injured players count at their usual level. Rating, 3 yrs on: the points per 100 possessions he\u2019s projected to add over an average player three seasons from now (0 is average).</p>',
           source: "contracts.html", own: true };
       }
     }
