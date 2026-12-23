@@ -496,6 +496,20 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
     minutes = fit_minutes(model, df_master) if MINUTES_CHANGE else {}
     y["MPG_THEN"] = _minutes_ahead(y, minutes)
     y["WINS"] = per_point * (y["RATING"] + replacement).clip(lower=0) * y["MPG_THEN"] * SEASON_GAMES * y["AVAILABILITY"]
+    # the next three seasons whatever the contract says ("who should they build around"): same rating, aging, growth
+    # and minutes as above, one row per player per season ahead
+    base = y[y["AHEAD"] == 0].drop_duplicates("PLAYER_ID")
+    core = []
+    for k in (1, 2, 3):
+        r = base.copy()
+        r["AHEAD"] = k
+        a0 = r["AGE"].fillna(27).clip(min(AGES), max(AGES)).astype(int)
+        r["AGE_THEN"] = r["AGE"] + k
+        r["RATING"] = r["LEVEL"] + np.array([drift.loc[a:a + k - 1].sum() for a in a0]) + r["GROWTH"]
+        r["MPG_THEN"] = _minutes_ahead(r, minutes)
+        r["WINS"] = per_point * (r["RATING"] + replacement).clip(lower=0) * r["MPG_THEN"] * SEASON_GAMES * r["AVAILABILITY"]
+        core.append(r[["PLAYER_ID", "AHEAD", "RATING", "WINS"]])
+    core = pd.concat(core, ignore_index=True)
     gone = y["Player"].map(NOT_RETURNING).fillna("9999") <= this
     y.loc[gone, "WINS"] = 0.0
     cap = SALARY_CAP[this] * (1 + cap_growth) ** y["AHEAD"]
@@ -528,6 +542,7 @@ def _years(model, df_master, cap_growth, contracts, price, curve, availability=N
         for col in ("WORTH_M", "SALARY_M", "TITLE_M", "SURPLUS_M"):
             y[col] = y[col] * deflate
     y["DEFLATE"] = deflate if REAL_TERMS else 1.0
+    y.attrs["core"] = core                          # set last: a concat above would drop it
     return y, price
 
 
@@ -652,11 +667,16 @@ def trade_value(model, df_master, cap_growth=0.07, discount=0.0, contracts=None,
     out["WORTH_M"] = out["WORTH_M"] - (resign["WORTH_M"] * resign["DISCOUNT"]).groupby(resign["PLAYER_ID"]).sum().reindex(out.index).fillna(0)
     out["OWED_M"] = out["OWED_M"] - (resign["SALARY_M"] * resign["DISCOUNT"]).groupby(resign["PLAYER_ID"]).sum().reindex(out.index).fillna(0)
     out["TRADE_VALUE_M"] = out["WORTH_M"] - out["OWED_M"] + out["RESIGN_M"]
+    # "who should they build around": projected wins over the next three seasons, aging and growth included, pay ignored
+    # (contract years plus the re-signing years after them; RESIGN_YEARS = 3 covers three seasons for everyone)
+    ahead = y.attrs.get("core", pd.DataFrame(columns=["PLAYER_ID", "AHEAD", "RATING", "WINS"]))
+    out["CORE_WINS_3"] = ahead.groupby("PLAYER_ID")["WINS"].sum().reindex(out.index)
+    out["RATING_IN_3"] = ahead[ahead["AHEAD"] == 3].set_index("PLAYER_ID")["RATING"].reindex(out.index)
     out = out.dropna(subset=["TRADE_VALUE_M"]).sort_values("TRADE_VALUE_M", ascending=False).reset_index(drop=True)
     out.insert(0, "RANK", np.arange(1, len(out) + 1))
     cols = ["RANK", "Player", "TEAM", "AGE", "TRADE_VALUE_M", "WORTH_M", "TITLE_M", "OWED_M", "RESIGN_M", "YEARS", "THROUGH", "LEVEL",
             "MPG", "AVAILABILITY", "WORTH_NOW_M", "SALARY_NOW_M", "WORTH_FULL_M", "OWED_FULL_M",
-            "WORTH_THIS_M", "WORTH_AFTER_M", "OWED_AFTER_M"]
+            "WORTH_THIS_M", "WORTH_AFTER_M", "OWED_AFTER_M", "CORE_WINS_3", "RATING_IN_3"]
     out = out[cols]
     out.attrs.update(price_of_a_win=price, cap_growth=cap_growth, discount=discount, n=len(out), title_value=title_value)
     if verbose:

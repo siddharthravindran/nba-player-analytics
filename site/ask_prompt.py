@@ -172,6 +172,20 @@ Choosing well:
   `stat` the goal: SEED_1 (1st in the conference), TOP_4 (top 4, home court in round one), TOP_6 (no play-in),
   PLAYOFFS, TOP_10 (the play-in), TITLE. The page shows the simulated seasons where they get there. Leave
   explanation empty; never add your own forecast.
+- "Who should the Pacers build around", "who's the Pacers' future", "core of the team", "franchise player", "best young
+  player on the Kings": fact contracts, `teams` that team, `stat` CORE_WINS_3 (projected wins over the next three
+  seasons, aging included, pay aside). Without a team ("best players to build a team around"): the same, no team. Set
+  `substitute` true and START the explanation with "Ask doesn't make roster calls." then what the table shows.
+- Harsh-sounding fan slang gets a straight answer that NAMES someone, never a scatter left for the fan to read
+  (Muse, Dec 23):
+  "chucker", "volume shooter", "shoots too much", "ball hog", "bricklayer": player_bar, stat FGA_PER36, filters
+  TS_PCT < 0.56 and MIN >= 20 (below-average true shooting; the league's middle is about 58%), direction top.
+  Explanation: "Reading 'chucker' as the most shots per 36 minutes among players shooting below league average."
+  "fraudulent", "frauds", "lucky", "record is fake", "winning ugly": team_bar, stat WINS_VS_POINTS, direction top
+  (wins above what their point margin predicts). "unlucky", "better than their record": the same, direction bottom.
+  "underrated", "most underpaid", "best bargain": fact contracts with filters SALARY_NOW_M >= 20 (past rookie deals,
+  so it isn't just young stars on cheap contracts), direction top. "overrated", "most overpaid": same filter,
+  direction bottom. Explanation says it reads the word as value against pay.
 - Fan slang for drawing fouls ("foul merchant", "foul baiting", "free throw merchant", "basketball terrorist", "flops
   for fouls", "lives at the line"): free-throw rate, stat FT_RATE (FTA/FGA); with named players, a player_bar of just
   them on FT_RATE plus the league leaders is fine. Say it's how often he gets to the line per shot; never call anyone

@@ -505,11 +505,56 @@
       verdict = "<b>" + esc(s2[0].Player) + "</b> ranks " + ordinal(+s2[0].RANK) + ", " + s2.slice(1).map(function (x) { return esc(x.Player) + " " + ordinal(+x.RANK); }).join(", ") + ".";
       var hi = s2.slice().sort(function (a, b) { return b.RATING - a.RATING; })[0];
       if (hi !== s2[0]) verdict += " " + esc(hi.Player) + " rates higher per possession (" + hi.RATING.toFixed(1) + ") but has added fewer wins in " + esc(hi.GP) + " games.";
-    } else if (list.length && !named && spec.direction !== "bottom") verdict = "<b>" + esc(list[0].Player) + "</b> is " + ((spec.leave_out || []).length ? "the highest of the rest" : "first") + " on our player ratings.";
-    return { verdict: verdict, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + table(["Rank", "Player", "Team", "Rating", "Wins added", "Games"], body) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model. Ranked by wins added, which counts games played. Of ' + all.length + " ranked.</p>", source: "players.html" };
+    } else if (list.length && !named && spec.direction !== "bottom") {
+      verdict = "<b>" + esc(list[0].Player) + "</b> is " + ((spec.leave_out || []).length ? "the highest of the rest" : "first") + " on our player ratings" +
+        ((spec.teams || []).length === 1 ? ", with the most wins added (" + esc(list[0].WINS.toFixed(1)) + ")" : "") + ".";
+      // one team's list is ranked by wins added, which counts minutes: say so when a bench player rates higher per possession
+      var top = list.slice(0, 8).slice().sort(function (a, b) { return b.RATING - a.RATING; })[0];
+      if ((spec.teams || []).length === 1 && top && top !== list[0] && top.RATING - list[0].RATING >= 0.3)
+        verdict += " " + esc(top.Player) + " rates higher per possession (" + esc(top.RATING.toFixed(1)) + " to " + esc(list[0].RATING.toFixed(1)) + ")" +
+          (top.MIN != null ? " in " + esc(Math.round(top.MIN)) + " minutes a game, so he has added fewer wins." : ", but has added fewer wins.");
+    }
+    // one team: its regulars who've played too few games to rank (Haliburton, hurt): say who, or the list reads as the whole story
+    var unranked = "";
+    if ((spec.teams || []).length === 1 && !named) {
+      try {
+        var RC = (await get("f/recent.json")).players || {}, IJ = (await get("f/injuries.json")).out || [], ranked = {}, extra = [];
+        all.forEach(function (x) { ranked[fold(x.Player)] = 1; });
+        Object.keys(RC).forEach(function (nm) {
+          var g = RC[nm].g || [], lastT = g.length ? g[g.length - 1][1] : null;
+          if (lastT !== spec.teams[0] || ranked[fold(nm)] || g.length < 3) return;
+          var mpg = g.reduce(function (a, r) { return a + (r[2] || 0); }, 0) / g.length;
+          if (mpg < 24) return;
+          var hurt = IJ.filter(function (q) { return fold(q.player) === fold(nm); })[0];
+          extra.push(esc(nm) + " (" + g.length + " games, " + Math.round(mpg) + " minutes a game" + (hurt ? "; out" + (hurt.games_out ? ", about " + esc(hurt.games_out) + " more games" : "") : "") + ")");
+        });
+        if (extra.length) {
+          unranked = '<p class="ask-sub"><b>Not ranked yet, too few games:</b> ' + extra.join(", ") + ". Our rankings need a share of the team\u2019s games, so a regular who\u2019s been hurt doesn\u2019t show above.</p>";
+          verdict += " Not ranked yet: " + extra.map(function (x) { return x.replace(/ \(.*$/, ""); }).join(", ") + (extra.length === 1 ? ", who has played too few games." : ", who have played too few games.");
+        }
+      } catch (e) {}
+    }
+    return { verdict: verdict, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + unranked + table(["Rank", "Player", "Team", "Rating", "Wins added", "Games"], body) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model. Ranked by wins added, which counts games played. Of ' + all.length + " ranked.</p>", source: "players.html" };
   };
   FACT.contracts = async function (man, spec) {
     var all = await get("f/contracts.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
+    // "who should the Pacers build around": the next three seasons, aging included, pay aside (team/trade_value.py)
+    if (spec.stat === "CORE_WINS_3" && !(spec.players || []).length) {
+      var core = list.filter(function (r) { return r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; }).slice(0, 8);
+      if (core.length) {
+        var rowsK = [];
+        for (var q = 0; q < core.length; q++) { var c = core[q]; rowsK.push([await nameLink(c.Player), esc(c.AGE != null ? Math.round(c.AGE) : "—"), esc(c.CORE_WINS_3.toFixed(1)), esc(c.RATING_IN_3 != null ? c.RATING_IN_3.toFixed(1) : "—"), esc(c.THROUGH || "—")]); }
+        var who = (spec.teams || []).length === 1 ? "for the " + esc(TEAMS[spec.teams[0]] || spec.teams[0]) : "of any player";
+        var k2 = core[1];
+        return { verdict: "<b>" + esc(core[0].Player) + "</b> projects to add the most wins for " + who + " over the next three seasons (" + esc(core[0].CORE_WINS_3.toFixed(1)) + ")" +
+            (k2 ? ", then " + esc(k2.Player) + " (" + esc(k2.CORE_WINS_3.toFixed(1)) + ")" : "") + ".",
+          html: table(["Player", "Age", "Wins, next 3 seasons", "Rating in 3 years", "Signed through"], rowsK) +
+            '<p class="ask-sub">Ask doesn\u2019t make roster calls. This is our contracts model\u2019s outlook: each player\u2019s level, how players his age tend to change, his likely minutes and how often he plays, over the next three seasons. Pay and contract length are left out; injured players count at their usual level.</p>',
+          source: "contracts.html", own: true };
+      }
+    }
+    var cf = (spec.filters || []).filter(function (f) { return all.length && f.column in all[0]; });      // "past his rookie deal": SALARY_NOW_M >= 20
+    if (cf.length) list = list.filter(function (r) { return cf.every(function (f) { return passes({ v: r }, f); }); });
     var named = (spec.players || []).length;
     if (!named && spec.season && /^\d{4}-\d\d$/.test(spec.season) && spec.season > man.season) {
       // "who's paid through 2028-29": every deal that runs at least that long, the ones ending that season first

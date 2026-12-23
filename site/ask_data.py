@@ -142,7 +142,7 @@ def _contracts(d):
         c["OWED_M"] = c["OWED_FULL_M"].map(rnd)
         c["VALUE_M"] = c["WORTH_M"] - c["OWED_M"]
     keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_M", "OWED_M", "VALUE_M",
-                        "TRADE_VALUE_M") if k in c.columns]
+                        "TRADE_VALUE_M", "CORE_WINS_3", "RATING_IN_3") if k in c.columns]
     rows = [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
     try:                       # the Contracts page's own note (a league penalty, a voided year), word for word
         from cap_fixes import CONTRACT_NOTES
@@ -479,7 +479,9 @@ WORDS = {"PTS": "points", "REB": "rebounds", "OREB": "offensive rebounds", "DREB
 
 
 # names that don't come out right word by word (Dec 21: "opponent points paint", "rebounds %")
-PLAIN = {"REB_PCT": "Rebound %", "OREB_PCT": "Offensive rebound %", "DREB_PCT": "Defensive rebound %",
+PLAIN = {
+    "WINS_VS_POINTS": "Wins above what their point margin predicts",
+    "REB_PCT": "Rebound %", "OREB_PCT": "Offensive rebound %", "DREB_PCT": "Defensive rebound %",
          "PTS_PAINT": "Points in the paint", "OPP_PTS_PAINT": "Opponent points in the paint",
          "PTS_2ND_CHANCE": "Second-chance points", "OPP_PTS_2ND_CHANCE": "Opponent second-chance points",
          "OPP_PTS_FB": "Opponent fast-break points", "PTS_OFF_TOV": "Points off turnovers", "OPP_PTS_OFF_TOV": "Opponent points off turnovers"}
@@ -588,6 +590,9 @@ def build(d, master, out, B=None):
     team_cols, t = [], pd.DataFrame()
     if tf.exists():
         t = pd.read_parquet(tf)
+        if {"PTS", "OPP_PTS", "W", "GP"} <= set(t.columns):   # "fraudulent" / "lucky": record vs point margin (Pythagorean, exponent 14)
+            e = t["PTS"] ** 14 / (t["PTS"] ** 14 + t["OPP_PTS"] ** 14)
+            t["WINS_VS_POINTS"] = (t["W"] - t["GP"] * e).round(1)
         team_cols = [c for c in t.select_dtypes(include="number").columns if not c.endswith("_ID") and c not in ("GP_RANK",)]
         _dump(out / "t" / "cur" / "_rows.json", t["TEAM"].tolist() if "TEAM" in t.columns else t["TEAM_ABBREVIATION"].tolist())
         for c in team_cols:

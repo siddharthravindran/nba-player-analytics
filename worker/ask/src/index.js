@@ -279,9 +279,9 @@ function context(man, body) {
 // ------------------------------------------------------------------ the site's data, cached an hour
 
 async function load(env) {
-  if (cache.prompt && Date.now() - cache.at < 3600_000) return cache;
+  if (cache.prompt && Date.now() - cache.at < 600_000) return cache;
   const get = async (path) => {
-    const r = await fetch(`${env.SITE}/ask/${path}`, { cf: { cacheTtl: 3600 } });
+    const r = await fetch(`${env.SITE}/ask/${path}?v=${Math.floor(Date.now() / 600_000)}`, { cf: { cacheTtl: 600 } });   // at most 10 min behind a publish (Dec 23: a new column waited an hour)
     if (!r.ok) throw Object.assign(new Error(`${path}: ${r.status}`), { name: "site-data" });
     return r.json();
   };
