@@ -215,6 +215,12 @@ def gather():
                                  "SEASONS": len(ck)} if isinstance(ck, pd.DataFrame) and "IN_80_RANGE" in ck else {})
     except Exception as ex:
         print(f"⚠️ standings left out ({type(ex).__name__}: {ex})")
+    try:                                          # Ask's "what would it take": simulated seasons the player wins (awards/paths.py)
+        import paths as PATHS
+        d["paths"] = {"MVP": _quiet(PATHS.mvp_paths, models["mvp"], df, model, SEASON,
+                                         team_proj=d["standings"] if d.get("standings") is not None else None)}
+    except Exception as ex:
+        print(f"⚠️ MVP paths left out ({type(ex).__name__}: {ex})")
     try:                                          # each day's ratings, kept to grade later: same rule
         from daily_ratings import save_daily_ratings
         saved = save_daily_ratings(proj, df, today)
@@ -1106,7 +1112,16 @@ function tier(box, t) {
       last.dataset.v = v || 0;                // so Chance sorts by the team shown
       const acc = RACES[box.closest('.view').dataset.view].accent, a = .10 + .55 * Math.pow(Math.min(v, 1), .6);
       const rgb = [1, 3, 5].map((i) => parseInt(acc.slice(i, i + 2), 16)).join(',');
-      last.innerHTML = v >= .01 ? `<span class="heat" style="background:rgba(${rgb},${a.toFixed(2)})">${pc(v)}</span>` : pc(v); } });
+      last.innerHTML = v >= .01 ? `<span class="heat" style="background:rgba(${rgb},${a.toFixed(2)})">${pc(v)}</span>` : pc(v);
+      // under the name, every outcome ("1st 43% · 2nd 41% · 3rd <1% · no team 16%"), adding to 100%,
+      // so two middling numbers don't read as "then he lands on 3rd"
+      const who = r.querySelector('.who'), ch = JSON.parse(r.dataset.ch);
+      const tiers = ['1st', '2nd', '3rd'].filter((k) => k in ch);
+      if (who && tiers.length > 1 && !who.querySelector('.split')) {
+        const none = Math.max(0, 1 - (ch.all || 0));
+        const bits = tiers.map((k) => `${k} ${pc(ch[k] || 0)}`).concat(`no team ${pc(none)}`)
+          .map((b) => `<span style="white-space:nowrap">${b}</span>`);   // breaks only between items
+        who.insertAdjacentHTML('beforeend', `<span class="dsub split">${bits.join(' · ')}</span>`); } } });
   const hd = box.querySelectorAll('.tan .thead [role=columnheader]');
   if (box.querySelector('[data-ch]') && hd.length) { const b = hd[hd.length - 1].querySelector('button.sort');
     b.firstChild.textContent = t === 'all' ? 'Any team' : 'This team'; }
@@ -5616,6 +5631,8 @@ button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .mark{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .heat{display:inline-block;padding:2px 6px;border-radius:4px;margin:-2px -6px -2px 0}
 .dsub{display:block;font-size:11px;line-height:1.25;font-weight:400;color:#7C828D;margin-top:1px;white-space:nowrap}
+.dsub.split{white-space:normal}
+.tan .heat{margin-right:0}
 .taphint{margin:0;font-size:13px;color:#A3A8B2}.taphint span{display:inline-block;width:7px;height:7px;border:solid #A3A8B2;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin:0 9px 0 3px}
 .tap{cursor:pointer}.tap:hover{background:rgba(238,240,243,.06)}.tap:hover .more{color:#EEF0F3}
 .more{all:unset;cursor:pointer;display:inline-block;width:24px;text-align:center;color:#A3A8B2}.more::before{content:"";display:inline-block;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}

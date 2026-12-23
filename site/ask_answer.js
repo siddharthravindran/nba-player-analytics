@@ -600,7 +600,37 @@
     var verdict = "<b>" + esc(B.n) + "</b> trails <b>" + esc(A.n) + "</b> " + esc(pct(B.c)) + " to " + esc(pct(A.c)) + " for " + esc(award) +
       (gaps.length ? ". The biggest gaps: " + esc(gaps.slice(0, 3).join(", ")) : "") + ".";
     var sub = '<p class="ask-sub">The race today, side by side, from our award model and projections. Ask won\u2019t invent what-ifs: these are the gaps between him and the favorite.</p>';
+    // "what would it take": the simulated rest-of-seasons he wins (awards/paths.py), when we have them for this race
+    var path = await awardPath(award, B, A);
+    if (path) { verdict = path.verdict; sub = '<p class="ask-sub">The race today, side by side, and below it what the simulated seasons he wins look like.</p>'; html += path.html; }
     return { verdict: verdict, html: sub + html, source: "index.html", asof: asof, own: true };
+  }
+  async function awardPath(award, B, A) {
+    var all = null;
+    try { all = (await get("f/paths.json"))[award]; } catch (e) { return null; }
+    if (!all || !all.players) return null;
+    var P = null;
+    Object.keys(all.players).forEach(function (k) { if (fold(k) === fold(B.n)) P = all.players[k]; });
+    if (!P || !P.favorite || P.chance < 0.002) return null;
+    var me = last(B.n), fav = last(A.n), tm = TEAMS[P.team] || P.team, n = (all.sims || 0).toLocaleString("en-US");
+    var lift = (P.fav_misses_65 || 0) - (P.fav_misses_65_base || 0), items = [], main = "";
+    if (lift >= 0.15) {
+      items.push(esc(A.n) + " falls short of 65 games in <b>" + esc(pct(P.fav_misses_65)) + "</b> of them (in " + esc(pct(P.fav_misses_65_base)) + " of all simulated seasons).");
+      var reachFav = 1 - (P.fav_misses_65_base || 0), cond = reachFav > 0 ? P.chance * (1 - P.fav_misses_65) / reachFav : null;
+      if (cond != null) items.push("If " + esc(fav) + " does reach 65 games, " + esc(me) + "\u2019s chance is about " + esc(pct(cond)) + ".");
+      main = fav + " falling short of the 65-game rule, in " + pct(P.fav_misses_65) + " of them";
+    }
+    var f = P.form_pts;
+    items.push(Math.abs(f) < 0.5 ? esc(me) + " plays about as he has so far (" + P.pts_now.toFixed(1) + " points a game)."
+      : esc(me) + " scores about " + Math.abs(f).toFixed(1) + (f > 0 ? " more" : " fewer") + " points a game the rest of the way than his " + P.pts_now.toFixed(1) + " so far" + (f > 0 ? ", with the rest of his game rising too." : "."));
+    if (Math.abs(P.team_wins - P.team_wins_proj) >= 1) items.push("The " + esc(tm) + " finish with about " + Math.round(P.team_wins) + " wins (projected " + Math.round(P.team_wins_proj) + ").");
+    else items.push("The " + esc(tm) + " finish about where they\u2019re projected, " + Math.round(P.team_wins) + " wins.");
+    if (P.fav_form_pts != null && P.fav_form_pts <= -0.5) items.push(esc(fav) + " plays a little below his level so far (about " + Math.abs(P.fav_form_pts).toFixed(1) + " fewer points a game).");
+    if (!main) main = Math.abs(f) >= 0.5 ? me + " playing better than he has so far" : "small swings adding up";
+    var html = '<div class="acard"><b>What it would take, simulated</b><div class="ask-sub">' + "We simulated the rest of the season " + esc(n) + " times. In the seasons " + esc(me) + " wins:</div><ul class=\"ask-list\">" + items.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
+      '<div class="ask-sub">Each simulated season varies how every player plays from here, each team\u2019s record and who reaches 65 games; the vote is our MVP model. A simulation of what tends to happen, not a prediction of any one thing.</div></div>';
+    var verdict = "<b>" + esc(B.n) + "</b> trails <b>" + esc(A.n) + "</b> " + esc(pct(B.c)) + " to " + esc(pct(A.c)) + " for " + esc(award) + ". In the simulated seasons he wins, the biggest factor is " + esc(main) + ".";
+    return { verdict: verdict, html: html };
   }
   FACT.deserving = async function (man, spec) {
     var d = await get("f/deserving.json"), race = d[spec.award] || { rows: [] };
@@ -949,7 +979,7 @@
     + ".as-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}"
     + ".acard{padding:8px 0;border-top:1px solid #262A33}.acard:first-of-type{border-top:0}"
     + ".atw{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}.atw .at{min-width:100%}"
-    + ".ask-msg.ans{min-width:0;overflow-wrap:anywhere}.ask-msg.ans>*{max-width:100%;box-sizing:border-box}.ask-msg.ans svg,.ask-msg.ans img{max-width:100%;height:auto}.akv dd{min-width:0}"
+    + ".ask-msg.ans{min-width:0;overflow-wrap:anywhere}.ask-msg.ans>*{max-width:100%;box-sizing:border-box}.ask-msg.ans svg,.ask-msg.ans img{max-width:100%;height:auto}.akv dd{min-width:0}.ask-list{margin:6px 0 6px 18px;padding:0}.ask-list li{margin:4px 0;line-height:1.4}"
     + ".at.alu td:first-child{min-width:110px;line-height:1.35}.at.alu td:not(:first-child),.at.alu th:not(:first-child){text-align:right;white-space:nowrap}"
     + ".ab-cmp{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 1fr;gap:10px;padding:4px 0;font-size:13.5px;border-bottom:1px solid #22252C}.ab-cmp:last-child{border-bottom:0}.ab-cmp span:first-child{color:#8B91A0}.ab-cmp span,.ab-cmp b{color:#EEF0F3;font-variant-numeric:tabular-nums}.ab-cmp b{font-weight:600}"
     + ".akv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0 0;font-size:13.5px}.akv dt{color:#8B91A0}.akv dd{margin:0;color:#EEF0F3}"

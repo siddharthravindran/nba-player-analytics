@@ -16,6 +16,7 @@ do last night"). The answer is filled in from these rows by code, so a number ca
     ask/f/bio.json          every rostered player's age, height, weight, position, draft, college, country
     ask/f/contracts.json    every contract the Contracts page shows: salary now, through, worth and value
     ask/f/awards.json       today's chance in every award race, ranked, as on the award pages
+    ask/f/paths.json        MVP: what the simulated seasons each contender wins look like (awards/paths.py)
     ask/f/standings.json    record, projected wins, 80% range, playoff and title chances
     ask/f/recent.json       every finished game this season and each player's line in it, for "the last N games"
     ask/f/games.json        the latest night's games: final score and every player's line
@@ -601,6 +602,8 @@ def build(d, master, out, B=None):
     game_day, games = _games()
     _dump(out / "f" / "contracts.json", contracts)
     _dump(out / "f" / "awards.json", {"date": award_day, "races": awards})
+    if d.get("paths"):                         # simulated paths to winning (awards/paths.py), for "what would it take"
+        _dump(out / "f" / "paths.json", {"date": award_day, **d["paths"]})
     _dump(out / "f" / "standings.json", standings)
     _dump(out / "f" / "games.json", {"date": game_day, "games": games})
     try:
