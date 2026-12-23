@@ -8,6 +8,7 @@ Edit and save; the next notebook run or morning job reads it fresh (awards.load_
 """
 
 OVERRIDES = {
+    "Jaylon Tyson": (6, "2026-12-23"),          # right ankle (Cavs, Dec 23): out tonight at WAS, 7-10 days then re-evaluated; user: 6 games (WAS, WAS, BOS, LAC, CHA, HOU)
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
     "Joel Embiid": (7, "2026-12-20"),            # left ankle sprain/bone bruise (Dec 20): out Mon vs CHA, re-evaluated in a week; 7 = through Jan 1 at MIL (user: expects extra caution)
