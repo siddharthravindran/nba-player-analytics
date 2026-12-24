@@ -595,7 +595,13 @@
       var o = list[0];
       verdict = "<b>" + esc(o.Player) + "</b> is paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ". "
         + (o.NOT_VALUED ? "The deal is too new to value: not enough minutes this season."
-          : Math.abs(o.VALUE_M) < 1 ? "By our numbers he’s worth about what he’s owed." : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed" + (o.VALUE_M > 0 ? ": underpaid." : ": overpaid."));
+          : Math.abs(o.VALUE_M) < 1 ? "By our numbers he’s worth about what he’s owed." : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed" + (o.VALUE_M > 0 ? ": underpaid." : ": overpaid."))
+        + (o.NOT_VALUED ? "" : (function () {       // "is Zion the worst contract?": answer the ranking, not just the number (Muse, Dec 22)
+          var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1;
+          if (o.VALUE_M < 0) return low === 1 ? " That’s the worst contract in the league by our numbers."
+            : " That’s the " + ordinal(low) + "-worst of " + n + (low <= 10 ? ", one of the 10 worst" : ", so not among the worst") + " (" + esc(ranked[n - 1].Player) + " is last).";
+          return r1 === 1 ? " That’s the best contract in the league by our numbers." : " That’s the " + ordinal(r1) + "-best of " + n + ".";
+        })());
     }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
@@ -788,7 +794,7 @@
     list.sort(function (a, b) { return b.PROJ_W - a.PROJ_W; });
     var body = list.map(function (r) { return ['<a href="/' + TEAM_FILE(r.TEAM) + '">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</a>", esc(r.W + "–" + r.L), esc(Math.round(r.PROJ_W)), pct(r.PLAYOFFS), pct(r.TITLE)]; });
     var fav = list.slice().sort(function (a, b) { return b.TITLE - a.TITLE; })[0];
-    var verdict = list.length === 1 ? "<b>" + esc(TEAMS[list[0].TEAM]) + "</b>: " + esc(list[0].W + "–" + list[0].L) + ", projected " + Math.round(list[0].PROJ_W) + " wins, " + pct(list[0].PLAYOFFS) + " to make the playoffs."
+    var verdict = list.length === 1 ? "<b>" + esc(TEAMS[list[0].TEAM]) + "</b>: " + esc(list[0].W + "–" + list[0].L) + ", projected " + Math.round(list[0].PROJ_W) + " wins, " + pct(list[0].PLAYOFFS) + " to make the playoffs and " + pct(list[0].TITLE) + " to win the title."
       : list.length ? "The <b>" + esc(TEAMS[list[0].TEAM]) + "</b> are projected for the most wins (" + Math.round(list[0].PROJ_W) + ")" +
         (fav.TEAM === list[0].TEAM ? " and are the title favorite at " + pct(fav.TITLE) + "." : "; the title favorite is the <b>" + esc(TEAMS[fav.TEAM]) + "</b> at " + pct(fav.TITLE) + ".") : "";
     return { verdict: verdict, html: table(["Team", "Record", "Proj. W", "Playoffs", "Title"], body, list.length <= 15) + '<p class="ask-sub">Projected wins and chances from our season simulations. Playoffs counts the top six and the play-in winners.</p>', source: "standings.html" };
@@ -1000,11 +1006,12 @@
         var tw = cache[t] = cache[t] || rcut(teamGames(t), w, date); if (!tw.length) return;
         var from = tw[0].i, rows = p.g.filter(function (r) { return r[0] >= from; }), s = rsum(box, rows);
         if (rows.length < Math.max(1, tw.length / 2) || (vol && s[vol[0]] < vol[1] * tw.length)) return;
-        items.push({ name: n, team: t, v: rval(s, st), g: rows.length });
+        items.push({ name: n, team: t, v: rval(s, st), g: rows.length, tn: tw.length });
       });
       var dir = spec.direction === "bottom" ? 1 : -1; items = items.filter(function (x) { return x.v != null; }).sort(function (a, b) { return dir * (a.v - b.v) || b.g - a.g; });
       var top = items.slice(0, Math.min(spec.top_n || 10, 15)); if (!top.length) return { html: '<p class="ask-none">No one has played enough ' + esc(w.say || "over that stretch") + ".</p>", source: "stats.html" };
-      for (var i = 0; i < top.length; i++) { top[i].link = await nameLink(top[i].name); top[i].label = rfmt(top[i].v, st); }
+      for (var i = 0; i < top.length; i++) { top[i].link = await nameLink(top[i].name); top[i].label = rfmt(top[i].v, st);       // games played when he missed some (Muse, Dec 22)
+        if (top[i].g < top[i].tn) top[i].sub = top[i].g + " of " + top[i].tn + " games"; }
       var span2 = w.days ? w.say : "over the last " + w.n + " games", low = spec.direction === "bottom";
       return { verdict: "<b>" + esc(top[0].name) + "</b> " + (low ? "is lowest in " + esc(RSTAT[st]) + " " + esc(span2) + " at " : (st === "TOV" ? "averages the most turnovers " : "leads in " + esc(RSTAT[st]) + " ") + esc(span2) + (st === "TOV" ? ", " : " at ")) + esc(top[0].label) + (top[1] ? ", then " + esc(top[1].name) + " at " + esc(top[1].label) : "") + ".",
         html: '<p class="ask-sub">' + (/_PCT$/.test(st) ? "" : "Per game. ") + (w.days ? "Games " + esc(w.say) : "Each team’s last " + w.n + " games") + "; players who played at least half of them" + (vol ? ", with " + vol[1] + "+ " + vol[2] + " a team game" : "") + ".</p>" + (await bars(top, { fmt: "num" }, false)), source: "stats.html", follow: [other] };

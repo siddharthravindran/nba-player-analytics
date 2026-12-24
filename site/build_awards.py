@@ -1432,6 +1432,8 @@ def dpoy_table(d):
     paras = [("What assignment means.",
               f"How good the scorers he guards are, ranked among {len(des)} rotation players. It counts toward the deserving "
               "rank. Centers rank low on it because they guard other centers or roam off the weakest scorer.")]
+    if market and any(market.get(A.norm_name(n)) is None for n in p["Player"]):
+        paras.append(("A dash under Market", "means no real betting behind that player's price yet, so we leave it out."))
     if leads:
         paras.append((f"{top['Player']} deserves it most.",
                       "He leads the league in " + (", ".join(leads[:-1]) + " and " + leads[-1] if len(leads) > 1 else leads[0]) + "."))
@@ -1460,7 +1462,7 @@ def coy_table(d):
         over = r["OVER_EXPECT"] * 82
         rows.append((r["COACH"], r["TEAM"], [(f"{w}–{g - w}", INK, float(r["W_PCT"])),
                                              (f"{over:+.0f}", INK if over > 0 else DIM, float(over)),
-                                             pct(r["WIN_CHANCE"]), with_sub(ordinal(rank.get(r["COACH"])), None if pd.isna(cval.get(r["COACH"], np.nan)) else f"{cval[r['COACH']]:+.0f} wins")], "", "#1A1C21"))
+                                             pct(r["WIN_CHANCE"]), with_sub(ordinal(rank.get(r["COACH"])), None if pd.isna(cval.get(r["COACH"], np.nan)) else (lambda v: f"{v:+.0f} win" + ("" if abs(round(v)) == 1 else "s"))(cval[r['COACH']]))], "", "#1A1C21"))
     lead, top = p.iloc[0], des.iloc[0]
     paras = [(f"Why voters like {lead['COACH']}.", f"{lead['TEAM']} is on pace for {lead['W_PCT'] * 82:.0f} wins against a "
               f"preseason betting line of {lead['EXP_W_PCT'] * 82:.1f}, and is the {ordinal(lead['SEED'])[0]} seed in its conference. "
@@ -3724,7 +3726,7 @@ def team_page(d, t):
                   f'<div role="table" class="tbl tteam" aria-label="{e(name)} roster">{head}{rows}</div>'
                   + f'<p class="foot">Worth includes the edge of holding his rights when the deal ends, and an option year counts only if '
                   f'we expect it to be used; hover over Years and Value for each player’s. A dash means there’s nothing to show: no age listed, '
-                  f'no games yet, or a two-way deal, which isn’t valued.'
+                  f'no games yet, or a two-way deal, which isn’t valued. n/a: too few minutes this season to rate him, so his deal isn’t valued yet (often a rookie or a minimum deal).'
                   + (f' {e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.' if tot else "") + '</p></section>')
 
     if d.get("lineups") is not None:
@@ -3743,7 +3745,7 @@ def team_page(d, t):
                        f'<span class="num r">{money(k[1] * w) if k[1] * w >= 0.05 else "<$0.1M"}</span><span class="num r" style="color: {MUTED}">{money(k[1])}</span></div>' for k in pk)
         head = (f'<div class="trow thead" style="grid-template-columns: minmax(0, 1fr) 90px 90px"><span>Pick</span>'
                 f'<span class="r">As traded</span><span class="r">Model</span></div>')
-        blocks.append(f'<section class="card">{section_head("Draft picks it holds", "Its own and others’, by year. “As traded” is what teams have paid for picks in past trades; “Model” is what the pick is projected to produce. They can differ a lot: teams have usually traded picks cheaply, while the model counts the player a pick is expected to become")}'
+        blocks.append(f'<section class="card">{section_head("Draft picks it holds", "Its own and others’, by year. “Model” is what the pick is projected to produce: the player it’s expected to become. “As traded” scales that by how cheaply picks have moved in past trades, about 8 cents on the dollar (a rough fit, anywhere from about 0 to 19 cents), which is why a first can read as little as $1–2M")}'
                       f'<div class="tbl">{head}{rows}</div>'
                       f'<p class="foot"><a href="trade.html?a={t}" style="text-decoration: underline">Build a trade with the {e(name)}</a>.</p></section>')
 
@@ -5291,14 +5293,15 @@ function calc() {{
   // the trade itself, above the verdict: someone who opens a shared link sees who goes where first
   $("deal").innerHTML = sides.map(x => `<div>${{x.T.name}} get <b>${{x.get.map(g => g.name).join(", ") || "nothing"}}</b></div>`).join("");
   $("deal").hidden = false;
-  const bad = sides.flatMap(x => x.why.map(w => [x, w])), rank = [...sides].sort((x, y) => y.net - x.net), win = rank[0], by = Math.max(...sides.map(x => Math.abs(x.net)));
+  const bad = sides.flatMap(x => x.why.map(w => [x, w])), rank = [...sides].sort((x, y) => y.net - x.net), win = rank[0], by = Math.max(...sides.map(x => Math.abs(x.net))),
+    near = by < 1 ? "less than $1M" : `about $${{Math.round(by)}}M`;      // an even trade: no false precision (Muse, Dec 22)
   $("verdict").innerHTML = bad.length
     ? `<span style="color:#F6AD55">This trade doesn’t work under the CBA.</span> <span style="font-size:16px;color:{MUTED}">`
       + bad.map(([x, w]) => `The ${{x.T.name}} ${{w}}`).join(" ") + (three ? ` The values below are as if it were allowed.` : by < 5 ? ` If it were allowed, it’d be about even on value.`
         : ` If it were allowed, the ${{win.T.name}} would win it by ${{fmt(by)}} of value.`) + `</span>`
-    : three ? (by < 5 ? `About even for all three: nobody gains or loses more than ${{fmt(by)}}.`
+    : three ? (by < 5 ? `About even for all three: nobody gains or loses more than ${{near}}.`
       : `The <b>${{win.T.name}}</b> gain the most value: <b>${{fmt(win.net, 1)}}</b>. <span style="font-size:16px;color:{MUTED}">${{rank.slice(1).map(x => `<span style="white-space:nowrap">${{x.T.name}} ${{fmt(x.net, 1)}}</span>`).join(", ")}}.</span>`)
-    : by < 5 ? `About even: within ${{fmt(by)}} either way.`
+    : by < 5 ? `About even: within ${{near}} either way.`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
   showFix(sides, bad.length > 0, its, tm);
   const each = (x, way) => its.filter(i => i[way === "get" ? "d" : "s"] === x.s).map(i => [i, i.z.name
@@ -5334,7 +5337,7 @@ function calc() {{
 <div class="kv"><span>Payroll after</span><b class="num">$${{(payroll(x.t) - x.out + x.inn).toFixed(1)}}M <span style="color:{DIM};font-weight:400">${{tier(payroll(x.t) - x.out + x.inn, apAfter(x))}}</span></b></div>
 ${{apAfter(x) - payroll(x.t) + x.out - x.inn > 0.05 ? `<div class="kv"><span>For the aprons</span><b class="num">$${{apAfter(x).toFixed(1)}}M <span style="color:{DIM};font-weight:400">with bonuses that count</span></b></div>` : ""}}
 ${{C.hard[x.t] ? `<div class="kv"><span>Hard cap</span><b class="num">${{fmt(C.hard[x.t] === "second" ? C.apron2 : C.apron1)}} <span style="color:{DIM};font-weight:400">can’t go over the ${{C.hard[x.t] === "second" ? "2nd" : "1st"}} apron this season</span></b></div>` : ""}}
-<div class="kv"><span>Projected wins</span><b class="num">${{x.T.proj.toFixed(1)}} → ${{x.after.toFixed(1)}} (${{x.dw >= 0 ? "+" : "−"}}${{Math.abs(x.dw).toFixed(1)}})</b></div>${{buyout(x)}}${{notes(x)}}</div>`;
+<div class="kv"><span>Projected wins</span><b class="num">${{Math.round(x.T.proj)}} → ${{Math.round(x.after)}} (${{Math.abs(x.dw) < 0.5 ? "about the same" : (x.dw >= 0 ? "+" : "−") + Math.round(Math.abs(x.dw))}})</b></div>${{buyout(x)}}${{notes(x)}}</div>`;
   res.innerHTML = sides.map(card).join("");
   res.querySelectorAll(".rm").forEach(el => el.onclick = () => {{ sel[el.dataset.s].delete(el.dataset.k); touched = el.dataset.k; drawAll(); calc(); }});
   $("sticky-text").innerHTML = bad.length ? `<span style="color:#F6AD55">Doesn’t work under the CBA</span>` : three && by >= 5 ? `<span style="font-size:16px">${{rank.map(x => `${{x.T.name}} <b>${{fmt(x.net, 1)}}</b>`).join(", ")}}</span>` : $("verdict").innerHTML;   // the reason is long: on a phone it filled the screen
@@ -5596,7 +5599,7 @@ def nav(here):
     pmenu = "".join(f'<a href="{h}" role="menuitem">{t}</a>' for h, t, _ in PLAYER_NAV)
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a></span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a>' + (('<span class="ddt" aria-label="Every team">' + "".join(f'<a href="{team_file(t)}" role="menuitem" title="{team_name(t)}">{t}</a>' for t in sorted(_ALL_TEAMS)) + '</span>') if _ALL_TEAMS else "") + '</span></span>'
             f'<span class="navdd">{link("players.html", players_lbl, "players")}<span class="ddm" role="menu" aria-label="Players pages">{pmenu}</span></span>{link("stats.html", "Stats", "stats")}{link("lineups.html", "Lineups", "lineups")}'
             f'{link("trade.html", "Trades", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -5612,7 +5615,7 @@ a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,1
 .navl{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center}
 .navdd{position:relative;display:inline-flex}.ddm{display:none;position:absolute;top:100%;left:-14px;padding-top:10px;z-index:40}
 .ddm::before{content:"";position:absolute;inset:10px 0 0;background:#15171C;border:1px solid #2A2E36;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:-1}
-.ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
+.ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddt{display:grid;grid-template-columns:repeat(6,auto);gap:0;margin:4px 6px 8px;padding-top:6px;border-top:1px solid #2A2E36}.ddm .ddt a{padding:5px 8px;margin:0;font-size:12px;font-family:"JetBrains Mono",monospace}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
 .ddc{display:none;margin-left:4px;font-size:10px;color:#6B7180}
 @media (hover:hover){.navdd:hover .ddm,.navdd:focus-within .ddm{display:block}.ddc{display:inline}}
 .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}

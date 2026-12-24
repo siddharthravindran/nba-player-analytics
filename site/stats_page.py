@@ -18,8 +18,8 @@ SHORT = {"Usage: share of team plays he finishes": "Usage", "Assist rate: teamma
 WHAT = {"Usage: share of team plays he finishes": "Share of his team's plays he finishes",
         "Assist rate: teammates' baskets he assists": "Share of teammates' baskets he assists",
         "Open threes (defender 4+ feet away)": "Defender 4+ feet away", "Contested threes (defender within 4 feet)": "Defender within 4 feet",
-        "Hockey assists": "The pass before the assist", "Net rating, on minus off": "Team's points per 100 with him, minus without him",
-        "Points allowed per 100, on minus off": "Lowest first: his team allows fewer with him on",
+        "Hockey assists": "The pass before the assist", "Net rating, on minus off": "Team's points per 100 with him, minus without him. Noisy: the off-court sample is small for starters, and it reflects teammates too",
+        "Points allowed per 100, on minus off": "Lowest first: his team allows fewer with him on. Noisy: big gaps like -30 usually mean few minutes without him, and it reflects teammates too",
         "Opponents' shooting at the rim": "Lowest first", "Opponents' shooting against their usual": "Lowest first, in percentage points",
         "Turnovers per 100 plays": "Fewest first", "Screen assists": "Screens that led to a basket",
         "Box-outs": "Per game", "Baskets nobody assisted": "Share of his baskets he made himself"}
