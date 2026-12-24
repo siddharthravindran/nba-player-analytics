@@ -273,9 +273,9 @@
   }
   // ---------- charts ----------
   var DRAW = {};
-  DRAW.player_bar = async function (man, spec) {
+  DRAW.player_bar = async function (man, spec, extra) {
     var R = await ranking(man, spec), inf = R.inf, lower = R.lower, list = R.pool;
-    if (R.named) return namedBar(man, spec, R);
+    if (R.named) return namedBar(man, spec, R, (extra || {}).question || "");
     if (spec.direction === "bottom") list = list.slice().reverse();
     var avg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
     list = list.slice(0, Math.min(spec.top_n || 15, 25));
@@ -292,14 +292,24 @@
     return { html: await bars(items, inf, lower, { dots: true, avg: avg }) + cutNote + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
   };
   // "where does Flagg rank in steals": his number and his rank among everyone who qualifies, never "he leads" a list of one
-  async function namedBar(man, spec, R) {
+  async function namedBar(man, spec, R, q) {
     var st = spec.stat, inf = R.inf, list = R.named.slice().sort(function (a, b) { return R.lower ? a.v[st] - b.v[st] : b.v[st] - a.v[st]; });
     if (!list.length) return { html: '<p class="ask-none">' + esc((spec.players || []).join(", ")) + ": no " + esc(lc(inf.label)) + " to show for that.</p>" };
     var place = function (r) { return R.ranks[r.player] ? ordinal(R.ranks[r.player]) + " of " + R.pool.length : null; };
     if (list.length === 1) {
       var r = list[0], page = (await pages())[fold(r.player)], what = esc(lc(inf.label)), v = esc(fmt(r.v[st], inf));
       var cur = !spec.season || spec.season === man.season;
-      return { verdict: place(r) ? "<b>" + esc(r.player) + "</b> ranks " + place(r) + " in " + what + ", at " + v + "." : "<b>" + esc(r.player) + "</b>: " + v + " in " + what + ", but " + esc(whyNot(man, R.sm, r)) + ".",
+      var line = place(r) ? "<b>" + esc(r.player) + "</b> ranks " + place(r) + " in " + what + ", at " + v + "." : "<b>" + esc(r.player) + "</b>: " + v + " in " + what + ", but " + esc(whyNot(man, R.sm, r)) + ".";
+      // "is Wembanyama a good scorer?": yes / somewhat / no before the number (Muse, Dec 24), and for scoring, how efficiently
+      if (place(r) && /^\s*(is|are|was|has|does|can)\b/i.test(q)) {
+        var k0 = R.ranks[r.player], f0 = k0 / R.pool.length;
+        line = (k0 <= 5 ? "Yes, one of the best in the league at it. " : k0 <= 15 ? "Yes, among the best. " : k0 <= 40 || f0 <= 0.15 ? "Yes, a good one. " : f0 <= 0.4 ? "Somewhat: above average, not a standout. " : f0 <= 0.6 ? "About average. " : "Not really, by this number. ") + line;
+        if (st === "PTS" && /scor|bucket/i.test(q)) { try {
+          var T = await ranking(man, { chart: "player_bar", stat: "TS_PCT", players: [r.player], teams: [], filters: [], positions: [], leave_out: [] }), tr = T.ranks && T.ranks[r.player];
+          if (tr) line += " Efficiency: " + ordinal(tr) + " of " + T.pool.length + " in true shooting" + (tr <= 25 ? ", so the points come cheap." : tr / T.pool.length > 0.6 ? ", so he needs a lot of shots to get there." : ".");
+        } catch (e) {} }
+      }
+      return { verdict: line,
         html: minNote(man, R.sm), source: page ? page + (inf.tab && cur && spec.season_type !== "Playoffs" ? "#all-stats" : "") : "players.html",
         follow: [F("Who leads the league?", Object.assign({}, spec, { players: [], explanation: "", title: "" })), F(last(r.player) + "'s card", card(r.player))] };
     }
@@ -474,7 +484,7 @@
   // his game (defense, offense) is answered on that side (an Ask visitor, Dec 24: "Is Anthony Davis still a good defender"
   // got his overall rank and had to ask again)
   async function talk(man, one, all, q) {
-    var n = all.length, nm = "<b>" + esc(one.Player) + "</b>", rk = function (k) { return all.filter(function (r) { return r[k] > one[k]; }).length + 1; };
+    var n = all.length, nm = "<b>" + esc(one.Shown || one.Player) + "</b>", rk = function (k) { return all.filter(function (r) { return r[k] > one[k]; }).length + 1; };
     var band = function (r) { return r <= 10 ? 0 : r <= 30 ? 1 : r <= 75 ? 2 : r <= 150 ? 3 : 4; };
     var d = /defen[cs]|defender|\bd\b|rim protect|block|stopper|lockdown/i.test(q), o = !d && /offen[cs]|scor|shoot|bucket|playmak|passer|creator/i.test(q);
     if (d || o) {
@@ -483,7 +493,8 @@
       var out = say + ". " + nm + " is " + ordinal(r) + " of " + n + " on " + side + " (" + (one[k] >= 0 ? "+" : "") + one[k].toFixed(1) + " points per 100 possessions).";
       if (d) { try {
         var R = await ranking(man, { chart: "player_bar", stat: "DEF_RIM_FG_PCT", players: [one.Player], teams: [], filters: [], positions: [], leave_out: [] }), rr = R.ranks && R.ranks[one.Player];
-        if (rr) out += rr <= 20 && b >= 2 ? " Where he still helps: protecting the rim, " + ordinal(rr) + " of " + R.pool.length + "." : rr <= 20 ? " He’s " + ordinal(rr) + " of " + R.pool.length + " at protecting the rim, too." : "";
+        if (rr && rr <= 10 && b >= 3) out = "Somewhat. He’s one of the best rim protectors (" + ordinal(rr) + " of " + R.pool.length + "), but only " + (b === 3 ? "above average" : b === 4 ? "about average" : "below average") + " on defense overall. " + nm + " is " + ordinal(r) + " of " + n + " on defense (" + (one[k] >= 0 ? "+" : "") + one[k].toFixed(1) + " points per 100 possessions).";
+        else if (rr) out += rr <= 20 && b >= 2 ? " Where he still helps: protecting the rim, " + ordinal(rr) + " of " + R.pool.length + "." : rr <= 20 ? " He’s " + ordinal(rr) + " of " + R.pool.length + " at protecting the rim, too." : "";
       } catch (e) {} }
       var other = d ? rk("O_RATING") : rk("D_RATING");
       if (band(other) < Math.min(b, 4)) out += " His " + (d ? "offense" : "defense") + " carries more of his value (" + ordinal(other) + ").";
@@ -523,6 +534,7 @@
     }
     if ((spec.players || []).length && list.length === 1) {
       var one = list[0], nm = last(one.Player), page = (await pages())[fold(one.Player)];
+      var typed = spec.players[0]; one = Object.assign({}, one, { Shown: fold(typed) === fold(one.Player) && typed !== one.Player ? typed : one.Player });
       return { verdict: await talk(man, one, all, (extra || {}).question || ""),
         html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + (await playerCard(man, one, all.length)) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model.</p>',
         source: page || "players.html", follow: [F(nm + "'s contract", { fact: "contracts", players: [one.Player] }), F(nm + " points by season", { chart: "player_trend_seasons", stat: "PTS", players: [one.Player] }),
@@ -622,9 +634,9 @@
         var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1, gap = money(Math.abs(o.VALUE_M)), tail = " He’s paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ".";
         if (Math.abs(o.VALUE_M) < 3) verdict = "It’s a fair deal. By our numbers <b>" + esc(o.Player) + "</b> is worth about what he’s owed (" + (o.VALUE_M >= 0 ? "+" : "−") + gap + ")." + tail;
         else if (o.VALUE_M < 0) verdict = (low === 1 ? "Yes, the worst in the league by our numbers. " : low <= 10 ? "Yes, one of the 10 worst. " : low <= 40 ? "Yes, it’s a bad one. " : "He’s overpaid, but it’s not one of the worst. ")
-          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " less than he’s owed, " + (low === 1 ? "last of " + n : ordinal(low) + "-worst of " + n) + "." + tail + (low > 1 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
+          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " less than he’s owed, " + (low === 1 ? "last of " + n : low <= 40 ? ordinal(low) + "-worst of " + n : "worse value than " + Math.round(100 * (n - low) / n) + "% of the league’s contracts") + "." + tail + (low > 1 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
         else verdict = (r1 === 1 ? "It’s the best contract in the league by our numbers. " : r1 <= 10 ? "It’s one of the 10 best. " : r1 <= 40 ? "It’s a great deal. " : "It’s a good deal. ")
-          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " more than he’s owed, " + ordinal(r1) + "-best of " + n + "." + tail;
+          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " more than he’s owed" + (r1 <= 40 ? ", " + ordinal(r1) + "-best of " + n : ", better value than " + Math.round(100 * (n - r1) / n) + "% of the league’s contracts") + "." + tail;
       }
     }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
@@ -804,7 +816,7 @@
       '<div class="ask-sub">From the season simulations behind the standings page: every remaining game played out, with each team\u2019s strength allowed to drift. A simulation of what tends to happen, not a prediction.</div></div>';
     return { verdict: verdict, html: html };
   }
-  FACT.standings = async function (man, spec) {
+  FACT.standings = async function (man, spec, extra) {
     var all = await get("f/standings.json"), list = byTeam(all, spec, "TEAM").slice();
     if (list.length === 1 && spec.stat && GOALS[spec.stat]) {         // "what would it take for the Grizzlies to finish top 4"
       var tp = await teamPath(list[0].TEAM, spec.stat, list[0]);
@@ -820,7 +832,8 @@
     var fav = list.slice().sort(function (a, b) { return b.TITLE - a.TITLE; })[0];
     var t1 = list[0], trank = all.filter(function (r) { return r.TITLE > (t1 || {}).TITLE; }).length + 1;
     // "are the Lakers contenders?": say yes, fringe or no before the numbers (Muse, Dec 24)
-    var call = !t1 ? "" : t1.TITLE >= 0.15 ? "Yes, a real contender" : t1.TITLE >= 0.06 ? "On the fringe of contention" : t1.PLAYOFFS >= 0.6 ? "A playoff team, but not a contender by our numbers" : t1.PLAYOFFS >= 0.25 ? "In the playoff fight, not a contender" : "No, not this season";
+    var q0 = (extra || {}).question || "", po = /playoff|postseason|play-in|make it|get in/i.test(q0) && !/contend|title|championship|ring/i.test(q0);
+    var call = !t1 ? "" : po ? (t1.PLAYOFFS >= 0.85 ? "Yes, very likely" : t1.PLAYOFFS >= 0.6 ? "Probably" : t1.PLAYOFFS >= 0.4 ? "It’s about a coin flip" : t1.PLAYOFFS >= 0.15 ? "Probably not, as things stand" : "Very unlikely") : t1.TITLE >= 0.15 ? "Yes, a real contender" : t1.TITLE >= 0.06 ? "On the fringe of contention" : t1.PLAYOFFS >= 0.6 ? "A playoff team, but not a contender by our numbers" : t1.PLAYOFFS >= 0.25 ? "In the playoff fight, not a contender" : "No, not this season";
     var verdict = list.length === 1 ? call + ". The <b>" + esc(TEAMS[t1.TEAM]) + "</b> are " + esc(t1.W + "–" + t1.L) + (t1.TITLE < 0.005 ? " with almost no title chance, projected " : " with " + pct(t1.TITLE) + " to win the title (" + (trank === 1 ? "the best in the league" : ordinal(trank) + " best") + "), projected ") + Math.round(t1.PROJ_W) + " wins and " + pct(t1.PLAYOFFS) + " to make the playoffs."
       : list.length ? "The <b>" + esc(TEAMS[list[0].TEAM]) + "</b> are projected for the most wins (" + Math.round(list[0].PROJ_W) + ")" +
         (fav.TEAM === list[0].TEAM ? " and are the title favorite at " + pct(fav.TITLE) + "." : "; the title favorite is the <b>" + esc(TEAMS[fav.TEAM]) + "</b> at " + pct(fav.TITLE) + ".") : "";
@@ -1097,7 +1110,7 @@
     var man = await get("manifest.json"), out;
     if (spec.chart === "none" || spec.chart === "clarify") out = { html: "" };
     else if (spec.chart === "fact") out = await (FACT[spec.fact] || function () { return { html: '<p class="ask-none">That isn’t something Ask can look up yet.</p>' }; })(man, spec, extra);
-    else out = await (DRAW[spec.chart] || function () { return { html: '<p class="ask-none">That chart isn’t ready yet.</p>' }; })(man, spec);
+    else out = await (DRAW[spec.chart] || function () { return { html: '<p class="ask-none">That chart isn’t ready yet.</p>' }; })(man, spec, extra);
     var through = out.asof || (extra && extra.through) || man.through;
     var src = out.source ? ' · <a class="ask-src" href="/' + esc(out.source) + '">See it on the site</a>' : "";
     // past voting isn't our number or tied to a game date: name where it comes from instead
