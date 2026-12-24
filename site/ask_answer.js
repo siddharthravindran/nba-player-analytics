@@ -528,12 +528,12 @@
     var and = function (a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; };
     if (tone === 2 && !W.length) {      // the numbers you can see are kinder than the rating (Luka's defense): say so, don't paper over it
       var kind = ev.filter(function (x) { return x.p <= 0.35; }).sort(function (a, b) { return a.p - b.p; }).slice(0, 3).map(function (x) { return whyBit(x, false); });
-      if (kind.length >= 2) return "Why it’s not a clear no: he’s " + and(kind) + ". Our rating is harsher on him than these numbers, so call this one close.";
+      if (kind.length >= 2) return "It’s not a clear no, though: he’s " + and(kind) + ". Our rating is harsher on him than these numbers, so call this one close.";
     }
-    if (tone === 2) return W.length ? "Why: he’s " + and(W) + "." + (S.length ? " Where he does help: " + S[0] + "." : "") : (function () { var mid = ev.filter(function (x) { return x.it.w && x.it.c !== "TOV"; }).sort(function (a, b) { return b.p - a.p; }).slice(0, 2).map(function (x) { return whyBit(x, true); });
-      return (S.length ? "Why: he does help in one way, " + S[0] + ". " : "Why: ") + (mid.length ? (S.length ? "The rest is middling: " : "nothing he does stands out: ") + and(mid) + "." : ""); })();
-    if (!S.length) return W.length ? "Why: no number here stands out as a strength, and he’s " + W[0] + "." : "Why: no one number stands out, good or bad; he’s solid across the board.";
-    return "Why: he’s " + and(S) + "." + (W.length ? " Working against him: " + W[0] + "." : "");
+    if (tone === 2) return W.length ? "He’s " + and(W) + "." + (S.length ? " Where he does help: " + S[0] + "." : "") : (function () { var mid = ev.filter(function (x) { return x.it.w && x.it.c !== "TOV"; }).sort(function (a, b) { return b.p - a.p; }).slice(0, 2).map(function (x) { return whyBit(x, true); });
+      return (S.length ? "He does help in one way: " + S[0] + ". " : "") + (mid.length ? (S.length ? "The rest is middling: " : "Nothing he does stands out: ") + and(mid) + "." : ""); })();
+    if (!S.length) return W.length ? "No number here stands out as a strength, and he’s " + W[0] + "." : "No one number stands out, good or bad; he’s solid across the board.";
+    return "He’s " + and(S) + "." + (W.length ? " Working against him: " + W[0] + "." : "");
   }
   var SKILL_SAY = { SKILL_FINISHING: "finishing at the rim", SKILL_TRANSITION: "scoring in transition", SKILL_GRAVITY: "gravity (pulling defenders toward him)",
     SKILL_DRIVES: "scoring on drives", SKILL_ISOLATION: "isolation scoring", SKILL_PICK_AND_ROLL: "scoring as the pick-and-roll ball handler",
@@ -560,6 +560,7 @@
       var other = d ? rk("O_RATING") : rk("D_RATING");
       if (band(other) < Math.min(b, 4)) out += " His " + (d ? "offense" : "defense") + " carries more of his value (" + ordinal(other) + ").";
       var ev = await evidence(man, one.Player, d ? WHY_D : WHY_O);
+      if (/rim protect/.test(out)) ev = ev.filter(function (x) { return x.it.c !== "SKILL_RIM_PROTECTION"; });     // one rim number per answer, not two that disagree
       if (o) ev = ev.concat(await bestOffSkill(man, one.Player));
       return { verdict: out, why: whyLine(ev, b <= 2 ? 0 : b <= 3 ? 1 : 2) };
     }
@@ -709,7 +710,7 @@
     if (list.length === 1 && !list[0].NOT_VALUED) { try {
       var o2 = list[0], P = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(o2.Player); })[0];
       var st = (await get("f/standings.json")).filter(function (x) { return x.TEAM === o2.TEAM; })[0], tg = st ? st.W + st.L : null;
-      why = "Why: he’s owed " + money(o2.OWED_M) + " over " + (o2.YEARS === 1 ? "this season" : o2.YEARS + " seasons") + ", and we expect his play to be worth " + money(o2.WORTH_M) + " over that time.";
+      why = "He’s owed " + money(o2.OWED_M) + " over " + (o2.YEARS === 1 ? "this season" : o2.YEARS + " seasons") + ", and we expect his play to be worth " + money(o2.WORTH_M) + " over that time.";
       var AP = await get("f/players.json"), ork = function (k) { return 1 + AP.filter(function (x) { return x[k] > P[k]; }).length; };
       if (!P) why += " He hasn’t played enough this season to be in our player ratings, so the projection leans on past seasons.";
       if (P) {
@@ -924,7 +925,7 @@
     if (list.length === 1) { try {
       var TR = await teamRows(man, ["NET_RATING", "OFF_RATING", "DEF_RATING"]), me = TR.filter(function (x) { return x.team === t1.TEAM; })[0];
       var trk = function (c, low) { return 1 + TR.filter(function (x) { return low ? x.v[c] < me.v[c] : x.v[c] > me.v[c]; }).length; };
-      if (me) why = "Why: they’re " + ordinal(trk("NET_RATING")) + " of 30 in net rating (" + (me.v.NET_RATING >= 0 ? "+" : "−") + Math.abs(me.v.NET_RATING).toFixed(1) + " points per 100 possessions): " + ordinal(trk("OFF_RATING")) + " on offense, " + ordinal(trk("DEF_RATING", true)) + " on defense.";
+      if (me) why = "They’re " + ordinal(trk("NET_RATING")) + " of 30 in net rating (" + (me.v.NET_RATING >= 0 ? "+" : "−") + Math.abs(me.v.NET_RATING).toFixed(1) + " points per 100 possessions): " + ordinal(trk("OFF_RATING")) + " on offense, " + ordinal(trk("DEF_RATING", true)) + " on defense.";
       var PL = (await get("f/players.json")).filter(function (x) { return x.TEAM === t1.TEAM; }).sort(function (a, b) { return a.RANK - b.RANK; });
       if (PL.length) why += " Their best player by our numbers is " + esc(PL[0].Player) + " (" + ordinal(+PL[0].RANK) + " in the league)" + (PL[1] && PL[1].RANK <= 60 ? ", then " + esc(PL[1].Player) + " (" + ordinal(+PL[1].RANK) + ")" : "") + ".";
       var conf = all.filter(function (x) { return x.CONF === t1.CONF; }).sort(function (a, b) { return b.PROJ_W - a.PROJ_W; }), cr = conf.indexOf(t1) + 1;
@@ -1221,7 +1222,7 @@
     var left = spec.chart !== "none" && spec.chart !== "clarify" && (spec.leave_out || []).length ? '<p class="ask-sub">Leaving out ' + esc(spec.leave_out.map(function (x) { return TEAMS[x] ? "the " + TEAMS[x] : x; }).join(", ")) + ".</p>" : "";
     // a stand-in: the limitation comes first and can't be missed, then the answer
     var lead = spec.substitute && spec.explanation ? '<p class="ask-standin"><b>Not exactly what you asked.</b> ' + esc(spec.explanation) + "</p>" : "";
-    return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + "</p>" : "") + (out.why ? '<p class="ask-why">' + out.why + "</p>" : "") + (!lead && spec.explanation && !out.own ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + left + out.html + foot,
+    return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + (out.why ? ' <span class="ask-why">' + out.why + "</span>" : "") + "</p>" : "") + (!lead && spec.explanation && !out.own ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + left + out.html + foot,
       follow: (out.follow || []).map(function (x) { return typeof x === "string" ? F(x, null) : x; }), options: opts };
   }
 
@@ -1242,7 +1243,7 @@
     + ".ask-standin{margin:0 0 10px!important;padding:8px 10px;border-left:3px solid #F6AD55;background:rgba(246,173,85,.08);border-radius:4px;color:#EEF0F3;font-size:13.5px}.ask-standin b{color:#F6AD55}"
     + ".ab-x{display:none!important}.all>.ab-x,.all .ab-x{display:grid!important}.all tr.ab-x{display:table-row!important}"
     + ".ask-all{margin-top:6px;background:none;border:1px solid #2A2E37;color:#A3A8B2;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer}"
-    + ".ask-verdict{margin:0 0 8px!important;font-size:15px;color:#EEF0F3;line-height:1.4}.ask-verdict b{color:#fff}.ask-why{margin:0 0 10px!important;font-size:13.5px;color:#C4C8D0;line-height:1.5}"
+    + ".ask-verdict{margin:0 0 8px!important;font-size:15px;color:#EEF0F3;line-height:1.4}.ask-verdict b{color:#fff}.ask-why{color:#C4C8D0}"
     + ".as{width:100%;height:auto;display:block}.as text{font:10.5px Inter,system-ui,sans-serif;fill:#8B91A0}.as .g{stroke:#262A33}.as .al{fill:#A3A8B2}"
     + ".as .d{fill:#6EA8FF;opacity:.45}.as .d.hl{opacity:1;fill:#A78BFA;stroke:#12141A;stroke-width:1.5}.as .lb{fill:#EEF0F3;font-size:11px}"
     + ".as-y{font-size:11px;color:#A3A8B2;margin:2px 0 2px}.as-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#EEF0F3;margin-top:6px}"
