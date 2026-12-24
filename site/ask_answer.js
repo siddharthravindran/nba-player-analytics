@@ -470,7 +470,30 @@
       ["Injury", inj && inj.games_out ? (function (t) { return esc(t.charAt(0).toUpperCase() + t.slice(1)); })((inj.injury || "out").toLowerCase()) + ", expected to miss " + esc(inj.games_out) + " more game" + (+inj.games_out === 1 ? "" : "s") : null]]);
     return html + "</div>";
   }
-  FACT.players = async function (man, spec) {
+  // a single player, said the way a fan would: a plain verdict first, then the numbers; a question about one side of
+  // his game (defense, offense) is answered on that side (an Ask visitor, Dec 24: "Is Anthony Davis still a good defender"
+  // got his overall rank and had to ask again)
+  async function talk(man, one, all, q) {
+    var n = all.length, nm = "<b>" + esc(one.Player) + "</b>", rk = function (k) { return all.filter(function (r) { return r[k] > one[k]; }).length + 1; };
+    var band = function (r) { return r <= 10 ? 0 : r <= 30 ? 1 : r <= 75 ? 2 : r <= 150 ? 3 : 4; };
+    var d = /defen[cs]|defender|\bd\b|rim protect|block|stopper|lockdown/i.test(q), o = !d && /offen[cs]|scor|shoot|bucket|playmak|passer|creator/i.test(q);
+    if (d || o) {
+      var k = d ? "D_RATING" : "O_RATING", r = rk(k), side = d ? "defense" : "offense", b = r <= 10 ? 0 : r <= 30 ? 1 : r <= 75 ? 2 : r <= 125 ? 3 : r <= 210 ? 4 : 5;
+      var say = ["Yes, one of the best in the league on " + side, "Yes, a really good " + (d ? "defender" : "offensive player"), "Yes, a good one", "Somewhat. He’s above average on " + side + ", not a standout", "About average on " + side, "Not really, by our numbers"][b];
+      var out = say + ". " + nm + " is " + ordinal(r) + " of " + n + " on " + side + " (" + (one[k] >= 0 ? "+" : "") + one[k].toFixed(1) + " points per 100 possessions).";
+      if (d) { try {
+        var R = await ranking(man, { chart: "player_bar", stat: "DEF_RIM_FG_PCT", players: [one.Player], teams: [], filters: [], positions: [], leave_out: [] }), rr = R.ranks && R.ranks[one.Player];
+        if (rr) out += rr <= 20 && b >= 2 ? " Where he still helps: protecting the rim, " + ordinal(rr) + " of " + R.pool.length + "." : rr <= 20 ? " He’s " + ordinal(rr) + " of " + R.pool.length + " at protecting the rim, too." : "";
+      } catch (e) {} }
+      var other = d ? rk("O_RATING") : rk("D_RATING");
+      if (band(other) < Math.min(b, 4)) out += " His " + (d ? "offense" : "defense") + " carries more of his value (" + ordinal(other) + ").";
+      return out;
+    }
+    var R0 = +one.RANK, tone = ["is one of the best players in the league this season", "is having an All-Star-level season", "is having a strong season", "is a solid rotation player this season", "is below average so far this season"][band(R0)];
+    return nm + " " + tone + ": " + ordinal(R0) + " of " + n + " on our player ratings, " + (+one.WINS).toFixed(1) + " wins added in " + one.GP + " games.";
+  }
+
+  FACT.players = async function (man, spec, extra) {
     var all = await get("f/players.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
     if ((spec.players || []).length === 1 && !list.length) {      // on a roster but not in the rankings: say so, and show what we have
       var bio = await get("f/bio.json"), want = fold(spec.players[0]), b = bio.filter(function (x) { return fold(x.player) === want || fold(last(x.player)) === want; })[0];
@@ -500,7 +523,7 @@
     }
     if ((spec.players || []).length && list.length === 1) {
       var one = list[0], nm = last(one.Player), page = (await pages())[fold(one.Player)];
-      return { verdict: "<b>" + esc(one.Player) + "</b> ranks " + ordinal(+one.RANK) + " of " + all.length + " on our player ratings.",
+      return { verdict: await talk(man, one, all, (extra || {}).question || ""),
         html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + (await playerCard(man, one, all.length)) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model.</p>',
         source: page || "players.html", follow: [F(nm + "'s contract", { fact: "contracts", players: [one.Player] }), F(nm + " points by season", { chart: "player_trend_seasons", stat: "PTS", players: [one.Player] }),
           F(nm + "'s height and age", { fact: "bio", players: [one.Player] })] };
