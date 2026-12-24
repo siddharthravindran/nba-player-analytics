@@ -4194,10 +4194,16 @@ def contracts_page(d):
     try:
         dh = pd.read_parquet(ROOT / "cache" / "draft_history.parquet")
         first = int(SEASON[:4]) - 3
-        rook = set(dh[(dh["ROUND_NUMBER"] == 1) & (dh["SEASON"].astype(int) >= first)]["PLAYER_NAME"].map(A.norm_name))
+        recent = dh[dh["SEASON"].astype(int) >= first]
+        rook = set(recent[recent["ROUND_NUMBER"] == 1]["PLAYER_NAME"].map(A.norm_name))
+        rook2 = set(recent[recent["ROUND_NUMBER"] == 2]["PLAYER_NAME"].map(A.norm_name))
     except Exception:
-        rook = set()
-    t["ROOKIE"] = t["Player"].map(A.norm_name).isin(rook)
+        rook, rook2 = set(), set()
+    nn = t["Player"].map(A.norm_name)
+    # second-rounders still on a first, cheap deal count too (Cam Spencer, Ajay Mitchell); one paid $5M+ has signed a
+    # real second contract (Toumani Camara, $18M) and stays (user, Dec 24, 2026)
+    t["ROOKIE"] = nn.isin(rook) | (nn.isin(rook2) & (t["SALARY_NOW_M"] < 5))
+    n_r1 = int(nn.isin(rook).sum())
 
     def rk_attr(r, i=None):
         """data-rook on a rookie deal; data-x on a row shown only when rookie deals are hidden."""
@@ -4284,7 +4290,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
-<label class="sub" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook} first-round picks from the last four drafts, capped by rule)</span></label>
+<label class="sub" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal)</span></label>
 </header>
 <section class="grid2">
 <div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{card_tbl(best, "Best contracts")}</div>
