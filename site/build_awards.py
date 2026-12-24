@@ -2387,6 +2387,7 @@ def team_jump(current=None, label="Team page"):
 
 
 _ALL_TEAMS = []
+EAST_TEAMS = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
 
 def TEAM_NAMES_ALL():
@@ -5614,7 +5615,7 @@ def nav(here):
     pmenu = "".join(f'<a href="{h}" role="menuitem">{t}</a>' for h, t, _ in PLAYER_NAV)
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
-            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a>' + (('<span class="ddt" aria-label="Every team">' + "".join(f'<a href="{team_file(t)}" role="menuitem" title="{team_name(t)}">{t}</a>' for t in sorted(_ALL_TEAMS)) + '</span>') if _ALL_TEAMS else "") + '</span></span>'
+            f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a>' + (('<span class="ddt" aria-label="Every team">' + "".join('<span class="ddg"><b>' + side + '</b>' + "".join(f'<a href="{team_file(t)}" role="menuitem">{team_name(t)}</a>' for t in sorted((x for x in _ALL_TEAMS if (x in EAST_TEAMS) == (side == "East")), key=team_name)) + '</span>' for side in ("East", "West")) + '</span>') if _ALL_TEAMS else "") + '</span></span>'
             f'<span class="navdd">{link("players.html", players_lbl, "players")}<span class="ddm" role="menu" aria-label="Players pages">{pmenu}</span></span>{link("stats.html", "Stats", "stats")}{link("lineups.html", "Lineups", "lineups")}'
             f'{link("trade.html", "Trades", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
@@ -5630,7 +5631,7 @@ a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,1
 .navl{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center}
 .navdd{position:relative;display:inline-flex}.ddm{display:none;position:absolute;top:100%;left:-14px;padding-top:10px;z-index:40}
 .ddm::before{content:"";position:absolute;inset:10px 0 0;background:#15171C;border:1px solid #2A2E36;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:-1}
-.ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddt{display:grid;grid-template-columns:repeat(6,auto);gap:0;margin:4px 6px 8px;padding-top:6px;border-top:1px solid #2A2E36}.ddm .ddt a{padding:5px 8px;margin:0;font-size:12px;font-family:"JetBrains Mono",monospace}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
+.ddm a{display:block;padding:8px 14px;white-space:nowrap;color:#A3A8B2}.ddt{display:grid;grid-template-columns:repeat(2,auto);gap:0 8px;margin:4px 6px 8px;padding-top:6px;border-top:1px solid #2A2E36}.ddg{display:flex;flex-direction:column}.ddg b{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6B7180;padding:6px 8px 3px}.ddm .ddt a{padding:3px 8px;margin:0;font-size:13px}.ddm a:first-child{margin-top:6px}.ddm a:last-child{margin-bottom:6px}.ddm a:hover{color:#EEF0F3;background:#1E2128}
 .ddc{display:none;margin-left:4px;font-size:10px;color:#6B7180}
 @media (hover:hover){.navdd:hover .ddm,.navdd:focus-within .ddm{display:block}.ddc{display:inline}}
 .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}

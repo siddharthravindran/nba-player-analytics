@@ -142,7 +142,7 @@ def _contracts(d):
         c["OWED_M"] = c["OWED_FULL_M"].map(rnd)
         c["VALUE_M"] = c["WORTH_M"] - c["OWED_M"]
     keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_M", "OWED_M", "VALUE_M",
-                        "TRADE_VALUE_M", "CORE_WINS_3", "RATING_IN_3") if k in c.columns]
+                        "TRADE_VALUE_M", "CORE_WINS_3", "RATING_IN_3", "AVAILABILITY", "MPG") if k in c.columns]
     rows = [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
     try:                       # the Contracts page's own note (a league penalty, a voided year), word for word
         from cap_fixes import CONTRACT_NOTES
