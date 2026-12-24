@@ -31,7 +31,7 @@ OVERRIDES = {
     "Tyrese Haliburton": (17, "2026-12-18"),     # re-aggravated left hamstring strain (Shams, Dec 18): "several weeks"; same strain cost 5 weeks earlier; Dec 18: rehab with Dr. Heiderscheit, update in ~3 weeks: re-check ~Jan 8
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
     "Cade Cunningham": (20 ,"2026-11-23", "2026-12-10"), # right knee tendinopathy, 4-6 weeks; length not announced until about Dec 10
-    "Donte DiVincenzo": (10, "2026-12-21"),     # torn Achilles: practiced in full Dec 20, expected around New Year's (Shams); user: 10 games, conservative after an Achilles tear
+    "Donte DiVincenzo": (2, "2026-12-21"),      # torn Achilles: missed Dec 21 PHX and Dec 23 at MIL; season debut Fri Dec 25 vs OKC (Shams, Dec 24); user: 2 games (was 10)
     "Moses Moody": (40, "2026-10-20"), #torn patella tendon: 8-9 months
     "Myles Turner": (25, "2026-11-30"), # right MCL sprain: 6-8 weeks
     "Bradley Beal": (40, "2026-10-20"), # right knee inflammation: indefinitely
