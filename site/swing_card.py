@@ -68,7 +68,8 @@ def card(s, n_games):
         head=head, sub=sub, curve=[[t, flip(p)] for t, p, _, _ in s["curve"]], t0=s["t0"], t1=s["t1"],
         low=s["low_winner"], lowlab=pct(s["low_winner"]), w=s["winner"], l=s["loser"],
         stats=[("Before tip", f"{pct(pre_w)}"), ("Lowest", pct(s["low_winner"])), ("Final", f"{wpts}–{lpts}")],
-        swing=f"The swing: {run}, {s['start']} to {end}", swing2=f"{team} {pct(s['before'])} → {pct(s['after'])}",
+        swing=f"The swing: {run}, {s['start']} to {end}", swing2=(f"{team} {pct(s['before'])} → {pct(s['after'])}" if s["team"] == w      # always in the chart's terms: the winner's chance
+                else f"{nick[w]} {pct(1 - s['before'])} → {pct(1 - s['after'])}"),
         led=("Led by " + " · ".join(led)) if led else "", big=big, eyebrow=f"GAME OF THE NIGHT · {pd.Timestamp(s['date']):%b} {pd.Timestamp(s['date']).day}".upper(),
         right=f"{n_games} games that night")
     return data
@@ -119,8 +120,10 @@ const D = __DATA__;
   font(700, 22); x.fillStyle = INK; const lx = px(lowp[0]), ly = py(lowp[1]);
   x.textAlign = lx > W - 260 ? "right" : "left"; x.fillText("Lowest: " + D.lowlab, lx + (x.textAlign === "right" ? -16 : 16), ly + (ly > Y1 - 30 ? -16 : 30)); x.textAlign = "left";
   y = Y1 + 86;
-  font(700, 27); x.fillStyle = INK; x.fillText(D.swing, M, y);
-  font(700, 27, true); x.fillStyle = A; x.textAlign = "right"; x.fillText(D.swing2, W - M, y); x.textAlign = "left";
+  font(700, 27); x.fillStyle = INK; x.fillText(D.swing, M, y); const sw1 = x.measureText(D.swing).width;
+  font(700, 27, true); x.fillStyle = A;
+  if (M + sw1 + 40 + x.measureText(D.swing2).width > W - M) { y += 40; x.fillText(D.swing2, M, y); }   // too long to share a line
+  else { x.textAlign = "right"; x.fillText(D.swing2, W - M, y); x.textAlign = "left"; }
   if (D.led) { y += 40; font(500, 21); x.fillStyle = MUTED; x.fillText(D.led, M, y); }
   if (D.big) { y += 36; font(500, 21); x.fillStyle = MUTED; x.fillText(D.big, M, y); }
   y = H - 24 - 52; x.fillStyle = LINE; x.fillRect(M, y - 34, W - 2 * M, 1);

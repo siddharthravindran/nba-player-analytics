@@ -308,8 +308,10 @@ def swing(model, gid, season=None, max_sec=SWING_MAX_SEC):
         leaders = leaders[:2]
     keep = pd.DataFrame({"t": t, "wp": wp, "h": st["scoreHome"].astype(int), "a": st["scoreAway"].astype(int),
                          "p": st["P"]}).drop_duplicates("t", keep="last")
-    if len(keep) > 260:                                        # enough points for a small chart
-        keep = keep.iloc[np.unique(np.linspace(0, len(keep) - 1, 260).astype(int))]
+    if len(keep) > 260:                                        # enough points for a small chart, always with the
+        ww = keep["wp"].to_numpy() if home_won else 1 - keep["wp"].to_numpy()   # winner's low point (Dec 24, 2026: the
+        idx = np.linspace(0, len(keep) - 1, 260).astype(int)    # Celtics' 3% vs POR fell between samples, drawn at 11%)
+        keep = keep.iloc[np.unique(np.append(idx, int(np.argmin(ww))))]
     return dict(runs=runs, shape=shape, plays=plays, leaders=leaders, game=gid, date=g.DATE, label=g.LABEL if isinstance(g.LABEL, str) else None, city=g.CITY if neutral else None, home=g.HOME, away=g.AWAY, home_pts=int(g.HOME_PTS), away_pts=int(g.AWAY_PTS),
                 ot=ot, winner=g.HOME if home_won else g.AWAY, loser=g.AWAY if home_won else g.HOME,
                 pre_home=float(wp[0]), pre_winner=float(win_wp[0]), low_winner=float(win_wp.min()),
