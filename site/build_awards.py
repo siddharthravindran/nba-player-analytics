@@ -4187,11 +4187,41 @@ def contracts_page(d):
                 f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if v >= 0 else "#F6AD55"}" '
                 f'title="{e(value_tip(w, o, yrs, r["RESIGN_M"]))}">{money(v, sign=True)}</span></div>')
 
+    # rookie-scale deals (first-round picks of the last four drafts): capped by rule, so they crowd the best list.
+    # "Hide rookie deals" takes them out; the best/worst cards carry enough extra rows to still show 15 (Dec 24, 2026)
+    try:
+        dh = pd.read_parquet(ROOT / "cache" / "draft_history.parquet")
+        first = int(SEASON[:4]) - 3
+        rook = set(dh[(dh["ROUND_NUMBER"] == 1) & (dh["SEASON"].astype(int) >= first)]["PLAYER_NAME"].map(A.norm_name))
+    except Exception:
+        rook = set()
+    t["ROOKIE"] = t["Player"].map(A.norm_name).isin(rook)
+
+    def rk_attr(r, i=None):
+        """data-rook on a rookie deal; data-x on a row shown only when rookie deals are hidden."""
+        return (' data-rook="1"' if r["ROOKIE"] else "") + (' data-x="1"' if i is not None and i >= 15 else "")
+
+    def card_rows(order):
+        """The first 15, plus the non-rookie rows after them needed to make 15 without rookies."""
+        keep, vet = [], 0
+        for i, (_, r) in enumerate(order.iterrows()):
+            if i >= 15 and vet >= 15:
+                break
+            if i < 15 or not r["ROOKIE"]:
+                keep.append((i, r))
+            vet += not r["ROOKIE"]
+        return keep
+
     def tbl(rows, label, extra=lambda r: "", cls="tct"):
         return (f'<div role="table" class="tbl {cls}" aria-label="{e(label)}">{head}'
                 + "".join(row(r, extra(r)) for _, r in rows.iterrows()) + "</div>")
 
-    best, worst = t.head(15), t.tail(15).iloc[::-1]
+    def card_tbl(order, label):
+        return (f'<div role="table" class="tbl tct tcard" aria-label="{e(label)}">{head}'
+                + "".join(row(r, rk_attr(r, i)) for i, r in card_rows(order)) + "</div>")
+
+    best, worst = t, t.iloc[::-1]
+    n_rook = int(t["ROOKIE"].sum())
     top, bot = t.iloc[0], t.iloc[-1]
     # contracts the model can't value yet (rookies and deep bench without enough minutes for a rating: Markovic, Bronny
     # James). Listed under the table so "every contract" holds, and shown by the team filter too (Muse, Dec 19)
@@ -4237,6 +4267,9 @@ def contracts_page(d):
 <style>{CSS}
 select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px}}
 .hide{{display:none !important}}
+[data-x]{{display:none !important}}
+.norook [data-x]{{display:grid !important}}
+.norook [data-rook]{{display:none !important}}
 .tcard .trow{{grid-template-columns:30px minmax(0,1fr) 70px 70px 74px !important}}
 .tcard .trow>:nth-child(3),.tcard .trow>:nth-child(4),.tcard .trow>:nth-child(5),.tcard .trow>:nth-child(6){{display:none}}
 @media (max-width:600px){{.tcard .trow{{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}}}}</style>
@@ -4249,10 +4282,11 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <h1>{e(h)}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
+<label class="sub" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook} first-round picks from the last four drafts, capped by rule)</span></label>
 </header>
 <section class="grid2">
-<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{tbl(best, "Best contracts", cls="tct tcard")}</div>
-<div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it")}{tbl(worst, "Worst contracts", cls="tct tcard")}</div>
+<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{card_tbl(best, "Best contracts")}</div>
+<div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it")}{card_tbl(worst, "Worst contracts")}</div>
 </section>
 <section class="card" id="every" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
@@ -4260,7 +4294,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <label class="sub" style="display: flex; gap: 8px; align-items: center">Team <select id="team"><option value="">All teams</option>{opts}</select></label>
 </div>
 <p class="foot" id="teamsum"></p>
-{tbl(t, "Every contract", lambda r: f' data-team="{r["TEAM"]}"')}
+{tbl(t, "Every contract", lambda r: f' data-team="{r["TEAM"]}"' + rk_attr(r))}
 {unval}
 </section>
 <section class="side" style="max-width: 760px">
@@ -4286,6 +4320,13 @@ Salaries and contract years from public contract data; ratings from this site's 
 const TOT = {{{",".join(f'"{k}":{v:.0f}' for k, v in team_tot.items())}}};
 const RK = {{{",".join(f'"{k}":"{ordinal(i + 1)[0]}"' for i, k in enumerate(team_tot.index))}}};
 const NAMES = {{{",".join(f'"{x}":"{team_name(x)}"' for x in teams)}}};
+const NR = document.getElementById("norook");
+NR.addEventListener("change", () => {{
+  document.body.classList.toggle("norook", NR.checked);
+  document.querySelectorAll(".tcard").forEach(tb => {{ let k = 0;
+    tb.querySelectorAll(".trow.body").forEach(r => {{ const c = r.firstElementChild; if (!c.dataset.n) c.dataset.n = c.textContent;
+      if (getComputedStyle(r).display !== "none") k++; c.textContent = NR.checked ? k : c.dataset.n; }}); }});
+}});
 document.getElementById("team").addEventListener("change", ev => {{
   const v = ev.target.value, rows = document.querySelectorAll('[data-team]');
   rows.forEach(r => r.classList.toggle("hide", v && r.dataset.team !== v));
