@@ -698,30 +698,31 @@
       // the answer first, then the numbers (Muse, Dec 24: "Is Zion a bad contract?" opened with his salary)
       if (o.NOT_VALUED) verdict = "Too early to say. <b>" + esc(o.Player) + "</b> is paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ", but hasn’t played enough minutes this season for us to value the deal.";
       else {
-        var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1, gap = money(Math.abs(o.VALUE_M)), tail = " He’s paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ".";
-        if (Math.abs(o.VALUE_M) < 3) verdict = "It’s a fair deal. By our numbers <b>" + esc(o.Player) + "</b> is worth about what he’s owed (" + (o.VALUE_M >= 0 ? "+" : "−") + gap + ")." + tail;
+        var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1, gap = money(Math.abs(o.VALUE_M));
+        // owed, worth and the gap in one sentence (Dec 24: the answer said the same money twice)
+        var core = "<b>" + esc(o.Player) + "</b> is owed " + money(o.OWED_M) + " over " + (o.YEARS === 1 ? "this season" : o.YEARS + " seasons, through " + esc(o.THROUGH)) + ", and we expect his play to be worth " + money(o.WORTH_M);
+        if (Math.abs(o.VALUE_M) < 3) verdict = "It’s a fair deal. " + core + ", about even.";
         else if (o.VALUE_M < 0) verdict = (low === 1 ? "Yes, the worst in the league by our numbers. " : low <= 10 ? "Yes, one of the 10 worst. " : low <= 40 ? "Yes, it’s a bad one. " : "He’s overpaid, but it’s not one of the worst. ")
-          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " less than he’s owed, " + (low === 1 ? "last of " + n : low <= 40 ? ordinal(low) + "-worst of " + n : "worse value than " + Math.round(100 * (n - low) / n) + "% of the league’s contracts") + "." + tail + (low > 1 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
+          + core + ": " + gap + " less" + (low === 1 ? ", last of " + n : low <= 40 ? ", " + ordinal(low) + "-worst of " + n : ", worse value than " + Math.round(100 * (n - low) / n) + "% of the league’s contracts") + "." + (low > 1 && low <= 40 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
         else verdict = (r1 === 1 ? "It’s the best contract in the league by our numbers. " : r1 <= 10 ? "It’s one of the 10 best. " : r1 <= 40 ? "It’s a great deal. " : "It’s a good deal. ")
-          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " more than he’s owed" + (r1 <= 40 ? ", " + ordinal(r1) + "-best of " + n : ", better value than " + Math.round(100 * (n - r1) / n) + "% of the league’s contracts") + "." + tail;
+          + core + ": " + gap + " more" + (r1 <= 40 ? ", " + ordinal(r1) + "-best of " + n : ", better value than " + Math.round(100 * (n - r1) / n) + "% of the league’s contracts") + ".";
       }
     }
     var why = "";
     if (list.length === 1 && !list[0].NOT_VALUED) { try {
       var o2 = list[0], P = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(o2.Player); })[0];
       var st = (await get("f/standings.json")).filter(function (x) { return x.TEAM === o2.TEAM; })[0], tg = st ? st.W + st.L : null;
-      why = "He’s owed " + money(o2.OWED_M) + " over " + (o2.YEARS === 1 ? "this season" : o2.YEARS + " seasons") + ", and we expect his play to be worth " + money(o2.WORTH_M) + " over that time.";
+      why = "";
       var AP = await get("f/players.json"), ork = function (k) { return 1 + AP.filter(function (x) { return x[k] > P[k]; }).length; };
-      if (!P) why += " He hasn’t played enough this season to be in our player ratings, so the projection leans on past seasons.";
+      if (!P) why += "He hasn’t played enough this season to be in our player ratings, so the projection leans on past seasons.";
       if (P) {
-        why += " This season he’s " + ordinal(+P.RANK) + " of " + AP.length + " on our player ratings (" + ordinal(ork("O_RATING")) + " on offense, " + ordinal(ork("D_RATING")) + " on defense)";
+        why += "This season he’s " + ordinal(+P.RANK) + " of " + AP.length + " on our player ratings (" + ordinal(ork("O_RATING")) + " on offense, " + ordinal(ork("D_RATING")) + " on defense)";
         why += tg && P.GP < 0.75 * tg ? ", and he’s played only " + P.GP + " of the " + esc(TEAMS[o2.TEAM] || o2.TEAM) + "’ " + tg + " games." : ".";
         var dr = o2.RATING_IN_3 - P.RATING;
         if (o2.YEARS >= 2 && dr <= -0.7) why += " At " + Math.floor(o2.AGE) + ", we expect him to decline over the deal.";
         else if (o2.YEARS >= 2 && dr >= 0.7) why += " At " + Math.floor(o2.AGE) + ", we expect him to keep improving, which adds to his worth.";
       }
       if (o2.AVAILABILITY != null && o2.AVAILABILITY <= 0.8) why += " We expect him to play about " + Math.round(o2.AVAILABILITY * 100) + "% of games, from how much he’s played recently.";
-      why += " Worth is his projected wins priced at what teams pay for a win.";
     } catch (e) { why = ""; } }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
@@ -731,7 +732,7 @@
         ["Value", r.NOT_VALUED ? '<span class="ask-dim">not valued yet: not enough minutes this season</span>' : (r.VALUE_M >= 0 ? "+" : "") + money(r.VALUE_M) + ' <span class="ask-dim">(' + ordinal(rankOf(r)) + " of " + ranked.length + ")</span>"]]) + "</div>";
     }
     html = html.replace(/<\/div>$/, "") + (list.length === 1 && list[0].NOTE ? '<p class="ask-sub"><b>Note:</b> ' + esc(list[0].NOTE) + "</p></div>" : "</div>");
-    var def = list.some(function (r) { return !r.NOT_VALUED; }) ? '<p class="ask-sub">Owed: salary left on the deal. Worth: what his play is worth over those seasons, our estimate. Value: worth minus owed.</p>' : "";
+    var def = list.some(function (r) { return !r.NOT_VALUED; }) ? '<p class="ask-sub">Owed: salary left on the deal. Worth: his projected wins over those seasons, priced at what teams pay for a win (our estimate). Value: worth minus owed.</p>' : "";
     return { verdict: verdict, why: why, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + html + def, source: "contracts.html" };
   };
   FACT.awards = async function (man, spec) {
@@ -930,7 +931,7 @@
       if (PL.length) why += " Their best player by our numbers is " + esc(PL[0].Player) + " (" + ordinal(+PL[0].RANK) + " in the league)" + (PL[1] && PL[1].RANK <= 60 ? ", then " + esc(PL[1].Player) + " (" + ordinal(+PL[1].RANK) + ")" : "") + ".";
       var conf = all.filter(function (x) { return x.CONF === t1.CONF; }).sort(function (a, b) { return b.PROJ_W - a.PROJ_W; }), cr = conf.indexOf(t1) + 1;
       if (po || t1.TITLE < 0.06) why += " They’re projected " + ordinal(cr) + " in the " + esc(t1.CONF) + (cr > 6 && cr <= 10 ? ", play-in range" : cr > 10 ? ", outside the play-in" : "") + ".";
-      if (!po && t1.TITLE < 0.15 && t1.PLAYOFFS >= 0.5) { var favs = all.slice().sort(function (a, b) { return b.TITLE - a.TITLE; }).slice(0, 3).filter(function (x) { return x !== t1; });
+      if (!po && t1.TITLE < 0.15 && t1.PLAYOFFS >= 0.5 && /contend|title|championship|ring|win it all/i.test(q0)) { var favs = all.slice().sort(function (a, b) { return b.TITLE - a.TITLE; }).slice(0, 3).filter(function (x) { return x !== t1; });
         why += " The title favorites: " + favs.map(function (x) { return esc(TEAMS[x.TEAM]) + " " + pct(x.TITLE); }).join(", ") + "."; }
     } catch (e) { why = ""; } }
     return { verdict: verdict, why: why, html: table(["Team", "Record", "Proj. W", "Playoffs", "Title"], body, list.length <= 15) + '<p class="ask-sub">Projected wins and chances from our season simulations. Playoffs counts the top six and the play-in winners.</p>', source: "standings.html" };
