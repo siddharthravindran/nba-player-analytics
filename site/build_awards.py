@@ -4259,10 +4259,17 @@ def contracts_page(d):
     opts = "".join(f'<option value="{x}">{e(team_name(x))}</option>' for x in teams)
     team_tot = t.groupby("TEAM")["SEASON_VALUE_M"].sum().sort_values(ascending=False)
     h = f"{last_name(top['Player'])} has the best contract in the league"
+    # the headline and count follow "Hide rookie deals" (Muse, Dec 24: Wembanyama stayed "best" with rookie deals hidden)
+    vet = t[~t["ROOKIE"]]
+    top2 = vet.iloc[0] if len(vet) else top
+    h2 = f"{last_name(top2['Player'])} has the best contract in the league that isn't a rookie deal"
     shown = lambda r: rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]) - rnd(r["OWED_FULL_M"])      # the Value his row shows
     rights = f", {money(top['RESIGN_M'])} of it the edge of holding his rights when it ends" if top["RESIGN_M"] >= 1 else ""
     sub = (f"{show(top['Player'])} is worth {money(shown(top))} more than he's paid over his deal{rights}. "
            f"At the other end, {show(bot['Player'])} is {money(shown(bot))} under water.")
+    rights2 = f", {money(top2['RESIGN_M'])} of it the edge of holding his rights when it ends" if top2["RESIGN_M"] >= 1 else ""
+    sub2 = (f"{show(top2['Player'])} is worth {money(shown(top2))} more than he's paid over his deal{rights2}. "
+            f"At the other end, {show(bot['Player'])} is {money(shown(bot))} under water.")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -4287,10 +4294,10 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 {nav("contracts")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Contract value · {SEASON} · games through {day(d['today'])}</div>
-<h1>{e(h)}</h1>
-<p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
+<h1 data-off="{e(h)}" data-on="{e(h2)}">{e(h)}</h1>
+<p data-off="{e(sub)}" data-on="{e(sub2)}" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
-<label class="sub" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal)</span></label>
+<label class="sub" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
 </header>
 <section class="grid2">
 <div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{card_tbl(best, "Best contracts")}</div>
@@ -4298,10 +4305,11 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 </section>
 <section class="card" id="every" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
-{section_head("Every contract", f"All {len(t)} players we can value, by value (contracts too new to value are listed below). This whole season counts, through the end of the deal. The trade machine counts only what’s left from today, so its numbers differ")}
+{section_head("Every contract", f"Every player we can value ({len(t)}), by value (contracts too new to value are listed below). This whole season counts, through the end of the deal. The trade machine counts only what’s left from today, so its numbers differ")}
 <label class="sub" style="display: flex; gap: 8px; align-items: center">Team <select id="team"><option value="">All teams</option>{opts}</select></label>
 </div>
 <p class="foot" id="teamsum"></p>
+<p class="foot" data-off="" data-on="Rookie deals hidden: {len(vet)} contracts shown, renumbered."></p>
 {tbl(t, "Every contract", lambda r: f' data-team="{r["TEAM"]}"' + rk_attr(r))}
 {unval}
 </section>
@@ -4331,7 +4339,8 @@ const NAMES = {{{",".join(f'"{x}":"{team_name(x)}"' for x in teams)}}};
 const NR = document.getElementById("norook");
 NR.addEventListener("change", () => {{
   document.body.classList.toggle("norook", NR.checked);
-  document.querySelectorAll(".tcard").forEach(tb => {{ let k = 0;
+  document.querySelectorAll("[data-on]").forEach(x => {{ x.textContent = NR.checked ? x.dataset.on : x.dataset.off; }});
+  document.querySelectorAll(".tcard, #every [role=table]").forEach(tb => {{ let k = 0;
     tb.querySelectorAll(".trow.body").forEach(r => {{ const c = r.firstElementChild; if (!c.dataset.n) c.dataset.n = c.textContent;
       if (getComputedStyle(r).display !== "none") k++; c.textContent = NR.checked ? k : c.dataset.n; }}); }});
 }});
@@ -5305,9 +5314,9 @@ function calc() {{
     ? `<span style="color:#F6AD55">This trade doesn’t work under the CBA.</span> <span style="font-size:16px;color:{MUTED}">`
       + bad.map(([x, w]) => `The ${{x.T.name}} ${{w}}`).join(" ") + (three ? ` The values below are as if it were allowed.` : by < 5 ? ` If it were allowed, it’d be about even on value.`
         : ` If it were allowed, the ${{win.T.name}} would win it by ${{fmt(by)}} of value.`) + `</span>`
-    : three ? (by < 5 ? `About even for all three: nobody gains or loses more than ${{near}}.`
+    : three ? (by < 5 ? `About even for all three: nobody gains or loses more than ${{near}}. <span style="font-size:16px;color:{MUTED}">We call anything under $5M a toss-up.</span>`
       : `The <b>${{win.T.name}}</b> gain the most value: <b>${{fmt(win.net, 1)}}</b>. <span style="font-size:16px;color:{MUTED}">${{rank.slice(1).map(x => `<span style="white-space:nowrap">${{x.T.name}} ${{fmt(x.net, 1)}}</span>`).join(", ")}}.</span>`)
-    : by < 5 ? `About even: within ${{near}} either way.`
+    : by < 5 ? `About even: within ${{near}} either way. <span style="font-size:16px;color:{MUTED}">We call anything under $5M a toss-up: our values aren’t that precise.</span>`
     : `The <b>${{win.T.name}}</b> win this trade by <b>${{fmt(by)}}</b> of value.`;
   showFix(sides, bad.length > 0, its, tm);
   const each = (x, way) => its.filter(i => i[way === "get" ? "d" : "s"] === x.s).map(i => [i, i.z.name
@@ -5334,7 +5343,7 @@ function calc() {{
     return `<p class="sub" style="margin:0;line-height:1.5"><b style="color:{INK}">${{g.name}}</b> has stepped away and isn’t expected back, so he counts for $0 of value. ${{txt}}${{wait}}</p>`;
   }}).join("");
   const card = x => `<div class="card"><div class="sub">${{x.T.name}}</div>
-<div class="big num" style="color:${{x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
+<div class="big num" style="color:${{by < 5 ? "{INK}" : x.net >= 0 ? "#6EA8FF" : "#F6AD55"}}">${{fmt(x.net, 1)}}</div>
 <div class="kv"><span>Gets</span><b>${{list(x, "get")}}</b></div>
 <div class="kv"><span>Gives</span><b>${{gives(x)}}</b></div>
 <div class="kv"><span>Value in / out</span><b class="num">${{fmt(sum(x.get, "val"), 1)}} / ${{fmt(sum(x.give, "val"), 1)}}</b></div>

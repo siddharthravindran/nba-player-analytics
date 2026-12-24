@@ -616,15 +616,16 @@
     var rankOf = function (r) { return ranked.indexOf(r) + 1; }, verdict = "";
     if (list.length === 1) {
       var o = list[0];
-      verdict = "<b>" + esc(o.Player) + "</b> is paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ". "
-        + (o.NOT_VALUED ? "The deal is too new to value: not enough minutes this season."
-          : Math.abs(o.VALUE_M) < 1 ? "By our numbers he’s worth about what he’s owed." : "By our numbers he’s worth " + money(Math.abs(o.VALUE_M)) + (o.VALUE_M >= 0 ? " more" : " less") + " than he’s owed" + (o.VALUE_M > 0 ? ": underpaid." : ": overpaid."))
-        + (o.NOT_VALUED ? "" : (function () {       // "is Zion the worst contract?": answer the ranking, not just the number (Muse, Dec 22)
-          var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1;
-          if (o.VALUE_M < 0) return low === 1 ? " That’s the worst contract in the league by our numbers."
-            : " That’s the " + ordinal(low) + "-worst of " + n + (low <= 10 ? ", one of the 10 worst" : ", so not among the worst") + " (" + esc(ranked[n - 1].Player) + " is last).";
-          return r1 === 1 ? " That’s the best contract in the league by our numbers." : " That’s the " + ordinal(r1) + "-best of " + n + ".";
-        })());
+      // the answer first, then the numbers (Muse, Dec 24: "Is Zion a bad contract?" opened with his salary)
+      if (o.NOT_VALUED) verdict = "Too early to say. <b>" + esc(o.Player) + "</b> is paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ", but hasn’t played enough minutes this season for us to value the deal.";
+      else {
+        var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1, gap = money(Math.abs(o.VALUE_M)), tail = " He’s paid " + money(o.SALARY_NOW_M) + " this season, through " + esc(o.THROUGH) + ".";
+        if (Math.abs(o.VALUE_M) < 3) verdict = "It’s a fair deal. By our numbers <b>" + esc(o.Player) + "</b> is worth about what he’s owed (" + (o.VALUE_M >= 0 ? "+" : "−") + gap + ")." + tail;
+        else if (o.VALUE_M < 0) verdict = (low === 1 ? "Yes, the worst in the league by our numbers. " : low <= 10 ? "Yes, one of the 10 worst. " : low <= 40 ? "Yes, it’s a bad one. " : "He’s overpaid, but it’s not one of the worst. ")
+          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " less than he’s owed, " + (low === 1 ? "last of " + n : ordinal(low) + "-worst of " + n) + "." + tail + (low > 1 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
+        else verdict = (r1 === 1 ? "It’s the best contract in the league by our numbers. " : r1 <= 10 ? "It’s one of the 10 best. " : r1 <= 40 ? "It’s a great deal. " : "It’s a good deal. ")
+          + "<b>" + esc(o.Player) + "</b> is worth " + gap + " more than he’s owed, " + ordinal(r1) + "-best of " + n + "." + tail;
+      }
     }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
@@ -817,7 +818,10 @@
     list.sort(function (a, b) { return b.PROJ_W - a.PROJ_W; });
     var body = list.map(function (r) { return ['<a href="/' + TEAM_FILE(r.TEAM) + '">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</a>", esc(r.W + "–" + r.L), esc(Math.round(r.PROJ_W)), pct(r.PLAYOFFS), pct(r.TITLE)]; });
     var fav = list.slice().sort(function (a, b) { return b.TITLE - a.TITLE; })[0];
-    var verdict = list.length === 1 ? "<b>" + esc(TEAMS[list[0].TEAM]) + "</b>: " + esc(list[0].W + "–" + list[0].L) + ", projected " + Math.round(list[0].PROJ_W) + " wins, " + pct(list[0].PLAYOFFS) + " to make the playoffs and " + pct(list[0].TITLE) + " to win the title."
+    var t1 = list[0], trank = all.filter(function (r) { return r.TITLE > (t1 || {}).TITLE; }).length + 1;
+    // "are the Lakers contenders?": say yes, fringe or no before the numbers (Muse, Dec 24)
+    var call = !t1 ? "" : t1.TITLE >= 0.15 ? "Yes, a real contender" : t1.TITLE >= 0.06 ? "On the fringe of contention" : t1.PLAYOFFS >= 0.6 ? "A playoff team, but not a contender by our numbers" : t1.PLAYOFFS >= 0.25 ? "In the playoff fight, not a contender" : "No, not this season";
+    var verdict = list.length === 1 ? call + ". The <b>" + esc(TEAMS[t1.TEAM]) + "</b> are " + esc(t1.W + "–" + t1.L) + (t1.TITLE < 0.005 ? " with almost no title chance, projected " : " with " + pct(t1.TITLE) + " to win the title (" + (trank === 1 ? "the best in the league" : ordinal(trank) + " best") + "), projected ") + Math.round(t1.PROJ_W) + " wins and " + pct(t1.PLAYOFFS) + " to make the playoffs."
       : list.length ? "The <b>" + esc(TEAMS[list[0].TEAM]) + "</b> are projected for the most wins (" + Math.round(list[0].PROJ_W) + ")" +
         (fav.TEAM === list[0].TEAM ? " and are the title favorite at " + pct(fav.TITLE) + "." : "; the title favorite is the <b>" + esc(TEAMS[fav.TEAM]) + "</b> at " + pct(fav.TITLE) + ".") : "";
     return { verdict: verdict, html: table(["Team", "Record", "Proj. W", "Playoffs", "Title"], body, list.length <= 15) + '<p class="ask-sub">Projected wins and chances from our season simulations. Playoffs counts the top six and the play-in winners.</p>', source: "standings.html" };
