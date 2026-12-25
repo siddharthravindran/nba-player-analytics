@@ -318,7 +318,7 @@ function who(b) {
   return {
     anon: ID.test(b.anon_id || "") ? b.anon_id : null,
     session: ID.test(b.session_id || "") ? b.session_id : null,
-    entry: ["example", "typed", "follow", "clarify", "name"].includes(b.entry) ? b.entry : null,
+    entry: ["example", "typed", "follow", "clarify", "name", "link"].includes(b.entry) ? b.entry : null,
     page: typeof b.page === "string" ? b.page.slice(0, 80) : null,
     self: b.self === true,
   };
