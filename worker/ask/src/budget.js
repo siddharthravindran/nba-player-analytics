@@ -7,13 +7,11 @@
 //     Each row also has anon (a random ID kept in the reader's browser: no account, no IP), session (random, per
 //     tab), entry (example / typed / follow / clarify), page, and self (the site's own testing, left out of counts)
 //   events(at, day, type, anon, session, page, self)   panel opens and source-link clicks, for the same counts
-// Question and answer text: kept for good from KEEP_FROM (Dec 25, 2026), emails and phone numbers stripped; earlier ones blanked at 90 days.
+// Question and answer text: kept for good, emails and phone numbers stripped (Dec 25, 2026).
 import { DurableObject } from "cloudflare:workers";
 
-// Question text is kept for good from Dec 25, 2026 (user's call: the log is how Ask learns what to build). Emails and
-// phone numbers are stripped before anything is saved. Questions asked before KEEP_FROM keep the 90-day promise they
-// were asked under.
-const KEEP_FROM = 1798231999027;
+// Question and answer text are kept for good (user's call, Dec 25, 2026: the log is how Ask learns what to build).
+// Emails and phone numbers are stripped before anything is saved, and were stripped from older rows once on Dec 25.
 // answers are our own words: emails only (their numbers are stats). Years and seasons ("2026 2027") are never numbers to strip.
 function scrub(t, max = 300, phones = true) {
   let out = String(t || "").slice(0, max).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email removed]");
@@ -36,6 +34,11 @@ export class Budget extends DurableObject {
     // added Dec 20: path (fast = drawn in the browser, model, cached, timeout) and ms (timings) on the log, ms on events
     for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"], ["hits", "free INTEGER DEFAULT 0"], ["log", "answer TEXT"]]) {
       try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* already there */ }
+    // rows saved before the scrubber existed: strip emails and phone numbers from them too (cheap; only rows that could hold one)
+    for (const r of this.sql.exec("SELECT rowid id, question FROM log WHERE question LIKE '%@%' OR question GLOB '*[0-9][0-9][0-9]*[0-9][0-9][0-9]*'").toArray()) {
+      const q = scrub(r.question);
+      if (q !== r.question) this.sql.exec("UPDATE log SET question = ? WHERE rowid = ?", q, r.id);
+    }
     }
   }
 
@@ -120,7 +123,6 @@ export class Budget extends DurableObject {
     this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self, path, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       Date.now(), day, outcome(spec, verdict), scrub(question), JSON.stringify(spec), verdict, cost,
       who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0, path, ms ? JSON.stringify(ms) : null);
-    this.sql.exec("UPDATE log SET question = NULL, spec = NULL, answer = NULL WHERE at < ? AND at < ?", Date.now() - 90 * 86400_000, KEEP_FROM);   // only questions asked under the old 90-day promise
     return { ok: true };
   }
 
