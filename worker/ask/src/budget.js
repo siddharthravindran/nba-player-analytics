@@ -7,7 +7,7 @@
 //     Each row also has anon (a random ID kept in the reader's browser: no account, no IP), session (random, per
 //     tab), entry (example / typed / follow / clarify), page, and self (the site's own testing, left out of counts)
 //   events(at, day, type, anon, session, page, self)   panel opens and source-link clicks, for the same counts
-// Question text is kept 90 days (the build list), then blanked; counts stay.
+// Question and answer text are kept 90 days (the build list), then blanked; counts stay.
 import { DurableObject } from "cloudflare:workers";
 
 export class Budget extends DurableObject {
@@ -109,7 +109,7 @@ export class Budget extends DurableObject {
     this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self, path, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       Date.now(), day, outcome(spec, verdict), String(question || "").slice(0, 300), JSON.stringify(spec), verdict, cost,
       who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0, path, ms ? JSON.stringify(ms) : null);
-    this.sql.exec("UPDATE log SET question = NULL, spec = NULL WHERE at < ?", Date.now() - 90 * 86400_000);
+    this.sql.exec("UPDATE log SET question = NULL, spec = NULL, answer = NULL WHERE at < ?", Date.now() - 90 * 86400_000);   // the answer text too (logged since Dec 24)
     return { ok: true };
   }
 
