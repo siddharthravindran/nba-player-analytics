@@ -1,0 +1,45 @@
+"""Share links for Ask: one small page per question, so X/iMessage show a matching banner.
+
+Each page carries its own preview tags (title = the question, image = a team or page card) and sends the
+visitor straight on to /?ask=<question>, which opens Ask and asks it. Pages live in the site's q/ folder,
+which the publish step leaves alone. Add a question to SHARES and run: python3 site/ask_share.py
+"""
+import html
+import pathlib
+import urllib.parse
+
+SITE = pathlib.Path.home() / "nothing-but-numbers"
+BASE = "https://nothingbutnumbers.net"
+SHARES = {   # slug: (question, card image under /cards/)
+    "knicks-playoffs": ("Are the Knicks still a playoff team?", "knicks.jpg"),
+    "heat-contenders": ("Are the Heat contenders?", "heat.jpg"),
+}
+DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
+
+
+def page(slug, question, card):
+    q, url = html.escape(question), f"{BASE}/q/{slug}.html"
+    go = "/?ask=" + urllib.parse.quote_plus(question.rstrip("?"))
+    img = f"{BASE}/cards/{card}"
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>{q} · Nothing But Numbers</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Nothing But Numbers">
+<meta property="og:title" content="{q}"><meta property="og:description" content="{DESC}">
+<meta property="og:url" content="{url}"><meta property="og:image" content="{img}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{q}">
+<meta name="twitter:description" content="{DESC}"><meta name="twitter:image" content="{img}">
+<meta http-equiv="refresh" content="0; url={go}">
+<script>location.replace({go!r});</script>
+</head><body><p><a href="{go}">{q}</a></p></body></html>
+"""
+
+
+if __name__ == "__main__":
+    (SITE / "q").mkdir(exist_ok=True)
+    for slug, (question, card) in SHARES.items():
+        assert (SITE / "cards" / card).exists(), card
+        (SITE / "q" / f"{slug}.html").write_text(page(slug, question, card))
+        print(f"{BASE}/q/{slug}.html")
