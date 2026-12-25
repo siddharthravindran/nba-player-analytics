@@ -19,7 +19,7 @@ export { Budget } from "./budget.js";
 
 const MAX_CHARS = 300;
 const MAX_TOKENS = 4000;
-const WORST_CASE_USD = 0.2; // cold cache + one repair, both at MAX_TOKENS (docs/ask_design.md, section 4)
+const WORST_CASE_USD = 0.3; // cold 1-hour cache write (2x, Dec 25) + one repair, both at MAX_TOKENS (docs/ask_design.md, section 4)
 // $ per million tokens: [input, 5-min cache write, cache read, output]
 const PRICES = {
   "claude-opus-5-5": [4, 5, 0.2, 20],
@@ -250,7 +250,7 @@ async function plan(client, env, prompt, messages) {
   const r = await client.beta.messages.create({
     model: env.MODEL,
     max_tokens: MAX_TOKENS,
-    system: [{ type: "text", text: prompt.system, cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: prompt.system, cache_control: { type: "ephemeral", ttl: "1h" } }],   // 1 hour, not 5 min (Dec 25): cold starts were ~90% of spend
     messages,
     output_config: { effort: env.EFFORT, format: { type: "json_schema", schema: prompt.schema } },
     // if a safety classifier declines, the API re-runs the request on a fallback model in the same call
@@ -266,7 +266,9 @@ async function plan(client, env, prompt, messages) {
 
 function cost(model, u) {
   const [inp, write, read, out] = PRICES[model] || PRICES["claude-opus-5-5"];
-  return ((u.input_tokens || 0) * inp + (u.cache_creation_input_tokens || 0) * write +
+  // a 1-hour cache write costs 2x the input price (a 5-minute one 1.25x, the "write" column)
+  const c = u.cache_creation || {}, w1h = c.ephemeral_1h_input_tokens || 0, w5m = (u.cache_creation_input_tokens || 0) - w1h;
+  return ((u.input_tokens || 0) * inp + w5m * write + w1h * inp * 2 +
     (u.cache_read_input_tokens || 0) * read + (u.output_tokens || 0) * out) / 1e6;
 }
 
