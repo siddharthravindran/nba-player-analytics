@@ -318,5 +318,10 @@
 "q": "show me every Celtics contract",
 "route": "must",
 "has": "is the best value"
+},
+{
+"q": "Is Devin Booker worth",
+"route": "must",
+"starts": "No\\."
 }
 ]

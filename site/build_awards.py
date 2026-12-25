@@ -1921,7 +1921,8 @@ games and a link to the page it came from. Ask doesn't do betting, news, quotes 
 <p class="prose"><b>What Ask keeps.</b> The question you typed, the answer it chose and the words of the answer it showed (so we can check it was right and fix it when it wasn't), the page you asked from, and whether
 you typed the question or tapped a suggestion, plus when the panel is opened and when an answer's link is tapped. Questions and answers are kept to improve Ask, with emails and phone numbers removed before anything is saved. To count how
 many readers come back, your browser stores a random ID made on your device (in local storage, not a cookie), plus a
-second one that ends when you close the tab. There's no account and nothing that identifies you: no name, email, IP
+second one that ends when you close the tab. Once a day it also notes the name of the site that sent you (like x.com or
+google), never the full link. There's no account and nothing that identifies you: no name, email, IP
 address or device fingerprint. Clearing this site's data in your browser removes the ID. To limit how many questions
 one person can ask, a scrambled code made from your connection's address and the date is kept for about a day and
 then deleted; the address itself is never stored. Your question is sent to Anthropic to be read, so please don't type

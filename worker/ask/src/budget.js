@@ -32,7 +32,7 @@ export class Budget extends DurableObject {
       CREATE TABLE IF NOT EXISTS events (at INTEGER, day TEXT, type TEXT, anon TEXT, session TEXT, page TEXT, self INTEGER);
       CREATE TABLE IF NOT EXISTS cache (day TEXT, q TEXT, spec TEXT, PRIMARY KEY (day, q));`);
     // added Dec 20: path (fast = drawn in the browser, model, cached, timeout) and ms (timings) on the log, ms on events
-    for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"], ["hits", "free INTEGER DEFAULT 0"], ["log", "answer TEXT"]]) {
+    for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"], ["hits", "free INTEGER DEFAULT 0"], ["log", "answer TEXT"], ["events", "ref TEXT"]]) {
       try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* already there */ }
     // rows saved before the scrubber existed: strip emails and phone numbers from them too (cheap; only rows that could hold one)
     for (const r of this.sql.exec("SELECT rowid id, question FROM log WHERE question LIKE '%@%' OR question GLOB '*[0-9][0-9][0-9]*[0-9][0-9][0-9]*'").toArray()) {
@@ -126,9 +126,9 @@ export class Budget extends DurableObject {
     return { ok: true };
   }
 
-  event({ day, type, anon, session, page, self, entry, ms }) {
-    this.sql.exec("INSERT INTO events (at, day, type, anon, session, page, self, entry, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      Date.now(), day, type, anon || null, session || null, page || null, self ? 1 : 0, entry || null, Number.isFinite(ms) ? Math.round(ms) : null);
+  event({ day, type, anon, session, page, self, entry, ms, ref }) {   // ref: the referring site's name, on visit pings only (Dec 25)
+    this.sql.exec("INSERT INTO events (at, day, type, anon, session, page, self, entry, ms, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      Date.now(), day, type, anon || null, session || null, page || null, self ? 1 : 0, entry || null, Number.isFinite(ms) ? Math.round(ms) : null, ref || null);
     this.sql.exec("DELETE FROM events WHERE at < ?", Date.now() - 400 * 86400_000);
     return { ok: true };
   }
@@ -161,6 +161,14 @@ export class Budget extends DurableObject {
       // the whole site, from the once-a-day visit ping (Dec 25): browsers seen, and those seen on 2+ different days
       site_browsers_7d: one("SELECT COUNT(DISTINCT anon) n FROM events WHERE self = 0 AND type = 'visit' AND at > ?", Date.now() - 7 * 86400_000),
       site_returners_7d: one("SELECT COUNT(*) n FROM (SELECT anon FROM events WHERE self = 0 AND type = 'visit' AND at > ? AND anon IS NOT NULL GROUP BY anon HAVING COUNT(DISTINCT day) >= 2)", Date.now() - 7 * 86400_000),
+      // each day's new browsers and how many came back on a later day, and how the returns arrived (x.com, none = direct, google...)
+      cohorts: this.sql.exec(`SELECT f.day day, COUNT(*) n, SUM(EXISTS(SELECT 1 FROM events e WHERE e.type = 'visit' AND e.self = 0 AND e.anon = f.anon AND e.day > f.day)) back,
+          SUM(EXISTS(SELECT 1 FROM events e WHERE e.type = 'visit' AND e.self = 0 AND e.anon = f.anon AND e.day = date(f.day, '+1 day'))) next_day
+        FROM (SELECT anon, MIN(day) day FROM events WHERE type = 'visit' AND self = 0 AND anon IS NOT NULL GROUP BY anon) f WHERE f.day >= date('now', '-28 days') GROUP BY f.day ORDER BY f.day`).toArray(),
+      return_refs: Object.fromEntries(this.sql.exec(`SELECT COALESCE(e.ref, 'unknown') k, COUNT(*) n FROM events e WHERE e.type = 'visit' AND e.self = 0 AND e.at > ?
+          AND e.day > (SELECT MIN(day) FROM events f WHERE f.type = 'visit' AND f.anon = e.anon) GROUP BY k`, since).toArray().map((r) => [r.k, r.n])),
+      first_refs: Object.fromEntries(this.sql.exec(`SELECT COALESCE(e.ref, 'unknown') k, COUNT(*) n FROM events e WHERE e.type = 'visit' AND e.self = 0 AND e.at > ?
+          AND e.day = (SELECT MIN(day) FROM events f WHERE f.type = 'visit' AND f.anon = e.anon) GROUP BY k`, since).toArray().map((r) => [r.k, r.n])),
       site_returners_28d: one("SELECT COUNT(*) n FROM (SELECT anon FROM events WHERE self = 0 AND type = 'visit' AND at > ? AND anon IS NOT NULL GROUP BY anon HAVING COUNT(DISTINCT day) >= 2)", Date.now() - 28 * 86400_000),
       // what Ask's returning users asked, oldest first, with no ID attached: what brings people back
       returner_questions: this.sql.exec(`SELECT day, question FROM log WHERE self = 0 AND at > ? AND question IS NOT NULL AND anon IN (SELECT anon FROM (SELECT anon, day FROM log WHERE self = 0 AND at > ? UNION SELECT anon, day FROM events WHERE self = 0 AND at > ?) WHERE anon IS NOT NULL GROUP BY anon HAVING COUNT(DISTINCT day) >= 2) ORDER BY at`, Date.now() - 28 * 86400_000, Date.now() - 28 * 86400_000, Date.now() - 28 * 86400_000).toArray().map((r) => r.day + " " + r.question),

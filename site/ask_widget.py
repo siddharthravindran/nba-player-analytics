@@ -152,7 +152,11 @@ JS = """
   function beacon(type,extra){ try{ var b=JSON.stringify(Object.assign({type:type,anon_id:anon,session_id:sess,self:self,page:location.pathname},extra||{}));
     if(tab.hasAttribute('data-live')) navigator.sendBeacon(tab.getAttribute('data-endpoint')+'/event', new Blob([b],{type:'text/plain'})); }catch(e){} }
   // once a day per browser, on any page: counts readers who come back (Dec 25). The same random ID; nothing else is sent.
-  try{ var vday=new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'}); if(ls.get('nbn_visit')!==vday){ ls.set('nbn_visit',vday); beacon('visit'); } }catch(e){}
+  try{ var vday=new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'}); if(ls.get('nbn_visit')!==vday){ ls.set('nbn_visit',vday);
+    // where this visit came from: the referring site's name only (x.com, google, none), never the full link (Dec 25)
+    var rh=''; try{ rh=document.referrer?new URL(document.referrer).hostname.replace(/^www\./,''):''; }catch(e){}
+    var ref=!rh?'none':/nothingbutnumbers/.test(rh)?'site':/(^|\.)(t\.co|x\.com|twitter\.com)$/.test(rh)?'x.com':/(^|\.)google\./.test(rh)?'google':rh;
+    beacon('visit',{ref:ref}); } }catch(e){}
   function grow(){ if(!q.offsetParent){ go.disabled=!q.value.trim(); return; } q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=busy||!q.value.trim(); }
   function set(open){ tab.classList.toggle('open',open); document.getElementById('ask-open').setAttribute('aria-expanded',open);
     if(open){ grow(); if(!opened){ opened=true; beacon('open'); if(tab.hasAttribute('data-live')) answer().then(function(){ window.NBNAsk.warm&&window.NBNAsk.warm(); }).catch(function(){}); } } if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }

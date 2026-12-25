@@ -1402,7 +1402,7 @@
   // undefined: not a contract question, carry on. null: one, but not sure enough, so the model takes it.
   async function contractRoute(t, S) {
     var onPage = typeof location !== "undefined" && /contracts/.test(location.pathname || "");
-    var about = /\bworth (it|the money|his|their)\b/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
+    var about = /\bworth (it|the money|his|their)\b|^is .+ worth$/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
     if (!about && !onPage) return undefined;
     if (/^(why|how|when|should|would|could|can)\b/.test(t) || /\b(trade|sign|extension|extend|cap space|next year|free agen)/.test(t)) return about ? null : undefined;
     var dir = /\b(worst|bottom|overpaid|over paid|least|negative|terrible)\b/.test(t) ? "bottom" : "top";
@@ -1413,7 +1413,7 @@
     var bio = await get("f/bio.json"), con = await get("f/contracts.json"), m, who = null;
     var has = function (n) { return con.some(function (r) { return r.Player === n; }); };
     // one player: "is trae young worth his contract", "jaren jackson jr contract", "is wemby the best contract in the nba"
-    if ((m = t.match(/^is (.+?) (?:contract |deal )?(?:worth (?:it|the money|his (?:contract|deal|money)|their (?:contract|deal))|overpaid|over paid|underpaid|under paid|a (?:good|bad|great|fair|terrible|awful|negative) (?:contract|deal|value)|(?:the|a) (?:best|worst) (?:contract|deal|value)(?: in the (?:league|nba))?)$/)) ||
+    if ((m = t.match(/^is (.+?) (?:contract |deal )?(?:worth(?: it| the money| his (?:contract|deal|money)| their (?:contract|deal))?|overpaid|over paid|underpaid|under paid|a (?:good|bad|great|fair|terrible|awful|negative) (?:contract|deal|value)|(?:the|a) (?:best|worst) (?:contract|deal|value)(?: in the (?:league|nba))?)$/)) ||
         (m = t.match(/^(.+?) (?:contract|deal|contract value|salary)$/)))
       who = whoSaid(bio, m[1]) || whoSaid(bio, m[1].replace(/s$/, ""));
     if (who) return has(who) ? S({ chart: "fact", fact: "contracts", players: [who], intent: /^is /.test(t) ? "yes_no" : "lookup" }) : null;
