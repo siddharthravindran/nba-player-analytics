@@ -4230,6 +4230,17 @@ def contracts_page(d):
                 + "".join(row(r, rk_attr(r, i)) for i, r in card_rows(order)) + "</div>")
 
     best, worst = t, t.iloc[::-1]
+    # one-tap Ask questions on the page itself (Dec 25: 115 Contracts visits from X, nobody opened Ask). Each carries its
+    # own spec, so it's answered here: instant, free, no Claude. ask_widget wires up any [data-ask] button on the page.
+    _names = list(t["Player"])
+    _picks = [n for n in (t.iloc[-1]["Player"], "Trae Young", "Devin Booker") if n in _names][:2]
+    _askq = [(f"Is {n} worth his contract?", {"fact": "contracts", "players": [n]}) for n in _picks]
+    _askq.append(("Worst contract in the NBA?", {"fact": "contracts", "direction": "bottom", "top_n": 10}))
+    ask_line = ('<p class="sub" style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px">'
+                f'<span style="color: {MUTED}">Ask about any contract:</span>'
+                + "".join(f'<button type="button" data-ask="{e(q)}" data-spec="{e(json.dumps(sp))}" style="font: inherit; font-size: 14px; '
+                          f'color: {INK}; background: rgba(110,168,255,0.12); border: 1px solid rgba(110,168,255,0.35); border-radius: 999px; '
+                          f'padding: 5px 12px; cursor: pointer">{e(q)}</button>' for q, sp in _askq) + "</p>")
     n_rook = int(t["ROOKIE"].sum())
     top, bot = t.iloc[0], t.iloc[-1]
     # contracts the model can't value yet (rookies and deep bench without enough minutes for a rating: Markovic, Bronny
@@ -4299,6 +4310,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <p data-off="{e(sub)}" data-on="{e(sub2)}" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
 <label class="sub" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
+{ask_line}
 </header>
 <section class="grid2">
 <div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{card_tbl(best, "Best contracts")}</div>
@@ -5610,14 +5622,15 @@ NAV_HERE = """<script>(function () { var l = document.querySelector(".navl"), a 
 def nav(here):
     teams_lbl = 'Teams<span class="ddc" aria-hidden="true">▾</span>'
     players_lbl = 'Players<span class="ddc" aria-hidden="true">▾</span>'
-    top = "players" if here in {k for _, _, k in PLAYER_NAV} else here       # Compare, Skills and Contracts sit under Players
+    menu = [x for x in PLAYER_NAV if x[2] != "contracts"]                # Contracts has its own top item (Dec 25: 115 visits from X in a morning)
+    top = "players" if here in {k for _, _, k in menu} else here             # Compare and Skills sit under Players
     link = lambda href, name, key: f'<a href="{href}"' + (f' aria-current="page" style="color: {INK}"' if key == top else "") + f">{name}</a>"
-    pmenu = "".join(f'<a href="{h}" role="menuitem">{t}</a>' for h, t, _ in PLAYER_NAV)
+    pmenu = "".join(f'<a href="{h}" role="menuitem">{t}</a>' for h, t, _ in menu)
     return (f'<nav style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px">'
             f'<a href="./" style="font-weight: 700; color: {INK}; letter-spacing: -0.01em">Nothing But Numbers</a>'
             f'<div class="navr" style="display: flex; gap: 12px 24px; flex-wrap: wrap; align-items: center"><div class="navl">{link("./", "Awards", "awards")}{link("latest-games.html", "Games", "games")}<span class="navdd">{link("standings.html", teams_lbl, "teams")}<span class="ddm" role="menu" aria-label="Teams pages"><a href="standings.html" role="menuitem">Projected standings</a><a href="ball-screens.html" role="menuitem">Ball-screen coverage</a><a href="play-types.html" role="menuitem">Play types</a><a href="shots.html" role="menuitem">Shot profile</a>' + (('<span class="ddt" aria-label="Every team">' + "".join('<span class="ddg"><b>' + side + '</b>' + "".join(f'<a href="{team_file(t)}" role="menuitem">{team_name(t)}</a>' for t in sorted((x for x in _ALL_TEAMS if (x in EAST_TEAMS) == (side == "East")), key=team_name)) + '</span>' for side in ("East", "West")) + '</span>') if _ALL_TEAMS else "") + '</span></span>'
-            f'<span class="navdd">{link("players.html", players_lbl, "players")}<span class="ddm" role="menu" aria-label="Players pages">{pmenu}</span></span>{link("stats.html", "Stats", "stats")}{link("lineups.html", "Lineups", "lineups")}'
-            f'{link("trade.html", "Trades", "trade")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
+            f'<span class="navdd">{link("players.html", players_lbl, "players")}<span class="ddm" role="menu" aria-label="Players pages">{pmenu}</span></span>{link("contracts.html", "Contracts", "contracts")}{link("trade.html", "Trades", "trade")}'
+            f'{link("stats.html", "Stats", "stats")}{link("lineups.html", "Lineups", "lineups")}</div>{NAV_SEARCH if NAV_ON[0] else ""}</div></nav>' + NAV_HERE)
 
 
 # ---------------------------------------------------------------- page

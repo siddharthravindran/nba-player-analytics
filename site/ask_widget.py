@@ -164,6 +164,9 @@ JS = """
   tab.querySelectorAll('.ask-chip').forEach(function(b){ var sp=null; try{ sp=JSON.parse(b.getAttribute('data-spec')||'null'); }catch(e){}
     var t=b.getAttribute('data-q'); EX.push({q:t,spec:sp});
     b.onclick=function(){ if(sp){ local(t,sp,'example'); return; } q.value=t; send('example'); }; });
+  // question buttons on the page itself (data-ask, optional data-spec): open Ask and ask it (Dec 25, Contracts page)
+  document.querySelectorAll('[data-ask]').forEach(function(b){ if(tab.contains(b)) return; var sp=null; try{ sp=JSON.parse(b.getAttribute('data-spec')||'null'); }catch(e){}
+    var t=b.getAttribute('data-ask'); b.onclick=function(ev){ ev.preventDefault(); set(true); if(sp){ local(t,sp,'example'); return; } q.value=t; send('example'); }; });
   body.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a'); if(a&&body.contains(a)&&a.closest('.ans')) beacon('source',{href:a.getAttribute('href')}); });
   function say(text,cls){ var d=document.createElement('div'); d.className='ask-msg '+cls; d.textContent=text;
     body.appendChild(d); return d; }
