@@ -436,6 +436,28 @@
     ["Teams since 2015-16", /\b(teams?|played for|still on)\b/i], ["Position", /\b(position|play what)\b/i]];
   FACT.bio = async function (man, spec, extra) {
     var q = (extra && extra.question) || "", asked = (ASKED.filter(function (a) { return a[1].test(q); })[0] || [])[0];
+    // a team's roster ("Wizards roster"): one line a player, best first by our ratings, with a way on. Dec 25: it was
+    // four full bios (birthdays, colleges) for a question that wanted names
+    var tms = spec.teams || [];
+    if (tms.length === 1 && !(spec.players || []).length && !asked) {
+      var T = tms[0], nick = TEAMS[T] || T, bios = (await get("f/bio.json")).filter(function (b) { return b.team === T; });
+      if (bios.length) {
+        var P = {}; (await get("f/players.json")).forEach(function (r) { if (r.TEAM === T) P[fold(r.Player)] = r; });
+        var rows = bios.map(function (b) { return { b: b, p: P[fold(b.player)] || null }; });
+        rows.sort(function (x, y) { var a = x.p && x.p.RANK, c = y.p && y.p.RANK; return a && c ? a - c : a ? -1 : c ? 1 : x.b.player.localeCompare(y.b.player); });
+        var body = [];
+        for (var k = 0; k < rows.length; k++) { var x = rows[k], pp = x.p;
+          body.push([await nameLink(x.b.player), esc((x.b.position || "–").replace(/guard/g, "G").replace(/forward/g, "F").replace(/center/g, "C")), esc(x.b.age != null ? x.b.age : "–"),
+            pp && pp.GP ? '<span class="num">' + (+pp.PTS).toFixed(1) + "</span>" : "–", pp && pp.RANK ? '<span class="num">' + ordinal(pp.RANK) + "</span>" : "–"]); }
+        var top = rows.filter(function (x) { return x.p && x.p.RANK; });
+        var vr = "The " + esc(nick) + " have " + rows.length + " players on the roster. " + (top.length ? "Their best by our numbers is <b>" + esc(top[0].b.player) + "</b> (" + ordinal(top[0].p.RANK) + " in the league)" + (top[1] ? ", then <b>" + esc(top[1].b.player) + "</b> (" + ordinal(top[1].p.RANK) + ")." : ".") : "");
+        return { verdict: vr, html: '<p class="ask-sub">Best first by our player ratings this season. Points a game; rank among all players (– if he hasn\u2019t played enough to be ranked).</p>'
+            + table(["Player", "Pos", "Age", "PTS", "Our rank"], body, true),
+          source: TEAM_FILE(T), follow: [F("Will the " + nick + " make the playoffs?", { fact: "standings", teams: [T], intent: "chance" }),
+            F("Best contracts on the " + nick, { fact: "contracts", teams: [T], top_n: 10, direction: "top" }),
+            F("Where do the " + nick + " rank in contract value?", { fact: "contracts", teams: [T], top_n: 10, direction: "top" })] };
+      }
+    }
     var all = await get("f/bio.json"), list = pick(byTeam(all, spec), "player", spec).slice(0, 4);
     if (!list.length) return { html: missing(spec, [], "player") || '<p class="ask-none">No one matches that.</p>' };
     var html = "";
