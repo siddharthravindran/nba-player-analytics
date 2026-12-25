@@ -219,6 +219,8 @@ JS = """
     // never silent: a note at 3 seconds, and an honest stop at 12 with examples that answer instantly
     // the shape of an answer straight away, so a slow one doesn't look stuck
     wait.innerHTML='<span class="ask-sk" role="status"><span class="ask-slow" style="margin:0">Looking it up…</span><i style="width:92%"></i><i style="width:74%"></i><i style="width:58%"></i></span>'; body.scrollTop=body.scrollHeight;
+    // name what it's looking up, when the question says (Dec 25): a wait feels shorter when you can see it's on your question
+    try{ if(window.NBNAsk&&window.NBNAsk.hint) window.NBNAsk.hint(t).then(function(h){ var s=wait.querySelector('.ask-sk .ask-slow'); if(h&&s&&s.textContent==='Looking it up\u2026') s.textContent=h; }).catch(function(){}); }catch(e){}
     var slow=setTimeout(function(){ var s=wait.querySelector('.ask-sk .ask-slow'); if(s) s.textContent="Still working on it…"; },3000);
     var stop=setTimeout(function(){ over=true; if(ctl) ctl.abort(); clearTimeout(slow);
       wait.textContent="That took too long, sorry. Try one of these:"; chips(wait,EX,'example'); show(wait); done();

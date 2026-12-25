@@ -1392,6 +1392,44 @@
     if (!hit.length && !nick && t.indexOf(" ") < 0) hit = bio.filter(function (b) { return fold(b.player).split(" ")[0] === t; });
     return hit.length === 1 ? hit[0].player : null;
   }
+  // a team named anywhere in the question, by nickname ("the grizzlies", "76ers", "sixers"); null if none or two
+  function teamIn(t) {
+    var al = { sixers: "PHI", blazers: "POR", wolves: "MIN", mavs: "DAL", cavs: "CLE", okc: "OKC", nola: "NOP" }, hit = {};
+    for (var c in TEAMS) if (new RegExp("\\b" + fold(TEAMS[c]) + "\\b").test(t)) hit[c] = 1;
+    for (var k in al) if (new RegExp("\\b" + k + "\\b").test(t)) hit[al[k]] = 1;
+    var ks = Object.keys(hit); return ks.length === 1 ? ks[0] : null;
+  }
+  // undefined: not a contract question, carry on. null: one, but not sure enough, so the model takes it.
+  async function contractRoute(t, S) {
+    var onPage = typeof location !== "undefined" && /contracts/.test(location.pathname || "");
+    var about = /\bworth (it|the money|his|their)\b/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
+    if (!about && !onPage) return undefined;
+    if (/^(why|how|when|should|would|could|can)\b/.test(t) || /\b(trade|sign|extension|extend|cap space|next year|free agen)/.test(t)) return about ? null : undefined;
+    var dir = /\b(worst|bottom|overpaid|over paid|least|negative|terrible)\b/.test(t) ? "bottom" : "top";
+    var team = teamIn(t);
+    // team totals: "which team has the best contracts", "where do the grizzlies rank in team contract value"
+    if (/\b(teams?|franchises?)\b/.test(t) && about && !/\broster\b/.test(t))
+      return S({ chart: "fact", fact: "contracts", direction: dir, intent: "rank", teams: team ? [team] : [] });
+    var bio = await get("f/bio.json"), con = await get("f/contracts.json"), m, who = null;
+    var has = function (n) { return con.some(function (r) { return r.Player === n; }); };
+    // one player: "is trae young worth his contract", "jaren jackson jr contract", "is wemby the best contract in the nba"
+    if ((m = t.match(/^is (.+?) (?:contract |deal )?(?:worth (?:it|the money|his (?:contract|deal|money)|their (?:contract|deal))|overpaid|over paid|underpaid|under paid|a (?:good|bad|great|fair|terrible|awful|negative) (?:contract|deal|value)|(?:the|a) (?:best|worst) (?:contract|deal|value)(?: in the (?:league|nba))?)$/)) ||
+        (m = t.match(/^(.+?) (?:contract|deal|contract value|salary)$/)))
+      who = whoSaid(bio, m[1]) || whoSaid(bio, m[1].replace(/s$/, ""));
+    if (who) return has(who) ? S({ chart: "fact", fact: "contracts", players: [who], intent: /^is /.test(t) ? "yes_no" : "lookup" }) : null;
+    if (m && !teamIn(m[1])) return null;
+    // one team's list: "grizzlies contracts", "show me every 76ers contract", "show all 76ers", or just "okc" on the Contracts page
+    // only the team's name may be left once the filler is gone, so "are the heat contenders" never lands here
+    var rest = t.replace(/^(?:show (?:me )?|list |give me )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
+    if (team && (teamSaid(rest) || { okc: 1, nola: 1, "trail blazers": 1 }[rest]))
+      return S({ chart: "fact", fact: "contracts", teams: [team], intent: "lookup" });
+    // the league list: "best contracts", "top 10 value", "worst contract in the nba", "who has the best contract value in the league"
+    if (!team && (m = t.match(/^(?:who has |who are |what are |show me |show |list )?(?:the )?(?:(best|top|worst|bottom|most overpaid|most underpaid|biggest)(?: (\d{1,2}))? )(?:contracts?|deals?|value|contract values?|values)(?: in the (?:league|nba)| right now| this season)?$/))) {
+      var k = m[2] ? Math.max(3, Math.min(25, +m[2])) : 10;
+      return S({ chart: "fact", fact: "contracts", direction: /worst|bottom|overpaid/.test(m[1]) ? "bottom" : "top", top_n: k, intent: "rank" });
+    }
+    return about ? null : undefined;
+  }
   async function route(text) {
     // fold drops apostrophes, so a possessive ("Wemby's last 5 games") comes off first
     var t = fold(String(text).replace(/['’]s(?= (?:(?:stats|numbers) )?(?:(?:over|in) )?(?:(?:the|his) )?(?:last|past) )/gi, "")).replace(/[?!]+\s*$/, "").replace(/,/g, " ").replace(/\s+/g, " ").trim(), m, a;
@@ -1404,6 +1442,19 @@
     // "how is value calculated?" (Dec 25: asked twice on the Contracts page; the server refused it as off-topic once)
     if (/^(how|what)\b/.test(t) && /\b(value|worth|contract)/.test(t) && /\b(calculat|comput|work|measur|determin|figure|defin|come up|get)/.test(t) && !/\bteams?\b/.test(t))
       return S({ chart: "fact", fact: "contracts", direction: "bottom", top_n: 10, intent: "lookup" });
+    // contract questions, answered here (Dec 25: the commonest typed questions on the Contracts page, 4-7s each on the model)
+    var C = await contractRoute(t, S);
+    if (C !== undefined) return C;
+    // a team's roster, and its playoff chances (Dec 25: "Wizards roster", "Are the Heat contenders" went to the model)
+    if ((m = t.match(/^(?:the )?(.+?) (?:roster|lineup|players)$/)) || (m = t.match(/^(?:who(?:s| is| are) on the|show me the|show the) (.+?)(?: roster)?$/))) {
+      a = teamSaid(m[1]); if (a) return S({ fact: "bio", teams: [a], intent: "lookup" });
+    }
+    if ((m = t.match(/^(?:are|is) (?:the )?(.+?) (?:still )?(?:a )?(?:contenders?|title contenders?|a playoff team|playoff team|in the playoffs|making the playoffs)(?: this (?:season|year))?$/))) {
+      a = teamSaid(m[1]); if (a) return S({ fact: "standings", teams: [a], intent: "yes_no" });
+    }
+    if ((m = t.match(/^(?:will|can|do|are) (?:the )?(.+?) (?:make|making|get into|going to make|gonna make) (?:the )?playoffs(?: this (?:season|year))?$/))) {
+      a = teamSaid(m[1]); if (a) return S({ fact: "standings", teams: [a], intent: "chance" });
+    }
     var WIN = "(?:who'?s|who is|who's gonna be|who will|who's going to) (?:winning|win|leading|the favorite for|favored for|favored to win|going to win) (.+?)";
     var DES = "who (?:actually |really |truly )?(?:deserves|should win)(?: to win)?";
     // "who's winning MVP and who actually deserves it", either way round: the answer shows both
@@ -1429,5 +1480,20 @@
     }
     return null;
   }
-  window.NBNAsk = { route: route, ranking: ranking, render: render, fold: fold, byName: byName, warm: warm };
+  // what the wait says while the model plans (Dec 25): the player or team the question names, if we can tell, else null
+  async function hint(text) {
+    var t = fold(text), bio = await get("f/bio.json"), names = [], k;
+    var said = function (f) { return new RegExp("\\b" + f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b").test(t); };   // "wembys" (fold drops the apostrophe)
+    for (k in NICK) if (said(k) && names.indexOf(NICK[k]) < 0) names.push(NICK[k]);
+    bio.forEach(function (b) { if (names.indexOf(b.player) < 0 && !names.some(function (n) { return fold(n) === fold(b.player); }) && said(fold(b.player))) names.push(b.player); });
+    var team = names.length ? null : teamIn(t), pos = function (n) { return n + (/s$/.test(n) ? "’" : "’s"); };
+    var what = /\b(contracts?|deals?|worth|overpaid|underpaid|salary|value)\b/.test(t) ? "contract" : /\bdefen/.test(t) ? "defense" : /\b(playoffs?|contend\w*|standings|seed|title)\b/.test(t) ? "playoff odds" : null;
+    if (names.length > 1) return "Looking up " + names[0] + " and " + names[1] + "…";
+    if (names.length) return "Looking up " + pos(names[0]) + " " + (what === "contract" || what === "defense" ? what : "numbers") + "…";
+    if (team) return "Looking up " + (what ? pos("the " + TEAMS[team]) + " " + (what === "contract" ? "contracts" : what) : "the " + TEAMS[team]) + "…";
+    if (/\b(mvp|dpoy|roty|awards?|most improved|sixth man|coach of the year)\b/.test(t)) return "Checking the award races…";
+    return null;
+  }
+
+  window.NBNAsk = { route: route, ranking: ranking, render: render, fold: fold, byName: byName, warm: warm, hint: hint };
 })();
