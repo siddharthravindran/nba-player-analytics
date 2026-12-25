@@ -686,7 +686,7 @@
     // which way the question leans, so the yes/no opener fits it (Dec 25: "Is JJJ worth his contract?" got "Yes, the worst")
     var q0 = String((extra && extra.question) || ""), yn = /(^|[?.!]\s*)(is|are|was|does|do|has)\b/i.test(q0),
         askBad = yn && /\b(bad|worst|overpaid|terrible|awful|albatross|negative|over ?paid)\b/i.test(q0),
-        askGood = yn && !askBad && /\b(worth|good|fair|great|best|underpaid|bargain|steal|value)\b/i.test(q0);
+        askGood = yn && !askBad && /\b(worth|good|fair|fairly|great|best|underpaid|bargain|steal|value)\b/i.test(q0);
     var plain = function (s) { return s.replace(/^Yes, the worst/, "It’s the worst contract").replace(/^Yes, one of/, "It’s one of").replace(/^Yes, it’s/, "It’s"); };
     // "Is he THE best/worst?" is a narrower question than "good/bad": only first or last is a plain yes (Dec 25, LaMelo)
     var askBest = yn && /\bthe best\b|\bbest (contract|deal|value)\b/i.test(q0), askWorst = yn && /\bthe worst\b|\bworst (contract|deal)\b/i.test(q0);
@@ -746,6 +746,25 @@
         + (ends.length ? "; " + ends.length + " of those deals end that season (" + ends.slice(0, 5).map(function (r) { return esc(r.Player); }).join(", ") + (ends.length > 5 ? " and " + (ends.length - 5) + " more" : "") + ")." : ".") : "";
       return { html: '<p class="ask-sub">Each deal’s last season is under the name; the number is his salary this season. End years as on the Contracts page.</p>' + (await bars(its, { fmt: "num" }, false)),
         verdict: vd, source: "contracts.html" };
+    }
+    // "who's the most perfectly paid", "fairest contracts" (Dec 25): the deals closest to what the play is worth.
+    // Big deals only (owed $50M+, $20M+ for one team), or minimum deals worth about their pay would fill the list
+    if (!named && FAIR.test(q0)) {
+      spec.substitute = false; spec.explanation = "";
+      var floor = (spec.teams || []).length === 1 ? 20 : 50;
+      var fair = list.filter(function (r) { return !r.NOT_VALUED && r.OWED_M >= floor; })
+        .sort(function (a, b) { return Math.abs(a.VALUE_M) - Math.abs(b.VALUE_M); }).slice(0, Math.min(spec.top_n || 10, 15));
+      if (fair.length) {
+        var gap = function (v) { return Math.abs(v) < 0.5 ? "even" : (v > 0 ? "+$" : "−$") + Math.abs(Math.round(v)) + "M"; };
+        var rowsF = [];
+        for (var f = 0; f < fair.length; f++) rowsF.push([await nameLink(fair[f].Player), esc(fair[f].TEAM), esc("$" + Math.round(fair[f].OWED_M) + "M"), esc("$" + Math.round(fair[f].WORTH_M) + "M"), esc(gap(fair[f].VALUE_M))]);
+        var f0 = fair[0], f1 = fair[1];
+        return { verdict: "<b>" + esc(f0.Player) + "</b> is paid closest to what his play is worth: owed $" + Math.round(f0.OWED_M) + "M, worth about $" + Math.round(f0.WORTH_M) + "M" +
+            (f1 ? ". Then " + esc(f1.Player) + " ($" + Math.round(f1.OWED_M) + "M owed, $" + Math.round(f1.WORTH_M) + "M worth)." : "."),
+          html: table(["Player", "Team", "Owed", "Worth", "Gap"], rowsF) +
+            '<p class="ask-sub">The fairest deals among contracts with $' + floor + 'M+ still owed: owed vs what our model expects his play to be worth over the rest of the deal, as on the Contracts page.</p>',
+          source: "contracts.html", follow: [F("Best contracts in the NBA", { chart: "fact", fact: "contracts", direction: "top", top_n: 10 }), F("Worst contracts in the NBA", { chart: "fact", fact: "contracts", direction: "bottom", top_n: 10 })] };
+      }
     }
     if (!named) {
       var valued = list.filter(function (r) { return !r.NOT_VALUED; });
@@ -1298,6 +1317,7 @@
   var HOW = {
     contracts: "Value is what his play should be worth over the rest of the deal, minus what he\u2019s owed. Worth starts from our player rating over the last three seasons (this one counts most, pulled toward average when the sample is small), adjusts for age, expected minutes and how often he\u2019s played lately, turns that into wins, and prices each win at what teams pay for one. It also counts the edge of holding his rights when the deal ends."
   }, HOWLINK = { contracts: "m-contracts" };
+  var FAIR = /\b(fair(est|ly)?|perfectly paid|properly paid|paid right|right price|accurately paid|appropriately paid|exactly what (he|they)(\W?s| is| are) worth)\b/i;
   async function render(spec, extra) {
     var man = await get("manifest.json"), out;
     if (spec.chart === "none" || spec.chart === "clarify") out = { html: "" };
@@ -1403,7 +1423,7 @@
   // undefined: not a contract question, carry on. null: one, but not sure enough, so the model takes it.
   async function contractRoute(t, S) {
     var onPage = typeof location !== "undefined" && /contracts/.test(location.pathname || "");
-    var about = /\bworth (it|the money|his|their)\b|^is .+ worth$/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
+    var about = /\bworth (it|the money|his|their)\b|^is .+ worth$/.test(t) || FAIR.test(t) && /\b(paid|contracts?|deals?|price)\b/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
     if (!about && !onPage) return undefined;
     if (/^(why|how|when|should|would|could|can)\b/.test(t) || /\b(trade|sign|extension|extend|cap space|next year|free agen)/.test(t)) return about ? null : undefined;
     var dir = /\b(worst|bottom|overpaid|over paid|least|negative|terrible)\b/.test(t) ? "bottom" : "top";
@@ -1424,6 +1444,8 @@
     var rest = t.replace(/^(?:show (?:me )?|list |give me |rank |sort |order |tell me about |what about |how about )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
     if (team && (teamSaid(rest) || { okc: 1, nola: 1, "trail blazers": 1 }[rest]))
       return S({ chart: "fact", fact: "contracts", teams: [team], intent: "lookup" });
+    // fairest deals: "who's the most perfectly paid", "fairest contracts", "most fairly paid on the knicks"
+    if (FAIR.test(t) && !who) return S({ chart: "fact", fact: "contracts", intent: "rank", top_n: 10, teams: team ? [team] : [] });
     // the league list: "best contracts", "top 10 value", "worst contract in the nba", "who has the best contract value in the league"
     if (!team && (m = t.match(/^(?:who has |who are |what are |show me |show |list )?(?:the )?(?:(best|top|worst|bottom|most overpaid|most underpaid|biggest)(?: (\d{1,2}))? )(?:contracts?|deals?|value|contract values?|values)(?: in the (?:league|nba)| right now| this season)?$/))) {
       var k = m[2] ? Math.max(3, Math.min(25, +m[2])) : 10;

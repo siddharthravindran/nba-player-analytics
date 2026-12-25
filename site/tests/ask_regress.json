@@ -365,5 +365,40 @@
 "q": "tell me about the Celtics contracts",
 "route": "must",
 "has": "is the best value"
+},
+{
+"q": "Who's the most fairly paid player?",
+"route": "must",
+"has": "paid closest to what his play is worth"
+},
+{
+"q": "Fairest contracts in the NBA",
+"route": "must",
+"has": "paid closest"
+},
+{
+"q": "Most fairly paid Knicks",
+"route": "must",
+"has": "paid closest"
+},
+{
+"q": "Who has the fairest contract",
+"spec": {
+"fact": "contracts",
+"substitute": true,
+"explanation": "x"
+},
+"has": "paid closest",
+"lacks": "Not exactly"
+},
+{
+"q": "Is Jaren Jackson Jr. paid fairly?",
+"spec": {
+"fact": "contracts",
+"players": [
+"Jaren Jackson Jr."
+]
+},
+"starts": "No\\."
 }
 ]
