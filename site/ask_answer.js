@@ -912,8 +912,12 @@
     return { verdict: verdict, html: html };
   }
   FACT.standings = async function (man, spec, extra) {
-    var all = await get("f/standings.json"), list = byTeam(all, spec, "TEAM").slice();
-    if (list.length === 1 && spec.stat && GOALS[spec.stat]) {         // "what would it take for the Grizzlies to finish top 4"
+    var all = await get("f/standings.json"), list = byTeam(all, spec, "TEAM").slice(), q0 = (extra || {}).question || "", pathHtml = "";
+    // "are the Knicks a playoff team?" can arrive with a goal attached; only "what would it take" questions get the path
+    // as the answer, the rest get the verdict and the reasons with the path underneath (Dec 24)
+    var asksPath = /take|need|how (can|could|do|would)|what would|path|chance|odds|probab/i.test(q0);
+    if (list.length === 1 && spec.stat && GOALS[spec.stat] && !asksPath) { try { var tp0 = await teamPath(list[0].TEAM, spec.stat, list[0]); if (tp0) pathHtml = tp0.html; } catch (e) {} }
+    if (list.length === 1 && spec.stat && GOALS[spec.stat] && asksPath) {         // "what would it take for the Grizzlies to finish top 4"
       var tp = await teamPath(list[0].TEAM, spec.stat, list[0]);
       if (tp) {
         var r0 = list[0];
@@ -927,7 +931,7 @@
     var fav = list.slice().sort(function (a, b) { return b.TITLE - a.TITLE; })[0];
     var t1 = list[0], trank = all.filter(function (r) { return r.TITLE > (t1 || {}).TITLE; }).length + 1;
     // "are the Lakers contenders?": say yes, fringe or no before the numbers (Muse, Dec 24)
-    var q0 = (extra || {}).question || "", po = /playoff|postseason|play-in|make it|get in/i.test(q0) && !/contend|title|championship|ring/i.test(q0);
+    var po = /playoff|postseason|play-in|make it|get in/i.test(q0) && !/contend|title|championship|ring/i.test(q0);
     var call = !t1 ? "" : po ? (t1.PLAYOFFS >= 0.85 ? "Yes, very likely" : t1.PLAYOFFS >= 0.6 ? "Probably" : t1.PLAYOFFS >= 0.4 ? "It’s about a coin flip" : t1.PLAYOFFS >= 0.15 ? "Probably not, as things stand" : "Very unlikely") : t1.TITLE >= 0.15 ? "Yes, a real contender" : t1.TITLE >= 0.06 ? "On the fringe of contention" : t1.PLAYOFFS >= 0.6 ? "A playoff team, but not a contender by our numbers" : t1.PLAYOFFS >= 0.25 ? "In the playoff fight, not a contender" : "No, not this season";
     var verdict = list.length === 1 ? call + ". The <b>" + esc(TEAMS[t1.TEAM]) + "</b> are " + esc(t1.W + "–" + t1.L) + (t1.TITLE < 0.005 ? " with almost no title chance, projected " : " with " + pct(t1.TITLE) + " to win the title (" + (trank === 1 ? "the best in the league" : ordinal(trank) + " best") + "), projected ") + Math.round(t1.PROJ_W) + " wins and " + pct(t1.PLAYOFFS) + " to make the playoffs."
       : list.length ? "The <b>" + esc(TEAMS[list[0].TEAM]) + "</b> are projected for the most wins (" + Math.round(list[0].PROJ_W) + ")" +
@@ -944,7 +948,7 @@
       if (!po && t1.TITLE < 0.15 && t1.PLAYOFFS >= 0.5 && /contend|title|championship|ring|win it all/i.test(q0)) { var favs = all.slice().sort(function (a, b) { return b.TITLE - a.TITLE; }).slice(0, 3).filter(function (x) { return x !== t1; });
         why += " The title favorites: " + favs.map(function (x) { return esc(TEAMS[x.TEAM]) + " " + pct(x.TITLE); }).join(", ") + "."; }
     } catch (e) { why = ""; } }
-    return { verdict: verdict, why: why, html: table(["Team", "Record", "Proj. W", "Playoffs", "Title"], body, list.length <= 15) + '<p class="ask-sub">Projected wins and chances from our season simulations. Playoffs counts the top six and the play-in winners.</p>', source: "standings.html" };
+    return { verdict: verdict, why: why, html: table(["Team", "Record", "Proj. W", "Playoffs", "Title"], body, list.length <= 15) + pathHtml + '<p class="ask-sub">Projected wins and chances from our season simulations. Playoffs counts the top six and the play-in winners.</p>', source: "standings.html" };
   };
   FACT.games = async function (man, spec) {
     var g = await get("f/games.json"), list = (g.games || []).filter(function (x) { var t = Object.keys(x.score); return !(spec.teams || []).length || spec.teams.some(function (s) { return t.indexOf(s) >= 0; }); });
