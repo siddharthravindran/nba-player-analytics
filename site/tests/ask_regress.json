@@ -323,5 +323,32 @@
 "q": "Is Devin Booker worth",
 "route": "must",
 "starts": "No\\."
+},
+{
+"q": "Rank the Knicks contracts",
+"route": "must",
+"has": "is the best value",
+"lacks": "contracts add up"
+},
+{
+"q": "Rank the Knicks contracts",
+"spec": {
+"fact": "contracts",
+"teams": [
+"NYK"
+]
+},
+"has": "is the best value",
+"lacks": "contracts add up"
+},
+{
+"q": "How do the Knicks rank in contract value?",
+"spec": {
+"fact": "contracts",
+"teams": [
+"NYK"
+]
+},
+"starts": "Knicks contracts add up"
 }
 ]

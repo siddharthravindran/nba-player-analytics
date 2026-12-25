@@ -696,7 +696,8 @@
     // Contracts page's team picker shows them (Dec 25: asked four times, Ask showed players instead)
     var tq = spec.teams || [], teamQ = !(spec.players || []).length && (tq.length !== 1
       ? /\b(teams?|franchises?|which team|what team)\b/i.test(q0) || (/\b(total|overall|combined|add up|altogether)\b/i.test(q0) && !tq.length)
-      : /\b(rank|ranks|ranked|among|total|overall|combined|add up|compare)\b/i.test(q0));
+      // "where do the grizzlies rank" is the team total; "rank the celtics contracts" is their list (Dec 25)
+      : /\b(ranks|ranked|among|total|overall|combined|add up|compare)\b|\b(where|how)\b.*\brank\b|\brank\b.*\b(in|among|league|nba|teams?)\b/i.test(q0) && !/^\s*(rank|list|sort|order|show)\b/i.test(q0));
     if (teamQ) {
       spec.substitute = false; spec.explanation = "";   // the model may have flagged it as a stand-in (no team totals before Dec 25)
       var TT = (await get("f/contract_teams.json")).slice(), worst = spec.direction === "bottom" || /\bworst\b/i.test(q0);
@@ -1420,7 +1421,7 @@
     if (m && !teamIn(m[1])) return null;
     // one team's list: "grizzlies contracts", "show me every 76ers contract", "show all 76ers", or just "okc" on the Contracts page
     // only the team's name may be left once the filler is gone, so "are the heat contenders" never lands here
-    var rest = t.replace(/^(?:show (?:me )?|list |give me )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
+    var rest = t.replace(/^(?:show (?:me )?|list |give me |rank |sort |order )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
     if (team && (teamSaid(rest) || { okc: 1, nola: 1, "trail blazers": 1 }[rest]))
       return S({ chart: "fact", fact: "contracts", teams: [team], intent: "lookup" });
     // the league list: "best contracts", "top 10 value", "worst contract in the nba", "who has the best contract value in the league"
