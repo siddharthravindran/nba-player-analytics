@@ -7,8 +7,19 @@
 //     Each row also has anon (a random ID kept in the reader's browser: no account, no IP), session (random, per
 //     tab), entry (example / typed / follow / clarify), page, and self (the site's own testing, left out of counts)
 //   events(at, day, type, anon, session, page, self)   panel opens and source-link clicks, for the same counts
-// Question and answer text are kept 90 days (the build list), then blanked; counts stay.
+// Question and answer text: kept for good from KEEP_FROM (Dec 25, 2026), emails and phone numbers stripped; earlier ones blanked at 90 days.
 import { DurableObject } from "cloudflare:workers";
+
+// Question text is kept for good from Dec 25, 2026 (user's call: the log is how Ask learns what to build). Emails and
+// phone numbers are stripped before anything is saved. Questions asked before KEEP_FROM keep the 90-day promise they
+// were asked under.
+const KEEP_FROM = 1798231999027;
+// answers are our own words: emails only (their numbers are stats). Years and seasons ("2026 2027") are never numbers to strip.
+function scrub(t, max = 300, phones = true) {
+  let out = String(t || "").slice(0, max).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email removed]");
+  if (phones) out = out.replace(/\+?\(?\d[\d\s()-]{8,}\d/g, (m) => { const n = m.replace(/\D/g, "").length; if (/^[\s(]*((19|20)\d\d([-\s]+\d\d)?[\s)]*)+$/.test(m)) return m; return n >= 10 && n <= 15 ? "[number removed]" : m; });
+  return out;
+}
 
 export class Budget extends DurableObject {
   constructor(ctx, env) {
@@ -30,9 +41,9 @@ export class Budget extends DurableObject {
 
   // the newest row for this question in this tab that has no answer yet (Dec 24)
   answer({ question, text, session }) {
-    question = String(question || "").slice(0, 300);
+    question = scrub(question);
     const row = this.sql.exec("SELECT rowid id FROM log WHERE question = ? AND session IS ? AND answer IS NULL AND at > ? ORDER BY at DESC LIMIT 1", question, session || null, Date.now() - 600_000).toArray()[0];
-    if (row) this.sql.exec("UPDATE log SET answer = ? WHERE rowid = ?", text, row.id);
+    if (row) this.sql.exec("UPDATE log SET answer = ? WHERE rowid = ?", scrub(text, 2000, false) || null, row.id);
     return { ok: !!row };
   }
 
@@ -81,7 +92,7 @@ export class Budget extends DurableObject {
   // turned away without reaching Claude: 'capped' (the day's money is gone) or 'limited' (one visitor's speed limit, Dec 22)
   turnedAway({ day, question, who = {}, outcome = "capped", verdict = "capped" }) {
     this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self) VALUES (?, ?, ?, ?, 'null', ?, 0, ?, ?, ?, ?, ?)",
-      Date.now(), day, outcome === "limited" ? "limited" : "capped", String(question || "").slice(0, 300), String(verdict).slice(0, 40), who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0);
+      Date.now(), day, outcome === "limited" ? "limited" : "capped", scrub(question), String(verdict).slice(0, 40), who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0);
     return { ok: true };
   }
 
@@ -107,9 +118,9 @@ export class Budget extends DurableObject {
       this.sql.exec("DELETE FROM pending WHERE id = ?", id);
     }
     this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self, path, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      Date.now(), day, outcome(spec, verdict), String(question || "").slice(0, 300), JSON.stringify(spec), verdict, cost,
+      Date.now(), day, outcome(spec, verdict), scrub(question), JSON.stringify(spec), verdict, cost,
       who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0, path, ms ? JSON.stringify(ms) : null);
-    this.sql.exec("UPDATE log SET question = NULL, spec = NULL, answer = NULL WHERE at < ?", Date.now() - 90 * 86400_000);   // the answer text too (logged since Dec 24)
+    this.sql.exec("UPDATE log SET question = NULL, spec = NULL, answer = NULL WHERE at < ? AND at < ?", Date.now() - 90 * 86400_000, KEEP_FROM);   // only questions asked under the old 90-day promise
     return { ok: true };
   }
 
