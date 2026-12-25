@@ -34,11 +34,6 @@ export class Budget extends DurableObject {
     // added Dec 20: path (fast = drawn in the browser, model, cached, timeout) and ms (timings) on the log, ms on events
     for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"], ["hits", "free INTEGER DEFAULT 0"], ["log", "answer TEXT"], ["events", "ref TEXT"]]) {
       try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* already there */ }
-    // rows saved before the scrubber existed: strip emails and phone numbers from them too (cheap; only rows that could hold one)
-    for (const r of this.sql.exec("SELECT rowid id, question FROM log WHERE question LIKE '%@%' OR question GLOB '*[0-9][0-9][0-9]*[0-9][0-9][0-9]*'").toArray()) {
-      const q = scrub(r.question);
-      if (q !== r.question) this.sql.exec("UPDATE log SET question = ? WHERE rowid = ?", q, r.id);
-    }
     }
   }
 
@@ -50,7 +45,20 @@ export class Budget extends DurableObject {
     return { ok: !!row };
   }
 
+  // indexes (Dec 25): without them every log read, answer beacon and event cleanup scanned whole tables, and the
+  // Ask watcher polling /log every minute plus the return stats blew the free tier's 5M rows read a day
+  indexes() {
+    if (this.indexed) return;
+    try {
+      this.sql.exec(`CREATE INDEX IF NOT EXISTS log_at ON log(at); CREATE INDEX IF NOT EXISTS log_session ON log(session, at);
+        CREATE INDEX IF NOT EXISTS events_at ON events(at); CREATE INDEX IF NOT EXISTS events_visit ON events(type, anon, day);
+        CREATE INDEX IF NOT EXISTS log_day ON log(day)`);
+      this.indexed = true;
+    } catch (e) { /* over today's read limit: try again on the next request */ }
+  }
+
   async fetch(request) {
+    this.indexes();
     const url = new URL(request.url);
     const b = request.method === "POST" ? await request.json() : {};
     if (url.pathname === "/reserve") return Response.json(this.reserve(b));
@@ -101,7 +109,7 @@ export class Budget extends DurableObject {
 
   reserve({ visitor, day, cost, cap, perMinute, per5 = 1e9, perDay }) {
     const now = Date.now();
-    this.sql.exec("DELETE FROM hits WHERE at < ?", now - 86400_000);
+    if (!(this.cleanedHits > now - 3600_000)) { this.cleanedHits = now; this.sql.exec("DELETE FROM hits WHERE at < ?", now - 86400_000); }
     const lim = this.limits(visitor, perMinute, per5, perDay);
     if (!lim.ok) return lim;
 
@@ -129,7 +137,7 @@ export class Budget extends DurableObject {
   event({ day, type, anon, session, page, self, entry, ms, ref }) {   // ref: the referring site's name, on visit pings only (Dec 25)
     this.sql.exec("INSERT INTO events (at, day, type, anon, session, page, self, entry, ms, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       Date.now(), day, type, anon || null, session || null, page || null, self ? 1 : 0, entry || null, Number.isFinite(ms) ? Math.round(ms) : null, ref || null);
-    this.sql.exec("DELETE FROM events WHERE at < ?", Date.now() - 400 * 86400_000);
+    if (!(this.cleanedEvents > Date.now() - 3600_000)) { this.cleanedEvents = Date.now(); this.sql.exec("DELETE FROM events WHERE at < ?", Date.now() - 400 * 86400_000); }
     return { ok: true };
   }
 
