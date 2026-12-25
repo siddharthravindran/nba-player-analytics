@@ -156,6 +156,12 @@ export class Budget extends DurableObject {
       refused_share_pct: rate(out.refused || 0, all), failed_pct: rate(out.failed || 0, all),
       source_clicks: clicks, source_click_pct: rate(clicks, out.answered || 0),
       returners_7d: returners(7), returners_28d: returners(28),
+      // the whole site, from the once-a-day visit ping (Dec 25): browsers seen, and those seen on 2+ different days
+      site_browsers_7d: one("SELECT COUNT(DISTINCT anon) n FROM events WHERE self = 0 AND type = 'visit' AND at > ?", Date.now() - 7 * 86400_000),
+      site_returners_7d: one("SELECT COUNT(*) n FROM (SELECT anon FROM events WHERE self = 0 AND type = 'visit' AND at > ? AND anon IS NOT NULL GROUP BY anon HAVING COUNT(DISTINCT day) >= 2)", Date.now() - 7 * 86400_000),
+      site_returners_28d: one("SELECT COUNT(*) n FROM (SELECT anon FROM events WHERE self = 0 AND type = 'visit' AND at > ? AND anon IS NOT NULL GROUP BY anon HAVING COUNT(DISTINCT day) >= 2)", Date.now() - 28 * 86400_000),
+      // what Ask's returning users asked, oldest first, with no ID attached: what brings people back
+      returner_questions: this.sql.exec(`SELECT day, question FROM log WHERE self = 0 AND at > ? AND question IS NOT NULL AND anon IN (SELECT anon FROM (SELECT anon, day FROM log WHERE self = 0 AND at > ? UNION SELECT anon, day FROM events WHERE self = 0 AND at > ?) WHERE anon IS NOT NULL GROUP BY anon HAVING COUNT(DISTINCT day) >= 2) ORDER BY at`, Date.now() - 28 * 86400_000, Date.now() - 28 * 86400_000, Date.now() - 28 * 86400_000).toArray().map((r) => r.day + " " + r.question),
       questions_by_path: by("path"), timeouts: out.timeout || 0,
       // second-question rate for sessions whose first question went to Claude, apart from instant ones
       second_question_pct_model_first: (() => {
