@@ -662,12 +662,14 @@
   };
   FACT.contracts = async function (man, spec, extra) {
     // which way the question leans, so the yes/no opener fits it (Dec 25: "Is JJJ worth his contract?" got "Yes, the worst")
-    var q0 = String((extra && extra.question) || ""), yn = /^\s*(is|are|was|does|do|has)\b/i.test(q0),
+    var q0 = String((extra && extra.question) || ""), yn = /(^|[?.!]\s*)(is|are|was|does|do|has)\b/i.test(q0),
         askBad = yn && /\b(bad|worst|overpaid|terrible|awful|albatross|negative|over ?paid)\b/i.test(q0),
         askGood = yn && !askBad && /\b(worth|good|fair|great|best|underpaid|bargain|steal|value)\b/i.test(q0);
     var plain = function (s) { return s.replace(/^Yes, the worst/, "It’s the worst contract").replace(/^Yes, one of/, "It’s one of").replace(/^Yes, it’s/, "It’s"); };
-    var neg = function (s) { return askBad ? s : askGood ? (/^Yes/.test(s) ? "No. " + plain(s) : s) : plain(s); };
-    var pos = function (s) { return askBad ? "No. " + s : askGood ? "Yes. " + s : s; };
+    // "Is he THE best/worst?" is a narrower question than "good/bad": only first or last is a plain yes (Dec 25, LaMelo)
+    var askBest = yn && /\bthe best\b|\bbest (contract|deal|value)\b/i.test(q0), askWorst = yn && /\bthe worst\b|\bworst (contract|deal)\b/i.test(q0);
+    var neg = function (s, last) { if (askWorst) return last ? s : "Not the worst, but " + plain(s).replace(/^It’s /, "it’s "); if (askBad) return s; if (askGood || askBest) return /^Yes/.test(s) ? "No. " + plain(s) : s; return plain(s); };
+    var pos = function (s, first) { if (askBest) return first ? "Yes. " + s : "No, not the best. " + s; return askBad || askWorst ? "No. " + s : askGood ? "Yes. " + s : s; };
     var all = await get("f/contracts.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
     // "who should the Pacers build around": the next three seasons, aging included, pay aside (team/trade_value.py)
     if (spec.stat === "CORE_WINS_3" && !(spec.players || []).length) {
@@ -720,10 +722,10 @@
         var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1, gap = money(Math.abs(o.VALUE_M));
         // owed, worth and the gap in one sentence (Dec 24: the answer said the same money twice)
         var core = "<b>" + esc(o.Player) + "</b> is owed " + money(o.OWED_M) + " over " + (o.YEARS === 1 ? "this season" : o.YEARS + " seasons, through " + esc(o.THROUGH)) + ", and we expect his play to be worth " + money(o.WORTH_M);
-        if (Math.abs(o.VALUE_M) < 3) verdict = "It’s a fair deal. " + core + ", about even.";
-        else if (o.VALUE_M < 0) verdict = neg(low === 1 ? "Yes, the worst in the league by our numbers. " : low <= 10 ? "Yes, one of the 10 worst. " : low <= 40 ? "Yes, it’s a bad one. " : (askGood ? "No. " : "") + "He’s overpaid, but it’s not one of the worst. ")
+        if (Math.abs(o.VALUE_M) < 3) verdict = (askBest || askWorst ? "No. " : "") + "It’s a fair deal. " + core + ", about even.";
+        else if (o.VALUE_M < 0) verdict = neg(low === 1 ? "Yes, the worst in the league by our numbers. " : low <= 10 ? "Yes, one of the 10 worst. " : low <= 40 ? "Yes, it’s a bad one. " : (askGood || askBest ? "No. " : "") + "He’s overpaid, but it’s not one of the worst. ", low === 1)
           + core + ": " + gap + " less" + (low === 1 ? ", last of " + n : low <= 40 ? ", " + ordinal(low) + "-worst of " + n : ", worse value than " + Math.round(100 * (n - low) / n) + "% of the league’s contracts") + "." + (low > 1 && low <= 40 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
-        else verdict = pos(r1 === 1 ? "It’s the best contract in the league by our numbers. " : r1 <= 10 ? "It’s one of the 10 best. " : r1 <= 40 ? "It’s a great deal. " : "It’s a good deal. ")
+        else verdict = pos(r1 === 1 ? "It’s the best contract in the league by our numbers. " : r1 <= 10 ? "It’s one of the 10 best. " : r1 <= 40 ? "It’s a great deal. " : "It’s a good deal. ", r1 === 1)
           + core + ": " + gap + " more" + (r1 <= 40 ? ", " + ordinal(r1) + "-best of " + n : ", better value than " + Math.round(100 * (n - r1) / n) + "% of the league’s contracts") + ".";
       }
     }
