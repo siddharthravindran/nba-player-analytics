@@ -4232,13 +4232,14 @@ def contracts_page(d):
     best, worst = t, t.iloc[::-1]
     # one-tap Ask questions on the page itself (Dec 25: 115 Contracts visits from X, nobody opened Ask). Each carries its
     # own spec, so it's answered here: instant, free, no Claude. ask_widget wires up any [data-ask] button on the page.
+    import ask_widget
     _names = list(t["Player"])
     _picks = [n for n in (t.iloc[-1]["Player"], "Trae Young", "Devin Booker") if n in _names][:2]
     _askq = [(f"Is {n} worth his contract?", {"fact": "contracts", "players": [n]}) for n in _picks]
     _askq.append(("Worst contract in the NBA?", {"fact": "contracts", "direction": "bottom", "top_n": 10}))
     ask_line = ('<p class="sub" style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px">'
                 f'<span style="color: {MUTED}">Ask about any contract:</span>'
-                + "".join(f'<button type="button" data-ask="{e(q)}" data-spec="{e(json.dumps(sp))}" style="font: inherit; font-size: 14px; '
+                + "".join(f'<button type="button" data-ask="{e(q)}" data-spec="{e(json.dumps(ask_widget._full(sp)))}" style="font: inherit; font-size: 14px; '
                           f'color: {INK}; background: rgba(110,168,255,0.12); border: 1px solid rgba(110,168,255,0.35); border-radius: 999px; '
                           f'padding: 5px 12px; cursor: pointer">{e(q)}</button>' for q, sp in _askq) + "</p>")
     n_rook = int(t["ROOKIE"].sum())
