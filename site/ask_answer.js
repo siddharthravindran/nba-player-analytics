@@ -771,6 +771,7 @@
     var team = function (t) { return S.filter(function (x) { return x.TEAM === t; })[0] || null; };
     var dz = function (n) { var r = (D.rows || []).filter(function (x) { return fold(x.name) === fold(n); })[0]; return r ? r.rank : null; };
     var pl = [top, me].map(function (x) { return { n: x.player, t: x.team, c: x.chance, r: row(x.player), s: team(x.team), d: dz(x.player) }; });
+    try { var BIO = await get("f/bio.json"); pl.forEach(function (p) { var b = BIO.filter(function (x) { return fold(x.player) === fold(p.n); })[0]; if (b) p.n = b.player; }); } catch (e) {}
     var A = pl[0], B = pl[1], nmA = last(A.n), nmB = last(B.n);
     var head = '<div class="ab-cmp"><span></span><b>' + esc(nmB) + "</b><b>" + esc(nmA) + "</b></div>";
     var line = function (lab, f) { var x = f(B), y = f(A); return x == null && y == null ? "" : '<div class="ab-cmp"><span>' + esc(lab) + "</span><span>" + (x == null ? "–" : x) + "</span><span>" + (y == null ? "–" : y) + "</span></div>"; };
@@ -791,12 +792,21 @@
     if (A.r && B.r && A.r.D_RATING != null && A.r.D_RATING - B.r.D_RATING >= 1) gaps.push("defense (" + f1(A.r.D_RATING) + " to " + f1(B.r.D_RATING) + " in our rating)");
     if (!defOnly && A.r && B.r && A.r.O_RATING != null && A.r.O_RATING - B.r.O_RATING >= 1) gaps.push("offense (" + f1(A.r.O_RATING) + " to " + f1(B.r.O_RATING) + ")");
     if (A.r && B.r && A.r.GP - B.r.GP >= 4) gaps.push("games played (" + A.r.GP + " to " + B.r.GP + ")");
-    var verdict = "<b>" + esc(B.n) + "</b> trails <b>" + esc(A.n) + "</b> " + esc(pct(B.c)) + " to " + esc(pct(A.c)) + " for " + esc(award) +
-      (gaps.length ? ". The biggest gaps: " + esc(gaps.slice(0, 3).join(", ")) : "") + ".";
+    // the chance first, then why he isn't the favorite, then what it would take (Dec 24, the user's dad: "why would Luka
+    // not get the MVP?" got only the what-it-would-take)
+    var edges = [];
+    if (A.r && B.r && B.r.O_RATING != null && B.r.O_RATING - A.r.O_RATING >= 0.3 && !defOnly) edges.push("offense (" + f1(B.r.O_RATING) + " to " + f1(A.r.O_RATING) + ")");
+    if (A.r && B.r && B.r.PTS - A.r.PTS >= 2 && !defOnly) edges.push("scoring (" + B.r.PTS.toFixed(1) + " points a game to " + A.r.PTS.toFixed(1) + ")");
+    if (A.d && B.d && A.d < B.d) gaps.push("our ranking of who deserves it most (" + ordinal(A.d) + " to " + ordinal(B.d) + ")");
+    var and3 = function (a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; };
+    var odds = B.c < 0.01 ? "Under 1%" : B.c < 0.1 ? "About " + pct(B.c) : pct(B.c);
+    var verdict = odds + ". <b>" + esc(B.n) + "</b> is " + (B.c * 5 < A.c ? "far " : "") + "behind <b>" + esc(A.n) + "</b> (" + esc(pct(A.c)) + ") for " + esc(award) + "." +
+      (edges.length ? " " + esc(nmB) + " has the edge on " + esc(edges.join(" and ")) + "," : "") +
+      (gaps.length ? (edges.length ? " but " : " ") + esc(nmA) + " is ahead on " + esc(and3(gaps.slice(0, 3))) + "." : edges.length ? " and the gap is mostly in the voting model\u2019s read of the race." : "");
     var sub = '<p class="ask-sub">The race today, side by side, from our award model and projections. Ask won\u2019t invent what-ifs: these are the gaps between him and the favorite.</p>';
     // "what would it take": the simulated rest-of-seasons he wins (awards/paths.py), when we have them for this race
     var path = await awardPath(award, B, A);
-    if (path) { verdict = path.verdict; sub = '<p class="ask-sub">The race today, side by side, and below it what the simulated seasons he wins look like.</p>'; html += path.html; }
+    if (path) { verdict += " In the simulated seasons " + esc(nmB) + " wins, the biggest factor is " + esc(path.main) + "."; sub = '<p class="ask-sub">The race today, side by side, and below it what the simulated seasons he wins look like.</p>'; html += path.html; }
     return { verdict: verdict, html: sub + html, source: "index.html", asof: asof, own: true };
   }
   async function favoritePath(award, race, asof) {
@@ -844,7 +854,7 @@
     var html = '<div class="acard"><b>What it would take, simulated</b><div class="ask-sub">' + "We simulated the rest of the season " + esc(n) + " times. In the seasons " + esc(me) + " wins:</div><ul class=\"ask-list\">" + items.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
       '<div class="ask-sub">Each simulated season varies how every player plays from here, each team\u2019s record and who reaches 65 games; the vote is our MVP model. A simulation of what tends to happen, not a prediction of any one thing.</div></div>';
     var verdict = "<b>" + esc(B.n) + "</b> trails <b>" + esc(A.n) + "</b> " + esc(pct(B.c)) + " to " + esc(pct(A.c)) + " for " + esc(award) + ". In the simulated seasons he wins, the biggest factor is " + esc(main) + ".";
-    return { verdict: verdict, html: html };
+    return { verdict: verdict, html: html, main: main };
   }
   FACT.deserving = async function (man, spec) {
     var d = await get("f/deserving.json"), race = d[spec.award] || { rows: [] };
