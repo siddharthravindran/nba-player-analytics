@@ -1415,13 +1415,13 @@
     var has = function (n) { return con.some(function (r) { return r.Player === n; }); };
     // one player: "is trae young worth his contract", "jaren jackson jr contract", "is wemby the best contract in the nba"
     if ((m = t.match(/^is (.+?) (?:contract |deal )?(?:worth(?: it| the money| his (?:contract|deal|money)| their (?:contract|deal))?|overpaid|over paid|underpaid|under paid|a (?:good|bad|great|fair|terrible|awful|negative) (?:contract|deal|value)|(?:the|a) (?:best|worst) (?:contract|deal|value)(?: in the (?:league|nba))?)$/)) ||
-        (m = t.match(/^(.+?) (?:contract|deal|contract value|salary)$/)))
+        (m = t.match(/^(?:tell me about |what about |how about |whats |what is |show me |break down |explain )?(?:the )?(.+?) (?:contract|deal|contract value|salary)(?: like)?$/)))
       who = whoSaid(bio, m[1]) || whoSaid(bio, m[1].replace(/s$/, ""));
     if (who) return has(who) ? S({ chart: "fact", fact: "contracts", players: [who], intent: /^is /.test(t) ? "yes_no" : "lookup" }) : null;
     if (m && !teamIn(m[1])) return null;
     // one team's list: "grizzlies contracts", "show me every 76ers contract", "show all 76ers", or just "okc" on the Contracts page
     // only the team's name may be left once the filler is gone, so "are the heat contenders" never lands here
-    var rest = t.replace(/^(?:show (?:me )?|list |give me |rank |sort |order )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
+    var rest = t.replace(/^(?:show (?:me )?|list |give me |rank |sort |order |tell me about |what about |how about )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
     if (team && (teamSaid(rest) || { okc: 1, nola: 1, "trail blazers": 1 }[rest]))
       return S({ chart: "fact", fact: "contracts", teams: [team], intent: "lookup" });
     // the league list: "best contracts", "top 10 value", "worst contract in the nba", "who has the best contract value in the league"

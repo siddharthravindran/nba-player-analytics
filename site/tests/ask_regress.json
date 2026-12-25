@@ -350,5 +350,20 @@
 ]
 },
 "starts": "Knicks contracts add up"
+},
+{
+"q": "Tell me about Devin Booker's contract",
+"route": "must",
+"has": "Devin Booker"
+},
+{
+"q": "What's Trae Young's contract like?",
+"route": "must",
+"has": "Trae Young"
+},
+{
+"q": "tell me about the Celtics contracts",
+"route": "must",
+"has": "is the best value"
 }
 ]
