@@ -670,6 +670,27 @@
     var askBest = yn && /\bthe best\b|\bbest (contract|deal|value)\b/i.test(q0), askWorst = yn && /\bthe worst\b|\bworst (contract|deal)\b/i.test(q0);
     var neg = function (s, last) { if (askWorst) return last ? s : "Not the worst, but " + plain(s).replace(/^It’s /, "it’s "); if (askBad) return s; if (askGood || askBest) return /^Yes/.test(s) ? "No. " + plain(s) : s; return plain(s); };
     var pos = function (s, first) { if (askBest) return first ? "Yes. " + s : "No, not the best. " + s; return askBad || askWorst ? "No. " + s : askGood ? "Yes. " + s : s; };
+    // teams' contracts added up ("Which team has the best contracts?", "Where do the Grizzlies rank?"), as the
+    // Contracts page's team picker shows them (Dec 25: asked four times, Ask showed players instead)
+    var tq = spec.teams || [], teamQ = !(spec.players || []).length && (tq.length !== 1
+      ? /\b(teams?|franchises?|which team|what team)\b/i.test(q0) || (/\b(total|overall|combined|add up|altogether)\b/i.test(q0) && !tq.length)
+      : /\b(rank|ranks|ranked|among|total|overall|combined|add up|compare)\b/i.test(q0));
+    if (teamQ) {
+      spec.substitute = false; spec.explanation = "";   // the model may have flagged it as a stand-in (no team totals before Dec 25)
+      var TT = (await get("f/contract_teams.json")).slice(), worst = spec.direction === "bottom" || /\bworst\b/i.test(q0);
+      if (worst) TT.reverse();
+      var cap = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
+      var pos = {}; (await get("f/contract_teams.json")).forEach(function (r, i) { pos[r.TEAM] = i + 1; });   // rank, best first
+      var sg = function (v) { return (v >= 0 ? "+$" : "−$") + Math.abs(v).toLocaleString() + "M"; };
+      var nm = function (code) { return "the " + (TEAMS[code] || code); };
+      var shown = tq.length > 1 ? TT.filter(function (r) { return tq.indexOf(r.TEAM) >= 0; }) : TT.slice(0, tq.length === 1 ? 30 : Math.min(spec.top_n || 10, 30));
+      var items2 = shown.map(function (r) { return { name: TEAMS[r.TEAM] || r.TEAM, team: "", sub: r.N + " contracts", link: "/" + TEAM_FILE(r.TEAM), v: r.VALUE_M, label: sg(r.VALUE_M) }; });
+      var vt;
+      if (tq.length === 1) { var me = TT.filter(function (r) { return r.TEAM === tq[0]; })[0];
+        vt = me ? "<b>" + esc(TEAMS[me.TEAM] || me.TEAM) + "</b> contracts add up to " + sg(me.VALUE_M) + ", " + ordinal(pos[me.TEAM]) + " of 30. " + esc(cap(nm(TT[0].TEAM))) + (worst ? " are last" : " lead") + " at " + sg(TT[0].VALUE_M) + "." : "";
+      } else vt = esc(cap(nm(TT[0].TEAM))) + (worst ? " have the least contract value at " : " have the most contract value at ") + sg(TT[0].VALUE_M) + ", then " + esc(nm(TT[1].TEAM)) + " at " + sg(TT[1].VALUE_M) + ".";
+      return { verdict: vt, html: '<p class="ask-sub">Every contract on the team added up: what each player\u2019s play is worth over the rest of his deal minus what he\u2019s owed, as on the Contracts page. Rookie deals count, which is why young teams rank high.</p>' + (await bars(items2, { fmt: "num" }, false)), source: "contracts.html" };
+    }
     var all = await get("f/contracts.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
     // "who should the Pacers build around": the next three seasons, aging included, pay aside (team/trade_value.py)
     if (spec.stat === "CORE_WINS_3" && !(spec.players || []).length) {

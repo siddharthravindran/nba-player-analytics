@@ -607,6 +607,13 @@ def build(d, master, out, B=None):
     standings = _standings(d)
     game_day, games = _games()
     _dump(out / "f" / "contracts.json", contracts)
+    # each team's contracts added up, exactly as the Contracts page's team picker shows them ("Hawks contracts add up
+    # to +$422M, 5th of 30"): Dec 25, asked four times in a morning ("Which team has the best contracts")
+    c0 = d.get("contracts")
+    if c0 is not None and {"WORTH_FULL_M", "OWED_FULL_M", "TEAM"} <= set(c0.columns):
+        v = c0["WORTH_FULL_M"] + (c0["RESIGN_M"] if "RESIGN_M" in c0.columns else 0) - c0["OWED_FULL_M"]
+        tot = v.groupby(c0["TEAM"]).sum().sort_values(ascending=False)
+        _dump(out / "f" / "contract_teams.json", [{"TEAM": k, "VALUE_M": int(round(x)), "N": int((c0["TEAM"] == k).sum())} for k, x in tot.items()])
     _dump(out / "f" / "awards.json", {"date": award_day, "races": awards})
     if d.get("paths"):                         # simulated paths to winning (awards/paths.py), for "what would it take"
         _dump(out / "f" / "paths.json", {"date": award_day, **d["paths"]})
