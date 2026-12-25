@@ -301,7 +301,7 @@
       var cur = !spec.season || spec.season === man.season;
       var line = place(r) ? "<b>" + esc(r.player) + "</b> ranks " + place(r) + " in " + what + ", at " + v + "." : "<b>" + esc(r.player) + "</b>: " + v + " in " + what + ", but " + esc(whyNot(man, R.sm, r)) + ".";
       // "is Wembanyama a good scorer?": yes / somewhat / no before the number (Muse, Dec 24), and for scoring, how efficiently
-      if (place(r) && /^\s*(is|are|was|has|does|can)\b/i.test(q)) {
+      if (place(r) && (intentOf(spec, q) === "yes_no" || /^\s*(is|are|was|has|does|can)\b/i.test(q))) {
         var k0 = R.ranks[r.player], f0 = k0 / R.pool.length;
         line = (k0 <= 5 ? "Yes, one of the best in the league at it. " : k0 <= 15 ? "Yes, among the best. " : k0 <= 40 || f0 <= 0.15 ? "Yes, a good one. " : f0 <= 0.4 ? "Somewhat: above average, not a standout. " : f0 <= 0.6 ? "About average. " : "Not really, by this number. ") + line;
         if (st === "PTS" && /scor|bucket/i.test(q)) { try {
@@ -544,6 +544,18 @@
     return ev.sort(function (a, b) { return a.p - b.p; }).slice(0, 1);
   }
 
+  // what kind of answer the question wants. The model labels it (spec.intent, Dec 24); same-day cached specs from
+  // before that have none, so the wording is the fallback.
+  var INTENTS = { why: 1, chance: 1, what_it_takes: 1, yes_no: 1, compare: 1, rank: 1, lookup: 1 };
+  function intentOf(spec, q) {
+    if (spec && INTENTS[spec.intent]) return spec.intent;
+    q = q || "";
+    if (/^\s*why\b|how come|what.s wrong|reason/i.test(q)) return "why";
+    if (/what (would|will|does) it take|need(s)? to (happen|do)|how (can|could|do(es)?) .* (win|make|get)/i.test(q)) return "what_it_takes";
+    if (/chance|odds|probab|likely|will .* win/i.test(q)) return "chance";
+    if (/^\s*(is|are|was|has|does|do|can)\b/i.test(q)) return "yes_no";
+    return "lookup";
+  }
   async function talk(man, one, all, q) {
     var n = all.length, nm = "<b>" + esc(one.Shown || one.Player) + "</b>", rk = function (k) { return all.filter(function (r) { return r[k] > one[k]; }).length + 1; };
     var band = function (r) { return r <= 10 ? 0 : r <= 30 ? 1 : r <= 75 ? 2 : r <= 150 ? 3 : 4; };
@@ -735,7 +747,7 @@
     var def = list.some(function (r) { return !r.NOT_VALUED; }) ? '<p class="ask-sub">Owed: salary left on the deal. Worth: his projected wins over those seasons, priced at what teams pay for a win (our estimate). Value: worth minus owed.</p>' : "";
     return { verdict: verdict, why: why, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + html + def, source: "contracts.html" };
   };
-  FACT.awards = async function (man, spec) {
+  FACT.awards = async function (man, spec, extra) {
     var a = await get("f/awards.json"), race = (a.races || {})[spec.award] || [];
     var list = pick(race, "player", spec);
     if (!(spec.players || []).length) list = list.slice(0, Math.min(spec.top_n || 10, 15));
@@ -747,7 +759,7 @@
     // one player who isn't leading ("what would it take for Luka to win MVP"): him beside the leader, on what the race
     // is decided by. Facts only, no forecast: the gap in odds, the "deserves it" rank, team, rating and box line.
     if ((spec.players || []).length === 1 && items.length === 1 && race.length && fold(race[0].player) !== fold(items[0].name) && !/coach/i.test(spec.award)) {
-      var gap = await awardGap(spec.award, race[0], list[0], a.date);
+      var gap = await awardGap(spec.award, race[0], list[0], a.date, intentOf(spec, (extra || {}).question));
       if (gap) return gap;
     }
     // the favorite himself ("what would it take for Wembanyama to win MVP"): how he loses in the simulated seasons
@@ -764,7 +776,7 @@
     }
     return { verdict: verdict, html: note + (await bars(items, { fmt: "num" }, false)), source: "index.html", asof: a.date };
   };
-  async function awardGap(award, top, me, asof) {
+  async function awardGap(award, top, me, asof, intent) {
     var P = await get("f/players.json"), S = await get("f/standings.json"), D = {};
     try { D = (await get("f/deserving.json"))[award.replace(/ \(.*\)$/, "")] || {}; } catch (e) {}
     var row = function (n) { return P.filter(function (x) { return fold(x.Player) === fold(n); })[0] || null; };
@@ -805,8 +817,18 @@
       (gaps.length ? (edges.length ? " but " : " ") + esc(nmA) + " is ahead on " + esc(and3(gaps.slice(0, 3))) + "." : edges.length ? " and the gap is mostly in the voting model\u2019s read of the race." : "");
     var sub = '<p class="ask-sub">The race today, side by side, from our award model and projections. Ask won\u2019t invent what-ifs: these are the gaps between him and the favorite.</p>';
     // "what would it take": the simulated rest-of-seasons he wins (awards/paths.py), when we have them for this race
-    var path = await awardPath(award, B, A);
-    if (path) { verdict += " In the simulated seasons " + esc(nmB) + " wins, the biggest factor is " + esc(path.main) + "."; sub = '<p class="ask-sub">The race today, side by side, and below it what the simulated seasons he wins look like.</p>'; html += path.html; }
+    var path = await awardPath(award, B, A), pathLine = path ? " In the simulated seasons " + esc(nmB) + " wins, the biggest factor is " + esc(path.main) + "." : "";
+    if (path) { sub = '<p class="ask-sub">The race today, side by side, and below it what the simulated seasons he wins look like.</p>'; html += path.html; }
+    var chanceLine = " " + esc(nmB) + "\u2019s chance: " + esc(odds.charAt(0).toLowerCase() + odds.slice(1)) + ", to " + esc(nmA) + "\u2019s " + esc(pct(A.c)) + ".";
+    if (intent === "why" && gaps.length) {
+      // "why would Luka not get the MVP?": the reason first, then the odds, then what it would take
+      verdict = "Mainly because <b>" + esc(A.n) + "</b> is ahead on " + esc(and3(gaps.slice(0, 3))) + "." +
+        (edges.length ? " " + esc(nmB) + " has the edge on " + esc(edges.join(" and ")) + ", but not by enough." : "") + chanceLine + pathLine;
+    } else if (intent === "what_it_takes" && path) {
+      var pm = String(path.main).match(/^(.*), in (\d+%) of them$/);
+      verdict = (pm ? "Mostly " + esc(pm[1]) + ": that happens in " + esc(pm[2]) + " of the simulated seasons " + esc(nmB) + " wins." : "Mostly " + esc(path.main) + ": that\u2019s the biggest factor in the simulated seasons " + esc(nmB) + " wins.") + chanceLine +
+        (gaps.length ? " Today " + esc(nmA) + " is ahead on " + esc(and3(gaps.slice(0, 3))) + "." : "");
+    } else verdict += pathLine;
     return { verdict: verdict, html: sub + html, source: "index.html", asof: asof, own: true };
   }
   async function favoritePath(award, race, asof) {
@@ -903,26 +925,29 @@
     var restW = G.rest_pct != null ? Math.round(G.rest_pct * T.left) : null, restP = G.rest_pct_proj != null ? Math.round(G.rest_pct_proj * T.left) : null;
     items.push("They finish with about <b>" + Math.round(G.wins) + " wins</b> (projected " + Math.round(T.proj_w) + "); in 9 of 10 of those seasons they won at least " + G.wins_low + ".");
     if (restW != null) items.push("From their " + esc(T.W + "\u2013" + T.L) + " start, that means going about <b>" + restW + "\u2013" + (T.left - restW) + "</b> over the " + T.left + " games left (projected " + restP + "\u2013" + (T.left - restP) + ").");
+    // "what do the Knicks need to make the playoffs?" leads with this, not the odds (intent, Dec 24)
+    var lead = "About <b>" + Math.round(G.wins) + " wins</b>" + (restW != null ? ": from " + esc(T.W + "\u2013" + T.L) + ", going about " + restW + "\u2013" + (T.left - restW) + " over the " + T.left + " games left" : "") +
+      ". That\u2019s what the simulated seasons where the " + esc(nm) + " " + esc(what) + " look like, and it happens in " + esc(pct(G.chance)) + " of them.";
     if (G.over >= 0.5) items.push("They play about " + G.over.toFixed(1) + " points a game better than our rating of them.");
     var rv = (G.rivals || []).map(function (r) { return "the " + esc(TEAMS[r.team] || r.team) + " (" + Math.round(r.wins) + " wins, projected " + Math.round(r.proj_w) + ")"; });
     if (rv.length) items.push("Teams that fall back in those seasons: " + rv.join(", ") + ".");
     var html = '<div class="acard"><b>What it would take, simulated</b><div class="ask-sub">In the seasons the ' + esc(nm) + " " + esc(what) + ":</div><ul class=\"ask-list\">" +
       items.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
       '<div class="ask-sub">From the season simulations behind the standings page: every remaining game played out, with each team\u2019s strength allowed to drift. A simulation of what tends to happen, not a prediction.</div></div>';
-    return { verdict: verdict, html: html };
+    return { verdict: verdict, html: html, lead: lead };
   }
   FACT.standings = async function (man, spec, extra) {
     var all = await get("f/standings.json"), list = byTeam(all, spec, "TEAM").slice(), q0 = (extra || {}).question || "", pathHtml = "";
     // "are the Knicks a playoff team?" can arrive with a goal attached; only "what would it take" questions get the path
     // as the answer, the rest get the verdict and the reasons with the path underneath (Dec 24)
-    var asksPath = /take|need|how (can|could|do|would)|what would|path|chance|odds|probab/i.test(q0);
+    var it0 = intentOf(spec, q0), asksPath = it0 === "what_it_takes" || it0 === "chance" || (!spec.intent && /take|need|how (can|could|do|would)|what would|path|chance|odds|probab/i.test(q0));
     if (list.length === 1 && spec.stat && GOALS[spec.stat] && !asksPath) { try { var tp0 = await teamPath(list[0].TEAM, spec.stat, list[0]); if (tp0) pathHtml = tp0.html; } catch (e) {} }
     if (list.length === 1 && spec.stat && GOALS[spec.stat] && asksPath) {         // "what would it take for the Grizzlies to finish top 4"
       var tp = await teamPath(list[0].TEAM, spec.stat, list[0]);
       if (tp) {
         var r0 = list[0];
         var tbl = table(["Team", "Record", "Proj. W", "Playoffs", "Title"], [['<a href="/' + TEAM_FILE(r0.TEAM) + '">' + esc(TEAMS[r0.TEAM] || r0.TEAM) + "</a>", esc(r0.W + "\u2013" + r0.L), esc(Math.round(r0.PROJ_W)), pct(r0.PLAYOFFS), pct(r0.TITLE)]], true);
-        return { verdict: tp.verdict, html: tbl + tp.html, source: "standings.html", own: true };
+        return { verdict: it0 === "what_it_takes" && tp.lead ? tp.lead : tp.verdict, html: tbl + tp.html, source: "standings.html", own: true };
       }
     }
     // league-wide by projected wins, so "who's projected the most wins" is the top row (Muse, Dec 22: East-first put Boston on top)

@@ -74,9 +74,10 @@ SCHEMA = {
         "substitute": {"type": "boolean"},
         "second": _NULL_STR,
         "group_size": {"type": ["integer", "null"]},
+        "intent": {"type": "string", "enum": ["why", "chance", "what_it_takes", "yes_no", "compare", "rank", "lookup"]},
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
-                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute", "second", "group_size"],
+                 "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute", "second", "group_size", "intent"],
     "additionalProperties": False,
 }
 
@@ -216,6 +217,12 @@ Choosing well:
   added yourself, a scope ("centers only", "the voter model, not who deserves it"), a stat you chose for a vague word, or
   how you read an ambiguous question. If it would only repeat the question or the verdict, use "". One or two
   short sentences, plain words, no column codes, no numbers from the data.
+- `intent`: what kind of answer the question wants, so the page can lead with it: "why" (why, how come, what's
+  wrong with: "why would Luka not get MVP?", "why are the 76ers slumping?"), "chance" (odds, will he/they: "can
+  Jokic still win MVP?", "Celtics title odds"), "what_it_takes" (what would it take, what do they need), "yes_no"
+  (a yes-or-no judgment: "is Brunson a good defender?", "are the Knicks a playoff team?"), "compare" (X vs Y, who's
+  better), "rank" (who leads, top N, best/worst), "lookup" (a plain number or fact). The closest one; "lookup" if
+  none fits. It never changes which chart or fact you pick.
 - Fields a chart doesn't use: null for nullable ones, [] for lists, any allowed value for the enums.
 """
 
