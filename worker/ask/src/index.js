@@ -29,8 +29,19 @@ const PRICES = {
 
 let cache = { at: 0, prompt: null, manifest: null, names: null };
 
-export default {
+const worker = {
+  // any failure of the log/budget store (Dec 25: Cloudflare's free-tier read limit) becomes a plain answer with
+  // example buttons instead of a broken page; nothing reaches Claude without the budget check passing
   async fetch(request, env, ctx) {
+    try { return await worker.handle(request, env, ctx); }
+    catch (e) {
+      const origin = request.headers.get("Origin") || "", ok = env.ALLOWED_ORIGINS.split(",").includes(origin);
+      const headers = { "Access-Control-Allow-Origin": ok ? origin : env.SITE, Vary: "Origin", "Content-Type": "application/json" };
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/ask")) return new Response(null, { status: 204, headers });
+      return new Response(JSON.stringify({ error: "budget", text: "Typed questions are down for a few minutes, sorry. These still work:" }), { status: 503, headers });
+    }
+  },
+  async handle(request, env, ctx) {
     const origin = request.headers.get("Origin") || "";
     const allowed = env.ALLOWED_ORIGINS.split(",").includes(origin) ? origin : null;
     const cors = {
@@ -208,6 +219,7 @@ export default {
     }
   },
 };
+export default worker;
 
 // "2027-28" or "in 2028" when this is 2026-27 -> "2027-28"; null when no later season is named
 export function futureSeason(question, season) {
