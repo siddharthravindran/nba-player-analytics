@@ -42,3 +42,6 @@ data/wiki_transactions/
 data/win_prob_model.pkl
 data/wp_stories.pkl
 data/player_games.parquet
+
+# real visitor questions from the Ask log: never in the public repo (method page promises)
+site/tests/ask_regress_local.json

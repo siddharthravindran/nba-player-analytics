@@ -6050,6 +6050,17 @@ def main():
             w3 = [f"site check failed ({type(ex).__name__}: {ex})"]
         for w in w3:
             print("⚠️ site check:", w)
+        # Ask regression test (site/tests/ask_regress.js): real questions and phrasing sweeps replayed through the
+        # answer code, free. A failure warns (it shouldn't hold the nightly numbers back), and says which question.
+        try:
+            import shutil
+            node = shutil.which("node") or str(Path.home() / ".local" / "node" / "bin" / "node")
+            rt = subprocess.run([node, str(ROOT / "site" / "tests" / "ask_regress.js")], capture_output=True, text=True, timeout=180)
+            print(rt.stdout.strip().splitlines()[-1] if rt.stdout.strip() else "Ask regression test: no output")
+            if rt.returncode:
+                w3.append("Ask regression test failed: " + " | ".join(l for l in rt.stdout.splitlines() if l.startswith("FAIL"))[:400])
+        except Exception as ex:
+            print(f"⚠️ Ask regression test didn't run ({type(ex).__name__}: {ex})")
         if w1 + w2 + w3:
             health.notify("Awards site: check these", "; ".join(w1 + w2 + w3))
         if e1 + e2:
