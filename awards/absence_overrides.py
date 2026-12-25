@@ -8,6 +8,7 @@ Edit and save; the next notebook run or morning job reads it fresh (awards.load_
 """
 
 OVERRIDES = {
+    "De'Anthony Melton": (2, "2026-12-24"),     # knee tendinitis; misses his sixth straight on Christmas (report Dec 24, BBRef had him day-to-day); user: 2 games
     "DeMar DeRozan": (54, "2026-12-24"),         # away from the Nuggets while both sides work on parting ways (ESPN, Dec 24); user: rest of season (54 = every DEN game left after 16-12). Stops counting if he plays for a new team
     "Keegan Murray": (5, "2026-12-23"),         # left ankle capsulitis, MRI clean (Kings, Dec 23): out, re-evaluated in ~1 week; user: 5 games (DAL, UTA, PHI, BKN, PHX)
     "Jaylon Tyson": (6, "2026-12-23"),          # right ankle (Cavs, Dec 23): out tonight at WAS, 7-10 days then re-evaluated; user: 6 games (WAS, WAS, BOS, LAC, CHA, HOU)
@@ -73,6 +74,7 @@ PAST = {
 
 # The injury, in a few words, for the site's "why it moved" lines (optional; players left out just say "out N games").
 INJURY = {
+    "De'Anthony Melton": "knee tendinitis",
     "DeMar DeRozan": "away from the team, role dispute",
     "Joel Embiid": "left ankle sprain and bone bruise",
     "Kyrie Irving": "left knee soreness",
