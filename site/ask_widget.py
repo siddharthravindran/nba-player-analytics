@@ -189,6 +189,9 @@ JS = """
       wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
       chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow');
       prev={question:t,spec:spec}; show(wait); done();
+      // what the answer said, for the owner's log (Dec 24): the text only, capped, no personal data
+      try{ var vp=wait.querySelector('.ask-verdict'), said=((vp?vp.innerText:wait.innerText)||'').replace(/\s+/g,' ').trim().slice(0,1200);
+        if(said) setTimeout(function(){ beacon('answer',{question:t,text:said}); },1500); }catch(e){}
       // a two-part question: the second part is asked next, by itself (once; its own answer can't chain another)
       if(spec&&spec.second&&!chained){ chained=true; setTimeout(function(){ q.value=spec.second; send('second'); },350); } else chained=false; });
   }

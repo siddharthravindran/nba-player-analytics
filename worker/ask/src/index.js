@@ -57,6 +57,12 @@ export default {
       if (!allowed) return new Response(null, { status: 204 });
       let b = {};
       try { b = JSON.parse(await request.text()); } catch { return new Response(null, { status: 204 }); }
+      if (b.type === "answer") {          // what the answer said, attached to that question's log row (Dec 24)
+        const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
+        const question = String(b.question || "").trim().slice(0, MAX_CHARS), text = String(b.text || "").slice(0, 1200);
+        if (question && text) ctx.waitUntil(budget.fetch("https://budget/answer", { method: "POST", body: JSON.stringify({ question, text, session: who(b).session }) }));
+        return new Response(null, { status: 204, headers: cors });
+      }
       if (b.type === "open" || b.type === "source" || b.type === "shown") {
         const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
         ctx.waitUntil(budget.fetch("https://budget/event", { method: "POST", body: JSON.stringify({ day: pacificDay(), type: b.type, ...who(b), ms: +b.ms }) }));

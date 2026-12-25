@@ -23,9 +23,17 @@ export class Budget extends DurableObject {
       CREATE TABLE IF NOT EXISTS events (at INTEGER, day TEXT, type TEXT, anon TEXT, session TEXT, page TEXT, self INTEGER);
       CREATE TABLE IF NOT EXISTS cache (day TEXT, q TEXT, spec TEXT, PRIMARY KEY (day, q));`);
     // added Dec 20: path (fast = drawn in the browser, model, cached, timeout) and ms (timings) on the log, ms on events
-    for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"], ["hits", "free INTEGER DEFAULT 0"]]) {
+    for (const [t, c] of [["log", "path TEXT"], ["log", "ms TEXT"], ["events", "ms INTEGER"], ["events", "entry TEXT"], ["hits", "free INTEGER DEFAULT 0"], ["log", "answer TEXT"]]) {
       try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* already there */ }
     }
+  }
+
+  // the newest row for this question in this tab that has no answer yet (Dec 24)
+  answer({ question, text, session }) {
+    question = String(question || "").slice(0, 300);
+    const row = this.sql.exec("SELECT rowid id FROM log WHERE question = ? AND session IS ? AND answer IS NULL AND at > ? ORDER BY at DESC LIMIT 1", question, session || null, Date.now() - 600_000).toArray()[0];
+    if (row) this.sql.exec("UPDATE log SET answer = ? WHERE rowid = ?", text, row.id);
+    return { ok: !!row };
   }
 
   async fetch(request) {
@@ -35,6 +43,7 @@ export class Budget extends DurableObject {
     if (url.pathname === "/settle") return Response.json(this.settle(b));
     if (url.pathname === "/log") return Response.json(this.read(url.searchParams.get("outcome"), +url.searchParams.get("days") || 7));
     if (url.pathname === "/event") return Response.json(this.event(b));
+    if (url.pathname === "/answer") return Response.json(this.answer(b));
     if (url.pathname === "/stats") return Response.json(this.stats(+url.searchParams.get("days") || 7));
     if (url.pathname === "/cached") return Response.json(this.cached(b));
     if (url.pathname === "/remember") return Response.json(this.remember(b));
@@ -156,8 +165,8 @@ export class Budget extends DurableObject {
   read(which, days) {
     const since = Date.now() - days * 86400_000;
     const rows = which
-      ? this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self, path, ms FROM log WHERE outcome = ? AND at > ? ORDER BY at DESC", which, since)
-      : this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self, path, ms FROM log WHERE at > ? ORDER BY at DESC", since);
+      ? this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self, path, ms, answer FROM log WHERE outcome = ? AND at > ? ORDER BY at DESC", which, since)
+      : this.sql.exec("SELECT at, outcome, question, verdict, spec, cost, self, path, ms, answer FROM log WHERE at > ? ORDER BY at DESC", since);
     return rows.toArray();
   }
 
