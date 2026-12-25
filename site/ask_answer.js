@@ -1251,6 +1251,9 @@
   }
 
   // ---------- the answer ----------
+  var HOW = {
+    contracts: "Value is what his play should be worth over the rest of the deal, minus what he\u2019s owed. Worth starts from our player rating over the last three seasons (this one counts most, pulled toward average when the sample is small), adjusts for age, expected minutes and how often he\u2019s played lately, turns that into wins, and prices each win at what teams pay for one. It also counts the edge of holding his rights when the deal ends."
+  }, HOWLINK = { contracts: "m-contracts" };
   async function render(spec, extra) {
     var man = await get("manifest.json"), out;
     if (spec.chart === "none" || spec.chart === "clarify") out = { html: "" };
@@ -1269,6 +1272,12 @@
       } catch (e) {}
     }
     var left = spec.chart !== "none" && spec.chart !== "clarify" && (spec.leave_out || []).length ? '<p class="ask-sub">Leaving out ' + esc(spec.leave_out.map(function (x) { return TEAMS[x] ? "the " + TEAMS[x] : x; }).join(", ")) + ".</p>" : "";
+    // "how is X calculated?": the method first, in our words, with the link; the data after (Dec 25: "How is value
+    // calculated" opened with "Jaren Jackson Jr. is the worst value")
+    var qh = String((extra && extra.question) || "");
+    if (/^\s*(how|what)\b/i.test(qh) && /\b(calculat|comput|work|measur|determin|figure|defin|come up|get (that|this|these))/i.test(qh) && !(spec.players || []).length && HOW[spec.fact]) {
+      out.verdict = HOW[spec.fact] + ' <a href="/method.html#' + HOWLINK[spec.fact] + '">Full method</a>.'; out.why = ""; spec = Object.assign({}, spec, { explanation: "" });
+    }
     // a stand-in: the limitation comes first and can't be missed, then the answer
     var lead = spec.substitute && spec.explanation ? '<p class="ask-standin"><b>Not exactly what you asked.</b> ' + esc(spec.explanation) + "</p>" : "";
     return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + (out.why ? ' <span class="ask-why">' + out.why + "</span>" : "") + "</p>" : "") + (!lead && spec.explanation && !out.own ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + left + out.html + foot,
