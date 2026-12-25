@@ -1358,6 +1358,9 @@
     if ((fy = String(text).match(/\b(20\d\d)\s*[-\u2013\/]\s*\d\d\b/)) && +fy[1] > y0) return null;
     if ((fy = String(text).match(/\b(?:in|during|for|by)\s+(20\d\d)\b/i)) && +fy[1] > y0 + 1) return null;
     var S = function (o) { return { spec: Object.assign({}, BLANK, o) }; };
+    // "how is value calculated?" (Dec 25: asked twice on the Contracts page; the server refused it as off-topic once)
+    if (/^(how|what)\b/.test(t) && /\b(value|worth|contract)/.test(t) && /\b(calculat|comput|work|measur|determin|figure|defin|come up|get)/.test(t) && !/\bteams?\b/.test(t))
+      return S({ chart: "fact", fact: "contracts", direction: "bottom", top_n: 10, intent: "lookup" });
     var WIN = "(?:who'?s|who is|who's gonna be|who will|who's going to) (?:winning|win|leading|the favorite for|favored for|favored to win|going to win) (.+?)";
     var DES = "who (?:actually |really |truly )?(?:deserves|should win)(?: to win)?";
     // "who's winning MVP and who actually deserves it", either way round: the answer shows both
