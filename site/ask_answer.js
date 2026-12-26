@@ -984,17 +984,28 @@
       var top2 = top2Of[t] = byTeam[t].map(function (r) { return pr[fold(r.Player)]; }).filter(Boolean).sort(function (a, b) { return a.RANK - b.RANK; }).slice(0, 2).map(function (x) { return fold(x.Player); });
       byTeam[t] = byTeam[t].filter(function (r) { return !(r.AGE != null && r.AGE < 25) && top2.indexOf(fold(r.Player)) < 0; });
     });
-    Object.keys(byTeam).forEach(function (t) {
-      var l = byTeam[t], n = l.length, i, j, k;
-      var tryIt = function (pkg) {
-        var ps = tSum(pkg, "SALARY_NOW_M");
-        if (rules(from, give, pkg).length || rules(t, pkg, give).length) return;
-        var gap = tSum(pkg, "TRADE_VALUE_M") - gv, score = Math.abs(gap) + 3 * (pkg.length - 1);
-        if (up) { if (pkg.length > 2 || good(pkg) <= good(give) || (chip && pkg.some(function (r) { return thru(r) > lastOut + 1; }))) return;
-          if (chip ? !dumpWhy(t, pkg) || (dumpWhy(t, pkg) === "money" && ps < gs - 1e-6) || gap > T_EVEN : gap > T_UP) return; score = -good(pkg) + 0.5 * (pkg.length - 1); }   // and it has to help them: a better player back
-        if (!best[t] || score < best[t].score) best[t] = { t: t, pkg: pkg, score: score };
-      };
-      for (i = 0; i < n; i++) { tryIt([l[i]]); for (j = i + 1; j < n; j++) { tryIt([l[i], l[j]]); for (k = j + 1; k < n; k++) tryIt([l[i], l[j], l[k]]); } }
+    // a salary dump can be paired with another salary for a bigger target (user, Dec 26): one more of our players,
+    // never one of our three best or a young one, and the cap rules decide whether we can aggregate
+    var gives = [give];
+    if (chip) {
+      var ours = con.filter(function (r) { return r.TEAM === from && r.TRADE_VALUE_M != null && give.every(function (g) { return fold(g.Player) !== fold(r.Player); }); });
+      var core = ours.filter(function (r) { return r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; }).slice(0, 3).map(function (r) { return fold(r.Player); });
+      ours.forEach(function (r) { if (core.indexOf(fold(r.Player)) < 0 && !(r.AGE != null && r.AGE < 25) && r.SALARY_NOW_M >= 2) gives.push(give.concat([r])); });
+    }
+    gives.forEach(function (G) {
+      var gs2 = tSum(G, "SALARY_NOW_M"), gv2 = tSum(G, "TRADE_VALUE_M"), extra = G.length > give.length;
+      Object.keys(byTeam).forEach(function (t) {
+        var l = byTeam[t], n = l.length, i, j, k;
+        var tryIt = function (pkg) {
+          var ps = tSum(pkg, "SALARY_NOW_M");
+          if (rules(from, G, pkg).length || rules(t, pkg, G).length) return;
+          var gap = tSum(pkg, "TRADE_VALUE_M") - gv2, score = Math.abs(gap) + 3 * (pkg.length - 1);
+          if (up) { if (pkg.length > 2 || good(pkg) <= good(G) || (chip && pkg.some(function (r) { return thru(r) > lastOut + 1; }))) return;
+            if (chip ? !dumpWhy(t, pkg) || (dumpWhy(t, pkg) === "money" && ps < gs2 - 1e-6) || gap > T_EVEN : gap > T_UP) return; score = -good(pkg) + 0.5 * (pkg.length - 1) + (extra ? 0.5 : 0); }   // and it has to help them: a better player back
+          if (!best[t] || score < best[t].score) best[t] = { t: t, pkg: pkg, score: score, give: G };
+        };
+        for (i = 0; i < n; i++) { tryIt([l[i]]); for (j = i + 1; j < n; j++) { tryIt([l[i], l[j]]); if (!chip) for (k = j + 1; k < n; k++) tryIt([l[i], l[j], l[k]]); } }
+      });
     });
     var ideas = Object.keys(best).map(function (t) { return best[t]; }).sort(function (x, y) { return x.score - y.score; });
     // the plausible ones and why each would or wouldn't work (user, Dec 26: "have Ask list plausible trades and why
@@ -1002,8 +1013,16 @@
     var close = "";
     if (chip) {
       var why = function (r) {
-        var t = r.TEAM, R = rules(from, give, [r]).concat(rules(t, [r], give)), nm = TEAMS[t] || t;
-        if (R.length) return String(R[0]).split(/(?<=\.)\s/)[0];
+        var t = r.TEAM, R = rules(from, give, [r]).concat(rules(t, [r], give)), nm = TEAMS[t] || t, pre = "";
+        if (R.length) {     // legal if we pair him with another salary? then the reason is the other team's
+          var pair = gives.slice(1).filter(function (G) { return !rules(from, G, [r]).length && !rules(t, [r], G).length; })[0];
+          if (!pair) return String(R[0]).split(/(?<=\.)\s/)[0];
+          pre = "Works under the cap if the " + (TEAMS[from] || from) + " add " + tNames(pair.slice(give.length)) + ", but ";
+        }
+        var why0 = whyNot(t, r, nm);
+        return pre ? pre + why0.charAt(0).toLowerCase() + why0.slice(1) : why0;
+      };
+      var whyNot = function (t, r, nm) {
         if (taxed(t) && SD.contend(t) && !SD.rebuild(t)) return "The " + nm + " are " + SD.rec[t] + " and trying to win, so they won\u2019t move him just to save money.";
         if (!taxed(t) && !(SD.rebuild(t) && r.AGE >= 28 && thru(r) > lastOut)) return "The " + nm + " are under the tax and " + (SD.rebuild(t) ? "he\u2019s not a veteran on a longer deal they\u2019d want off the books." : "not rebuilding, so they have no reason to move him.");
         if (r.AGE != null && r.AGE < 25) return "He\u2019s part of the " + nm + "\u2019 young core.";
@@ -1025,18 +1044,19 @@
     }
     if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);   // no clear upgrade that works for both: the closest even deal
     if (!ideas.length) return { html: '<p class="ask-none">We couldn\u2019t find players ' + (partners.length ? "on the " + esc(partners.map(function (t) { return TEAMS[t] || t; }).join(" or ")) + " " : "") + "whose salaries match " + esc(tNames(give)) + "\u2019s. Try a bigger package or picks in the <a href=\"trade.html?a=" + esc(from) + "\">Trade machine</a>.</p>", source: "trade.html" };
-    var top = ideas[0], gb = top.pkg, net = gv - tSum(gb, "TRADE_VALUE_M"), by = Math.abs(net), them = TEAMS[top.t] || top.t, us = TEAMS[from] || from;
+    var top = ideas[0], gb = top.pkg, net = tSum(top.give || give, "TRADE_VALUE_M") - tSum(gb, "TRADE_VALUE_M"), by = Math.abs(net), them = TEAMS[top.t] || top.t, us = TEAMS[from] || from;
     var how = by < T_EVEN ? "It\u2019s about even on value (within " + (by < 1 ? "$1M" : money(by)) + ")."
       : "The " + (net > 0 ? them : us) + " come out " + money(by) + " ahead on value" + (by > 20 ? ", so the " + (net > 0 ? us : them) + " would want picks to make up the rest." : ".");
     var star = up && pr[fold(gb.slice().sort(function (a, b) { return good([b]) - good([a]); })[0].Player)];
     // a salary dump leads as the closest call, not a confident pick (user, Dec 26: Denver just traded for Hachimura)
-    var verdict = (chip ? "<b>Closest on paper</b> (our numbers, not a rumor or a report): the " : "<b>Our idea, from the numbers</b> (not a rumor or a report): the ") + esc(us) + " send " + esc(tNames(give)) + " to the " + esc(them) + " for " + esc(tNames(gb)) + ". "
-      + (star && chip ? "Why it could work for both: " + esc(tNames(give)) + " isn\u2019t playing, so for the " + esc(them) + " (" + SD.rec[top.t] + ") this is about " + (dumpWhy(top.t, gb) === "rebuild" ? "getting a veteran\u2019s longer deal off the books for an expiring one" : "money: they send back " + money(tSum(gb, "SALARY_NOW_M")) + " for his " + money(gs) + " and can buy him out") + ", while the " + esc(us) + " get " + esc(star.Player) + " (" + ordinal(star.RANK) + " in our player ratings this season) " + (Math.max.apply(null, gb.map(thru)) <= lastOut ? "on a deal that ends this season, so they keep their cap space. " : "with nothing running past " + (Math.max.apply(null, gb.map(thru)) + 1) + ", so most of their cap space stays. ")
-        : star ? esc(star.Player) + " is the best player we found who comes back for " + esc(tNames(give)) + "\u2019s salary in a deal the " + esc(them) + " come out ahead on, without giving up their young core or best players: " + ordinal(star.RANK) + " in our player ratings this season. " : "")
+    var G0 = top.give || give;
+    var verdict = (chip ? "<b>Closest on paper</b> (our numbers, not a rumor or a report): the " : "<b>Our idea, from the numbers</b> (not a rumor or a report): the ") + esc(us) + " send " + esc(tNames(G0)) + " to the " + esc(them) + " for " + esc(tNames(gb)) + ". "
+      + (star && chip ? "Why it could work for both: " + esc(tNames(G0)) + " isn\u2019t playing, so for the " + esc(them) + " (" + SD.rec[top.t] + ") this is about " + (dumpWhy(top.t, gb) === "rebuild" ? "getting a veteran\u2019s longer deal off the books for an expiring one" : "money: they send back " + money(tSum(gb, "SALARY_NOW_M")) + " for his " + money(tSum(G0, "SALARY_NOW_M")) + " and can buy him out") + ", while the " + esc(us) + " get " + esc(star.Player) + " (" + ordinal(star.RANK) + " in our player ratings this season) " + (Math.max.apply(null, gb.map(thru)) <= lastOut ? "on a deal that ends this season, so they keep their cap space. " : "with nothing running past " + (Math.max.apply(null, gb.map(thru)) + 1) + ", so most of their cap space stays. ")
+        : star ? esc(star.Player) + " is the best player we found who comes back for " + esc(tNames(G0)) + "\u2019s salary in a deal the " + esc(them) + " come out ahead on, without giving up their young core or best players: " + ordinal(star.RANK) + " in our player ratings this season. " : "")
       + esc(how) + " It works under the cap rules.";
-    var more = ideas.slice(1, 3).map(function (x) { return "the " + (TEAMS[x.t] || x.t) + " for " + tNames(x.pkg); });
-    var link = tLink(from, top.t, give, gb);
-    return { verdict: verdict, html: (await tSides(from, top.t, give, gb)) + close
+    var more = ideas.slice(1, 4).map(function (x) { var add = (x.give || give).slice(give.length); return "the " + (TEAMS[x.t] || x.t) + " for " + tNames(x.pkg) + (add.length ? " (adding " + tNames(add) + ")" : ""); });
+    var link = tLink(from, top.t, G0, gb);
+    return { verdict: verdict, html: (await tSides(from, top.t, G0, gb)) + close
       + (more.length && !partners.length ? '<p class="ask-sub">Other close ones: ' + esc(more.join("; ").replace(/\.$/, "")) + ".</p>" : "")
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this idea in the Trade machine</a> to see how it moves each team\u2019s wins, add picks, or change it.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   }
