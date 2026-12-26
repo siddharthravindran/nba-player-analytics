@@ -5,7 +5,7 @@ const PLAYER_CHARTS = new Set(["player_bar", "player_scatter", "player_trend_sea
 const TEAM_CHARTS = new Set(["team_bar", "team_scatter"]);
 const TEAMS = new Set(("ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI " +
   "PHX POR SAC SAS TOR UTA WAS").split(" "));
-const FACTS = new Set(["bio", "players", "contracts", "awards", "deserving", "standings", "games", "stories", "injuries", "past_awards", "recent", "lineups"]);
+const FACTS = new Set(["bio", "players", "contracts", "awards", "deserving", "standings", "games", "stories", "injuries", "past_awards", "recent", "lineups", "trade"]);
 const LINEUP_STATS = new Set(["NET_RATING", "OFF_RATING", "DEF_RATING", "VS_EXP", "MIN"]);
 const RECENT = new Set(["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FG3M", "FG3A", "FGA", "FTA", "FG_PCT", "FG3_PCT", "FT_PCT", "EFG_PCT", "TS_PCT"]);
 
@@ -119,7 +119,7 @@ export function describe(spec, man) {
   const parts = [];
   if (spec.chart === "fact") parts.push({ bio: "Player info", players: "Player ranking", contracts: "Contracts", awards: "Award odds",
     deserving: "Who deserves it", standings: "Standings", games: "Last night's games", stories: "Game stories",
-    injuries: "Injuries", past_awards: "Past awards", recent: "Recent games" }[spec.fact]);
+    injuries: "Injuries", past_awards: "Past awards", recent: "Recent games", trade: spec.intent === "suggest" ? "Trade idea" : "Trade" }[spec.fact]);
   if (spec.fact === "recent") parts.push(spec.last_days ? `last ${spec.last_days} days` : `last ${spec.last_n || 10} games`);
   if (spec.stat) parts.push(spec.stat_y ? `${spec.stat} vs ${spec.stat_y}` : spec.stat);
   if (spec.award) parts.push(spec.award);

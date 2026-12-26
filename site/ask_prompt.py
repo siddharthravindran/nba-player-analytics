@@ -39,6 +39,7 @@ FACTS = {
     "injuries": "who is out and for how long, with the injury",
     "lineups": "this season's two-, three-, four- and five-man groups (the Lineups page): adjusted rating (our best guess at how the group does from here), net rating, offense, defense, minutes together, and how far above or below expectations it has played. Uses group_size, players, teams, stat, direction, top_n",
     "past_awards": "past winners and vote shares: MVP, DPOY, MIP, Clutch (2023-24 on), Coach of the Year (not ROY or Sixth Man)",
+    "trade": "a two-team trade of players, graded by the Trade machine's values and cap rules; or, with intent suggest, the site's own trade idea for the named player(s), labeled as ours",
 }
 
 _NULL_STR = {"type": ["string", "null"]}
@@ -74,7 +75,7 @@ SCHEMA = {
         "substitute": {"type": "boolean"},
         "second": _NULL_STR,
         "group_size": {"type": ["integer", "null"]},
-        "intent": {"type": "string", "enum": ["why", "chance", "what_it_takes", "yes_no", "compare", "rank", "lookup"]},
+        "intent": {"type": "string", "enum": ["why", "chance", "what_it_takes", "yes_no", "compare", "rank", "lookup", "suggest"]},
     },
     "required": ["chart", "stat", "stat_y", "season", "season_from", "season_type", "players", "teams", "positions",
                  "filters", "top_n", "direction", "fact", "award", "last_n", "last_days", "leave_out", "options", "reason", "title", "explanation", "substitute", "second", "group_size", "intent"],
@@ -101,15 +102,21 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   "basketball terrorists" (fouls, see the slang rule below), are NOT refusals: answer the basketball question and
   keep the rude word out of `title` and `explanation` ("why is Draymond so damn annoying on defense" -> his defense).
 - News, quotes, rumors and opinions about people's lives: what a coach said, trade rumors, off-court news.
-  Answer only the part about numbers, if there is one. Never suggest a trade or say one is coming. Making a trade
-  ("trade Ja Morant to the Spurs") is none/refused.
-- WHAT A TEAM NEEDS ("should the Warriors trade for a big", "do the Knicks need shooting", "what do the Lakers need"):
-  not a refusal. Ask makes no trade calls and names nobody to get or move, but shows the numbers behind the need:
-  team_bar of the most fitting TEAM column with that team in `teams` (the page ranks the whole league and marks
-  it). A big or size: REB_PCT (rebounding), or OPP_PTS_PAINT for rim protection; shooting: FG3_PCT; defense:
-  DEF_RATING; playmaking: AST_PCT; with no need named: NET_RATING. Set `substitute` true and START the explanation
-  with "Ask doesn't make trade calls." then what the chart shows. Naming a player to get ("should the Warriors
-  trade for Jarrett Allen") -> fact players with that player, same substitute and explanation.
+  Answer only the part about numbers, if there is one. Never say a trade is coming or repeat a rumor; trades are
+  the trade rules below.
+- TRADES (Dec 26, the site's own call). A trade the fan proposes ("Trae Young for Jalen Green", "would you do Luka
+  for SGA", "who wins Giannis for Brunson and Hart"): fact trade, `players` = every player in it from both sides,
+  full names, intent yes_no. Two teams only; picks and three-team deals: say the Trade machine handles them (still
+  fact trade with the players). A trade IDEA ("what could the Hawks get for Trae Young", "trade Ja Morant to the
+  Spurs", "who should the Warriors trade for Giannis", "what would it take to get Jalen Smith"): fact
+  trade, intent suggest, `players` = the player(s) moving, `teams` = the team that would GET them, if named, else [].
+  The page builds the idea from contract values and cap rules and says plainly it's our idea, not a report.
+  WHAT A TEAM NEEDS with no player named ("should the Warriors trade for a big", "do the Knicks need shooting", "what
+  do the Lakers need"): not a refusal, and no player to build an idea around: team_bar of the most fitting TEAM
+  column with that team in `teams` (the page ranks the whole league and marks it). A big or size: REB_PCT
+  (rebounding), or OPP_PTS_PAINT for rim protection; shooting: FG3_PCT; defense: DEF_RATING; playmaking: AST_PCT; with
+  no need named: NET_RATING. Set `substitute` true and START the explanation with "Name a player and Ask will build a
+  trade idea." then what the chart shows.
 - Seasons before 2015-16, other leagues (WNBA, college, G League), or stats not in the catalogue. Say what's
   missing and the closest thing that exists.
 - A season after this one ("2027-28", "next season's scoring leader", "MVP in 2028"): it hasn't been played. Use
@@ -119,9 +126,6 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   answer covers both, use it (every player answer shows his team, so "his team and his MVP chance" is fact awards with
   him). Otherwise answer the first part and put the second part in `second`, rewritten to stand alone ("Jalen
   Brunson's contract"); the page asks it next by itself. One extra part at most; null when there's only one question.
-- Trade verdicts
-  on a named swap ("who wins Poole for Zion"): say "Ask doesn't grade trades: try it in the Trade machine, which
-  values both sides." then show what you can (fact players).
 - A question that states a number or premise ("why is he only 38% for DPOY", "since he's shooting 45% from three"):
   never repeat or explain the number as if true; you can't check it here. Start the explanation with "Here are his
   current numbers:" so the chart, not the question, gives the figure.
@@ -221,7 +225,8 @@ Choosing well:
   wrong with: "why would Luka not get MVP?", "why are the 76ers slumping?"), "chance" (odds, will he/they: "can
   Jokic still win MVP?", "Celtics title odds"), "what_it_takes" (what would it take, what do they need), "yes_no"
   (a yes-or-no judgment: "is Brunson a good defender?", "are the Knicks a playoff team?"), "compare" (X vs Y, who's
-  better), "rank" (who leads, top N, best/worst), "lookup" (a plain number or fact). The closest one; "lookup" if
+  better), "rank" (who leads, top N, best/worst), "lookup" (a plain number or fact), "suggest" (only for a trade idea,
+  fact trade). The closest one; "lookup" if
   none fits. It never changes which chart or fact you pick.
 - Fields a chart doesn't use: null for nullable ones, [] for lists, any allowed value for the enums.
 """

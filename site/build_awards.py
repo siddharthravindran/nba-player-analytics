@@ -4839,6 +4839,10 @@ def trade_data(model, df, proj, d):
 def trade_page(d):
     """Pick two teams and what each sends: contract value, salary matching and this season's wins, all in the browser."""
     t = d["trade"]
+    # Ask grades trades and builds trade ideas with the same cap rules (Dec 26): the cap numbers, plus each player's bonuses
+    (SITE / "ask" / "f").mkdir(parents=True, exist_ok=True)
+    (SITE / "ask" / "f" / "cba.json").write_text(json.dumps(dict(t["cba"], match=t["match"], cushion=t["cushion"],
+        bon={p[0] + "|" + p[1]: p[10] for p in t["players"] if len(p) > 10 and p[10]}), separators=(",", ":"), ensure_ascii=False))
     data = json.dumps(t, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     h = "Build a trade"
     from trade_deadline import DEADLINES

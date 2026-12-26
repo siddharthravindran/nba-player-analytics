@@ -448,5 +448,62 @@
 "q": "Which contracts break even",
 "route": "must",
 "has": "paid closest"
+},
+{
+"q": "Luka for SGA",
+"route": "must",
+"has": [
+"doesn.t work under the CBA|win it by|About even",
+"Trade machine"
+]
+},
+{
+"q": "would you do Giannis for Jalen Brunson and Josh Hart",
+"route": "must",
+"has": "Trade machine",
+"lacks": "Our idea"
+},
+{
+"q": "trade idea for Trae Young",
+"route": "must",
+"starts": "Our idea, from the numbers",
+"has": "Trade machine"
+},
+{
+"q": "what could the Wizards get for Trae Young",
+"route": "must",
+"starts": "Our idea, from the numbers"
+},
+{
+"q": "who should the Warriors trade for Giannis",
+"route": "must",
+"starts": "Our idea, from the numbers",
+"has": "Warriors"
+},
+{
+"q": "trade Wemby",
+"route": "must",
+"starts": "Our idea",
+"has": "would want picks"
+},
+{
+"q": "Trae Young for Jalen Green",
+"spec": {
+"fact": "trade",
+"players": [
+"Trae Young",
+"Jalen Green"
+],
+"intent": "yes_no"
+},
+"has": "Trade machine"
+},
+{
+"q": "best contract for the money",
+"spec": {
+"fact": "contracts",
+"top_n": 10
+},
+"lacks": "Our idea"
 }
 ]
