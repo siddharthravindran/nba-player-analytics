@@ -856,6 +856,13 @@
   // Values are the trade machine's own: each player's TRADE_VALUE_M, what his contract is worth to an average team from
   // today on (team/trade_value.py). Salaries go through the machine's own cap rules (cbaRules, from ask/f/cba.json), and
   // every answer links to the machine with the trade loaded.
+  // a player his team only got this season (offseason or midseason) isn't flipped right away (user, Dec 26: Denver just
+  // traded for Hachimura and is winning with the new depth): from the bio, last season on another team
+  async function newHereSet() {
+    var b = await get("f/bio.json"), out = {};
+    b.forEach(function (x) { var l = x.teams_since_2015_16 || [], n = l.length; if (n >= 2 && l[n - 1][1] === x.team && l[n - 2][1] !== x.team) out[fold(x.player)] = 1; });
+    return out;
+  }
   var HEALTHY = 0.9;      // games a healthy starter plays, for the "if he stayed healthy" line
   var T_EVEN = 5;
   function tSum(l, k) { return l.reduce(function (s, r) { return s + (+r[k] || 0); }, 0); }
@@ -943,7 +950,8 @@
   async function tIdea(con, rules, give, from, partners, up) {
     var pr = {}; if (up) (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
     var good = function (pkg) { return Math.max.apply(null, pkg.map(function (r) { var x = pr[fold(r.Player)]; return x && x.GP >= 10 ? x.WINS_82 : -99; })); };
-    var pool = con.filter(function (r) { return r.TEAM && r.TEAM !== from && r.TRADE_VALUE_M != null && (!partners.length || partners.indexOf(r.TEAM) >= 0); });
+    var fresh = up ? await newHereSet() : {};
+    var pool = con.filter(function (r) { return r.TEAM && r.TEAM !== from && r.TRADE_VALUE_M != null && (!partners.length || partners.indexOf(r.TEAM) >= 0) && !fresh[fold(r.Player)]; });
     var gs = tSum(give, "SALARY_NOW_M"), gv = tSum(give, "TRADE_VALUE_M"), best = {}, byTeam = {};
     pool.forEach(function (r) { (byTeam[r.TEAM] = byTeam[r.TEAM] || []).push(r); });
     // it has to make sense for them too (user, Dec 26: no "Lillard for an expiring", no "Brandon Miller for an expiring"):
@@ -991,7 +999,7 @@
       };
       var cand = pool.filter(function (r) { var x = pr[fold(r.Player)]; return x && x.GP >= 10 && Math.abs(r.SALARY_NOW_M - gs) <= 6 && !(r.AGE != null && r.AGE < 25) && (top2Of[r.TEAM] || []).indexOf(fold(r.Player)) < 0; })
         .sort(function (a, b) { return good([b]) - good([a]); }).slice(0, 6);
-      if (cand.length) close = '<p class="ask-sub"><b>The close calls</b>: the best players paid near his ' + money(gs) + " (leaving out each team\u2019s young core and two best players), and what stops each deal. Think one could work? Ask about it, like \u201c" + esc(give[0].Player.split(" ").pop()) + " for " + esc(cand[0].Player) + "\u201d.</p>"
+      if (cand.length) close = '<p class="ask-sub"><b>The close calls</b>: the best players paid near his ' + money(gs) + " (leaving out each team\u2019s young core, two best players, and anyone it got this season), and what stops each deal. Think one could work? Ask about it, like \u201c" + esc(give[0].Player.split(" ").pop()) + " for " + esc(cand[0].Player) + "\u201d.</p>"
         + table(["Player", "Salary", "What stops it"], cand.map(function (r) { return [esc(r.Player) + '<div class="ask-sub">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</div>", money(r.SALARY_NOW_M) + '<div class="ask-sub">thru \u2019' + String(thru(r) + 1).slice(2) + "</div>", esc(why(r))]; }), true);
     }
     if (!ideas.length && chip) {
@@ -1063,7 +1071,8 @@
     // each team's core: its three best by wins over the next three seasons (an injured star has no rating, so not by rating)
     var top2 = function (t) { return (byT[t] || []).filter(function (r) { return r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; }).slice(0, 3).map(function (r) { return fold(r.Player); }); };
     var keepMine = top2(me), mine = (byT[me] || []).filter(function (r) { return keepMine.indexOf(fold(r.Player)) < 0; });
-    var cand = con.filter(function (r) { var f = fold(r.Player); return r.TEAM && r.TEAM !== me && r.TRADE_VALUE_M != null && sk[f] != null && pr[f] && !(r.AGE != null && r.AGE < 25) && top2(r.TEAM).indexOf(f) < 0; })
+    var fresh = await newHereSet();
+    var cand = con.filter(function (r) { var f = fold(r.Player); return r.TEAM && r.TEAM !== me && !fresh[f] && r.TRADE_VALUE_M != null && sk[f] != null && pr[f] && !(r.AGE != null && r.AGE < 25) && top2(r.TEAM).indexOf(f) < 0; })
       .sort(function (a, b) { return sk[fold(b.Player)] - sk[fold(a.Player)]; }).slice(0, 25);
     // the other team needs a reason (user, Dec 26: "why would the Heat trade Klay, or the Magic trade Tristan da Silva?"):
     // it saves money over the tax, or it's rebuilding and gets younger, or it clearly wins the trade on value
@@ -1098,7 +1107,7 @@
       + ". Why they\u2019d do it: " + esc(d0.why) + " It works under the cap rules.";
     html = table(["Target", "They\u2019d send", "Why the other team would"], deals.map(function (d) {
       return [esc(d.tg.Player) + '<div class="ask-sub">' + esc(TEAMS[d.tg.TEAM] || d.tg.TEAM) + " \u00b7 " + money(d.tg.SALARY_NOW_M) + "</div>", esc(tNames(d.pkg)) + '<div class="ask-sub"><a href="' + esc(tLink(me, d.tg.TEAM, d.pkg, [d.tg])) + '">Open in the Trade machine</a></div>', esc(d.why)]; }), true)
-      + '<p class="ask-sub">The best ' + esc(need.who) + " we found that the " + esc(tn) + " can trade for without giving up their three best players, where the other team has a reason: it saves money over the tax, it\u2019s rebuilding and gets younger, or it clearly wins on value. Leaves out each team\u2019s young core and three best players. Disagree? Ask about a trade, like \u201c" + esc(tNames(d0.pkg)) + " for " + esc(d0.tg.Player) + "\u201d.</p>"
+      + '<p class="ask-sub">The best ' + esc(need.who) + " we found that the " + esc(tn) + " can trade for without giving up their three best players, where the other team has a reason: it saves money over the tax, it\u2019s rebuilding and gets younger, or it clearly wins on value. Leaves out each team\u2019s young core, its three best players, and anyone it got this season. Disagree? Ask about a trade, like \u201c" + esc(tNames(d0.pkg)) + " for " + esc(d0.tg.Player) + "\u201d.</p>"
       + '<details class="ask-sub"><summary>All their areas</summary>' + html + "</details><p class=\"ask-sub\">" + esc(T_FOOT) + "</p>";
     return { verdict: verdict, html: html, source: "trade.html" };
   };
