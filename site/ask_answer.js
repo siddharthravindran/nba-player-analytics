@@ -1329,7 +1329,7 @@
   var HOW = {
     contracts: "Value is what his play should be worth over the rest of the deal, minus what he\u2019s owed. Worth starts from our player rating over the last three seasons (this one counts most, pulled toward average when the sample is small), adjusts for age, expected minutes and how often he\u2019s played lately, turns that into wins, and prices each win at what teams pay for one. It also counts the edge of holding his rights when the deal ends."
   }, HOWLINK = { contracts: "m-contracts" };
-  var FAIR = /\b(fair(est|ly)?|perfectly paid|properly paid|paid right|right price|accurately paid|appropriately paid|exactly what (he|they)(\W?s| is| are) worth)\b/i;
+  var FAIR = /\b(fair(est|ly)?|perfectly paid|properly paid|paid right|right price|accurately paid|appropriately paid|exactly what (he|they)(\W?s| is| are) worth|(value|valued|gap)( is| of| at| around| near| close to)* (0|zero)|(at|near|around|close to) (0|zero)( value)?|break(s|ing)? even|even money)\b/i;
   async function render(spec, extra) {
     var man = await get("manifest.json"), out;
     if (spec.chart === "none" || spec.chart === "clarify") out = { html: "" };
@@ -1435,7 +1435,7 @@
   // undefined: not a contract question, carry on. null: one, but not sure enough, so the model takes it.
   async function contractRoute(t, S) {
     var onPage = typeof location !== "undefined" && /contracts/.test(location.pathname || "");
-    var about = /\bworth (it|the money|his|their)\b|^is .+ worth$/.test(t) || FAIR.test(t) && /\b(paid|contracts?|deals?|price)\b/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
+    var about = /\bworth (it|the money|his|their)\b|^is .+ worth$/.test(t) || FAIR.test(t) && /\b(paid|contracts?|deals?|price|value|valued)\b/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
     if (!about && !onPage) return undefined;
     if (/^(why|how|when|should|would|could|can)\b/.test(t) || /\b(trade|sign|extension|extend|cap space|next year|free agen)/.test(t)) return about ? null : undefined;
     var dir = /\b(worst|bottom|overpaid|over paid|least|negative|terrible)\b/.test(t) ? "bottom" : "top";

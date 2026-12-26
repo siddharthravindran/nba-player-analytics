@@ -438,5 +438,15 @@
 "q": "is lebron worth is contract",
 "route": "must",
 "starts": "Yes"
+},
+{
+"q": "Who is valued near zero",
+"route": "must",
+"has": "paid closest"
+},
+{
+"q": "Which contracts break even",
+"route": "must",
+"has": "paid closest"
 }
 ]
