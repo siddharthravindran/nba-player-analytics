@@ -27,8 +27,11 @@
 
   function fold(s) {
     return String(s).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[øđłı]/g, function (c) { return { "ø": "o", "đ": "d", "ł": "l", "ı": "i" }[c]; })
-      .toLowerCase().replace(/[.'’]/g, "").replace(/\s+/g, " ").trim();
+      .toLowerCase().replace(/[.'’]/g, "").replace(/\s+/g, " ").trim()
+      .replace(/\bschroeder\b/g, "schroder");   // Dec 25: "What about Schroeder" missed Dennis Schroder
   }
+  // how many players the ratings rank: ranks are set over everyone rated, and the file keeps fewer rows (Dec 25: "335th of 330")
+  function poolN(all) { var m = all.length; all.forEach(function (r) { if (+r.RANK > m) m = +r.RANK; }); return m; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function day(iso) { if (!iso) return ""; var p = iso.split("-"); return MONTHS[+p[1] - 1] + " " + (+p[2]); }
   var BLANK = { chart: "fact", last_n: null, last_days: null, leave_out: [], stat: null, stat_y: null, season: null, season_from: null, season_type: "Regular Season", players: [], teams: [],
@@ -579,7 +582,7 @@
     return "lookup";
   }
   async function talk(man, one, all, q) {
-    var n = all.length, nm = "<b>" + esc(one.Shown || one.Player) + "</b>", rk = function (k) { return all.filter(function (r) { return r[k] > one[k]; }).length + 1; };
+    var n = poolN(all), nm = "<b>" + esc(one.Shown || one.Player) + "</b>", rk = function (k) { return all.filter(function (r) { return r[k] > one[k]; }).length + 1; };
     var band = function (r) { return r <= 10 ? 0 : r <= 30 ? 1 : r <= 75 ? 2 : r <= 150 ? 3 : 4; };
     var d = /defen[cs]|defender|\bd\b|rim protect|block|stopper|lockdown/i.test(q), o = !d && /offen[cs]|scor|shoot|bucket|playmak|passer|creator/i.test(q);
     if (d || o) {
@@ -809,7 +812,7 @@
       var AP = await get("f/players.json"), ork = function (k) { return 1 + AP.filter(function (x) { return x[k] > P[k]; }).length; };
       if (!P) why += "He hasn’t played enough this season to be in our player ratings, so the projection leans on past seasons.";
       if (P) {
-        why += "This season he’s " + ordinal(+P.RANK) + " of " + AP.length + " on our player ratings (" + ordinal(ork("O_RATING")) + " on offense, " + ordinal(ork("D_RATING")) + " on defense)";
+        why += "This season he’s " + ordinal(+P.RANK) + " of " + poolN(AP) + " on our player ratings (" + ordinal(ork("O_RATING")) + " on offense, " + ordinal(ork("D_RATING")) + " on defense)";
         why += tg && P.GP < 0.75 * tg ? ", and he’s played only " + P.GP + " of the " + esc(TEAMS[o2.TEAM] || o2.TEAM) + "’ " + tg + " games." : ".";
         var dr = o2.RATING_IN_3 - P.RATING;
         if (o2.YEARS >= 2 && dr <= -0.7) why += " At " + Math.floor(o2.AGE) + ", we expect him to decline over the deal.";
@@ -1441,12 +1444,16 @@
     if (/\b(teams?|franchises?)\b/.test(t) && about && !/\broster\b/.test(t))
       return S({ chart: "fact", fact: "contracts", direction: dir, intent: "rank", teams: team ? [team] : [] });
     var bio = await get("f/bio.json"), con = await get("f/contracts.json"), m, who = null;
-    var has = function (n) { return con.some(function (r) { return r.Player === n; }); };
+    // the contract data spells some names without accents ("Dennis Schroder" vs the bio's "Dennis Schröder"), so match folded
+    var conName = function (n) { var f = fold(n), r = con.filter(function (x) { return fold(x.Player) === f; })[0]; return r ? r.Player : null; };
+    var has = function (n) { return !!conName(n); };
     // one player: "is trae young worth his contract", "jaren jackson jr contract", "is wemby the best contract in the nba"
     if ((m = t.match(/^is (.+?) (?:contract |deal )?(?:worth(?: it| the money| his (?:contract|deal|money)| their (?:contract|deal))?|overpaid|over paid|underpaid|under paid|a (?:good|bad|great|fair|terrible|awful|negative) (?:contract|deal|value)|(?:the|a) (?:best|worst) (?:contract|deal|value)(?: in the (?:league|nba))?)$/)) ||
         (m = t.match(/^(?:tell me about |what about |how about |whats |what is |show me |break down |explain )?(?:the )?(.+?) (?:contract|deal|contract value|salary)(?: like)?$/)))
       who = whoSaid(bio, m[1]) || whoSaid(bio, m[1].replace(/s$/, ""));
-    if (who) return has(who) ? S({ chart: "fact", fact: "contracts", players: [who], intent: /^is /.test(t) ? "yes_no" : "lookup" }) : null;
+    // on the Contracts page, "what about Malik Monk" after a contract answer means his contract (Dec 25, a Kings fan's run)
+    if (!who && onPage && (m = t.match(/^(?:what|how) about (.+?)$/))) who = whoSaid(bio, m[1]);
+    if (who) return has(who) ? S({ chart: "fact", fact: "contracts", players: [conName(who)], intent: /^is /.test(t) ? "yes_no" : "lookup" }) : null;
     if (m && !teamIn(m[1])) return null;
     // one team's list: "grizzlies contracts", "show me every 76ers contract", "show all 76ers", or just "okc" on the Contracts page
     // only the team's name may be left once the filler is gone, so "are the heat contenders" never lands here

@@ -413,5 +413,15 @@
 "top_n": 10
 },
 "has": "most contract value"
+},
+{
+"q": "Schroeder contract",
+"route": "must",
+"has": "Dennis Schroder is owed"
+},
+{
+"q": "Keegan Murray",
+"route": "must",
+"lacks": "335th of 330"
 }
 ]

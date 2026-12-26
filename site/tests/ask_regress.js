@@ -30,7 +30,7 @@ const text = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "
   for (const c of cases) {
     let spec = c.spec ? Object.assign({}, BLANK, c.spec) : null, how = "spec";
     try {
-      if (c.route || !spec) { const m = await window.NBNAsk.route(c.q); if (m && m.spec) { spec = m.spec; how = "route"; } else if (c.route === "must") throw new Error("not answered on the page"); }
+      if (c.route || !spec) { const m = (await window.NBNAsk.byName(c.q)) || (await window.NBNAsk.route(c.q)); if (m && m.spec) { spec = m.spec; how = "route"; } else if (c.route === "must") throw new Error("not answered on the page"); }
       if (!spec) throw new Error("no spec and the page router didn't take it");
       const r = await window.NBNAsk.render(spec, { question: c.q }), out = text(r.html);
       const bad = [];
