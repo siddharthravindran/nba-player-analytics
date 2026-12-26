@@ -895,8 +895,8 @@
   async function tSides(a, b, ga, gb) {       // what each team gets, as cards
     var side = async function (t, get) {
       var rows = [];
-      for (var i = 0; i < get.length; i++) rows.push([await nameLink(T_BIO[fold(get[i].Player)] || get[i].Player), money(get[i].TRADE_VALUE_M), money(get[i].SALARY_NOW_M), esc(get[i].THROUGH || "")]);
-      return '<div class="acard"><b>The ' + esc(TEAMS[t] || t) + " get</b>" + table(["Player", "Trade value", "Salary now", "Through"], rows, true) + "</div>";
+      for (var i = 0; i < get.length; i++) rows.push([await nameLink(T_BIO[fold(get[i].Player)] || get[i].Player), money(get[i].TRADE_VALUE_M), money(get[i].SALARY_NOW_M) + (get[i].THROUGH ? '<div class="ask-sub">thru ' + esc(String(get[i].THROUGH).replace(/^20(\d\d)-(\d\d)$/, "\u2019$2")) + "</div>" : "")]);
+      return '<div class="acard"><b>The ' + esc(TEAMS[t] || t) + " get</b>" + table(["Player", "Value", "Salary"], rows, true) + "</div>";
     };
     return (await side(a, gb)) + (await side(b, ga));
   }
