@@ -1064,26 +1064,40 @@
     var keepMine = top2(me), mine = (byT[me] || []).filter(function (r) { return keepMine.indexOf(fold(r.Player)) < 0; });
     var cand = con.filter(function (r) { var f = fold(r.Player); return r.TEAM && r.TEAM !== me && r.TRADE_VALUE_M != null && sk[f] != null && pr[f] && !(r.AGE != null && r.AGE < 25) && top2(r.TEAM).indexOf(f) < 0; })
       .sort(function (a, b) { return sk[fold(b.Player)] - sk[fold(a.Player)]; }).slice(0, 25);
+    // the other team needs a reason (user, Dec 26: "why would the Heat trade Klay, or the Magic trade Tristan da Silva?"):
+    // it saves money over the tax, or it's rebuilding and gets younger, or it clearly wins the trade on value
+    var C = await get("f/cba.json"), stand = await get("f/standings.json"), wp = {};
+    stand.forEach(function (x) { wp[x.TEAM] = x.W / Math.max(1, x.W + x.L); });
+    var order = Object.keys(wp).sort(function (a, b) { return wp[a] - wp[b]; });
+    var motive = function (t, tg, pkg, gap) {
+      var nm = TEAMS[t] || t, pay = (C.pay[t] || 0) + (C.extra && C.extra[t] || 0), saves = tg.SALARY_NOW_M - tSum(pkg, "SALARY_NOW_M");
+      if (pay > C.tax && saves >= 2 && gap >= -T_EVEN) return "The " + nm + " are over the tax and save " + money(saves) + " this season.";
+      var young = pkg.every(function (r) { return r.AGE != null && tg.AGE != null && r.AGE <= tg.AGE - 3; });
+      if (order.indexOf(t) >= 0 && order.indexOf(t) < 10 && tg.AGE >= 28 && young && gap >= 0) return "The " + nm + " are " + stand.filter(function (x) { return x.TEAM === t; }).map(function (x) { return x.W + "\u2013" + x.L; })[0] + " and get younger for a " + Math.floor(tg.AGE) + "-year-old.";
+      if (gap >= T_EVEN) return "The " + nm + " win it by " + money(gap) + " of value.";
+      return null;
+    };
     var deals = [];
     for (var c = 0; c < cand.length && deals.length < 5; c++) {
       var tg = cand[c], best = null, n = mine.length;
       var tryIt = function (pkg) {
         var gap = tSum(pkg, "TRADE_VALUE_M") - tg.TRADE_VALUE_M;     // what the other team gains
-        if (gap < -T_EVEN) return;                                     // they have to come out about even or ahead
+        if (gap < -T_EVEN || gap > 3 * T_EVEN) return;                // about even or ahead for them, but no big overpay by us
         if (rules(me, pkg, [tg]).length || rules(tg.TEAM, [tg], pkg).length) return;
+        var why = motive(tg.TEAM, tg, pkg, gap); if (!why) return;
         var score = Math.abs(gap) + 3 * (pkg.length - 1);
-        if (!best || score < best.score) best = { pkg: pkg, score: score, gap: gap };
+        if (!best || score < best.score) best = { pkg: pkg, score: score, gap: gap, why: why };
       };
       for (var i = 0; i < n; i++) { tryIt([mine[i]]); for (var j = i + 1; j < n; j++) tryIt([mine[i], mine[j]]); }
-      if (best) deals.push({ tg: tg, pkg: best.pkg, gap: best.gap });
+      if (best) deals.push({ tg: tg, pkg: best.pkg, gap: best.gap, why: best.why });
     }
-    if (!deals.length) return { verdict: verdict + " We couldn\u2019t find " + esc(need.who) + " the cap rules let them trade for without giving up their three best players.", html: html, source: TEAM_FILE(me) };
+    if (!deals.length) return { verdict: verdict + " We couldn\u2019t find " + esc(need.who) + " the cap rules let them trade for, without giving up their three best players, in a deal the other team has a reason to make.", html: html, source: TEAM_FILE(me) };
     var d0 = deals[0];
     verdict += "<br><br><b>Our idea, from the numbers</b> (not a rumor or a report): for " + esc(need.label) + ", the " + esc(tn) + " send " + esc(tNames(d0.pkg)) + " to the " + esc(TEAMS[d0.tg.TEAM] || d0.tg.TEAM) + " for " + esc(d0.tg.Player)
-      + ". The " + esc(TEAMS[d0.tg.TEAM] || d0.tg.TEAM) + (Math.abs(d0.gap) < T_EVEN ? " come out about even" : " come out " + money(d0.gap) + " ahead") + " on value, and it works under the cap rules.";
-    html = table(["Target", "They\u2019d send", ""], deals.map(function (d) {
-      return [esc(d.tg.Player) + '<div class="ask-sub">' + esc(TEAMS[d.tg.TEAM] || d.tg.TEAM) + " \u00b7 " + money(d.tg.SALARY_NOW_M) + "</div>", esc(tNames(d.pkg)), '<a href="' + esc(tLink(me, d.tg.TEAM, d.pkg, [d.tg])) + '">Open</a>']; }), true)
-      + '<p class="ask-sub">The best ' + esc(need.who) + " we found that the " + esc(tn) + " can trade for without giving up their three best players, where the other team comes out about even or ahead on value. Leaves out each team\u2019s young core and three best players. Disagree? Ask about a trade, like \u201c" + esc(tNames(d0.pkg)) + " for " + esc(d0.tg.Player) + "\u201d.</p>"
+      + ". Why they\u2019d do it: " + esc(d0.why) + " It works under the cap rules.";
+    html = table(["Target", "They\u2019d send", "Why the other team would"], deals.map(function (d) {
+      return [esc(d.tg.Player) + '<div class="ask-sub">' + esc(TEAMS[d.tg.TEAM] || d.tg.TEAM) + " \u00b7 " + money(d.tg.SALARY_NOW_M) + "</div>", esc(tNames(d.pkg)) + '<div class="ask-sub"><a href="' + esc(tLink(me, d.tg.TEAM, d.pkg, [d.tg])) + '">Open in the Trade machine</a></div>', esc(d.why)]; }), true)
+      + '<p class="ask-sub">The best ' + esc(need.who) + " we found that the " + esc(tn) + " can trade for without giving up their three best players, where the other team has a reason: it saves money over the tax, it\u2019s rebuilding and gets younger, or it clearly wins on value. Leaves out each team\u2019s young core and three best players. Disagree? Ask about a trade, like \u201c" + esc(tNames(d0.pkg)) + " for " + esc(d0.tg.Player) + "\u201d.</p>"
       + '<details class="ask-sub"><summary>All their areas</summary>' + html + "</details><p class=\"ask-sub\">" + esc(T_FOOT) + "</p>";
     return { verdict: verdict, html: html, source: "trade.html" };
   };
