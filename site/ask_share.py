@@ -16,6 +16,8 @@ SHARES = {   # slug: (question, card image under /cards/)
     "team-contracts": ("Which teams have the best contracts?", "team-contracts.jpg"),
     # same question under a new address: X keeps the first picture it saw for a link (Dec 25 post showed contracts.jpg)
     "team-value": ("Which teams have the best contracts?", "team-contracts.jpg"),
+    # Dec 26: Ask builds and grades trades; a Warriors angle for the first post
+    "warriors-giannis": ("Who should the Warriors trade for Giannis?", "warriors-trade.jpg"),
 }
 DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
 
