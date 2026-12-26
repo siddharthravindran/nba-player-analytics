@@ -61,6 +61,7 @@ export class Budget extends DurableObject {
     this.indexes();
     const url = new URL(request.url);
     const b = request.method === "POST" ? await request.json() : {};
+    if (url.pathname === "/health") return Response.json({ ok: true, rows: this.sql.exec("SELECT COUNT(*) n FROM (SELECT 1 FROM spend LIMIT 1)").one().n });   // reads one row (Dec 25)
     if (url.pathname === "/reserve") return Response.json(this.reserve(b));
     if (url.pathname === "/settle") return Response.json(this.settle(b));
     if (url.pathname === "/log") return Response.json(this.read(url.searchParams.get("outcome"), +url.searchParams.get("days") || 7));

@@ -35,6 +35,7 @@ const worker = {
   async fetch(request, env, ctx) {
     try { return await worker.handle(request, env, ctx); }
     catch (e) {
+      console.error("store failure:", String((e && e.message) || e).slice(0, 300));
       const origin = request.headers.get("Origin") || "", ok = env.ALLOWED_ORIGINS.split(",").includes(origin);
       const headers = { "Access-Control-Allow-Origin": ok ? origin : env.SITE, Vary: "Origin", "Content-Type": "application/json" };
       if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/ask")) return new Response(null, { status: 204, headers });
@@ -57,6 +58,12 @@ const worker = {
     // the question log, for the site owner only: GET /api/ask/log?outcome=refused|unanswered|failed|answered&days=7
     // with header "Authorization: Bearer <ADMIN_TOKEN>" (a secret set with wrangler, like the API key)
     const url = new URL(request.url);
+    // health check (Dec 25), the "normal stats, not play-by-play" probe for Ask: one store row, no model call, free.
+    // GET /api/ask/health -> {"ok":true} or {"ok":false,"why":"store"}; safe to hit any time
+    if (request.method === "GET" && url.pathname.endsWith("/health")) {
+      try { const h = await env.BUDGET.get(env.BUDGET.idFromName("global")).fetch("https://budget/health"); return reply(h.ok ? 200 : 503, h.ok ? { ok: true } : { ok: false, why: "store" }); }
+      catch (e) { return reply(503, { ok: false, why: "store", detail: String((e && e.message) || e).slice(0, 160) }); }
+    }
     if (request.method === "GET" && (url.pathname.endsWith("/log") || url.pathname.endsWith("/stats"))) {
       if (!env.ADMIN_TOKEN || request.headers.get("Authorization") !== `Bearer ${env.ADMIN_TOKEN}`)
         return new Response("not found", { status: 404 });
