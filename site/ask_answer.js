@@ -827,10 +827,19 @@
         why += "This season he’s " + ordinal(+P.RANK) + " of " + poolN(AP) + " on our player ratings (" + ordinal(ork("O_RATING")) + " on offense, " + ordinal(ork("D_RATING")) + " on defense)";
         why += tg && P.GP < 0.75 * tg ? ", and he’s played only " + P.GP + " of the " + esc(TEAMS[o2.TEAM] || o2.TEAM) + "’ " + tg + " games." : ".";
         var dr = o2.RATING_IN_3 - P.RATING;
-        if (o2.YEARS >= 2 && dr <= -0.7) why += " At " + Math.floor(o2.AGE) + ", we expect him to decline over the deal.";
+        if (o2.YEARS >= 2 && dr <= -0.7) why += o2.AGE < 28 ? " We expect him to come back a little from this season\u2019s level over the deal, as most players do after their best year."   // not "decline" at 23 (Dec 26)
+          : " At " + Math.floor(o2.AGE) + ", we expect him to decline over the deal.";
         else if (o2.YEARS >= 2 && dr >= 0.7) why += " At " + Math.floor(o2.AGE) + ", we expect him to keep improving, which adds to his worth.";
       }
-      if (o2.AVAILABILITY != null && o2.AVAILABILITY <= 0.8) why += " We expect him to play about " + Math.round(o2.AVAILABILITY * 100) + "% of games, from how much he’s played recently.";
+      if (o2.AVAILABILITY != null && o2.AVAILABILITY <= 0.8) {
+        why += " We expect him to play about " + Math.round(o2.AVAILABILITY * 100) + "% of games, from how much he’s played recently.";
+        // what if he stays healthy (Dec 26, a visitor asked why Edwards is so negative): worth grows with games played,
+        // so at a healthy starter's 90% it's roughly worth x 0.9 / availability (rough: the title share isn't exactly linear)
+        var hw = o2.WORTH_M * HEALTHY / o2.AVAILABILITY, hv = hw - o2.OWED_M;
+        why += " If he stayed healthy (" + Math.round(HEALTHY * 100) + "% of games), he\u2019d be worth about " + money(Math.round(hw)) + ", "
+          + (Math.abs(hv) < 5 ? "about what he\u2019s owed." : money(Math.round(Math.abs(hv))) + (hv > 0 ? " more" : " less") + " than he\u2019s owed.");
+      }
+      if (o2.ROOKIE) why += " He\u2019s on a rookie deal, which the Contracts page\u2019s \u201cHide rookie deals\u201d box leaves out.";
     } catch (e) { why = ""; } }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
@@ -847,6 +856,7 @@
   // Values are the trade machine's own: each player's TRADE_VALUE_M, what his contract is worth to an average team from
   // today on (team/trade_value.py). Salaries go through the machine's own cap rules (cbaRules, from ask/f/cba.json), and
   // every answer links to the machine with the trade loaded.
+  var HEALTHY = 0.9;      // games a healthy starter plays, for the "if he stayed healthy" line
   var T_EVEN = 5;
   function tSum(l, k) { return l.reduce(function (s, r) { return s + (+r[k] || 0); }, 0); }
   // the Trade machine's cap rules for players (trade.html fits/cbaCheck, ported Dec 26 so Ask and the machine agree):
