@@ -938,14 +938,13 @@
     pool.forEach(function (r) { (byTeam[r.TEAM] = byTeam[r.TEAM] || []).push(r); });
     // it has to make sense for them too (user, Dec 26: no "Lillard for an expiring", no "Brandon Miller for an expiring"):
     // a team doesn't give up its young core (under 25) or its two best players for salary relief
-    // and it has to fit the team getting him (user, Dec 26: "do the Warriors wanna pair Dame and Steph?"): the player
-    // back plays the same kind of position as the one going out (guard / forward / center, from the bio)
-    var posOf = {}; if (up) (await get("f/bio.json")).forEach(function (b) { posOf[fold(b.player)] = String(b.position || "").toLowerCase(); });
-    var kinds = function (r) { var x = posOf[fold(r.Player)] || ""; return ["guard", "forward", "center"].filter(function (k) { return x.indexOf(k) >= 0; }); };
-    var outKinds = []; give.forEach(function (r) { kinds(r).forEach(function (k) { if (outKinds.indexOf(k) < 0) outKinds.push(k); }); });
-    // a big ("forward-center") wants a center or a big forward back, not a wing: match on the biggest position he plays
-    var need = outKinds.indexOf("center") >= 0 ? "center" : outKinds.indexOf("guard") >= 0 && outKinds.length === 1 ? "guard" : outKinds[0];
-    var fits = function (pkg) { return !need || pkg.some(function (r) { return kinds(r).indexOf(need) >= 0; }); };
+    // what makes sense for both (user, Dec 26): a player who isn't playing (Porziņģis, stepped away) is salary to clear:
+    // nothing back runs past his deal (the team keeps its cap space), and a player who isn't playing (Porziņģis, stepped away) is only salary, so the other side's reason is saving money:
+    // they send close to his salary back (within T_BUY: what he'd give back in a buyout makes up the rest) and lose no
+    // more than T_EVEN of value. Otherwise they must come out even or ahead on value.
+    var C = await get("f/cba.json"), thru = function (r) { return +String(r.THROUGH || "0").slice(0, 4); };
+    var lastOut = Math.max.apply(null, give.map(thru)), chip = up && good(give) <= -99;
+    var T_BUY = 3;
     if (up) Object.keys(byTeam).forEach(function (t) {
       var top2 = byTeam[t].map(function (r) { return pr[fold(r.Player)]; }).filter(Boolean).sort(function (a, b) { return a.RANK - b.RANK; }).slice(0, 2).map(function (x) { return fold(x.Player); });
       byTeam[t] = byTeam[t].filter(function (r) { return !(r.AGE != null && r.AGE < 25) && top2.indexOf(fold(r.Player)) < 0; });
@@ -953,9 +952,11 @@
     Object.keys(byTeam).forEach(function (t) {
       var l = byTeam[t], n = l.length, i, j, k;
       var tryIt = function (pkg) {
+        var ps = tSum(pkg, "SALARY_NOW_M");
         if (rules(from, give, pkg).length || rules(t, pkg, give).length) return;
         var gap = tSum(pkg, "TRADE_VALUE_M") - gv, score = Math.abs(gap) + 3 * (pkg.length - 1);
-        if (up) { if (gap > T_UP || pkg.length > 2 || good(pkg) <= good(give) || !fits(pkg)) return; score = -good(pkg) + 0.5 * (pkg.length - 1); }   // and it has to help them: a better player back
+        if (up) { if (pkg.length > 2 || good(pkg) <= good(give) || (chip && pkg.some(function (r) { return thru(r) > lastOut; }))) return;
+          if (chip ? ps < gs - T_BUY || gap > T_EVEN : gap > T_UP) return; score = -good(pkg) + 0.5 * (pkg.length - 1); }   // and it has to help them: a better player back
         if (!best[t] || score < best[t].score) best[t] = { t: t, pkg: pkg, score: score };
       };
       for (i = 0; i < n; i++) { tryIt([l[i]]); for (j = i + 1; j < n; j++) { tryIt([l[i], l[j]]); for (k = j + 1; k < n; k++) tryIt([l[i], l[j], l[k]]); } }
@@ -968,7 +969,8 @@
       : "The " + (net > 0 ? them : us) + " come out " + money(by) + " ahead on value" + (by > 20 ? ", so the " + (net > 0 ? us : them) + " would want picks to make up the rest." : ".");
     var star = up && pr[fold(gb.slice().sort(function (a, b) { return good([b]) - good([a]); })[0].Player)];
     var verdict = "<b>Our idea, from the numbers</b> (not a rumor or a report): the " + esc(us) + " send " + esc(tNames(give)) + " to the " + esc(them) + " for " + esc(tNames(gb)) + ". "
-      + (star ? esc(star.Player) + " is the best player we found who comes back for " + esc(tNames(give)) + "\u2019s salary in a deal the " + esc(them) + " come out ahead on, without giving up their young core or best players: " + ordinal(star.RANK) + " in our player ratings this season. " : "")
+      + (star && chip ? "Why it works for both: " + esc(tNames(give)) + " isn\u2019t playing, so for the " + esc(them) + " this is about money. They send back " + money(tSum(gb, "SALARY_NOW_M")) + " for his " + money(gs) + " and can buy him out, while the " + esc(us) + " get " + esc(star.Player) + " (" + ordinal(star.RANK) + " in our player ratings this season) on a deal that ends this season, so they keep their cap space. "
+        : star ? esc(star.Player) + " is the best player we found who comes back for " + esc(tNames(give)) + "\u2019s salary in a deal the " + esc(them) + " come out ahead on, without giving up their young core or best players: " + ordinal(star.RANK) + " in our player ratings this season. " : "")
       + esc(how) + " It works under the cap rules.";
     var more = ideas.slice(1, 3).map(function (x) { return "the " + (TEAMS[x.t] || x.t) + " for " + tNames(x.pkg); });
     var link = tLink(from, top.t, give, gb);
