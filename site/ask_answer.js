@@ -1559,7 +1559,13 @@
     var bio = await get("f/bio.json"), m, x;
     var names = function (s) {          // "trae young and dyson daniels" -> ["Trae Young", "Dyson Daniels"], or null
       var out = [], parts = s.replace(/^(?:the |a |an )/, "").split(/\s*(?:,|\band\b|&|\+|\bplus\b)\s*/).filter(Boolean);
-      for (var i = 0; i < parts.length; i++) { var w = whoSaid(bio, parts[i].replace(/^(?:the |a )/, "")); if (!w) return null; out.push(w); }
+      for (var i = 0; i < parts.length; i++) {
+        var n0 = parts[i].replace(/^(?:the |a )/, ""), w = whoSaid(bio, n0), sp = n0.split(" ");
+        // "jimmy butler" -> Jimmy Butler III, "steph curry" -> Stephen Curry (a nickname and the right last name)
+        for (var j = 0; !w && j < 4; j++) w = whoSaid(bio, n0 + [" jr", " ii", " iii", " sr"][j]);
+        if (!w && sp.length === 2 && NICK[sp[0]] && fold(last(NICK[sp[0]])) === sp[1]) w = NICK[sp[0]];
+        if (!w) return null; out.push(w);
+      }
       return out.length ? out : null;
     };
     var team = function (s) { return teamSaid(s.replace(/^the /, "")); };
