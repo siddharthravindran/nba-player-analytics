@@ -111,6 +111,9 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   Spurs", "who should the Warriors trade for Giannis", "what would it take to get Jalen Smith"): fact
   trade, intent suggest, `players` = the player(s) moving, `teams` = the team that would GET them, if named, else [].
   The page builds the idea from contract values and cap rules and says plainly it's our idea, not a report.
+  The BEST PLAYER BACK for someone's salary ("who should the Warriors get using Porzingis' salary", "what can the
+  Kings get for Zach LaVine", "best player the Bulls could get for Nikola Vucevic", "trade X for an upgrade"): the same,
+  intent suggest, `players` = the player going out, `teams` [], and stat "UPGRADE".
   WHAT A TEAM NEEDS with no player named ("should the Warriors trade for a big", "do the Knicks need shooting", "what
   do the Lakers need"): not a refusal, and no player to build an idea around: team_bar of the most fitting TEAM
   column with that team in `teams` (the page ranks the whole league and marks it). A big or size: REB_PCT
