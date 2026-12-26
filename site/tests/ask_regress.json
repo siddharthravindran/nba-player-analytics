@@ -571,5 +571,35 @@
 "intent": "suggest"
 },
 "has": "Our idea"
+},
+{
+"q": "are the knicks capped out",
+"route": "must",
+"has": "payroll of"
+},
+{
+"q": "do the jazz have cap space",
+"route": "must",
+"has": "Salary cap"
+},
+{
+"q": "Lillard and Randle idea",
+"spec": {
+"fact": "trade",
+"players": [
+"Damian Lillard",
+"Julius Randle"
+],
+"teams": [
+"LAL"
+],
+"intent": "suggest"
+},
+"has": "are on different teams"
+},
+{
+"q": "Reaves for Wembanyama",
+"route": "must",
+"has": "would say no"
 }
 ]

@@ -920,15 +920,15 @@
   async function tSides(a, b, ga, gb) {       // what each team gets, as cards
     var side = async function (t, get) {
       var rows = [];
-      for (var i = 0; i < get.length; i++) rows.push([await nameLink(T_BIO[fold(get[i].Player)] || get[i].Player), money(get[i].TRADE_VALUE_M), money(get[i].SALARY_NOW_M) + (get[i].THROUGH ? '<div class="ask-sub">thru ' + esc(String(get[i].THROUGH).replace(/^20(\d\d)-(\d\d)$/, "\u2019$2")) + "</div>" : "")]);
-      return '<div class="acard"><b>The ' + esc(TEAMS[t] || t) + " get</b>" + table(["Player", "Value", "Salary"], rows, true) + "</div>";
+      for (var i = 0; i < get.length; i++) rows.push([await nameLink(T_BIO[fold(get[i].Player)] || get[i].Player), money(get[i].TRADE_VALUE_M), money(get[i].SALARY_NOW_M) + (get[i].THROUGH ? '<div class="ask-sub">this season, deal thru ' + esc(String(get[i].THROUGH).replace(/^20(\d\d)-(\d\d)$/, "\u2019$2")) + "</div>" : "")]);
+      return '<div class="acard"><b>The ' + esc(TEAMS[t] || t) + " get</b>" + table(["Player", "Value", "Salary now"], rows, true) + "</div>";
     };
     return (await side(a, gb)) + (await side(b, ga));
   }
   function tSalary(rules, a, b, ga, gb) {      // the cap check, both ways: [] when it works
     return rules(a, ga, gb).concat(rules(b, gb, ga));
   }
-  var T_FOOT = "Trade value: what the contract is worth to an average team from today on, as in the Trade machine. It doesn\u2019t know fit, need or timeline. Salaries are checked with the Trade machine\u2019s cap rules, for players only (not trade bonuses, recent signings, no-trade clauses or roster spots).";
+  var T_FOOT = "Picks aren\u2019t counted in Ask\u2019s grade: add them in the Trade machine. Trade value: what the contract is worth to an average team from today on, as in the Trade machine. It doesn\u2019t know fit, need or timeline. Salaries are checked with the Trade machine\u2019s cap rules, for players only (not trade bonuses, recent signings, no-trade clauses or roster spots).";
   FACT.trade = async function (man, spec) {
     await tSpell();
     var con = await get("f/contracts.json"), want = spec.players || [], rules = cbaRules(await get("f/cba.json"), con);
@@ -937,6 +937,12 @@
     if (none.length) return { html: '<p class="ask-none">No contract for ' + esc(none.join(", ")) + " in our data, so Ask can\u2019t value that trade.</p>", source: "trade.html" };
     if (unval.length) return { html: '<p class="ask-none">' + esc(tNames(unval)) + (unval.length > 1 ? " haven\u2019t" : " hasn\u2019t") + " played enough for a trade value yet, so Ask can\u2019t grade that one.</p>", source: "trade.html" };
     var teams = []; rows.forEach(function (r) { if (teams.indexOf(r.TEAM) < 0) teams.push(r.TEAM); });
+    if (spec.intent === "suggest" && teams.length > 1) {    // one idea per player's team, starting with the first named
+      var r0 = rows.filter(function (r) { return r.TEAM === teams[0]; }), rest = rows.filter(function (r) { return r.TEAM !== teams[0]; });
+      var one = await tIdea(con, rules, r0, teams[0], (spec.teams || []).filter(function (t) { return t !== teams[0] && TEAMS[t]; }), spec.stat === "UPGRADE");
+      one.verdict = esc(tNames(r0)) + " and " + esc(tNames(rest)) + " are on different teams, so this is " + esc(tNames(r0)) + " first; ask again for " + esc(tNames(rest)) + ". " + (one.verdict || "");
+      return one;
+    }
     if (spec.intent === "suggest" || teams.length === 1) return tIdea(con, rules, rows, teams[0], (spec.teams || []).filter(function (t) { return t !== teams[0] && TEAMS[t]; }), spec.stat === "UPGRADE");
     if (teams.length > 2) return { html: '<p class="ask-none">Ask grades two-team trades. For three teams, build it in the <a href="trade.html">Trade machine</a>.</p>', source: "trade.html" };
     var a = teams[0], b = teams[1], ga = rows.filter(function (r) { return r.TEAM === a; }), gb = rows.filter(function (r) { return r.TEAM === b; });
@@ -946,6 +952,8 @@
       ? '<span style="color:#F6AD55">This trade doesn\u2019t work under the CBA.</span> ' + esc(bad.join(" ")) + (even ? " If it were allowed, it\u2019d be about even on value." : " If it were allowed, the " + wn + " would win it by " + money(by) + " of value.")
       : even ? "About even: neither side gains more than " + (by < 1 ? "$1M" : money(by)) + " of value. We call anything under $5M a toss-up. It works under the cap rules."
       : "The <b>" + wn + "</b> win it by " + money(by) + " of value. It works under the cap rules.";
+    var lose = netA >= 0 ? b : a;      // who says no (Muse, Dec 26: "who says no" got only the cap answer)
+    if (!even) verdict += " The " + esc(TEAMS[lose] || lose) + " would " + (by > 50 ? "say no" : "likely say no") + ": they\u2019d give up " + money(by) + " more value than they get back" + (by > 50 ? "." : ", unless picks make up the gap.");
     var link = tLink(a, b, ga, gb);
     return { verdict: verdict, html: (await tSides(a, b, ga, gb))
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this trade in the Trade machine</a> to see how it moves each team\u2019s wins, or add picks.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
@@ -1071,7 +1079,29 @@
     { k: "TM_TOV_PCT", label: "taking care of the ball", who: "ball handlers", p: "SKILL_PICK_AND_ROLL" },
     { k: "FTA_RATE", label: "getting to the line", who: "slashers", p: "SKILL_DRIVES" }
   ];
+  // a team's cap picture (Muse, Dec 26: "are we capped out or do we have room to do anything this summer")
+  FACT.cap = async function (man, spec) {
+    var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
+    if (!me) return { html: '<p class="ask-none">Name a team, like \u201care the Lakers capped out?\u201d</p>', source: "trade.html" };
+    var C = await get("f/cba.json"), con = await get("f/contracts.json");
+    var pay = (C.pay[me] || 0) + (C.extra && C.extra[me] || 0), y0 = +man.season.slice(0, 4);
+    var line = pay > C.apron2 ? ["over the second apron", "the strictest trade rules: they can\u2019t take back more salary than they send or combine salaries in a trade"]
+      : pay > C.apron1 ? ["over the first apron", "they can\u2019t take back more salary than they send in a trade, or sign a player who was bought out"]
+      : pay > C.tax ? ["over the luxury tax", "every dollar over costs them $1.50 or more in tax"]
+      : pay > C.cap ? ["over the salary cap but under the tax", "they can trade and use exceptions, but have no cap room to sign free agents outright"]
+      : ["under the salary cap", "they have room to sign or absorb players"];
+    var verdict = "The <b>" + esc(tn) + "</b> are " + line[0] + ": a payroll of " + money(pay) + " this season, " + line[1] + "."
+      + (C.hard && C.hard[me] ? " They\u2019re hard-capped at the " + esc(C.hard[me]) + " apron this season, so they can\u2019t go over it at all." : "");
+    var mine = con.filter(function (r) { return r.TEAM === me && r.THROUGH; });
+    var next = mine.filter(function (r) { return +String(r.THROUGH).slice(0, 4) > y0; });
+    verdict += " For next season, " + next.length + " of their " + mine.length + " contracts are still on the books" + (next.length ? ", led by " + esc(next.slice().sort(function (a, b) { return b.SALARY_NOW_M - a.SALARY_NOW_M; }).slice(0, 3).map(function (r) { return r.Player + " (" + money(r.SALARY_NOW_M) + " now)"; }).join(", ")) : "") + ".";
+    var rows = [["Payroll this season", money(pay)], ["Salary cap", money(C.cap)], ["Luxury tax line", money(C.tax)], ["First apron", money(C.apron1)], ["Second apron", money(C.apron2)]];
+    var html = table(["", ""], rows.map(function (r) { return [esc(r[0]), r[1]]; }), true)
+      + '<p class="ask-sub">Next season\u2019s exact cap and their future salaries aren\u2019t in Ask yet; each contract\u2019s season-by-season pay is on the <a href="/contracts.html">Contracts page</a> (hover Owed). Cap lines are this season\u2019s, as in the Trade machine.</p>';
+    return { verdict: verdict, html: html, source: "contracts.html" };
+  };
   FACT.needs = async function (man, spec) {
+    if (!(spec.teams || []).length && (spec.players || []).length) return FACT.trade(man, Object.assign({}, spec, { fact: "trade", intent: "suggest", stat: "UPGRADE" }));
     var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
     if (!me) return { html: '<p class="ask-none">Name a team, like \u201cwhat are the Hawks\u2019 weaknesses?\u201d</p>', source: "standings.html" };
     var rows = await teamRows(man, NEEDS.map(function (n) { return n.k; }));
@@ -1851,6 +1881,12 @@
     // trades (Dec 26): "trae young for jalen smith", "is giannis for brunson and hart fair", "who wins luka for sga";
     // ideas: "trade idea for trae young", "what could the hawks get for trae young", "trade trae young to the lakers",
     // "who should the warriors trade for giannis". Every name must be certain; otherwise it goes on to the other routes.
+    // cap picture (Dec 26): "are the lakers capped out", "do the knicks have cap space", "are we over the tax"
+    if (/\b(capped out|cap space|cap room|room under the cap|under the cap|over the cap|luxury tax|over the tax|under the tax|apron|payroll|tax bill|tax line)\b/.test(t)) {
+      var ct = null, wl = t.split(/[^a-z0-9]+/);
+      for (var ci = 0; ci < wl.length && !ct; ci++) ct = teamSaid(wl[ci]) || (wl[ci + 1] ? teamSaid(wl[ci] + " " + wl[ci + 1]) : null);
+      if (ct) return S({ chart: "fact", fact: "cap", teams: [ct], intent: "yes_no" });
+    }
     // team needs (Dec 26): "what are the hawks weaknesses", "what do the hawks need", "who should the hawks get"
     var nm, nt, rx = function (l) { for (var i = 0; i < l.length; i++) { var m2 = t.match(l[i]), x2 = m2 && teamSaid(m2[1].replace(/^the /, "")); if (x2) return x2; } return null; };
     if ((nt = rx([/^what (?:do|does) (?:the )?(.+?) (?:need|lack|need most|need to improve|need to get better at)$/, /^(?:where|what) (?:are|is) (?:the )?(.+?) (?:weak|bad|worst|struggling)(?: at)?$/,
