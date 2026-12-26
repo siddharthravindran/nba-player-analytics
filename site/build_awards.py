@@ -4166,6 +4166,32 @@ def contracts_page(d):
         return (f'<span role="cell" style="min-width: 0">{name_cell(name, team)}'
                 f'<span style="display: block; font-size: 12px; line-height: 1.4; color: {DIM}">{e(CNOTES[name])}</span></span>')
 
+    # "if healthy" (user, Dec 26: a visitor asked what Anthony Edwards is worth if he plays): worth grows with games
+    # played, so healthy it's about Worth x healthy share / his expected share. "Healthy" is what the model gives a
+    # player who played every game lately (its highest projection, ~82%: everyone misses some). Shown under Value
+    # for rotation players (20+ mpg) expected 15+ points below that, so it marks injuries, not everyone
+    HEALTHY = float(t["AVAILABILITY"].max()) if "AVAILABILITY" in t and t["AVAILABILITY"].notna().any() else 0.82
+
+    def healthy_v(r, w, o):
+        a = r.get("AVAILABILITY")
+        if r["Player"] in NOT_RETURNING or pd.isna(a) or a <= 0 or a > HEALTHY - 0.15 or (r.get("MPG") or 0) < 20:
+            return None
+        return rnd(r["WORTH_FULL_M"] * HEALTHY / a + r["RESIGN_M"]) - o
+
+    def healthy_line(r, w, o):
+        hv = healthy_v(r, w, o)
+        if hv is None:
+            return ""
+        return (f'<span style="display: block; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
+                f'if healthy<br>{money(hv, sign=True)}</span>')
+
+    def healthy_tip(r, w, o):
+        hv = healthy_v(r, w, o)
+        if hv is None:
+            return ""
+        return (f" We expect him to play about {round(r['AVAILABILITY'] * 100)}% of games; if he stayed healthy "
+                f"({round(HEALTHY * 100)}%), his Value would be about {money(hv, sign=True)}.")
+
     def row(r, extra=""):
         w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
         v = w - o
@@ -4189,7 +4215,7 @@ def contracts_page(d):
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(tip)}">{money(w)}</span>'
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(owed_tip)}">{money(o)}</span>'
                 f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if v >= 0 else "#F6AD55"}" '
-                f'title="{e(value_tip(w, o, yrs, r["RESIGN_M"]))}">{money(v, sign=True)}</span></div>')
+                f'title="{e(value_tip(w, o, yrs, r["RESIGN_M"]) + healthy_tip(r, w, o))}">{money(v, sign=True)}{healthy_line(r, w, o)}</span></div>')
 
     # rookie-scale deals (first-round picks of the last four drafts): capped by rule, so they crowd the best list.
     # "Hide rookie deals" takes them out; the best/worst cards carry enough extra rows to still show 15 (Dec 24, 2026)
@@ -4316,7 +4342,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 </header>
 <section class="grid2">
 <div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{card_tbl(best, "Best contracts")}</div>
-<div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it")}{card_tbl(worst, "Worst contracts")}</div>
+<div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. “If healthy” under a Value: what it would be if he played as often as a healthy player, for regulars we expect to miss a lot of games")}{card_tbl(worst, "Worst contracts")}</div>
 </section>
 <section class="card" id="every" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">

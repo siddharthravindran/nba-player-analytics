@@ -831,8 +831,8 @@
           : " At " + Math.floor(o2.AGE) + ", we expect him to decline over the deal.";
         else if (o2.YEARS >= 2 && dr >= 0.7) why += " At " + Math.floor(o2.AGE) + ", we expect him to keep improving, which adds to his worth.";
       }
-      if (o2.AVAILABILITY != null && o2.AVAILABILITY <= 0.8) {
-        why += " We expect him to play about " + Math.round(o2.AVAILABILITY * 100) + "% of games, from how much he’s played recently.";
+      if (o2.AVAILABILITY != null && o2.AVAILABILITY <= 0.8) why += " We expect him to play about " + Math.round(o2.AVAILABILITY * 100) + "% of games, from how much he’s played recently.";
+      if (o2.AVAILABILITY != null && o2.AVAILABILITY <= HEALTHY - 0.15 && (o2.MPG || 0) >= 20) {
         // what if he stays healthy (Dec 26, a visitor asked why Edwards is so negative): worth grows with games played,
         // so at a healthy starter's 90% it's roughly worth x 0.9 / availability (rough: the title share isn't exactly linear)
         var hw = o2.WORTH_M * HEALTHY / o2.AVAILABILITY, hv = hw - o2.OWED_M;
@@ -871,7 +871,7 @@
     var order = Object.keys(wp).sort(function (a, b) { return wp[b] - wp[a]; });
     return { contend: function (t) { var i = order.indexOf(t); return i >= 0 && (i < 10 || wp[t] > 0.55); }, rebuild: function (t) { var i = order.indexOf(t); return i >= order.length - 8; }, rec: rec };
   }
-  var HEALTHY = 0.9;      // games a healthy starter plays, for the "if he stayed healthy" line
+  var HEALTHY = 0.82;     // the most the contract model projects for anyone (a player who played every game lately): "healthy"
   var T_EVEN = 5;
   function tSum(l, k) { return l.reduce(function (s, r) { return s + (+r[k] || 0); }, 0); }
   // the Trade machine's cap rules for players (trade.html fits/cbaCheck, ported Dec 26 so Ask and the machine agree):
