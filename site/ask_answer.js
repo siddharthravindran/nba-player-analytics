@@ -1448,7 +1448,7 @@
     var conName = function (n) { var f = fold(n), r = con.filter(function (x) { return fold(x.Player) === f; })[0]; return r ? r.Player : null; };
     var has = function (n) { return !!conName(n); };
     // one player: "is trae young worth his contract", "jaren jackson jr contract", "is wemby the best contract in the nba"
-    if ((m = t.match(/^is (.+?) (?:contract |deal )?(?:worth(?: it| the money| his (?:contract|deal|money)| their (?:contract|deal))?|overpaid|over paid|underpaid|under paid|a (?:good|bad|great|fair|terrible|awful|negative) (?:contract|deal|value)|(?:the|a) (?:best|worst) (?:contract|deal|value)(?: in the (?:league|nba))?)$/)) ||
+    if ((m = t.match(/^is (.+?) (?:contract |deal )?(?:worth(?: it| the money| (?:his|is|hes|he) (?:contract|deal|money)| their (?:contract|deal))?|overpaid|over paid|underpaid|under paid|a (?:good|bad|great|fair|terrible|awful|negative) (?:contract|deal|value)|(?:the|a) (?:best|worst) (?:contract|deal|value)(?: in the (?:league|nba))?)$/)) ||
         (m = t.match(/^(?:tell me about |what about |how about |whats |what is |show me |break down |explain )?(?:the )?(.+?) (?:contract|deal|contract value|salary)(?: like)?$/)))
       who = whoSaid(bio, m[1]) || whoSaid(bio, m[1].replace(/s$/, ""));
     // on the Contracts page, "what about Malik Monk" after a contract answer means his contract (Dec 25, a Kings fan's run)

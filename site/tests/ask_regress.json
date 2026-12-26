@@ -433,5 +433,10 @@
 "q": "celtics contract numbers",
 "route": "must",
 "has": "Celtics contracts come to"
+},
+{
+"q": "is lebron worth is contract",
+"route": "must",
+"starts": "Yes"
 }
 ]
