@@ -947,8 +947,9 @@
     var T_BUY = 3, taxed = function (t) { return (C.pay[t] || 0) + (C.extra && C.extra[t] || 0) > C.tax; };
     // and only a team in a money crunch takes him (user, Dec 26: "teams under the tax have no need to weaken their team"):
     // it has to be over the luxury tax and send back at least his salary, so his buyout is money saved
+    var top2Of = {};
     if (up) Object.keys(byTeam).forEach(function (t) {
-      var top2 = byTeam[t].map(function (r) { return pr[fold(r.Player)]; }).filter(Boolean).sort(function (a, b) { return a.RANK - b.RANK; }).slice(0, 2).map(function (x) { return fold(x.Player); });
+      var top2 = top2Of[t] = byTeam[t].map(function (r) { return pr[fold(r.Player)]; }).filter(Boolean).sort(function (a, b) { return a.RANK - b.RANK; }).slice(0, 2).map(function (x) { return fold(x.Player); });
       byTeam[t] = byTeam[t].filter(function (r) { return !(r.AGE != null && r.AGE < 25) && top2.indexOf(fold(r.Player)) < 0; });
     });
     Object.keys(byTeam).forEach(function (t) {
@@ -964,12 +965,31 @@
       for (i = 0; i < n; i++) { tryIt([l[i]]); for (j = i + 1; j < n; j++) { tryIt([l[i], l[j]]); for (k = j + 1; k < n; k++) tryIt([l[i], l[j], l[k]]); } }
     });
     var ideas = Object.keys(best).map(function (t) { return best[t]; }).sort(function (x, y) { return x.score - y.score; });
+    // the plausible ones and why each would or wouldn't work (user, Dec 26: "have Ask list plausible trades and why
+    // they wouldn't work, and let people push back"): the best-rated players paid near his salary, one row each
+    var close = "";
+    if (chip) {
+      var why = function (r) {
+        var t = r.TEAM, R = rules(from, give, [r]).concat(rules(t, [r], give)), nm = TEAMS[t] || t;
+        if (R.length) return String(R[0]).split(/(?<=\.)\s/)[0];
+        if (!taxed(t)) return "The " + nm + " are under the tax, so they have no money reason to move him.";
+        if (r.AGE != null && r.AGE < 25) return "He\u2019s part of the " + nm + "\u2019 young core.";
+        if ((top2Of[t] || []).indexOf(fold(r.Player)) >= 0) return "He\u2019s one of the " + nm + "\u2019 two best players.";
+        if (thru(r) > lastOut + 1) return "Signed through " + thru(r) + "-" + String(thru(r) + 1).slice(2) + ": it eats the Warriors\u2019 cap space.";
+        if (r.SALARY_NOW_M < gs) return "The " + nm + " would take on salary, not save it.";
+        return "Could work on paper.";
+      };
+      var cand = pool.filter(function (r) { var x = pr[fold(r.Player)]; return x && x.GP >= 10 && Math.abs(r.SALARY_NOW_M - gs) <= 6 && !(r.AGE != null && r.AGE < 25) && (top2Of[r.TEAM] || []).indexOf(fold(r.Player)) < 0; })
+        .sort(function (a, b) { return good([b]) - good([a]); }).slice(0, 6);
+      if (cand.length) close = '<p class="ask-sub"><b>The close calls</b>: the best players paid near his ' + money(gs) + " (leaving out each team\u2019s young core and two best players), and what stops each deal. Think one could work? Ask about it, like \u201c" + esc(give[0].Player.split(" ").pop()) + " for " + esc(cand[0].Player) + "\u201d.</p>"
+        + table(["Player", "Salary", "What stops it"], cand.map(function (r) { return [esc(r.Player) + '<div class="ask-sub">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</div>", money(r.SALARY_NOW_M) + '<div class="ask-sub">thru \u2019' + String(thru(r) + 1).slice(2) + "</div>", esc(why(r))]; }), true);
+    }
     if (!ideas.length && chip) {
       var over = Object.keys(TEAMS).filter(function (t) { return t !== from && taxed(t); }).map(function (t) { return TEAMS[t]; });
       return { verdict: "We couldn\u2019t find a deal that makes sense for both sides. " + esc(tNames(give)) + " isn\u2019t playing, so the team taking him should be over the luxury tax and saving money, and nothing coming back should run past this season. "
         + (over.length ? "The teams over the tax (" + esc(over.join(", ")) + ") don\u2019t have an expiring player the cap rules let them swap for him." : "No team is over the tax right now.") + ((C.pay[from] || 0) + (C.extra && C.extra[from] || 0) > C.apron2 - 2 ? " The " + esc(TEAMS[from] || from) + " are at the 2nd apron, so they can\u2019t take back more than his " + money(gs) + ", which leaves almost no room." : "")
         + " A pick sweetener or a third team could change that.",
-        html: '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>.</p>', source: "trade.html" };
+        html: close + '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>.</p>', source: "trade.html" };
     }
     if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);   // no clear upgrade that works for both: the closest even deal
     if (!ideas.length) return { html: '<p class="ask-none">We couldn\u2019t find players ' + (partners.length ? "on the " + esc(partners.map(function (t) { return TEAMS[t] || t; }).join(" or ")) + " " : "") + "whose salaries match " + esc(tNames(give)) + "\u2019s. Try a bigger package or picks in the <a href=\"trade.html?a=" + esc(from) + "\">Trade machine</a>.</p>", source: "trade.html" };
@@ -983,7 +1003,7 @@
       + esc(how) + " It works under the cap rules.";
     var more = ideas.slice(1, 3).map(function (x) { return "the " + (TEAMS[x.t] || x.t) + " for " + tNames(x.pkg); });
     var link = tLink(from, top.t, give, gb);
-    return { verdict: verdict, html: (await tSides(from, top.t, give, gb))
+    return { verdict: verdict, html: (await tSides(from, top.t, give, gb)) + close
       + (more.length && !partners.length ? '<p class="ask-sub">Other close ones: ' + esc(more.join("; ").replace(/\.$/, "")) + ".</p>" : "")
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this idea in the Trade machine</a> to see how it moves each team\u2019s wins, add picks, or change it.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   }
