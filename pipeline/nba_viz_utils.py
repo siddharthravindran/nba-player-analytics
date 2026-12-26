@@ -57,6 +57,13 @@ NBA_STATS_HEADERS = {
 }
 NBAStatsHTTP.headers.update(NBA_STATS_HEADERS)
 
+# every stats.nba.com request goes through one shared limiter (Dec 26, after the Dec 23 block): one at a time across
+# processes, a gap between requests, an hourly cap, and a back-off on timeouts/403/429. See nba_throttle.py.
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nba_throttle  # noqa: E402
+nba_throttle.install()
+
 SALARY_CAP = {'2015-16':70_000_000,'2016-17':94_143_000,'2017-18':99_093_000,
               '2018-19':101_869_000,'2019-20':109_140_000,'2020-21':109_140_000,
               '2021-22':112_414_000,'2022-23':123_655_000,'2023-24':136_021_000,

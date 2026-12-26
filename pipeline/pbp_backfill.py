@@ -25,6 +25,10 @@ KEEP = ["gameId", "actionNumber", "clock", "period", "teamId", "teamTricode", "p
         "description", "actionType", "subType", "shotValue", "actionId"]
 
 
+import nba_throttle  # noqa: E402
+nba_throttle.install("bulk")     # 2.5 s apart, 600 an hour, 3-hour back-off on trouble (Dec 26)
+
+
 def fetch_game(gid, tries=4):
     from nba_api.stats.endpoints import playbyplayv3
     for k in range(tries):
@@ -32,6 +36,8 @@ def fetch_game(gid, tries=4):
             d = playbyplayv3.PlayByPlayV3(game_id=gid, timeout=30).get_data_frames()[0]
             if len(d):
                 return d[[c for c in KEEP if c in d.columns]]
+        except nba_throttle.NBABlocked:
+            raise                        # in back-off: stop, don't knock again
         except Exception as e:
             print(f"   {gid}: {type(e).__name__}, retry {k + 1}", flush=True)
         time.sleep(5 * (k + 1))
