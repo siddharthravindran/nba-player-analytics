@@ -40,6 +40,7 @@ FACTS = {
     "lineups": "this season's two-, three-, four- and five-man groups (the Lineups page): adjusted rating (our best guess at how the group does from here), net rating, offense, defense, minutes together, and how far above or below expectations it has played. Uses group_size, players, teams, stat, direction, top_n",
     "past_awards": "past winners and vote shares: MVP, DPOY, MIP, Clutch (2023-24 on), Coach of the Year (not ROY or Sixth Man)",
     "trade": "a two-team trade of players, graded by the Trade machine's values and cap rules; or, with intent suggest, the site's own trade idea for the named player(s), labeled as ours",
+    "needs": "one team's strengths and weaknesses, ranked against the league; with intent suggest, also trade targets for its biggest need that the cap rules allow, labeled as ours",
 }
 
 _NULL_STR = {"type": ["string", "null"]}
@@ -111,6 +112,9 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   Spurs", "who should the Warriors trade for Giannis", "what would it take to get Jalen Smith"): fact
   trade, intent suggest, `players` = the player(s) moving, `teams` = the team that would GET them, if named, else [].
   The page builds the idea from contract values and cap rules and says plainly it's our idea, not a report.
+  A TEAM'S NEEDS with no player named ("what are the Kings' weaknesses", "what do the Bulls need", "where are the Suns
+  bad"): fact needs, teams [the team], intent yes_no. TRADE TARGETS for a team ("who should the Kings get", "what players
+  should they trade for", "realistic targets for the Bulls"): fact needs, teams [the team], intent suggest.
   The BEST PLAYER BACK for someone's salary ("who should the Warriors get using Porzingis' salary", "what can the
   Kings get for Zach LaVine", "best player the Bulls could get for Nikola Vucevic", "trade X for an upgrade"): the same,
   intent suggest, `players` = the player going out, `teams` [], and stat "UPGRADE".

@@ -1017,6 +1017,76 @@
       + (more.length && !partners.length ? '<p class="ask-sub">Other close ones: ' + esc(more.join("; ").replace(/\.$/, "")) + ".</p>" : "")
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this idea in the Trade machine</a> to see how it moves each team\u2019s wins, add picks, or change it.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   }
+  // ---------- team needs (Dec 26: a Hawks fan asked "what are the Hawks' weaknesses" and "who should the Hawks get") ----------
+  // each area: the team stat it's ranked on, and the player stat that fills it
+  var NEEDS = [
+    { k: "FG3_PCT", label: "3-point shooting", who: "shooters", p: "SKILL_CATCH_AND_SHOOT" },
+    { k: "DEF_RATING", label: "defense", who: "defenders", p: "D_RATING" },
+    { k: "OFF_RATING", label: "offense", who: "scorers", p: "O_RATING" },
+    { k: "REB_PCT", label: "rebounding", who: "rebounders", p: "SKILL_OFFENSIVE_REBOUNDING" },
+    { k: "OPP_PTS_PAINT", label: "protecting the paint", who: "rim protectors", p: "SKILL_RIM_PROTECTION" },
+    { k: "TM_TOV_PCT", label: "taking care of the ball", who: "ball handlers", p: "SKILL_PICK_AND_ROLL" },
+    { k: "FTA_RATE", label: "getting to the line", who: "slashers", p: "SKILL_DRIVES" }
+  ];
+  FACT.needs = async function (man, spec) {
+    var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
+    if (!me) return { html: '<p class="ask-none">Name a team, like \u201cwhat are the Hawks\u2019 weaknesses?\u201d</p>', source: "standings.html" };
+    var rows = await teamRows(man, NEEDS.map(function (n) { return n.k; }));
+    var areas = NEEDS.map(function (n) {
+      var inf = info(man, n.k), l = rows.filter(function (r) { return r.v[n.k] != null; });
+      l.sort(function (a, b) { return inf.lower_better ? a.v[n.k] - b.v[n.k] : b.v[n.k] - a.v[n.k]; });
+      var at = l.findIndex(function (r) { return r.team === me; });
+      return { n: n, inf: inf, rank: at + 1, of: l.length, v: at >= 0 ? l[at].v[n.k] : null };
+    }).filter(function (a) { return a.rank > 0; }).sort(function (a, b) { return b.rank - a.rank; });
+    if (!areas.length) return { html: '<p class="ask-none">No team stats for the ' + esc(tn) + " yet.</p>", source: "standings.html" };
+    var weak = areas.filter(function (a) { return a.rank > a.of / 2; }).slice(0, 3), strong = areas.slice().reverse().filter(function (a) { return a.rank <= 10; }).slice(0, 3);
+    var say = function (l) { return l.map(function (a) { return esc(a.n.label) + " (" + ordinal(a.rank) + ")"; }).join(", "); };
+    var verdict = weak.length ? "By our numbers, the <b>" + esc(tn) + "</b>\u2019 biggest weakness is " + esc(weak[0].n.label) + ", " + ordinal(weak[0].rank) + " of " + weak[0].of + "."
+        + (weak.length > 1 ? " Also below average: " + say(weak.slice(1)) + "." : "") + (strong.length ? " Strengths: " + say(strong) + "." : "")
+      : "The <b>" + esc(tn) + "</b> are average or better at everything we track. Strengths: " + say(strong) + ".";
+    var html = table(["Area", "Rank", ""], areas.map(function (a) { return [esc(a.n.label), ordinal(a.rank) + " of " + a.of, esc(fmt(a.inf.fmt === "pct100" && Math.abs(a.v) < 1 ? a.v * 100 : a.v, a.inf)) + '<div class="ask-sub">' + esc(a.inf.label) + "</div>"]; }), true);
+    if (spec.intent !== "suggest" || !weak.length) {
+      return { verdict: verdict, html: html, source: TEAM_FILE(me),
+        follow: [F("Who should the " + tn + " get?", { chart: "fact", fact: "needs", teams: [me], intent: "suggest" })] };
+    }
+    // targets: the best at the weakest area (that has players for it), each with a deal the cap rules allow
+    await tSpell();
+    var con = await get("f/contracts.json"), rules = cbaRules(await get("f/cba.json"), con), need = (weak.filter(function (a) { return a.n.k !== "FTA_RATE"; })[0] || weak[0]).n;   // free throws alone aren't a trade need
+    var pr = {}; (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
+    var sk = {};
+    if (/^SKILL_/.test(need.p)) {
+      var got = await Promise.all([get("p/cur/_rows.json"), get("p/cur/" + need.p + ".json"), get("p/cur/GP.json")]);
+      got[0].forEach(function (r, i) { if (got[1][i] != null && got[2][i] >= 10) sk[fold(r[2])] = got[1][i]; });
+    } else Object.keys(pr).forEach(function (k) { if (pr[k].GP >= 10) sk[k] = pr[k][need.p]; });
+    var byT = {}; con.forEach(function (r) { if (r.TEAM && r.TRADE_VALUE_M != null) (byT[r.TEAM] = byT[r.TEAM] || []).push(r); });
+    // each team's core: its three best by wins over the next three seasons (an injured star has no rating, so not by rating)
+    var top2 = function (t) { return (byT[t] || []).filter(function (r) { return r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; }).slice(0, 3).map(function (r) { return fold(r.Player); }); };
+    var keepMine = top2(me), mine = (byT[me] || []).filter(function (r) { return keepMine.indexOf(fold(r.Player)) < 0; });
+    var cand = con.filter(function (r) { var f = fold(r.Player); return r.TEAM && r.TEAM !== me && r.TRADE_VALUE_M != null && sk[f] != null && pr[f] && !(r.AGE != null && r.AGE < 25) && top2(r.TEAM).indexOf(f) < 0; })
+      .sort(function (a, b) { return sk[fold(b.Player)] - sk[fold(a.Player)]; }).slice(0, 25);
+    var deals = [];
+    for (var c = 0; c < cand.length && deals.length < 5; c++) {
+      var tg = cand[c], best = null, n = mine.length;
+      var tryIt = function (pkg) {
+        var gap = tSum(pkg, "TRADE_VALUE_M") - tg.TRADE_VALUE_M;     // what the other team gains
+        if (gap < -T_EVEN) return;                                     // they have to come out about even or ahead
+        if (rules(me, pkg, [tg]).length || rules(tg.TEAM, [tg], pkg).length) return;
+        var score = Math.abs(gap) + 3 * (pkg.length - 1);
+        if (!best || score < best.score) best = { pkg: pkg, score: score, gap: gap };
+      };
+      for (var i = 0; i < n; i++) { tryIt([mine[i]]); for (var j = i + 1; j < n; j++) tryIt([mine[i], mine[j]]); }
+      if (best) deals.push({ tg: tg, pkg: best.pkg, gap: best.gap });
+    }
+    if (!deals.length) return { verdict: verdict + " We couldn\u2019t find " + esc(need.who) + " the cap rules let them trade for without giving up their three best players.", html: html, source: TEAM_FILE(me) };
+    var d0 = deals[0];
+    verdict += "<br><br><b>Our idea, from the numbers</b> (not a rumor or a report): for " + esc(need.label) + ", the " + esc(tn) + " send " + esc(tNames(d0.pkg)) + " to the " + esc(TEAMS[d0.tg.TEAM] || d0.tg.TEAM) + " for " + esc(d0.tg.Player)
+      + ". The " + esc(TEAMS[d0.tg.TEAM] || d0.tg.TEAM) + (Math.abs(d0.gap) < T_EVEN ? " come out about even" : " come out " + money(d0.gap) + " ahead") + " on value, and it works under the cap rules.";
+    html = table(["Target", "They\u2019d send", ""], deals.map(function (d) {
+      return [esc(d.tg.Player) + '<div class="ask-sub">' + esc(TEAMS[d.tg.TEAM] || d.tg.TEAM) + " \u00b7 " + money(d.tg.SALARY_NOW_M) + "</div>", esc(tNames(d.pkg)), '<a href="' + esc(tLink(me, d.tg.TEAM, d.pkg, [d.tg])) + '">Open</a>']; }), true)
+      + '<p class="ask-sub">The best ' + esc(need.who) + " we found that the " + esc(tn) + " can trade for without giving up their three best players, where the other team comes out about even or ahead on value. Leaves out each team\u2019s young core and three best players. Disagree? Ask about a trade, like \u201c" + esc(tNames(d0.pkg)) + " for " + esc(d0.tg.Player) + "\u201d.</p>"
+      + '<details class="ask-sub"><summary>All their areas</summary>' + html + "</details><p class=\"ask-sub\">" + esc(T_FOOT) + "</p>";
+    return { verdict: verdict, html: html, source: "trade.html" };
+  };
   FACT.awards = async function (man, spec, extra) {
     var a = await get("f/awards.json"), race = (a.races || {})[spec.award] || [];
     var list = pick(race, "player", spec);
@@ -1724,6 +1794,22 @@
     // trades (Dec 26): "trae young for jalen smith", "is giannis for brunson and hart fair", "who wins luka for sga";
     // ideas: "trade idea for trae young", "what could the hawks get for trae young", "trade trae young to the lakers",
     // "who should the warriors trade for giannis". Every name must be certain; otherwise it goes on to the other routes.
+    // team needs (Dec 26): "what are the hawks weaknesses", "what do the hawks need", "who should the hawks get"
+    var nm, nt, rx = function (l) { for (var i = 0; i < l.length; i++) { var m2 = t.match(l[i]), x2 = m2 && teamSaid(m2[1].replace(/^the /, "")); if (x2) return x2; } return null; };
+    if ((nt = rx([/^what (?:do|does) (?:the )?(.+?) (?:need|lack|need most|need to improve|need to get better at)$/, /^(?:where|what) (?:are|is) (?:the )?(.+?) (?:weak|bad|worst|struggling)(?: at)?$/,
+        /^(?:what (?:are|is|s) |whats )?(?:the )?(.+?)(?:'s|\u2019s|s'|\u2019)? (?:biggest |main |greatest )?(?:weakness(?:es)?|needs?|holes?|flaws?|strengths?(?: and weaknesses)?|strengths? (?:&|and) weaknesses)$/])))
+      return S({ chart: "fact", fact: "needs", teams: [nt], intent: "yes_no" });
+    if ((nt = rx([/^(?:who|what players?|which players?) (?:should|could|can|would|might) (?:the )?(.+?) (?:get|trade for|go after|target|add|acquire|go get|pick up|bring in|look at)$/,
+        /^(?:who|what player) (?:is|are) (?:a )?(?:good |realistic )?(?:trade )?targets? for (?:the )?(.+?)$/, /^(?:trade targets|who to get|what to get) for (?:the )?(.+?)$/])))
+      return S({ chart: "fact", fact: "needs", teams: [nt], intent: "suggest" });
+    if (false && ((nm = t.match(/^(?:what (?:are|is|s) |whats )?(?:the )?(.+?)(?:'s|\u2019s|s'|\u2019)? (?:biggest |main |greatest )?(?:weakness(?:es)?|needs?|holes?|flaws?|strengths?(?: and weaknesses)?|strengths? (?:&|and) weaknesses)$/))
+        || (nm = t.match(/^what (?:do|does) (?:the )?(.+?) (?:need|lack|need most|need to improve|need to get better at)$/))
+        || (nm = t.match(/^(?:where|what) (?:are|is) (?:the )?(.+?) (?:weak|bad|worst|struggling)(?: at)?$/))) && (nt = teamSaid(nm[1].replace(/^the /, ""))))
+      return S({ chart: "fact", fact: "needs", teams: [nt], intent: "yes_no" });
+    if (((nm = t.match(/^(?:who|what players?|which players?) (?:should|could|can|would|might) (?:the )?(.+?) (?:get|trade for|go after|target|add|acquire|go get|pick up|bring in|look at)$/))
+        || (nm = t.match(/^(?:who|what player) (?:is|are) (?:a )?(?:good |realistic )?(?:trade )?targets? for (?:the )?(.+?)$/))
+        || (nm = t.match(/^(?:trade targets|who to get|what to get) for (?:the )?(.+?)$/))) && (nt = teamSaid(nm[1].replace(/^the /, ""))))
+      return S({ chart: "fact", fact: "needs", teams: [nt], intent: "suggest" });
     var T = await tradeRoute(t, S);
     if (T) return T;
     // "how is value calculated?" (Dec 25: asked twice on the Contracts page; the server refused it as off-topic once)

@@ -545,5 +545,31 @@
 "stat": "UPGRADE"
 },
 "has": "Kristaps Porzi"
+},
+{
+"q": "what do the Kings need",
+"route": "must",
+"has": "biggest weakness"
+},
+{
+"q": "where are the Suns bad",
+"route": "must",
+"has": "By our numbers"
+},
+{
+"q": "who should the Bulls trade for",
+"route": "must",
+"has": "Our idea, from the numbers"
+},
+{
+"q": "Kings targets",
+"spec": {
+"fact": "needs",
+"teams": [
+"SAC"
+],
+"intent": "suggest"
+},
+"has": "Our idea"
 }
 ]
