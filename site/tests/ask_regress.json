@@ -526,8 +526,7 @@
 {
 "q": "Who should the Warriors trade for using Porzingis' salary",
 "route": "must",
-"starts": "Our idea, from the numbers",
-"has": "Why it works for both"
+"has": "makes sense for both"
 },
 {
 "q": "what can the Kings get for Zach LaVine",
@@ -545,6 +544,6 @@
 "intent": "suggest",
 "stat": "UPGRADE"
 },
-"has": "Why it works for both"
+"has": "makes sense for both"
 }
 ]

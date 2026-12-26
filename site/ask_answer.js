@@ -944,7 +944,9 @@
     // more than T_EVEN of value. Otherwise they must come out even or ahead on value.
     var C = await get("f/cba.json"), thru = function (r) { return +String(r.THROUGH || "0").slice(0, 4); };
     var lastOut = Math.max.apply(null, give.map(thru)), chip = up && good(give) <= -99;
-    var T_BUY = 3;
+    var T_BUY = 3, taxed = function (t) { return (C.pay[t] || 0) + (C.extra && C.extra[t] || 0) > C.tax; };
+    // and only a team in a money crunch takes him (user, Dec 26: "teams under the tax have no need to weaken their team"):
+    // it has to be over the luxury tax and send back at least his salary, so his buyout is money saved
     if (up) Object.keys(byTeam).forEach(function (t) {
       var top2 = byTeam[t].map(function (r) { return pr[fold(r.Player)]; }).filter(Boolean).sort(function (a, b) { return a.RANK - b.RANK; }).slice(0, 2).map(function (x) { return fold(x.Player); });
       byTeam[t] = byTeam[t].filter(function (r) { return !(r.AGE != null && r.AGE < 25) && top2.indexOf(fold(r.Player)) < 0; });
@@ -956,12 +958,19 @@
         if (rules(from, give, pkg).length || rules(t, pkg, give).length) return;
         var gap = tSum(pkg, "TRADE_VALUE_M") - gv, score = Math.abs(gap) + 3 * (pkg.length - 1);
         if (up) { if (pkg.length > 2 || good(pkg) <= good(give) || (chip && pkg.some(function (r) { return thru(r) > lastOut; }))) return;
-          if (chip ? ps < gs - T_BUY || gap > T_EVEN : gap > T_UP) return; score = -good(pkg) + 0.5 * (pkg.length - 1); }   // and it has to help them: a better player back
+          if (chip ? !taxed(t) || ps < gs - 1e-6 || gap > T_EVEN : gap > T_UP) return; score = -good(pkg) + 0.5 * (pkg.length - 1); }   // and it has to help them: a better player back
         if (!best[t] || score < best[t].score) best[t] = { t: t, pkg: pkg, score: score };
       };
       for (i = 0; i < n; i++) { tryIt([l[i]]); for (j = i + 1; j < n; j++) { tryIt([l[i], l[j]]); for (k = j + 1; k < n; k++) tryIt([l[i], l[j], l[k]]); } }
     });
     var ideas = Object.keys(best).map(function (t) { return best[t]; }).sort(function (x, y) { return x.score - y.score; });
+    if (!ideas.length && chip) {
+      var over = Object.keys(TEAMS).filter(function (t) { return t !== from && taxed(t); }).map(function (t) { return TEAMS[t]; });
+      return { verdict: "We couldn\u2019t find a deal that makes sense for both sides. " + esc(tNames(give)) + " isn\u2019t playing, so the team taking him should be over the luxury tax and saving money, and nothing coming back should run past this season. "
+        + (over.length ? "The teams over the tax (" + esc(over.join(", ")) + ") don\u2019t have an expiring player the cap rules let them swap for him." : "No team is over the tax right now.") + ((C.pay[from] || 0) + (C.extra && C.extra[from] || 0) > C.apron2 - 2 ? " The " + esc(TEAMS[from] || from) + " are at the 2nd apron, so they can\u2019t take back more than his " + money(gs) + ", which leaves almost no room." : "")
+        + " A pick sweetener or a third team could change that.",
+        html: '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>.</p>', source: "trade.html" };
+    }
     if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);   // no clear upgrade that works for both: the closest even deal
     if (!ideas.length) return { html: '<p class="ask-none">We couldn\u2019t find players ' + (partners.length ? "on the " + esc(partners.map(function (t) { return TEAMS[t] || t; }).join(" or ")) + " " : "") + "whose salaries match " + esc(tNames(give)) + "\u2019s. Try a bigger package or picks in the <a href=\"trade.html?a=" + esc(from) + "\">Trade machine</a>.</p>", source: "trade.html" };
     var top = ideas[0], gb = top.pkg, net = gv - tSum(gb, "TRADE_VALUE_M"), by = Math.abs(net), them = TEAMS[top.t] || top.t, us = TEAMS[from] || from;
