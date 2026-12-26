@@ -1457,8 +1457,11 @@
     if (m && !teamIn(m[1])) return null;
     // one team's list: "grizzlies contracts", "show me every 76ers contract", "show all 76ers", or just "okc" on the Contracts page
     // only the team's name may be left once the filler is gone, so "are the heat contenders" never lands here
-    var rest = t.replace(/^(?:show (?:me )?|list |give me |rank |sort |order |tell me about |what about |how about )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
-    if (team && (teamSaid(rest) || { okc: 1, nola: 1, "trail blazers": 1 }[rest]))
+    var rest = t.replace(/^(?:show (?:me )?|list |give me |rank |sort |order |tell me about |what about |how about )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/^(?:only |just )/, "").replace(/ (?:only|please)$/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?)$/, "");
+    // fold drops the apostrophe, so "OKC’s contracts" arrives as "okcs" (Dec 25)
+    var isTeam = function (x) { return teamSaid(x) || { okc: 1, nola: 1, "trail blazers": 1 }[x]; };
+    if (!isTeam(rest) && /s$/.test(rest) && isTeam(rest.slice(0, -1))) { rest = rest.slice(0, -1); team = team || teamIn(rest); }
+    if (team && isTeam(rest))
       return S({ chart: "fact", fact: "contracts", teams: [team], intent: "lookup" });
     // fairest deals: "who's the most perfectly paid", "fairest contracts", "most fairly paid on the knicks"
     if (FAIR.test(t) && !who) return S({ chart: "fact", fact: "contracts", intent: "rank", top_n: 10, teams: team ? [team] : [] });

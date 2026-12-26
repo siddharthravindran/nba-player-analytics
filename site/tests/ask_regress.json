@@ -420,8 +420,13 @@
 "has": "Dennis Schroder is owed"
 },
 {
-"q": "Keegan Murray",
+"q": "show the thunder’s contracts",
 "route": "must",
-"lacks": "335th of 330"
+"has": "Thunder contracts come to"
+},
+{
+"q": "Victor Wembanyama",
+"route": "must",
+"lacks": "of 330"
 }
 ]
