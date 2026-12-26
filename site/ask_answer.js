@@ -703,10 +703,22 @@
       : /\b(ranks|ranked|among|total|overall|combined|add up|compare)\b|\b(where|how)\b.*\brank\b|\brank\b.*\b(in|among|league|nba|teams?)\b/i.test(q0) && !/^\s*(rank|list|sort|order|show)\b/i.test(q0));
     if (teamQ) {
       spec.substitute = false; spec.explanation = "";   // the model may have flagged it as a stand-in (no team totals before Dec 25)
-      var TT = (await get("f/contract_teams.json")).slice(), worst = spec.direction === "bottom" || /\bworst\b/i.test(q0);
+      // "without rookie deals" (Dec 26: asked twice overnight): add up the team totals again from contracts.json,
+      // leaving out (or keeping only) the deals the Contracts page's "Hide rookie deals" box hides
+      var rf = (spec.filters || []).filter(function (f) { return f.column === "ROOKIE"; }), base = await get("f/contract_teams.json");
+      if (rf.length) {
+        var agg = {};
+        (await get("f/contracts.json")).forEach(function (r) {
+          if (r.VALUE_M == null || !r.TEAM || !rf.every(function (f) { return passes({ v: r }, f); })) return;
+          var a = agg[r.TEAM] = agg[r.TEAM] || { TEAM: r.TEAM, VALUE_M: 0, N: 0 }; a.VALUE_M += r.VALUE_M; a.N++;
+        });
+        base = Object.keys(agg).map(function (k) { agg[k].VALUE_M = Math.round(agg[k].VALUE_M); return agg[k]; }).sort(function (a, b) { return b.VALUE_M - a.VALUE_M; });
+      }
+      var noRook = rf.some(function (f) { return f.op === "==" && f.value === 0 || f.op === "<" && f.value === 1 || f.op === "!=" && f.value === 1; });
+      var TT = base.slice(), worst = spec.direction === "bottom" || /\bworst\b/i.test(q0);
       if (worst) TT.reverse();
       var cap = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
-      var pos = {}; (await get("f/contract_teams.json")).forEach(function (r, i) { pos[r.TEAM] = i + 1; });   // rank, best first
+      var pos = {}; base.forEach(function (r, i) { pos[r.TEAM] = i + 1; });   // rank, best first
       var sg = function (v) { return (v >= 0 ? "+$" : "−$") + Math.abs(v).toLocaleString() + "M"; };
       var nm = function (code) { return "the " + (TEAMS[code] || code); };
       var shown = tq.length > 1 ? TT.filter(function (r) { return tq.indexOf(r.TEAM) >= 0; }) : TT.slice(0, tq.length === 1 ? 30 : Math.min(spec.top_n || 10, 30));
@@ -715,7 +727,7 @@
       if (tq.length === 1) { var me = TT.filter(function (r) { return r.TEAM === tq[0]; })[0];
         vt = me ? "<b>" + esc(TEAMS[me.TEAM] || me.TEAM) + "</b> contracts add up to " + sg(me.VALUE_M) + ", " + ordinal(pos[me.TEAM]) + " of 30. " + esc(cap(nm(TT[0].TEAM))) + (worst ? " are last" : " lead") + " at " + sg(TT[0].VALUE_M) + "." : "";
       } else vt = esc(cap(nm(TT[0].TEAM))) + (worst ? " have the least contract value at " : " have the most contract value at ") + sg(TT[0].VALUE_M) + ", then " + esc(nm(TT[1].TEAM)) + " at " + sg(TT[1].VALUE_M) + ".";
-      return { verdict: vt, html: '<p class="ask-sub">Every contract on the team added up: what each player\u2019s play is worth over the rest of his deal minus what he\u2019s owed, as on the Contracts page. Rookie deals count, which is why young teams rank high.</p>' + (await bars(items2, { fmt: "num" }, false)), source: "contracts.html" };
+      return { verdict: vt, html: '<p class="ask-sub">Every contract on the team added up: what each player\u2019s play is worth over the rest of his deal minus what he\u2019s owed, as on the Contracts page. ' + (!rf.length ? "Rookie deals count, which is why young teams rank high." : noRook ? "Rookie deals left out, as with the Contracts page\u2019s \u201cHide rookie deals\u201d box." : "Rookie deals only.") + '</p>' + (await bars(items2, { fmt: "num" }, false)), source: "contracts.html" };
     }
     var all = await get("f/contracts.json"), list = pick(byTeam(all, spec, "TEAM"), "Player", spec);
     // "who should the Pacers build around": the next three seasons, aging included, pay aside (team/trade_value.py)
@@ -1572,7 +1584,17 @@
     }
     return null;
   }
-  async function contractRoute(t, S) {
+  async function contractRoute(t, S0) {
+    // "without rookie deals" / "rookie contracts only" (Dec 26): the Contracts page's "Hide rookie deals" box, as a filter
+    var rk = null, S = S0;
+    t = t.replace(/\s*\b(?:(without|excluding|exclude|except|minus|no|not counting|hide|hiding|leaving out|leave out|non|other than)[ -](?:the |any )?|(only |just ))?rookie(?:[ -]scale)? (?:deals?|contracts?)(?: only)?\b/, function (all, neg, only) { rk = neg ? 0 : 1; return " \u0001 "; })
+      .replace(/\s*\bnon[ -]?rookie (deals?|contracts?)\b/, function (all, w) { rk = 0; return " \u0001 "; });
+    t = t.replace(/\u0001/, /\b(contracts?|deals?)\b/.test(t.replace(/\u0001/g, "")) ? "" : "contracts").replace(/\u0001/g, "").replace(/\s+/g, " ").trim();
+    if (rk !== null) {
+      if (!/\b(best|worst|top|bottom|teams?|overpaid|underpaid)\b/.test(t)) t = "best " + t;
+      S = function (o) { o.filters = (o.filters || []).concat([{ column: "ROOKIE", op: "==", value: rk }]);
+        o.explanation = rk ? "Rookie deals only, the ones the Contracts page\u2019s \u201cHide rookie deals\u201d box hides." : "Leaving out rookie deals, as the Contracts page\u2019s \u201cHide rookie deals\u201d box does."; return S0(o); };
+    }
     var onPage = typeof location !== "undefined" && /contracts/.test(location.pathname || "");
     var about = /\bworth (it|the money|his|their)\b|^is .+ worth$/.test(t) || FAIR.test(t) && /\b(paid|contracts?|deals?|price|value|valued)\b/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
     if (!about && !onPage) return undefined;

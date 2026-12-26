@@ -144,6 +144,21 @@ def _contracts(d):
     keep = [k for k in ("Player", "TEAM", "AGE", "SALARY_NOW_M", "THROUGH", "YEARS", "WORTH_M", "OWED_M", "VALUE_M",
                         "TRADE_VALUE_M", "CORE_WINS_3", "RATING_IN_3", "AVAILABILITY", "MPG") if k in c.columns]
     rows = [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in c[keep].to_dict("records")]
+    # rookie deals, by the Contracts page's "Hide rookie deals" rule (build_awards, Dec 24): first-round picks of the last
+    # four drafts, plus second-rounders still on a cheap first deal (under $5M). Dec 26: two visitors asked Ask about rookie deals
+    try:
+        from nba_viz_utils import norm_name
+        dh = pd.read_parquet(Path(__file__).resolve().parents[1] / "cache" / "draft_history.parquet")
+        import build_awards as B
+        first = int(B.SEASON[:4]) - 3
+        recent = dh[dh["SEASON"].astype(int) >= first]
+        r1 = set(recent[recent["ROUND_NUMBER"] == 1]["PLAYER_NAME"].map(norm_name))
+        r2 = set(recent[recent["ROUND_NUMBER"] == 2]["PLAYER_NAME"].map(norm_name))
+        for r in rows:
+            n = norm_name(r["Player"])
+            r["ROOKIE"] = int(n in r1 or (n in r2 and (r.get("SALARY_NOW_M") or 99) < 5))
+    except Exception as ex:
+        print(f"⚠️ Ask: rookie deals not marked ({type(ex).__name__}: {ex})")
     try:                       # the Contracts page's own note (a league penalty, a voided year), word for word
         from cap_fixes import CONTRACT_NOTES
         for r in rows:

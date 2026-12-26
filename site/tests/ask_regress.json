@@ -505,5 +505,22 @@
 "top_n": 10
 },
 "lacks": "Our idea"
+},
+{
+"q": "Which teams have the best contracts without rookie deals",
+"route": "must",
+"has": "Rookie deals left out",
+"lacks": "Spurs have the most"
+},
+{
+"q": "best contracts excluding rookie deals",
+"route": "must",
+"has": "Leaving out rookie deals",
+"lacks": "Wembanyama"
+},
+{
+"q": "worst rookie deals",
+"route": "must",
+"has": "Rookie deals only"
 }
 ]

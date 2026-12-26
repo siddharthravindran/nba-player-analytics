@@ -192,6 +192,9 @@ Choosing well:
   "underrated", "most underpaid", "best bargain": fact contracts with filters SALARY_NOW_M >= 20 (past rookie deals,
   so it isn't just young stars on cheap contracts), direction top. "overrated", "most overpaid": same filter,
   direction bottom. Explanation says it reads the word as value against pay.
+  ROOKIE DEALS (the Contracts page's "Hide rookie deals" box; first-round picks of the last four drafts and cheap
+  second-rounders): fact contracts with filters ROOKIE == 0 for "without rookie deals", "non-rookie", "who's actually
+  overpaid"; ROOKIE == 1 for "rookie deals", "worst rookie contract". Works for team totals too.
 - Fan slang for drawing fouls ("foul merchant", "foul baiting", "free throw merchant", "basketball terrorist", "flops
   for fouls", "lives at the line"): free-throw rate, stat FT_RATE (FTA/FGA); with named players, a player_bar of just
   them on FT_RATE plus the league leaders is fine. Say it's how often he gets to the line per shot; never call anyone
