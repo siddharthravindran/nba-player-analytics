@@ -15,7 +15,7 @@ OVERRIDES = {
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
     "Joel Embiid": (7, "2026-12-20"),            # left ankle sprain/bone bruise (Dec 20): out Mon vs CHA, re-evaluated in a week; 7 = through Jan 1 at MIL (user: expects extra caution)
-    "Kyrie Irving": (2, "2026-12-20"),           # left knee soreness (Dec 21): out Tue at GSW and Wed at SAC (coach); next chance Sat Dec 26 vs PHX, not a promised return; user: 2 games
+    "Kyrie Irving": (3, "2026-12-20"),           # left knee soreness (Dec 21): out Tue at GSW, Wed at SAC; Dec 25: also ruled out Sat Dec 26 vs PHX (fifth straight missed); user: 3 games
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
     "Scottie Barnes": (5, "2026-12-19"),         # right knee hyperextension, no structural damage (Dec 20): out at least a week, then re-evaluated; user: 5 games (HOU, WAS, MEM, ORL, NOP)
     "Aaron Wiggins": (10, "2026-12-19"),         # left Achilles tendinitis (Hawks, Dec 19): re-evaluated in 10-14 days
