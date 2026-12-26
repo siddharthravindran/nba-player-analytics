@@ -13,7 +13,9 @@ BASE = "https://nothingbutnumbers.net"
 SHARES = {   # slug: (question, card image under /cards/)
     "knicks-playoffs": ("Are the Knicks still a playoff team?", "knicks.jpg"),
     "heat-contenders": ("Are the Heat contenders?", "heat.jpg"),
-    "team-contracts": ("Which teams have the best contracts?", "contracts.jpg"),
+    "team-contracts": ("Which teams have the best contracts?", "team-contracts.jpg"),
+    # same question under a new address: X keeps the first picture it saw for a link (Dec 25 post showed contracts.jpg)
+    "team-value": ("Which teams have the best contracts?", "team-contracts.jpg"),
 }
 DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
 
