@@ -929,31 +929,46 @@
   // matched and value as close to even as we can get it (fewest players when it's close). Said plainly to be ours.
   // up = "who should the Warriors get using Porzingis' salary" (Dec 26): the best player coming back (this season's
   // wins per 82 games), among deals the other team doesn't lose more than T_UP of value on; else the closest-value deal
-  var T_UP = 10;
+  var T_UP = 0;   // the other team must come out even or ahead: "the trade has to make sense for both teams" (user, Dec 26)
   async function tIdea(con, rules, give, from, partners, up) {
     var pr = {}; if (up) (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
     var good = function (pkg) { return Math.max.apply(null, pkg.map(function (r) { var x = pr[fold(r.Player)]; return x && x.GP >= 10 ? x.WINS_82 : -99; })); };
     var pool = con.filter(function (r) { return r.TEAM && r.TEAM !== from && r.TRADE_VALUE_M != null && (!partners.length || partners.indexOf(r.TEAM) >= 0); });
     var gs = tSum(give, "SALARY_NOW_M"), gv = tSum(give, "TRADE_VALUE_M"), best = {}, byTeam = {};
     pool.forEach(function (r) { (byTeam[r.TEAM] = byTeam[r.TEAM] || []).push(r); });
+    // it has to make sense for them too (user, Dec 26: no "Lillard for an expiring", no "Brandon Miller for an expiring"):
+    // a team doesn't give up its young core (under 25) or its two best players for salary relief
+    // and it has to fit the team getting him (user, Dec 26: "do the Warriors wanna pair Dame and Steph?"): the player
+    // back plays the same kind of position as the one going out (guard / forward / center, from the bio)
+    var posOf = {}; if (up) (await get("f/bio.json")).forEach(function (b) { posOf[fold(b.player)] = String(b.position || "").toLowerCase(); });
+    var kinds = function (r) { var x = posOf[fold(r.Player)] || ""; return ["guard", "forward", "center"].filter(function (k) { return x.indexOf(k) >= 0; }); };
+    var outKinds = []; give.forEach(function (r) { kinds(r).forEach(function (k) { if (outKinds.indexOf(k) < 0) outKinds.push(k); }); });
+    // a big ("forward-center") wants a center or a big forward back, not a wing: match on the biggest position he plays
+    var need = outKinds.indexOf("center") >= 0 ? "center" : outKinds.indexOf("guard") >= 0 && outKinds.length === 1 ? "guard" : outKinds[0];
+    var fits = function (pkg) { return !need || pkg.some(function (r) { return kinds(r).indexOf(need) >= 0; }); };
+    if (up) Object.keys(byTeam).forEach(function (t) {
+      var top2 = byTeam[t].map(function (r) { return pr[fold(r.Player)]; }).filter(Boolean).sort(function (a, b) { return a.RANK - b.RANK; }).slice(0, 2).map(function (x) { return fold(x.Player); });
+      byTeam[t] = byTeam[t].filter(function (r) { return !(r.AGE != null && r.AGE < 25) && top2.indexOf(fold(r.Player)) < 0; });
+    });
     Object.keys(byTeam).forEach(function (t) {
       var l = byTeam[t], n = l.length, i, j, k;
       var tryIt = function (pkg) {
         if (rules(from, give, pkg).length || rules(t, pkg, give).length) return;
         var gap = tSum(pkg, "TRADE_VALUE_M") - gv, score = Math.abs(gap) + 3 * (pkg.length - 1);
-        if (up) { if (gap > T_UP || pkg.length > 2) return; score = -good(pkg) + 0.5 * (pkg.length - 1); }
+        if (up) { if (gap > T_UP || pkg.length > 2 || good(pkg) <= good(give) || !fits(pkg)) return; score = -good(pkg) + 0.5 * (pkg.length - 1); }   // and it has to help them: a better player back
         if (!best[t] || score < best[t].score) best[t] = { t: t, pkg: pkg, score: score };
       };
       for (i = 0; i < n; i++) { tryIt([l[i]]); for (j = i + 1; j < n; j++) { tryIt([l[i], l[j]]); for (k = j + 1; k < n; k++) tryIt([l[i], l[j], l[k]]); } }
     });
     var ideas = Object.keys(best).map(function (t) { return best[t]; }).sort(function (x, y) { return x.score - y.score; });
+    if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);   // no clear upgrade that works for both: the closest even deal
     if (!ideas.length) return { html: '<p class="ask-none">We couldn\u2019t find players ' + (partners.length ? "on the " + esc(partners.map(function (t) { return TEAMS[t] || t; }).join(" or ")) + " " : "") + "whose salaries match " + esc(tNames(give)) + "\u2019s. Try a bigger package or picks in the <a href=\"trade.html?a=" + esc(from) + "\">Trade machine</a>.</p>", source: "trade.html" };
     var top = ideas[0], gb = top.pkg, net = gv - tSum(gb, "TRADE_VALUE_M"), by = Math.abs(net), them = TEAMS[top.t] || top.t, us = TEAMS[from] || from;
     var how = by < T_EVEN ? "It\u2019s about even on value (within " + (by < 1 ? "$1M" : money(by)) + ")."
       : "The " + (net > 0 ? them : us) + " come out " + money(by) + " ahead on value" + (by > 20 ? ", so the " + (net > 0 ? us : them) + " would want picks to make up the rest." : ".");
     var star = up && pr[fold(gb.slice().sort(function (a, b) { return good([b]) - good([a]); })[0].Player)];
     var verdict = "<b>Our idea, from the numbers</b> (not a rumor or a report): the " + esc(us) + " send " + esc(tNames(give)) + " to the " + esc(them) + " for " + esc(tNames(gb)) + ". "
-      + (star ? esc(star.Player) + " is the best player we found who comes back for " + esc(tNames(give)) + "\u2019s salary without the " + esc(them) + " giving up much value: " + ordinal(star.RANK) + " in our player ratings this season. " : "")
+      + (star ? esc(star.Player) + " is the best player we found who comes back for " + esc(tNames(give)) + "\u2019s salary in a deal the " + esc(them) + " come out ahead on, without giving up their young core or best players: " + ordinal(star.RANK) + " in our player ratings this season. " : "")
       + esc(how) + " It works under the cap rules.";
     var more = ideas.slice(1, 3).map(function (x) { return "the " + (TEAMS[x.t] || x.t) + " for " + tNames(x.pkg); });
     var link = tLink(from, top.t, give, gb);
