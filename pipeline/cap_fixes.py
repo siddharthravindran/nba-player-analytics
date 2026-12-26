@@ -60,6 +60,9 @@ SALARIES = {
 
 # On the payroll but not on the page: (BBR_ID, player, team, {season: (salary, option)}). Added only while the page lacks him.
 MISSING = [
+    # Dec 25, 2026: waived by Milwaukee, signed with Portland for the minimum. Cap hit is an estimate: the 2-year minimum
+    # (2,449,421) prorated for 107 of 174 days; check against capsheets.com when it updates
+    ('trentga02', 'Gary Trent Jr.', 'POR', {'2026-27': (1506252, '')}),
     ('jacksqu01', 'Quenton Jackson', 'IND', {'2026-27': (2584539, ''), '2027-28': (2930000, 'team')}),
     ('cardwdy01', 'Dylan Cardwell', 'SAC', {'2026-27': (2150917, ''), '2027-28': (2530000, 'non-guaranteed'), '2028-29': (2740000, 'team')}),
     ('vukcetr01', 'Tristan Vukčević', 'WAS', {'2026-27': (3000000, ''), '2027-28': (3000000, 'team')}),
@@ -77,6 +80,7 @@ DEAD_MONEY = [
     ('Drew Eubanks', 'NYK', 15_000),
     ('Dalen Terry', 'OKC', 105_629),
     ('DeMar DeRozan', 'SAC', 3_333_334),
+    ('Gary Trent Jr.', 'MIL', 15_200_000),     # waived Dec 25, 2026 (no buyout reported): this season's salary
 ]
 
 # Contracts cut short by the league but still on the team's cap: (BBR_ID, team, last season he's paid). The later seasons
@@ -87,12 +91,12 @@ VOIDED = [
 
 # Said on the site, so a change that's only an absence (a missing pick, a shorter contract) is explained
 CONTRACT_NOTES = {
-    'Gary Trent Jr.': "League penalty (Dec 19): deal cut to this season; the other $48.8M (through 2029-30) stays on the Bucks' cap as dead money",
+    'Gary Trent Jr.': "Waived by the Bucks and signed with Portland for the minimum (Dec 25). Before that, a league penalty (Dec 19) cut his Bucks deal to this season; all $64M still counts on the Bucks' cap as dead money",
 }
 TEAM_NOTES = {
     'MIL': ("Dec 19, 2026, for Gary Trent Jr. salary-cap circumvention: the Bucks lost their own 2031 and 2032 "
             "1st-round picks and were fined $15M. Trent's 4-year, $64M deal was cut to this season ($15.2M); the other $48.8M, "
-            "through 2029-30, still counts on their cap as dead money. With no 1st of their own in 2027, 2029 or 2032, the "
+            "through 2029-30, still counts on their cap as dead money. They waived him Dec 25, so this season's $15.2M is dead money too. With no 1st of their own in 2027, 2029 or 2032, the "
             "Stepien rule leaves a 2033 1st as the only one they can trade."),
 }
 
@@ -102,6 +106,7 @@ GONE = [
     ('Nicolas Batum', 'LAC'),           # retired Sep 21; the Clippers had declined his option
     ('Pete Nance', 'MIL'),              # not on the cap sheet
     ('Haywood Highsmith', 'PHO'),       # not on the cap sheet or the roster
+    ('Gary Trent Jr.', 'MIL'),          # waived Dec 25, 2026; signed with Portland (MISSING), his $15.2M stays (DEAD_MONEY)
 ]
 
 # Bonuses judged unlikely to be earned: left out of the cap and tax, counted by both aprons. They move with the player.
