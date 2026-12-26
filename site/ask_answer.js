@@ -631,7 +631,7 @@
         for (var c = 0; c < who.length; c++) { var s0 = rsum(RR.box, RR.players[who[c]].g); rowsC.push([await nameLink(who[c]), esc(s0.G)].concat(["PTS", "REB", "AST", "TS_PCT"].map(function (k) { return rfmt(rval(s0, k), k); }))); }
         un.forEach(function (n) { var g0 = RR.players[n].g.length, h = hurt.filter(function (x) { return fold(x.player) === fold(n); })[0];
           lines.push(esc(n) + " has played " + g0 + " game" + (g0 === 1 ? "" : "s") + ", not enough to rank" + (h && h.games_out ? ", and is expected to miss " + esc(h.games_out) + " more" : "") + "."); });
-        return { own: true, verdict: (ranked.length ? "<b>" + esc(ranked[0].Player) + "</b> ranks " + ordinal(+ranked[0].RANK) + " of " + all.length + " on our player ratings. " : "") + lines.join(" "),
+        return { own: true, verdict: (ranked.length ? "<b>" + esc(ranked[0].Player) + "</b> ranks " + ordinal(+ranked[0].RANK) + " of " + poolN(all) + " on our player ratings. " : "") + lines.join(" "),
           html: '<p class="ask-sub">This season, per game:</p>' + table(["Player", "Games", "Pts", "Reb", "Ast", "True shooting"], rowsC), source: "players.html" };
       }
     }
@@ -640,7 +640,7 @@
       var typed = spec.players[0]; one = Object.assign({}, one, { Shown: fold(typed) === fold(one.Player) && typed !== one.Player ? typed : one.Player });
       var said = await talk(man, one, all, (extra || {}).question || "");
       return { verdict: said.verdict, why: said.why,
-        html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + (await playerCard(man, one, all.length)) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model.</p>',
+        html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + (await playerCard(man, one, poolN(all))) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model.</p>',
         source: page || "players.html", follow: [F(nm + "'s contract", { fact: "contracts", players: [one.Player] }), F(nm + " points by season", { chart: "player_trend_seasons", stat: "PTS", players: [one.Player] }),
           F(nm + "'s height and age", { fact: "bio", players: [one.Player] })] };
     }
