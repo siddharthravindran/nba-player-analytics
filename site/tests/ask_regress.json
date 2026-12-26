@@ -405,5 +405,13 @@
 "q": "Lakers contracts",
 "route": "must",
 "has": "of 30 in contract value"
+},
+{
+"q": "Which teams have the best contracts?",
+"spec": {
+"fact": "contracts",
+"top_n": 10
+},
+"has": "most contract value"
 }
 ]

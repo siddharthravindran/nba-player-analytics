@@ -15,7 +15,7 @@ import re
 ENDPOINT = "https://api.nothingbutnumbers.net/api/ask"   # the Cloudflare Worker, on its own subdomain
 
 GENERIC = ["Who's the best player right now?", "Who's winning MVP?", "Best three-point shooters this season",
-           "Jaden Hardy salary"]
+           "Worst contract in the NBA?"]
 
 
 def _title(text):
@@ -59,7 +59,7 @@ def suggestions(path, text, team_names):
         "players-2yr.html": ["Who are the top 10 players right now?", "Biggest scoring jumps from last season"],
         "players-3yr.html": ["Who are the top 10 players right now?", "Biggest scoring jumps from last season"],
         "contracts.html": ["What's the best contract in the league?", "Worst contract in the NBA?",
-                           "Jaden Hardy salary", "Who's winning MVP?"],
+                           "Which teams have the best contracts?", "Who's winning MVP?"],   # Dec 25: was "Jaden Hardy salary", a test name
         "trade.html": ["Aaron Gordon contract", "Worst contract in the NBA?", "Who has the best contract?"],
         "skills.html": ["Who's the best rim protector?", "Best catch-and-shoot shooters", "Best isolation scorer"],
         "latest-games.html": ["Biggest comeback last night?", "Who had the most points last night?",
@@ -277,7 +277,7 @@ _STATIC = {
     "What's the best contract in the league?": {"fact": "contracts", "top_n": 10},
     "Who has the best contract?": {"fact": "contracts", "top_n": 10},
     "Worst contract in the NBA?": {"fact": "contracts", "direction": "bottom", "top_n": 10},
-    "Jaden Hardy salary": {"fact": "contracts", "players": ["Jaden Hardy"]},
+    "Which teams have the best contracts?": {"fact": "contracts", "top_n": 10},
     "Aaron Gordon contract": {"fact": "contracts", "players": ["Aaron Gordon"]},
     "Best net rating teams": {"chart": "team_bar", "stat": "NET_RATING"},
     "Who has the best defense?": {"chart": "team_bar", "stat": "DEF_RATING"},
