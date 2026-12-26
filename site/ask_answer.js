@@ -766,6 +766,15 @@
           source: "contracts.html", follow: [F("Best contracts in the NBA", { chart: "fact", fact: "contracts", direction: "top", top_n: 10 }), F("Worst contracts in the NBA", { chart: "fact", fact: "contracts", direction: "bottom", top_n: 10 })] };
       }
     }
+    // one team's list also says where its contracts rank added up (Dec 25: "Lakers" asked right after the team-totals post)
+    var teamTotal = async function () {
+      if ((spec.teams || []).length !== 1) return "";
+      var TT2 = await get("f/contract_teams.json"), at2 = -1;
+      TT2.forEach(function (r, i) { if (r.TEAM === spec.teams[0]) at2 = i; });
+      if (at2 < 0) return "";
+      var v2 = TT2[at2].VALUE_M;
+      return " Added up, " + esc(TEAMS[spec.teams[0]] || spec.teams[0]) + " contracts come to " + (v2 >= 0 ? "+$" : "−$") + Math.abs(v2).toLocaleString() + "M, " + ordinal(at2 + 1) + " of 30 in contract value.";
+    };
     if (!named) {
       var valued = list.filter(function (r) { return !r.NOT_VALUED; });
       valued.sort(function (a, b) { return spec.direction === "bottom" ? a.VALUE_M - b.VALUE_M : b.VALUE_M - a.VALUE_M; });
@@ -773,7 +782,7 @@
       var items = [];
       for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM, sub: "Through " + list[i].THROUGH, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
       return { html: '<p class="ask-sub">Value: what his play is worth over the rest of the deal (our estimate) minus what he’s owed, as on the Contracts page.</p>' + (await bars(items, { fmt: "num" }, false)),
-        verdict: items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "", source: "contracts.html" };
+        verdict: (items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "") + (await teamTotal()), source: "contracts.html" };
     }
     var html = "", ranked = all.filter(function (r) { return !r.NOT_VALUED; }).sort(function (a, b) { return b.VALUE_M - a.VALUE_M; });
     var rankOf = function (r) { return ranked.indexOf(r) + 1; }, verdict = "";

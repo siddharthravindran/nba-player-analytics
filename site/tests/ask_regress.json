@@ -400,5 +400,10 @@
 ]
 },
 "starts": "No\\."
+},
+{
+"q": "Lakers contracts",
+"route": "must",
+"has": "of 30 in contract value"
 }
 ]
