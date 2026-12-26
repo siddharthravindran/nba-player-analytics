@@ -601,5 +601,15 @@
 "q": "Reaves for Wembanyama",
 "route": "must",
 "has": "would say no"
+},
+{
+"q": "is walker kessler untouchable",
+"route": "must",
+"has": "most valuable player"
+},
+{
+"q": "would you trade victor wembanyama",
+"route": "must",
+"has": "most valuable player"
 }
 ]

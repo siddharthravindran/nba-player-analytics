@@ -928,8 +928,29 @@
   function tSalary(rules, a, b, ga, gb) {      // the cap check, both ways: [] when it works
     return rules(a, ga, gb).concat(rules(b, gb, ga));
   }
-  var T_FOOT = "Picks aren\u2019t counted in Ask\u2019s grade: add them in the Trade machine. Trade value: what the contract is worth to an average team from today on, as in the Trade machine. It doesn\u2019t know fit, need or timeline. Salaries are checked with the Trade machine\u2019s cap rules, for players only (not trade bonuses, recent signings, no-trade clauses or roster spots).";
-  FACT.trade = async function (man, spec) {
+  var T_FOOT = "Picks named in the question count the way the Trade machine counts them by default: at what teams have actually paid for picks in real trades, about " + "8% of what our pick model says they\u2019re worth. A \u201cfirst\u201d means the team\u2019s earliest first-round pick that isn\u2019t heavily protected. Trade value: what the contract is worth to an average team from today on, as in the Trade machine. It doesn\u2019t know fit, need or timeline. Salaries are checked with the Trade machine\u2019s cap rules, for players only (not trade bonuses, recent signings, no-trade clauses or roster spots).";
+  // picks said in a trade question (Dec 26, a blind test: "rui + a first for herb jones" was graded without the pick).
+  // Each comma/plus/and part of a side that reads as a pick: "a first", "two 2nds", "2029 first round pick", "a protected first"
+  var PICK_PART = /^(?:(a|an|one|two|three|2|3|20[2-3]\d)\s+)?(?:(?:un|lottery[- ]|top[- ]\d+[- ])?protected\s+|future\s+|swap\s+)*(first|1st|second|2nd)s?(?:[- ]round(?:ers?)?)?(?:\s+(?:round\s+)?(?:picks?|swaps?))?$/;
+  function pickParts(seg) {
+    var out = [];
+    String(seg || "").toLowerCase().replace(/[?!.]/g, " ").split(/\s*(?:,|\band\b|&|\+|\bplus\b|\bwith\b)\s*/).forEach(function (x) {
+      var m = x.trim().replace(/^(?:the|and|plus)\s+/, "").match(PICK_PART); if (!m) return;
+      var n = m[1], yr = n && /^20/.test(n) ? +n : null, k = !n || yr ? 1 : ({ a: 1, an: 1, one: 1, two: 2, "2": 2, three: 3, "3": 3 })[n] || 1;
+      out.push({ n: k, year: yr, round: /^(first|1st)$/.test(m[2]) ? 1 : 2 });
+    });
+    return out;
+  }
+  // the team's picks a fan most likely means: its earliest of that round worth something (a 1-4 protected pick isn't "a first")
+  function choosePicks(list, want, used) {
+    var got = [];
+    var rnd = (list || []).filter(function (p) { return p[3] === want.round && used.indexOf(p[0]) < 0; });
+    var top = Math.max.apply(null, rnd.map(function (p) { return p[1]; }).concat([0]));
+    var ok = rnd.filter(function (p) { return (want.year ? p[2] === want.year : true) && p[1] >= 0.25 * top && !/: \w{3} 1-\d+$/.test(p[0]); }).sort(function (a, b) { return a[2] - b[2] || b[1] - a[1]; });
+    for (var i = 0; i < ok.length && got.length < want.n; i++) { got.push(ok[i]); used.push(ok[i][0]); }
+    return got;
+  }
+  FACT.trade = async function (man, spec, extra) {
     await tSpell();
     var con = await get("f/contracts.json"), want = spec.players || [], rules = cbaRules(await get("f/cba.json"), con);
     var find = function (n) { var f = fold(n); return con.filter(function (r) { return r.TEAM && fold(r.Player) === f; })[0]; };
@@ -946,7 +967,22 @@
     if (spec.intent === "suggest" || teams.length === 1) return tIdea(con, rules, rows, teams[0], (spec.teams || []).filter(function (t) { return t !== teams[0] && TEAMS[t]; }), spec.stat === "UPGRADE");
     if (teams.length > 2) return { html: '<p class="ask-none">Ask grades two-team trades. For three teams, build it in the <a href="trade.html">Trade machine</a>.</p>', source: "trade.html" };
     var a = teams[0], b = teams[1], ga = rows.filter(function (r) { return r.TEAM === a; }), gb = rows.filter(function (r) { return r.TEAM === b; });
-    var netA = tSum(gb, "TRADE_VALUE_M") - tSum(ga, "TRADE_VALUE_M"), by = Math.abs(netA), win = netA >= 0 ? a : b;
+    // picks, counted the way the Trade machine counts them by default ("as teams trade them")
+    var ql = String((extra && extra.question) || "").toLowerCase(), cut = ql.search(/\bfor\b/), PK = null;
+    try { PK = await get("f/picks.json"); } catch (e) { PK = null; }
+    var segL = cut >= 0 ? ql.slice(0, cut) : "", segR = cut >= 0 ? ql.slice(cut + 3) : ql;
+    var inSeg = function (g, seg) { return g.some(function (r) { return seg.indexOf(fold(last(r.Player))) >= 0; }); };
+    var sideL = inSeg(gb, segL) && !inSeg(ga, segL) ? b : a, sideR = sideL === a ? b : a;
+    var pw = PK ? PK.pick_w : 0, pkA = [], pkB = [], used = [], short = [];
+    if (PK) [[segL, sideL], [segR, sideR]].forEach(function (x) {
+      pickParts(x[0]).forEach(function (w) {
+        var got = choosePicks(PK.picks[x[1]], w, used);
+        if (got.length < w.n) short.push("the " + (TEAMS[x[1]] || x[1]) + " don\u2019t have " + (w.n > 1 ? w.n + " " : "a ") + (w.year ? w.year + " " : "") + (w.round === 1 ? "first" : "second") + (w.n > 1 ? "s" : "") + " to trade" + (got.length ? " (we used " + got.length + ")" : ""));
+        (x[1] === a ? pkA : pkB).push.apply(x[1] === a ? pkA : pkB, got);
+      });
+    });
+    var pv = function (l) { return l.reduce(function (t, p) { return t + p[1] * pw; }, 0); };
+    var netA = tSum(gb, "TRADE_VALUE_M") + pv(pkB) - tSum(ga, "TRADE_VALUE_M") - pv(pkA), by = Math.abs(netA), win = netA >= 0 ? a : b;
     var bad = tSalary(rules, a, b, ga, gb), even = by < T_EVEN, wn = esc(TEAMS[win] || win);
     var verdict = bad.length
       ? '<span style="color:#F6AD55">This trade doesn\u2019t work under the CBA.</span> ' + esc(bad.join(" ")) + (even ? " If it were allowed, it\u2019d be about even on value." : " If it were allowed, the " + wn + " would win it by " + money(by) + " of value.")
@@ -954,8 +990,23 @@
       : "The <b>" + wn + "</b> win it by " + money(by) + " of value. It works under the cap rules.";
     var lose = netA >= 0 ? b : a;      // who says no (Muse, Dec 26: "who says no" got only the cap answer)
     if (!even) verdict += " The " + esc(TEAMS[lose] || lose) + " would " + (by > 50 ? "say no" : "likely say no") + ": they\u2019d give up " + money(by) + " more value than they get back" + (by > 50 ? "." : ", unless picks make up the gap.");
+    var pkHtml = "";
+    if (pkA.length || pkB.length) {
+      var prow = function (t, p) { return [esc(TEAMS[t] || t), esc(p[0]), money(p[1] * pw), money(p[1])]; };
+      pkHtml = table(["Sent by", "Pick", "As teams trade them", "Our model"], pkA.map(function (p) { return prow(a, p); }).concat(pkB.map(function (p) { return prow(b, p); })), true);
+      verdict += " That counts " + esc(pkA.concat(pkB).map(function (p) { return p[0].replace(/:.*/, "") + (p[0].indexOf(":") > 0 ? " (" + p[0].split(": ")[1] + ")" : ""); }).join(" and ")) + " the way real trades have priced picks.";
+    }
+    if (short.length) verdict += " Note: " + esc(short.join("; ")) + ".";
+    // "what picks would make it fair": the winner's fewest picks that close the gap, as teams trade them
+    if (!even && /\bpicks?\b/.test(ql) && /\b(fair|even|balance|make up|close|worth it|enough)\b/.test(ql)) {
+      var lose2 = netA >= 0 ? b : a, give2 = (PK && PK.picks[win] || []).filter(function (p) { return used.indexOf(p[0]) < 0; }).sort(function (x, y) { return y[1] - x[1]; }), add = [], s2 = 0;
+      for (var gi = 0; gi < give2.length && add.length < 3 && s2 < by; gi++) { add.push(give2[gi]); s2 += give2[gi][1] * pw; }
+      verdict += s2 >= by
+        ? " To even it, the " + esc(TEAMS[win] || win) + " would add " + esc(add.map(function (p) { return p[0]; }).join(" and ")) + " (" + money(s2) + " the way teams trade picks)."
+        : " Picks alone can\u2019t close that: " + (add.length ? "even the " + esc(TEAMS[win] || win) + "\u2019 " + (add.length > 1 ? add.length + " best picks add" : "best pick adds") + " only " + money(s2) + " the way teams trade picks (our model would call them " + money(add.reduce(function (t, p) { return t + p[1]; }, 0)) + "), against a " + money(by) + " gap." : "the " + esc(TEAMS[win] || win) + " have no picks left to add.");
+    }
     var link = tLink(a, b, ga, gb);
-    return { verdict: verdict, html: (await tSides(a, b, ga, gb))
+    return { verdict: verdict, html: (await tSides(a, b, ga, gb)) + pkHtml
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this trade in the Trade machine</a> to see how it moves each team\u2019s wins, or add picks.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   };
   // our own idea: the named player(s) go from their team for a package from the other side, salaries roughly
@@ -1064,10 +1115,45 @@
       + esc(how) + " It works under the cap rules.";
     var more = ideas.slice(1, 4).map(function (x) { var add = (x.give || give).slice(give.length); return "the " + (TEAMS[x.t] || x.t) + " for " + tNames(x.pkg) + (add.length ? " (adding " + tNames(add) + ")" : ""); });
     var link = tLink(from, top.t, G0, gb);
-    return { verdict: verdict, html: (await tSides(from, top.t, G0, gb)) + close
+    return { ideas: ideas, up: !!up, verdict: verdict, html: (await tSides(from, top.t, G0, gb)) + close
       + (more.length && !partners.length ? '<p class="ask-sub">Other close ones: ' + esc(more.join("; ").replace(/\.$/, "")) + ".</p>" : "")
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this idea in the Trade machine</a> to see how it moves each team\u2019s wins, add picks, or change it.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   }
+  // ---------- "is X untouchable?" (Dec 26, a blind test: "is kessler untouchable or would u move him for a proper wing";
+  // the user: answer yes or no, show options, and let the options decide the answer) ----------
+  FACT.untouchable = async function (man, spec) {
+    await tSpell();
+    var con = await get("f/contracts.json"), rules = cbaRules(await get("f/cba.json"), con), n0 = (spec.players || [])[0];
+    var P = con.filter(function (r) { return r.TEAM && fold(r.Player) === fold(n0 || ""); })[0];
+    if (!P) return { html: '<p class="ask-none">No contract for ' + esc(n0 || "that player") + " in our data.</p>", source: "contracts.html" };
+    var T = P.TEAM, tn = TEAMS[T] || T, w3 = function (g) { return g.reduce(function (t, r) { return t + (r.CORE_WINS_3 || 0); }, 0); };
+    var mates = con.filter(function (r) { return r.TEAM === T; }).sort(function (a, b) { return (b.CORE_WINS_3 || 0) - (a.CORE_WINS_3 || 0); });
+    var rk = mates.indexOf(P) + 1, mine = P.CORE_WINS_3 || 0, SD = await standing();
+    var res = P.TRADE_VALUE_M == null ? { ideas: [] } : await tIdea(con, rules, [P], T, [], true);
+    var opts = (res.ideas || []).slice(0, 4).map(function (x) {
+      var out = x.give || [P], inW = w3(x.pkg), outW = w3(out);
+      return { t: x.t, pkg: x.pkg, out: out, gain: inW - outW, inW: inW, outW: outW, val: tSum(x.pkg, "TRADE_VALUE_M") - tSum(out, "TRADE_VALUE_M") };
+    });
+    // a deal beats keeping him only if it adds wins without giving up value, and without stacking three players' wins for
+    // one (their minutes don't add up: Wembanyama for three Grizzlies rookies "added" 1.4 wins and cost $189M of value)
+    var better = opts.filter(function (o) { return o.gain >= 1 && o.val >= -T_EVEN && o.pkg.length <= o.out.length + 1; }).sort(function (a, b) { return b.gain - a.gain; });
+    var who = esc(P.Player), core = "He\u2019s the " + esc(tn) + "\u2019 " + (rk === 1 ? "most valuable player" : ordinal(rk) + " most valuable player") + " over the next three seasons by our numbers (" + mine.toFixed(1) + " wins)" + (P.AGE < 25 ? ", and he\u2019s " + P.AGE : "") + ".";
+    var verdict;
+    var star = rk === 1 && (P.AGE < 27 || mine >= 20);
+    if (star && !better.length) verdict = "<b>Yes, untouchable by our numbers.</b> " + core + " No deal we found brings back as much: the closest cost the " + esc(tn) + " value or wins.";
+    else if (!opts.length) verdict = "<b>Not untouchable, just hard to move.</b> " + core + " We couldn\u2019t find a deal under the cap rules that another team would take, so keeping him is the only option right now.";
+    else if (!better.length) verdict = "<b>Yes, for now.</b> " + core + " None of the deals we found for his salary bring back more wins over the next three seasons without costing value, so keeping him beats every option below.";
+    else {
+      var b = better[0];
+      verdict = "<b>No, not untouchable.</b> " + core + " Our idea, from the numbers (not a rumor or a report): sending " + esc(tNames(b.out)) + " to the " + esc(TEAMS[b.t] || b.t) + " for " + esc(tNames(b.pkg)) + " would add about " + b.gain.toFixed(1) + " wins over the next three seasons (" + b.inW.toFixed(1) + " vs " + b.outW.toFixed(1) + ").";
+    }
+    var html = opts.length ? table(["Deal", "Wins, next 3 seasons", "Value"], opts.map(function (o) {
+      return [esc(tNames(o.pkg)) + '<div class="ask-sub">from the ' + esc(TEAMS[o.t] || o.t) + (o.out.length > 1 ? ", adding " + esc(tNames(o.out.slice(1))) : "") + "</div>",
+        o.inW.toFixed(1) + " vs " + o.outW.toFixed(1) + '<div class="ask-sub">' + (o.gain >= 1 ? "more" : o.gain <= -1 ? "fewer" : "about the same") + "</div>",
+        money(o.val, true)];
+    }), true) + '<p class="ask-sub">Each deal works under the cap rules and gives the other team a reason (value, money or a rebuild), without its young core or best players. Wins: what the players project to add over the next three seasons. Value: what the ' + esc(tn) + " gain or give up in contract value. Our idea, not a report.</p>" : "";
+    return { verdict: verdict, html: html + '<p class="ask-sub"><a href="trade.html?a=' + esc(T) + '">Try your own in the Trade machine</a>.</p>', source: "trade.html?a=" + T };
+  };
   // ---------- team needs (Dec 26: a Hawks fan asked "what are the Hawks' weaknesses" and "who should the Hawks get") ----------
   // each area: the team stat it's ranked on, and the player stat that fills it
   var NEEDS = [
@@ -1101,7 +1187,7 @@
     return { verdict: verdict, html: html, source: "contracts.html" };
   };
   FACT.needs = async function (man, spec) {
-    if (!(spec.teams || []).length && (spec.players || []).length) return FACT.trade(man, Object.assign({}, spec, { fact: "trade", intent: "suggest", stat: "UPGRADE" }));
+    if (!(spec.teams || []).length && (spec.players || []).length) return FACT.untouchable(man, spec);
     var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
     if (!me) return { html: '<p class="ask-none">Name a team, like \u201cwhat are the Hawks\u2019 weaknesses?\u201d</p>', source: "standings.html" };
     var rows = await teamRows(man, NEEDS.map(function (n) { return n.k; }));
@@ -1881,6 +1967,13 @@
     // trades (Dec 26): "trae young for jalen smith", "is giannis for brunson and hart fair", "who wins luka for sga";
     // ideas: "trade idea for trae young", "what could the hawks get for trae young", "trade trae young to the lakers",
     // "who should the warriors trade for giannis". Every name must be certain; otherwise it goes on to the other routes.
+    // untouchable (Dec 26): "is kessler untouchable", "would you trade wemby", "should the lakers move reaves"
+    var um = t.match(/^(?:is|are) (.+?) (?:an? )?untouchable(?: or .*)?$/) || t.match(/^(?:would|should) (?:you|we|u|the \w+(?: \w+)?) (?:ever )?(?:trade|move|deal|shop) (.+?)(?: for .*)?$/);
+    if (um) {
+      var ub = await get("f/bio.json"), un = um[1].replace(/^the /, ""), uw = whoSaid(ub, un);
+      for (var uj = 0; !uw && uj < 4; uj++) uw = whoSaid(ub, un + [" jr", " ii", " iii", " sr"][uj]);
+      if (uw) return S({ chart: "fact", fact: "untouchable", players: [uw], intent: "yes_no" });
+    }
     // cap picture (Dec 26): "are the lakers capped out", "do the knicks have cap space", "are we over the tax"
     if (/\b(capped out|cap space|cap room|room under the cap|under the cap|over the cap|luxury tax|over the tax|under the tax|apron|payroll|tax bill|tax line)\b/.test(t)) {
       var ct = null, wl = t.split(/[^a-z0-9]+/);

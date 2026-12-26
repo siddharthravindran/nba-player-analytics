@@ -622,6 +622,11 @@ def build(d, master, out, B=None):
     standings = _standings(d)
     game_day, games = _games()
     _dump(out / "f" / "contracts.json", contracts)
+    # every team's picks with the Trade machine's values (Dec 26, a blind test: "rui + a first for herb jones" was graded
+    # without the pick). [label, model value $M, year, round]; Ask counts them at pick_w, the machine's default view
+    tr = d.get("trade") or {}
+    if tr.get("picks"):
+        _dump(out / "f" / "picks.json", {"pick_w": tr.get("pick_w"), "picks": {t: [x[:4] for x in v] for t, v in tr["picks"].items()}})
     # each team's contracts added up, exactly as the Contracts page's team picker shows them ("Hawks contracts add up
     # to +$422M, 5th of 30"): Dec 25, asked four times in a morning ("Which team has the best contracts")
     c0 = d.get("contracts")
