@@ -6428,7 +6428,7 @@ READABLE_CSS = ('<style id="readable">.sub, .foot, footer { color: #A3A8B2 !impo
                 '.hero a.tlink, #yourteam a.tlink, #yourteam a.plink { text-decoration: none !important; } '
                 '@media (max-width: 600px) { .hero h1 { font-size: 32px !important; line-height: 1.1 !important; } '
                 '#headsub { font-size: 17px !important; } .nteaser { display: none !important; } '
-                '#yourteam:not(.open) .ytp ~ .ytp { display: none; } }</style>')
+                '#yourteam:not(.open) .ytp ~ .ytp { display: none; } } #yourteam { border-top: 0 !important; padding-top: 0 !important; }</style>')
 
 
 def signup_spot(text, start):
