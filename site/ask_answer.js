@@ -1965,6 +1965,7 @@
   var NICK = { curry: "Stephen Curry", sga: "Shai Gilgeous-Alexander", shai: "Shai Gilgeous-Alexander", wemby: "Victor Wembanyama", steph: "Stephen Curry", kd: "Kevin Durant", bron: "LeBron James", lebron: "LeBron James",
     giannis: "Giannis Antetokounmpo", luka: "Luka Dončić", kat: "Karl-Anthony Towns", jokic: "Nikola Jokić", kawhi: "Kawhi Leonard", kyrie: "Kyrie Irving", embiid: "Joel Embiid" };
   function awardSaid(t) { for (var i = 0; i < AWARD_SAID.length; i++) if (new RegExp("^(?:the )?(?:" + AWARD_SAID[i][1] + ")(?: award| race)?$").test(t)) return AWARD_SAID[i][0]; return null; }
+  var CITY_RX = /^(?:atlanta|boston|brooklyn|charlotte|chicago|cleveland|dallas|denver|detroit|golden state|houston|indiana|los angeles|la|l a|memphis|miami|milwaukee|minnesota|new orleans|new york|ny|oklahoma city|orlando|philadelphia|philly|phoenix|portland|sacramento|san antonio|toronto|utah|washington) /;
   function teamSaid(t) { t = t.replace(/^the /, ""); for (var c in TEAMS) if (fold(TEAMS[c]) === t) return c; return t === "sixers" ? "PHI" : t === "blazers" ? "POR" : t === "wolves" ? "MIN" : t === "mavs" ? "DAL" : t === "cavs" ? "CLE" : null; }
   function whoSaid(bio, t) {               // one player for sure, else null
     var nick = NICK[t] && fold(NICK[t]);
@@ -2079,6 +2080,11 @@
     // one team's list: "grizzlies contracts", "show me every 76ers contract", "show all 76ers", or just "okc" on the Contracts page
     // only the team's name may be left once the filler is gone, so "are the heat contenders" never lands here
     var rest = t.replace(/^(?:show (?:me )?|list |give me |rank |sort |order |tell me about |what about |how about )?(?:all |every )?(?:of )?(?:the )?/, "").replace(/^(?:only |just )/, "").replace(/ (?:only|please|team|roster)$/, "").replace(/ (?:contracts?|deals?|salaries|salary|contract values?|contract (?:numbers|details|info|breakdown)|cap sheet|payroll)$/, "");
+    // Dec 27: "rank all the contract on the hornets" -> "hornets"; "every lakers player" -> "lakers"; a city in front
+    // ("charlotte hornets", "los angeles lakers", "golden state warriors") goes, as long as a team's name is left
+    rest = rest.replace(/^(?:contracts?|deals?|salaries|players?) (?:on|for|of|from) (?:the )?/, "").replace(/ (?:players?|guys)(?: contracts?| deals?)?$/, "");
+    var city = rest.replace(CITY_RX, "");
+    if (city !== rest && city && teamSaid(city)) rest = city;
     // fold drops the apostrophe, so "OKC’s contracts" arrives as "okcs" (Dec 25)
     var isTeam = function (x) { return teamSaid(x) || { okc: 1, nola: 1, "trail blazers": 1 }[x]; };
     if (!isTeam(rest) && /s$/.test(rest) && isTeam(rest.slice(0, -1))) { rest = rest.slice(0, -1); team = team || teamIn(rest); }

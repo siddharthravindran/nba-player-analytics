@@ -645,5 +645,29 @@
   "q": "team turnover rate leaders",
   "spec": {"chart": "team_bar", "stat": "TM_TOV_PCT", "top_n": 3},
   "has": "turnover rate at 1\\d\\.\\d%"
+ },
+ {
+  "q": "Charlotte hornets",
+  "page": "/contracts.html",
+  "route": "must",
+  "has": "Hornets contracts"
+ },
+ {
+  "q": "Los Angeles Lakers",
+  "page": "/contracts.html",
+  "route": "must",
+  "has": "Lakers contracts"
+ },
+ {
+  "q": "every lakers player",
+  "page": "/contracts.html",
+  "route": "must",
+  "has": "Lakers contracts"
+ },
+ {
+  "q": "rank all the contract on the hornets",
+  "page": "/contracts.html",
+  "route": "must",
+  "has": "Hornets contracts"
  }
 ]
