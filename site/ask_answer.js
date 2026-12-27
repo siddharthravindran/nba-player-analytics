@@ -1067,6 +1067,16 @@
       });
     });
     var ideas = Object.keys(best).map(function (t) { return best[t]; }).sort(function (x, y) { return x.score - y.score; });
+    // a winning team doesn't trade a top player for a cheaper contract that plays worse (Dec 26, a retest: Brunson for
+    // Tidjane Salaun alone was "about even" on trade value, which ignores wins). For a team in the top 10, an idea must
+    // keep its next three seasons' wins within 2 of what it sends out.
+    var W3 = function (g) { return g.reduce(function (t, r) { return t + (r.CORE_WINS_3 || 0); }, 0); }, cut0 = ideas.length;
+    // the same for any team that isn't rebuilding when one of its three best (next three seasons' wins) is in the deal:
+    // the 15-16 Knicks wouldn't move Brunson for Salaun either
+    var top3 = con.filter(function (r) { return r.TEAM === from; }).sort(function (a, b) { return (b.CORE_WINS_3 || 0) - (a.CORE_WINS_3 || 0); }).slice(0, 3).map(function (r) { return r.Player; });
+    var core3 = give.some(function (r) { return top3.indexOf(r.Player) >= 0; });
+    if (SD.contend(from) || (core3 && !SD.rebuild(from))) ideas = ideas.filter(function (x) { return W3(x.pkg) >= W3(x.give || give) - 2; });
+    var winsCut = cut0 > 0 && !ideas.length;
     // the plausible ones and why each would or wouldn't work (user, Dec 26: "have Ask list plausible trades and why
     // they wouldn't work, and let people push back"): the best-rated players paid near his salary, one row each
     var close = "";
@@ -1101,7 +1111,8 @@
         + " A pick sweetener or a third team could change that.",
         html: close + '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>.</p>', source: "trade.html" };
     }
-    if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);   // no clear upgrade that works for both: the closest even deal
+    if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);
+    if (winsCut) return { ideas: [], up: !!up, verdict: "No deal we found makes sense for the " + esc(TEAMS[from] || from) + " (" + SD.rec[from] + "). Every package that works under the cap rules and gives the other team a reason sends back players who\u2019d add fewer wins over the next three seasons than " + esc(tNames(give)) + ", and a winning team won\u2019t take that just because the contract is cheaper.", html: '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try your own in the Trade machine</a>, which shows how a deal moves each team\u2019s wins.</p>', source: "trade.html?a=" + from };   // no clear upgrade that works for both: the closest even deal
     if (!ideas.length) return { html: '<p class="ask-none">We couldn\u2019t find players ' + (partners.length ? "on the " + esc(partners.map(function (t) { return TEAMS[t] || t; }).join(" or ")) + " " : "") + "whose salaries match " + esc(tNames(give)) + "\u2019s. Try a bigger package or picks in the <a href=\"trade.html?a=" + esc(from) + "\">Trade machine</a>.</p>", source: "trade.html" };
     var top = ideas[0], gb = top.pkg, net = tSum(top.give || give, "TRADE_VALUE_M") - tSum(gb, "TRADE_VALUE_M"), by = Math.abs(net), them = TEAMS[top.t] || top.t, us = TEAMS[from] || from;
     var how = by < T_EVEN ? "It\u2019s about even on value (within " + (by < 1 ? "$1M" : money(by)) + ")."
