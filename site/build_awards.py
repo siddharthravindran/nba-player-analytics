@@ -2698,19 +2698,71 @@ def _night():
     return _NIGHT or None
 
 
+def _low_left(s):
+    """Seconds left when the winner's chance was lowest."""
+    hw = s["winner"] == s["home"]
+    return min(s["curve"], key=lambda c: c[1] if hw else 1 - c[1])[0]
+
+
+def _comeback(s):
+    # a real comeback: under 25% in the second half. An early low mostly echoes the pre-game odds (user, Dec 26: the 76ers'
+    # 9% came in the 2nd quarter, as 27% underdogs), so it isn't the story
+    return s["low_winner"] < 0.25 and _low_left(s) <= 1440
+
+
+def _night_streak(dt, night):
+    """The night's longest streak, kept going or ended (3+ games): (line, story) or None."""
+    try:
+        import win_prob as W
+        g = W._pre(SEASON)[1].reset_index()
+        g = g[g["DATE"] <= dt].sort_values("DATE")
+    except Exception:
+        return None
+    res = {}
+    for r in g.itertuples():
+        hw = r.HOME_PTS > r.AWAY_PTS
+        res.setdefault(r.HOME, []).append("W" if hw else "L"); res.setdefault(r.AWAY, []).append("L" if hw else "W")
+    best = None
+    for st in night:
+        w, l = st["winner"], st["loser"]
+        def run(t):
+            x = res.get(t, [])[::-1]; n = 0
+            while n < len(x) and x[n] == x[0]: n += 1
+            m = 0
+            while n + m < len(x) and x[n + m] == x[n]: m += 1
+            return n, m
+        wn, wprev = run(w); ln, lprev = run(l)
+        cands = [(wn, f"The {team_name(w)} won their {ordinal(wn)[0]} straight, beating the {team_name(l)}"),
+                 (ln, f"The {team_name(l)} lost their {ordinal(ln)[0]} straight, to the {team_name(w)}"),
+                 (lprev if ln == 1 else 0, f"The {team_name(w)} ended the {team_name(l)}\u2019s {lprev}-game winning streak"),
+                 (wprev if wn == 1 else 0, f"The {team_name(w)} ended a {wprev}-game losing streak against the {team_name(l)}")]
+        for n, line in cands:
+            if n >= 3 and (best is None or n > best[0]):
+                best = (n, line, st)
+    return (best[1], best[2]) if best else None
+
+
+def _night_headline(dt, night):
+    """(line, link) for a night: its biggest real comeback, else its longest streak, else None."""
+    top = min(night, key=lambda s_: s_["low_winner"])
+    cb = [s_ for s_ in night if _comeback(s_)]
+    if cb:
+        top = min(cb, key=lambda s_: s_["low_winner"])
+        return f'The {team_name(top["winner"])} beat the {team_name(top["loser"])} after falling to {_a_pct(top["low_winner"])} chance', game_file(top)
+    st = _night_streak(dt, night)
+    return (st[0], game_file(st[1])) if st else None
+
+
 def _night_teaser():
-    """One line for the homepage: the latest night's biggest comeback (or its game count), linking to Latest games."""
+    """One line for the homepage: the latest night's biggest comeback or streak (or every game), linking to it."""
     n = _night()
     if not n or not n[0]:
         return ""
     dt = list(n[0])[-1]
-    top = n[0][dt][0]
-    if top["low_winner"] < 0.25:
-        line = f'The {team_name(top["winner"])} beat the {team_name(top["loser"])} after falling to {_a_pct(top["low_winner"])} chance'
-    else:
-        line = f'Every game, with the stretch that swung it'
+    hl = _night_headline(dt, n[0][dt])
+    line, link = hl if hl else ("Every game, with the stretch that swung it", "latest-games.html")
     return (f'<div style="font-size: 15px; color: {MUTED}"><span style="color: #6EA8FF">●</span> {dt:%a}: '
-            f'<a href="{game_file(top) if top["low_winner"] < 0.25 else "latest-games.html"}" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
+            f'<a href="{link}" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
 
 
 def night_file(dt):
@@ -2907,7 +2959,7 @@ def game_page(d, s):
     dt = pd.Timestamp(s["date"])
     W_, L_ = team_name(s["winner"]), team_name(s["loser"])
     wp_, lp_ = (s["home_pts"], s["away_pts"]) if s["winner"] == s["home"] else (s["away_pts"], s["home_pts"])
-    if s["low_winner"] < 0.25:
+    if _comeback(s):
         h = f"The {W_} came back from {_a_pct(s['low_winner'])} chance to beat the {L_}"
     elif s["pre_winner"] < 0.35:
         h = f"The {W_} beat the {L_} as {_wpct(s['pre_winner'])} underdogs"
@@ -2981,8 +3033,9 @@ def night_page(d, dt, latest=False):
         return None
     nights, night = list(n[0]), n[0][dt]
     top = night[0]
-    if top["low_winner"] < 0.25:
-        h = f'The {team_name(top["winner"])} won after falling to {_a_pct(top["low_winner"])} chance against the {team_name(top["loser"])}'
+    hl = _night_headline(dt, night)
+    if hl:
+        h = hl[0]
     else:
         h = f"{len(night)} game{'s' if len(night) != 1 else ''}, and the stretch that decided each"
     sub = (f"Every game from {dt:%a}, {day(dt)}: the win probability through it from our own model, and the swing, the stretch of up to "
@@ -5861,7 +5914,6 @@ def page(d):
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">NBA awards race · {SEASON} · games through {day(d['today'])}</div>
 <h1 id="headline">{e(h)}</h1>
 <p id="headsub" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<p id="herotrack" style="margin: 0; font-size: 15px; line-height: 1.5; color: {MUTED}">{hero_track(track_record("mvp", d["models"]["mvp"])[3] if "mvp" in d.get("models", {}) else "", "mvp")}</p>
 {changes_strip(d)}
 <div role="tablist" aria-label="Award shown in the chart" class="tabs">
 {tab_groups()}
@@ -5879,6 +5931,8 @@ def page(d):
 <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap">{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button><select id="savewho" aria-label="Player on the saved image" hidden style="font: inherit; font-size: 13px; color: {INK}; background: #0C0D10; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 10px; max-width: 190px"></select></div>
 <p class="sub" id="injnote" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The model has counted the injury report since Dec 9.
 There are no saved reports from before, so on earlier days a player sitting out a few games still counts as available.</p>
+<!-- the track record sits under the chart, not in the hero (user, Dec 26) -->
+<p id="herotrack" class="sub" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">{hero_track(track_record("mvp", d["models"]["mvp"])[3] if "mvp" in d.get("models", {}) else "", "mvp")}</p>
 <div id="movers-left"></div>
 </div>
 <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 14px">
