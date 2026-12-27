@@ -102,7 +102,7 @@ CSS = """
 #ask-body .hello em{font-style:normal;background:linear-gradient(90deg,var(--ask),var(--ask2));-webkit-background-clip:text;background-clip:text;color:transparent}
 #ask-body p{margin:0 0 8px}
 #ask-body .asof{display:inline-block;align-self:flex-start;font-size:11.5px;color:#A3A8B2;background:#1A1D24;border:1px solid #2A2E37;border-radius:999px;padding:3px 10px;margin:0 0 14px}
-#ask-body .try{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#7C828D;margin:0 0 8px}
+#ask-body .try{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#969CA7;margin:0 0 8px}
 #ask-ex{display:none;margin:0 0 10px;background:none;border:1px solid #2A2E37;color:#A3A8B2;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}
 #ask-body.used #ask-ex{display:inline-block}#ask-body.used #ask-intro{display:none}#ask-body.used.ex #ask-intro{display:block}
 .ask-chip{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#1A1D24;color:#EEF0F3;border:1px solid #2A2E37;
@@ -113,7 +113,7 @@ CSS = """
 .ask-msg{max-width:88%;border-radius:14px;padding:10px 13px;margin:10px 0 0;color:#EEF0F3;white-space:pre-wrap;word-wrap:break-word}
 .ask-msg.you{align-self:flex-end;background:linear-gradient(135deg,#2B4C86,#3B3A7A);border-bottom-right-radius:4px}
 .ask-msg.bot{align-self:flex-start;background:#1A1D24;border:1px solid #2A2E37;border-bottom-left-radius:4px}
-.ask-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#7C828D;animation:askb 1s infinite}
+.ask-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#969CA7;animation:askb 1s infinite}
 .ask-slow{color:#9AA0AB;font-size:13px;margin-left:4px}
 .ask-left{margin:10px 0 0;font-size:12px;color:#9AA0AB}
 .ask-sk{display:block;min-width:210px}.ask-sk>i{display:block;height:9px;margin-top:9px;border-radius:5px;background:#2B303A;animation:asks 1.2s ease-in-out infinite}
@@ -127,7 +127,7 @@ CSS = """
 #ask-go{flex:none;width:38px;height:38px;border-radius:10px;border:0;cursor:pointer;display:grid;place-items:center;
  background:linear-gradient(135deg,var(--ask),var(--ask2));color:#0B0D12}
 #ask-go:disabled{opacity:.35;cursor:default}
-#ask-foot{padding:0 18px 12px;font-size:11.5px;color:#7C828D}
+#ask-foot{padding:0 18px 12px;font-size:11.5px;color:#969CA7}
 #ask-foot a{color:#A3A8B2}
 @media (max-width:600px){
  #ask-tab{right:14px;bottom:14px}

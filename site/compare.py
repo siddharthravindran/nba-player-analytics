@@ -125,7 +125,7 @@ CSS = """
 .clist{position:absolute;top:calc(100% + 4px);z-index:40;width:max(100%,260px);background:#14161B;border:1px solid #2E323B;border-radius:8px;padding:6px;box-sizing:border-box;box-shadow:0 8px 28px rgba(0,0,0,.5)}
 .clist[hidden]{display:none}.cbox.b .clist{right:0}
 .clist button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px;border-radius:6px;font-size:15px;color:#EEF0F3}
-.clist button.on,.clist button:hover{background:#23262D}.clist button span+span{color:#7C828D;font-size:12px}
+.clist button.on,.clist button:hover{background:#23262D}.clist button span+span{color:#969CA7;font-size:12px}
 .cswap{all:unset;cursor:pointer;color:#A3A8B2;font-size:18px;width:40px;height:40px;text-align:center;border-radius:8px}.cswap:hover{color:#EEF0F3}
 .cswap:focus-visible,.clist button:focus-visible{outline:2px solid #6EA8FF}
 .ctry{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:4px}.ctry::-webkit-scrollbar{display:none}.ctry .pill{white-space:nowrap;flex:none}
@@ -136,7 +136,7 @@ CSS = """
 .chead>div:last-child .key{margin-left:auto}
 .cgrp{padding:26px 0 6px;display:flex;flex-direction:column;gap:3px}
 .crow{display:grid;grid-template-columns:78px minmax(0,1fr) 78px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid #1A1C21}
-.crow .num{font-size:16px;color:#7C828D;white-space:nowrap}.crow .num:last-child{text-align:right}.crow .num.win{color:#EEF0F3;font-weight:700}.crow .num.even{color:#C9CDD5}
+.crow .num{font-size:16px;color:#969CA7;white-space:nowrap}.crow .num:last-child{text-align:right}.crow .num.win{color:#EEF0F3;font-weight:700}.crow .num.even{color:#C9CDD5}
 .clab{text-align:center;font-size:13px;color:#A3A8B2;line-height:1.3}.clab a{text-decoration:underline;text-decoration-color:rgba(163,168,178,.35);text-underline-offset:3px}
 .cbars{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-top:6px;height:5px}.cbars i{display:block;height:5px;background:#1A1C21;position:relative;overflow:hidden}
 .cbars i b{position:absolute;top:0;bottom:0}.cbars i:first-child{border-radius:3px 0 0 3px}.cbars i:last-child{border-radius:0 3px 3px 0}

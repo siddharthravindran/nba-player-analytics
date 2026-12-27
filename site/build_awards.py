@@ -69,7 +69,7 @@ def tab_groups():
 MOVE_MIN = 0.01                       # a week's change smaller than a point isn't a move
 TIER = {"1st": ("#F6C343", "rgba(246,195,67,.14)"), "2nd": ("#C9D1DC", "rgba(201,209,220,.12)"),
         "3rd": ("#E0A274", "rgba(224,162,116,.14)")}
-INK, DIM, MUTED, LINE = "#EEF0F3", "#7C828D", "#A3A8B2", "#23262D"
+INK, DIM, MUTED, LINE = "#EEF0F3", "#969CA7", "#A3A8B2", "#23262D"
 TEAM_ORDER = {"1st": 1, "2nd": 2, "3rd": 3}
 
 e = html.escape
@@ -878,10 +878,10 @@ function drawDes(key) {
     return a || 'M0 0'; };
   let g = '';
   const ticks = [1, ...[5, 10, 15, 20].filter((t) => t < r.ymax)];
-  for (const t of ticks) g += `<line x1="${X0}" x2="${X1}" y1="${y(t)}" y2="${y(t)}" stroke="#23262D"/><text x="36" y="${y(t) + 4}" fill="#7C828D" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${ord(t)}</text>`;
+  for (const t of ticks) g += `<line x1="${X0}" x2="${X1}" y1="${y(t)}" y2="${y(t)}" stroke="#23262D"/><text x="36" y="${y(t) + 4}" fill="#969CA7" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${ord(t)}</text>`;
   for (let d = 0; d <= span; d += STEP) {
     const first = new Date(r.start + 'T12:00:00'); first.setDate(first.getDate() + d);
-    g += `<text x="${x(d)}" y="290" fill="#7C828D" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${first.toLocaleString('en-US', {month: 'short'}) + ' ' + first.getDate()}</text>`;
+    g += `<text x="${x(d)}" y="290" fill="#969CA7" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${first.toLocaleString('en-US', {month: 'short'}) + ' ' + first.getDate()}</text>`;
   }
   if (r.cut) { const yc = y(r.cut + .5);
     g += `<line x1="${X0}" x2="${X1}" y1="${yc}" y2="${yc}" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="4 4"/>`; }
@@ -894,7 +894,7 @@ function drawDes(key) {
   let last = -99;
   r.series.map((s) => s.vals[s.vals.length - 1]).filter((v) => v != null).sort((a, b) => a - b).forEach((v) => {
     const yv = Math.max(y(v), last + 14); last = yv;
-    g += `<text x="${LX}" y="${yv + 4}" fill="${r.series.findIndex((s) => s.vals[s.vals.length - 1] === v) < 2 ? '#EEF0F3' : '#7C828D'}" font-size="12" font-family="JetBrains Mono, monospace">${ord(v)}</text>`; });
+    g += `<text x="${LX}" y="${yv + 4}" fill="${r.series.findIndex((s) => s.vals[s.vals.length - 1] === v) < 2 ? '#EEF0F3' : '#969CA7'}" font-size="12" font-family="JetBrains Mono, monospace">${ord(v)}</text>`; });
   g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
   const svg = document.getElementById('chart-svg'); svg.setAttribute('viewBox', `0 0 ${W} 300`); svg.innerHTML = g;
@@ -913,10 +913,10 @@ function drawDes(key) {
   document.getElementById('today-title').innerHTML = `<span class="mark" style="background:${r.accent}"></span>${esc(r.label)} · most deserving today`;
   document.getElementById('today-sub').textContent = r.cut ? `Rank by our deserving model, around the ${ord(r.cut)} spot. It ignores what voters will do.`
     : 'Rank by our deserving model. It ignores what voters will do.';
-  document.getElementById('today-bars').innerHTML = (r.above && r.above.length ? `<div style="font-size:13px;line-height:1.5;color:#A3A8B2;padding-bottom:6px"><span style="color:#7C828D">Also in, ranked 1st–${ord(r.above.length)}:</span> ${r.above.map(esc).join(', ')}</div>` : '') + r.today.map((p) =>
-    `<div class="barline"${r.cut && p.rank === r.cut ? ' style="border-bottom:1px solid #A3A8B2;padding-bottom:10px"' : ''}><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${ord(p.rank)}</span></div>`).join('');
+  document.getElementById('today-bars').innerHTML = (r.above && r.above.length ? `<div style="font-size:13px;line-height:1.5;color:#A3A8B2;padding-bottom:6px"><span style="color:#969CA7">Also in, ranked 1st–${ord(r.above.length)}:</span> ${r.above.map(esc).join(', ')}</div>` : '') + r.today.map((p) =>
+    `<div class="barline"${r.cut && p.rank === r.cut ? ' style="border-bottom:1px solid #A3A8B2;padding-bottom:10px"' : ''}><span>${esc(p.name)} <span style="color:#969CA7;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${ord(p.rank)}</span></div>`).join('');
   document.getElementById('track').innerHTML = `<a href="method.html#${key}">How who deserves it is measured</a>`;
-  const m = r.moves, mrow = (p, col) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span>`
+  const m = r.moves, mrow = (p, col) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#969CA7;font-size:12px">${esc(p.team)}</span></span>`
     + `<span class="num" style="font-size:12px;color:#A3A8B2">${ord(p.was)} → <span style="color:${col}">${ord(p.now)}</span></span></div>`;
   document.getElementById('movers').innerHTML = !m || !(m.up.length + m.down.length) ? '' :
     `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">Biggest climbs and drops in a week</div></div>`
@@ -961,11 +961,11 @@ function draw(key) {
   const colors = [r.accent, '#E4E7EC'];
   let g = '';
   for (const f of [0, .25, .5, .75, 1]) { const v = f * top;
-    g += `<line x1="${X0}" x2="${X1}" y1="${y(v)}" y2="${y(v)}" stroke="#23262D"/><text x="36" y="${y(v) + 4}" fill="#7C828D" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${+(v * 100).toFixed(1)}%</text>`; }
+    g += `<line x1="${X0}" x2="${X1}" y1="${y(v)}" y2="${y(v)}" stroke="#23262D"/><text x="36" y="${y(v) + 4}" fill="#969CA7" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${+(v * 100).toFixed(1)}%</text>`; }
   for (let d = 0; d <= span; d += STEP) {
     const first = new Date(r.start + 'T12:00:00'); first.setDate(first.getDate() + d);
     const lab = first.toLocaleString('en-US', {month: 'short'}) + ' ' + first.getDate();
-    g += `<text x="${x(d)}" y="290" fill="#7C828D" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${lab}</text>`;
+    g += `<text x="${x(d)}" y="290" fill="#969CA7" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${lab}</text>`;
   }
   r.series.slice(2).forEach((s) => { const [a, b] = path(s.vals);
     g += `<path d="${a}" fill="none" stroke="#5B616B" stroke-width="1.25"/><path d="${b}" fill="none" stroke="#5B616B" stroke-width="1.25" stroke-dasharray="2 4"/>`; });
@@ -975,7 +975,7 @@ function draw(key) {
     g += `<circle cx="${x(span)}" cy="${y(v)}" r="4" fill="${c}" stroke="#0C0D10" stroke-width="2"/>`; });
   const ends = r.series.slice(0, 2).map((s) => [y(s.vals[s.vals.length - 1]), pc(s.vals[s.vals.length - 1]), '#EEF0F3']);
   if (r.series.length > 2) { const rest = Math.max(...r.series.slice(2).map((s) => s.vals[s.vals.length - 1]));
-    ends.push([y(rest), '≤' + Math.max(1, Math.ceil(rest * 100)) + '%', '#7C828D']); }
+    ends.push([y(rest), '≤' + Math.max(1, Math.ceil(rest * 100)) + '%', '#969CA7']); }
   ends.sort((a, b) => a[0] - b[0]); let last = -99;
   for (const [yy, t, c] of ends) { const yv = Math.max(yy, last + 14); last = yv;
     g += `<text x="${LX}" y="${yv + 4}" fill="${c}" font-size="12" font-family="JetBrains Mono, monospace">${esc(t)}</text>`; }
@@ -1001,12 +1001,12 @@ function draw(key) {
   document.getElementById('today-title').innerHTML = `<span class="mark" style="background:${r.accent}"></span>${esc(r.label)} · today`;
   document.getElementById('today-sub').textContent = r.what[0].toUpperCase() + r.what.slice(1);
   document.getElementById('today-bars').innerHTML = r.today.map((p) =>
-    `<div class="bar"><div class="barline"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${pc(p.v)}</span></div>`
+    `<div class="bar"><div class="barline"><span>${esc(p.name)} <span style="color:#969CA7;font-size:12px">${esc(p.team)}</span></span><span class="num" style="font-size:13px">${pc(p.v)}</span></div>`
     + `<div style="height:2px;background:#23262D" aria-hidden="true"><div style="height:2px;background:${r.accent};width:${Math.max(1, Math.round(p.v / barTop * 100))}%"></div></div></div>`).join('')
     + ((() => { const rest = 1 - r.today.reduce((a, p) => a + p.v, 0);      // winner races: the rest of the field
-        return r.what === 'chance of winning' && rest >= 0.005 ? `<div class="barline" style="font-size:13px;color:#7C828D"><span>Everyone else</span><span class="num" style="font-size:13px">${pc(rest)}</span></div>` : ''; })());
+        return r.what === 'chance of winning' && rest >= 0.005 ? `<div class="barline" style="font-size:13px;color:#969CA7"><span>Everyone else</span><span class="num" style="font-size:13px">${pc(rest)}</span></div>` : ''; })());
   document.getElementById('track').innerHTML = r.track ? `Track record: <a href="method.html#${key}">${esc(r.track)}</a>` : '';
-  const m = r.moves, mrow = (p, c) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#7C828D;font-size:12px">${esc(p.team)}</span></span>`
+  const m = r.moves, mrow = (p, c) => `<div class="barline" style="font-size:13px"><span>${esc(p.name)} <span style="color:#969CA7;font-size:12px">${esc(p.team)}</span></span>`
     + `<span class="num" style="font-size:12px;color:#A3A8B2">${pc(p.was)} → <span style="color:${c}">${pc(p.now)}</span></span></div>`;
   document.getElementById('movers').innerHTML = !m || !(m.up.length + m.down.length) ? '' :
     `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">${esc(r.label)} · ${esc(((t) => t && r.label.includes(t[1] + " Team") ? r.what.replace(t[0], "it") : r.what)(r.what.match(/the (\w+) Team$/)))}, biggest moves in a week</div></div>`
@@ -1069,7 +1069,7 @@ function hover(ev) {
   const top = [.1, .2, .4, .6, .8, 1].find((t) => t >= peak * 1.08) || 1;
   const yv = r.rank ? r.y : (v) => 260 - v / top * 240;
   const fmt = r.rank ? ord : pc;
-  const col = (j) => j === 0 ? r.accent : j === 1 ? '#E4E7EC' : '#7C828D';
+  const col = (j) => j === 0 ? r.accent : j === 1 ? '#E4E7EC' : '#969CA7';
   const guide = document.getElementById('guide'); guide.setAttribute('x1', xs[i]); guide.setAttribute('x2', xs[i]); guide.setAttribute('opacity', '.6');
   document.getElementById('dots').innerHTML = r.series.map((s, j) => s.vals[i] == null ? '' :
     `<circle cx="${xs[i]}" cy="${yv(s.vals[i])}" r="${j < 2 ? 3.5 : 2.5}" fill="${col(j)}" stroke="#0C0D10" stroke-width="1.5"/>`).join('');
@@ -2349,10 +2349,10 @@ def your_team(d):
 <div aria-hidden="true" style="flex:0 0 4px;border-radius:2px;background:linear-gradient(180deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%)"></div>
 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px 14px;flex-wrap:wrap">
-<div style="font-size:15px;color:#A3A8B2;line-height:1.5"><span style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D;margin-right:8px">Your team</span><a href="${{x.page}}" class="tlink" style="font-size:17px;font-weight:700;color:#EEF0F3">${{esc(x.name)}}</a> <span class="num" style="color:#A3A8B2">${{x.w}}–${{x.l}}</span>
+<div style="font-size:15px;color:#A3A8B2;line-height:1.5"><span style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#969CA7;margin-right:8px">Your team</span><a href="${{x.page}}" class="tlink" style="font-size:17px;font-weight:700;color:#EEF0F3">${{esc(x.name)}}</a> <span class="num" style="color:#A3A8B2">${{x.w}}–${{x.l}}</span>
 <span style="color:#5B616B"> · </span>projected <span class="num" style="color:#EEF0F3">${{x.pw}}–${{82 - x.pw}}</span><span style="color:#5B616B"> · </span><span class="num" style="color:#EEF0F3">${{pc(x.po)}}</span> playoffs<span style="color:#5B616B"> · </span><span class="num" style="color:#EEF0F3">${{pc(x.title)}}</span> title</div>
-<span style="display:flex;gap:14px"><button id="changeteam" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Change</button>
-<button id="unfollow" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Unfollow</button></span></div>
+<span style="display:flex;gap:14px"><button id="changeteam" style="all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline">Change</button>
+<button id="unfollow" style="all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline">Unfollow</button></span></div>
 ${{second ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.6">${{second}}</div>` : ""}}
 </div></div>`;
     document.getElementById("changeteam").onclick = () => {{ place(true); pick.style.display = "flex"; pick.style.order = -1; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
@@ -3188,7 +3188,7 @@ def play_types_page(d):
             f'.pttab th.on{{color:#6EA8FF}}.pttab th.ptt{{text-align:left;cursor:default}}'
             f'.pttab td{{text-align:right;padding:7px 8px;border-radius:4px;color:{INK}}}'
             f'.pttab .ptt{{text-align:left;font-family:Inter,system-ui,sans-serif;position:sticky;left:0;background:#0C0D10;z-index:1;white-space:nowrap;padding-right:14px}}'
-            f'.pttab.ptph{{min-width:0}}.pttab .ptn{{color:#7C828D;width:24px;text-align:right;padding-right:4px}}.pttab .ptg{{color:#7C828D}}.pttab.ptph .ptt{{position:static;white-space:normal}}.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>'
+            f'.pttab.ptph{{min-width:0}}.pttab .ptn{{color:#969CA7;width:24px;text-align:right;padding-right:4px}}.pttab .ptg{{color:#969CA7}}.pttab.ptph .ptt{{position:static;white-space:normal}}.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>'
             f'{script}</section>')
     return _page_shell(d, "play-types", f"NBA Team Play Types {SEASON}: Offense and Defense", h, sub, "play-types.html",
                        "Play types", h, sub, body, "Play types from NBA.com.")
@@ -3271,7 +3271,7 @@ HEAT_CSS = (f'<style>.ptb{{cursor:pointer;font:inherit;font-size:13px;color:{INK
             f'.pttab th.on{{color:#6EA8FF}}.pttab th.ptt{{text-align:left;cursor:default}}'
             f'.pttab td{{text-align:right;padding:7px 8px;border-radius:4px;color:{INK}}}'
             f'.pttab .ptt{{text-align:left;font-family:Inter,system-ui,sans-serif;position:sticky;left:0;background:#0C0D10;z-index:1;white-space:nowrap;padding-right:14px}}'
-            f'.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab .ptn{{color:#7C828D;width:24px;text-align:right;padding-right:4px}}.pttab.ptph .ptt{{position:static;white-space:normal}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>')
+            f'.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab .ptn{{color:#969CA7;width:24px;text-align:right;padding-right:4px}}.pttab.ptph .ptt{{position:static;white-space:normal}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>')
 
 
 def heat_card(title, subtitle, data, metrics, foot, min_width=640):
@@ -5762,8 +5762,8 @@ background: #14161B; border: 1px solid #23262D; border-radius: 8px; padding: 6px
         return [d, x]; }).filter(function (z) { return z[0] <= (v.length >= 7 ? 2 : 1); }).sort(function (a, b) { return a[0] - b[0]; });
       hits = best.slice(0, 5).map(function (z) { return z[1]; }); near = hits.length > 0;
     }
-    box.innerHTML = (near ? '<span style="padding: 4px 10px; color: #7C828D; font-size: 12px">Did you mean</span>' : "") + (hits.length ? hits.map(function (x, i) { return '<a href="' + x[1] + '" style="padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px"' + (i ? '' : ' class="navhit"') + '><span style="color: #EEF0F3">' + x[0].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</span><span style="color: #7C828D; font-size: 12px">' + (x[2] === "team" ? "team" : x[2]) + '</span></a>'; }).join("")
-      : '<span style="padding: 7px 10px; color: #7C828D">No player, team or stat by that name</span>');
+    box.innerHTML = (near ? '<span style="padding: 4px 10px; color: #969CA7; font-size: 12px">Did you mean</span>' : "") + (hits.length ? hits.map(function (x, i) { return '<a href="' + x[1] + '" style="padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px"' + (i ? '' : ' class="navhit"') + '><span style="color: #EEF0F3">' + x[0].replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</span><span style="color: #969CA7; font-size: 12px">' + (x[2] === "team" ? "team" : x[2]) + '</span></a>'; }).join("")
+      : '<span style="padding: 7px 10px; color: #969CA7">No player, team or stat by that name</span>');
     box.style.display = "flex";
   }
   q.addEventListener("focus", load);
@@ -5814,16 +5814,16 @@ a.plink{color:inherit;text-decoration:underline;text-decoration-color:rgba(163,1
 .wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
 h1{margin:0;font-size:56px;line-height:1;font-weight:700;letter-spacing:-0.035em}
 h2{margin:0;font-size:15px;font-weight:600}
-.sub{font-size:12px;color:#7C828D}
+.sub{font-size:12px;color:#969CA7}
 section{border-top:1px solid #23262D;padding-top:28px}
 .pair{display:flex;flex-wrap:wrap;gap:32px 48px}
 .main{flex:999 1 560px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .side{flex:1 1 280px;display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.6;color:#A3A8B2;padding-top:4px}
-.side p,.card p{margin:0}.foot{font-size:12px;color:#7C828D}
+.side p,.card p{margin:0}.foot{font-size:12px;color:#969CA7}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:40px 48px}
 .card{display:flex;flex-direction:column;gap:12px;min-width:0;font-size:12px;line-height:1.6;color:#A3A8B2}
 .trow{display:grid;gap:8px;align-items:baseline;font-size:14px;padding:9px 0;border-bottom:1px solid #1A1C21;color:#EEF0F3}
-.thead{font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#7C828D;padding:0 0 8px;border-bottom:1px solid #23262D !important}
+.thead{font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#969CA7;padding:0 0 8px;border-bottom:1px solid #23262D !important}
 .trow .num{font-size:13px}.r{text-align:right}
 .ttag:hover{color:#EEF0F3 !important;text-decoration:underline}
 .tlink{color:#EEF0F3;text-decoration:underline dotted #4A505B;text-underline-offset:3px}.tlink:hover{text-decoration-color:#EEF0F3}
@@ -5838,16 +5838,16 @@ section{border-top:1px solid #23262D;padding-top:28px}
   background:rgba(18,20,25,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35);
   font-size:12px;color:#EEF0F3;display:flex;flex-direction:column;gap:5px}
 .tip[hidden]{display:none}
-.tipd{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7C828D;margin-bottom:1px}
+.tipd{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#969CA7;margin-bottom:1px}
 .tipr{display:flex;justify-content:space-between;gap:14px;align-items:baseline}
 .tipk{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;vertical-align:0}
 #movers:empty{display:none}
 .mcard{display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.65;color:#A3A8B2}
 .mcard h2{color:#EEF0F3}.mcard p{margin:0}.prose{color:#C9CDD4;font-size:15px}
 .strip{display:flex;flex-wrap:wrap;gap:6px}
-.sc{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding:6px 4px;border-radius:6px;border:1px solid #23262D;font-size:12px;color:#7C828D}
+.sc{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding:6px 4px;border-radius:6px;border:1px solid #23262D;font-size:12px;color:#969CA7}
 .sc.hit{border-color:var(--a);color:#EEF0F3;background:color-mix(in srgb,var(--a) 14%,transparent)}
-.scy{font-size:10px;color:#7C828D}
+.scy{font-size:10px;color:#969CA7}
 #track a{color:#A3A8B2;text-decoration:underline;text-decoration-color:#3A3F48}#track a:hover{color:#EEF0F3}
 .mv{display:flex;flex-direction:column;gap:7px}#movers.left{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 40px;max-width:640px}#movers.left>:first-child{grid-column:1/-1}.mvh{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .view[hidden],.trow[hidden]{display:none}
@@ -5868,12 +5868,12 @@ button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
 .tabs{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:13px}
 .tabg{display:flex;align-items:center;gap:10px;min-width:0}
-.tabl{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#7C828D}
+.tabl{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#969CA7}
 .tabr{display:flex;flex-wrap:wrap;gap:8px}
 .tabr .pill{white-space:nowrap}
 .mark{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .heat{display:inline-block;padding:2px 6px;border-radius:4px;margin:-2px -6px -2px 0}
-.dsub{display:block;font-size:11px;line-height:1.25;font-weight:400;color:#7C828D;margin-top:1px;white-space:nowrap}
+.dsub{display:block;font-size:11px;line-height:1.25;font-weight:400;color:#969CA7;margin-top:1px;white-space:nowrap}
 .dsub.split{white-space:normal}
 .tan .heat{margin-right:0}
 .taphint{margin:0;font-size:13px;color:#A3A8B2}.taphint span{display:inline-block;width:7px;height:7px;border:solid #A3A8B2;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin:0 9px 0 3px}
@@ -5881,7 +5881,7 @@ button.pill:hover{color:#EEF0F3;border-color:#3A3F48}
 .more{all:unset;cursor:pointer;display:inline-block;width:24px;text-align:center;color:#A3A8B2}.more::before{content:"";display:inline-block;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
 .more[aria-expanded=true]{color:#EEF0F3}.more[aria-expanded=true]::before{transform:rotate(225deg) translate(-1px,-1px)}.more:focus-visible{outline:2px solid #6EA8FF;border-radius:4px}
 .pstat{grid-column:1/-1;display:grid;grid-template-columns:repeat(9,auto);justify-content:space-between;gap:8px;padding:10px 12px;margin-top:4px;background:#14161B;border-radius:8px;cursor:default}.pstat[hidden]{display:none}
-.pstat div{display:flex;flex-direction:column;gap:1px}.pstat b{font-size:15px !important;font-weight:600;color:#EEF0F3}.pstat span{font-size:11px;color:#7C828D}.pstat .allst{grid-column:1/-1;font-size:13px;color:#6EA8FF;padding-top:4px;justify-self:start}.pstat .allst:hover{text-decoration:underline}
+.pstat div{display:flex;flex-direction:column;gap:1px}.pstat b{font-size:15px !important;font-weight:600;color:#EEF0F3}.pstat span{font-size:11px;color:#969CA7}.pstat .allst{grid-column:1/-1;font-size:13px;color:#6EA8FF;padding-top:4px;justify-self:start}.pstat .allst:hover{text-decoration:underline}
 .chip{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:500}
 .arr{margin-left:4px;color:#EEF0F3}
 button.sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-transform:uppercase;letter-spacing:inherit}
@@ -6415,8 +6415,29 @@ def race_share_pages(site_dir):
     return n
 
 
+# Readability (Dec 27, 2026, a designer's read of the site: too much small, faint gray text). The faintest gray went
+# from #7C828D to #969CA7 everywhere; section notes and footers go a step lighter and larger; table headers 10.5px.
+READABLE_CSS = ('<style id="readable">.sub, .foot, footer { color: #A3A8B2 !important; font-size: 13px !important; line-height: 1.5; } '
+                '.sort, .thead > span { font-size: 10.5px !important; }</style>')
+
+
+def signup_spot(text, start):
+    """Where the slim signup bar goes: after the page's first content section, or its second when the first is a
+    one-liner (a team page's "Since yesterday"), so it comes after something worth reading (Dec 27)."""
+    end = text.find("</section>", start)
+    if end < 0:
+        return -1
+    if end - start < 1500:
+        nxt = text.find("</section>", end + 10)
+        if nxt > 0:
+            end = nxt
+    return end + len("</section>")
+
+
 def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
+    if 'id="readable"' not in text:
+        text = text.replace("</head>", READABLE_CSS + "\n</head>", 1)
     if ASK_TAB[0]:
         import ask_widget
         if not ask_widget.CODES:
@@ -6450,7 +6471,8 @@ def finish_page(path, text, site_dir):
         spot = "<!--signup-->" if "<!--signup-->" in text else "</header>"     # player pages: under his numbers
         hd = text.find(spot)
         if hd >= 0:
-            hd += len(spot)
+            hd = signup_spot(text, hd + len(spot))
+        if hd >= 0:
             hook = ("standings" if path.name in ("standings.html", "teams.html", "ball-screens.html", "play-types.html", "shots.html", "latest-games.html") or path.parent.name == "games" or path.name in {team_file(t) for t in _ALL_TEAMS}
                     else "trades" if path.name == "contracts.html" else "awards")
             text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]

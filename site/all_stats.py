@@ -260,7 +260,7 @@ def section(ready, pid, B, last):
 CSS = """
 #all-stats{scroll-margin-top:70px}
 .astabs{display:flex;flex-wrap:wrap;gap:8px}.astabs .pill{background:none;font:inherit;font-size:13px;cursor:pointer}.astabs .pill.on{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.10)}
-.asr{grid-template-columns:minmax(0,1fr) 120px 84px 190px}.asr small{font:12px Inter,sans-serif;color:#7C828D}.ask{display:flex;align-items:center;gap:10px;font-size:13px;color:#7C828D;padding-left:14px}.ask>span:first-child{width:86px;white-space:nowrap}.ask b{color:#EEF0F3;font-weight:600}
+.asr{grid-template-columns:minmax(0,1fr) 120px 84px 190px}.asr small{font:12px Inter,sans-serif;color:#969CA7}.ask{display:flex;align-items:center;gap:10px;font-size:13px;color:#969CA7;padding-left:14px}.ask>span:first-child{width:86px;white-space:nowrap}.ask b{color:#EEF0F3;font-weight:600}
 .thead.asr>:last-child{padding-left:14px}
 .asb{flex:1;height:4px;border-radius:2px;background:#1E2128;overflow:hidden}.asb i{display:block;height:100%;border-radius:2px;background:#6EA8FF}
 .asbest{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.asbest div{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid #23262D;border-radius:10px;font-size:13px;color:#A3A8B2}.asbest b{font-size:22px;font-weight:600;color:#EEF0F3}

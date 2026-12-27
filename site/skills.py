@@ -503,7 +503,7 @@ const ord=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%10
 function show(i){const rows=[];S.forEach(([slug,title,list])=>{const k=list.findIndex(x=>x[0]===i);if(k>=0)rows.push([k+1,list.length,slug,title,list[k][1]]);});
 rows.sort((a,b)=>a[0]/a[1]-b[0]/b[1]);pick.innerHTML='';
 res.innerHTML=rows.length?'<div class="sub" style="margin:4px 0 8px">'+N[i]+': ranked in '+rows.length+' of '+S.length+' skills, best first</div>'+rows.map(r=>
-'<div style="display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid #1A1C21"><span class="num">'+ord(r[0])+' <span style="color:#7C828D">of '+r[1]+'</span></span><a href="skills/'+r[2]+'.html" style="text-decoration:underline">'+r[3]+'</a><span class="num" style="color:#A3A8B2">'+r[4]+'</span></div>').join(''):
+'<div style="display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid #1A1C21"><span class="num">'+ord(r[0])+' <span style="color:#969CA7">of '+r[1]+'</span></span><a href="skills/'+r[2]+'.html" style="text-decoration:underline">'+r[3]+'</a><span class="num" style="color:#A3A8B2">'+r[4]+'</span></div>').join(''):
 '<div class="sub">'+N[i]+' doesn’t qualify for any skill yet (needs half his team’s games and 12 minutes a game).</div>';}
 box.addEventListener('input',()=>{const q=fold(box.value.trim());res.innerHTML='';pick.innerHTML='';if(q.length<2)return;
 const hits=N.map((n,i)=>[n,i]).filter(([n])=>fold(n).includes(q));

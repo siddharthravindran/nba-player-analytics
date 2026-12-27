@@ -81,7 +81,7 @@ TPL = r"""<!doctype html><html><head>
 const D = __DATA__;
 (async () => {
   await document.fonts.load('800 60px Inter'); await document.fonts.load('500 20px Inter'); await document.fonts.load('700 26px "JetBrains Mono"'); await document.fonts.ready;
-  const W = 1080, H = 1350, M = 64, BG = "#0C0D10", CARD = "#15171C", LINE = "#2A2E37", INK = "#EEF0F3", MUTED = "#A3A8B2", DIM = "#7C828D", A = "#6EA8FF";
+  const W = 1080, H = 1350, M = 64, BG = "#0C0D10", CARD = "#15171C", LINE = "#2A2E37", INK = "#EEF0F3", MUTED = "#A3A8B2", DIM = "#969CA7", A = "#6EA8FF";
   const c = document.getElementById("c"); c.width = W; c.height = H; const x = c.getContext("2d");
   const font = (w, s, mono) => { x.font = `${w} ${s}px ${mono ? '"JetBrains Mono", monospace' : 'Inter, system-ui, sans-serif'}`; };
   x.fillStyle = BG; x.fillRect(0, 0, W, H);

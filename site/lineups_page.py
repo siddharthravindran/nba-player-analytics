@@ -72,10 +72,10 @@ CSS = """
 .lsel{background:#14161B;border:1px solid #23262D;border-radius:999px;color:#EEF0F3;font:inherit;font-size:13px;padding:7px 12px;min-height:34px}
 .lsel:focus-visible{outline:2px solid #6EA8FF}
 .lrow{display:grid;grid-template-columns:26px minmax(0,1fr) 74px 74px;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #1A1C21}
-.lrow.h{padding:6px 0;font-size:11px;color:#7C828D}.lrow .r{text-align:right}
+.lrow.h{padding:6px 0;font-size:11px;color:#969CA7}.lrow .r{text-align:right}
 .lrow .nm{font-size:15px;line-height:1.4;color:#EEF0F3;font-weight:500}.lrow .nm a:hover{text-decoration:underline}.lrow .nm i{font-style:normal;color:#4A4F59;padding:0 1px 0 5px}
-.lrow .meta{font-size:12px;color:#7C828D;line-height:1.5;margin-top:2px}.lrow .v1{font-size:17px;font-weight:700;color:#EEF0F3}.lrow .v2{font-size:14px;color:#A3A8B2}
-.lrow .rk{font-size:12px;color:#7C828D}
+.lrow .meta{font-size:12px;color:#969CA7;line-height:1.5;margin-top:2px}.lrow .v1{font-size:17px;font-weight:700;color:#EEF0F3}.lrow .v2{font-size:14px;color:#A3A8B2}
+.lrow .rk{font-size:12px;color:#969CA7}
 """
 
 JS = r"""

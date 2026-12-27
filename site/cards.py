@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONTS = Path(__file__).parent / "fonts"
 W, H, PAD = 1200, 630, 72
-BG, INK, MUTED, DIM, LINE = "#0C0D10", "#EEF0F3", "#A3A8B2", "#7C828D", "#23262D"
+BG, INK, MUTED, DIM, LINE = "#0C0D10", "#EEF0F3", "#A3A8B2", "#969CA7", "#23262D"
 FRESH_DAYS = 7
 
 

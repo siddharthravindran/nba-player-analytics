@@ -153,11 +153,11 @@ CSS = """
 #sthubs{display:flex;flex-direction:column;gap:28px}#sthubs[hidden],#stlist[hidden],#stmore[hidden],.stg[hidden]{display:none}.stg{display:flex;flex-direction:column;gap:12px;border:0;padding:0}
 .sthub{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
 .stc{border:1px solid #23262D;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px}.stc h3{margin:0;font-size:15px;font-weight:600}
-.stc ol,#strows{margin:6px 0;padding:0;list-style:none}.stc li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;font-size:14px;padding:5px 0}.sr{color:#7C828D}.sw{min-width:0}
+.stc ol,#strows{margin:6px 0;padding:0;list-style:none}.stc li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;font-size:14px;padding:5px 0}.sr{color:#969CA7}.sw{min-width:0}
 .stall{margin-top:auto;font-size:13px;text-decoration:underline;padding:4px 0}
 #stlist{display:flex;flex-direction:column;gap:12px;max-width:720px;scroll-margin-top:70px}#stlist h2{font-size:26px;outline:0}.stback{font-size:13px}
 .stf{display:flex;flex-wrap:wrap;gap:10px;align-items:center}#stpos{display:flex;gap:6px;flex-wrap:wrap}.stf select{font:inherit;font-size:16px;color:#EEF0F3;background:#0C0D10;border:1px solid #2A2E36;border-radius:999px;padding:6px 12px;max-width:100%}
-#strows li{display:grid;grid-template-columns:38px minmax(0,1fr) auto 72px;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid #1A1C21;font-size:14px}#strows .sv{font-size:12px;color:#7C828D;text-align:right}#strows .sx{text-align:right}#stmore{align-self:flex-start}
+#strows li{display:grid;grid-template-columns:38px minmax(0,1fr) auto 72px;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid #1A1C21;font-size:14px}#strows .sv{font-size:12px;color:#969CA7;text-align:right}#strows .sx{text-align:right}#stmore{align-self:flex-start}
 @media (max-width:600px){#strows li{grid-template-columns:32px minmax(0,1fr) auto 62px;gap:8px}#stlist h2{font-size:22px}.stf .pill{padding:6px 10px}}
 """
 SCRIPT = r"""<script>(function () {
@@ -176,7 +176,7 @@ SCRIPT = r"""<script>(function () {
     $("stname").textContent = s.label; $("stwhat").textContent = s.what;
     $("stcount").textContent = rows.length ? (t || pos ? rows.length + " of " + s.rows.length + " ranked players. The number is his league rank." : s.rows.length + " ranked players") : "No ranked player here fits that.";
     $("strows").innerHTML = (full ? rows : rows.slice(0, SHOW)).map(function (r) { var p = D.players[r[1]];
-      return '<li><span class="sr num">' + r[0] + '</span><span class="sw">' + (p[3] ? '<a class="plink" style="color:#EEF0F3" href="' + p[3] + '#all-stats">' + esc(p[0]) + "</a>" : esc(p[0])) + ' <span style="color:#7C828D;font-size:12px">' + esc(p[1]) + '</span></span><span class="sv">' + (r.length > 3 ? r[3] + " " + esc(s.unit) : "") + '</span><span class="num sx">' + esc(r[2]) + "</span></li>"; }).join("");
+      return '<li><span class="sr num">' + r[0] + '</span><span class="sw">' + (p[3] ? '<a class="plink" style="color:#EEF0F3" href="' + p[3] + '#all-stats">' + esc(p[0]) + "</a>" : esc(p[0])) + ' <span style="color:#969CA7;font-size:12px">' + esc(p[1]) + '</span></span><span class="sv">' + (r.length > 3 ? r[3] + " " + esc(s.unit) : "") + '</span><span class="num sx">' + esc(r[2]) + "</span></li>"; }).join("");
     $("stmore").hidden = full || rows.length <= SHOW; $("stmore").textContent = "Show all " + rows.length;
   }
   function route() {
