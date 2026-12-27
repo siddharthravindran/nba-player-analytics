@@ -1263,6 +1263,16 @@
     var verdict = "The <b>" + esc(tn) + "</b>\u2019 bench ranks <b>" + ordinal(rb) + " of 30</b> by wins added (" + sg(t.bw) + "), and their starters rank " + ordinal(rs) + " (" + sg(t.sw) + ")."
       + shape + (sl.length ? " Starters (the five with the most starts): " + sl.map(function (r) { return esc(last(r.Player)); }).join(", ") + "."
         + (/\b(why|mid|bad|weak|struggl|starters)\b/i.test(String((extra && extra.question) || "")) ? (function () { var w = sl.slice().sort(function (x, y) { return (x.RATING || 0) - (y.RATING || 0); }).filter(function (r) { return r.RATING < 0; }).slice(0, 2); return w.length ? " Holding the starters back: " + w.map(function (r) { return esc(r.Player) + " (" + sg(+r.RATING) + " rating" + (r.GP < 0.75 * (r.G_S || r.GP) ? "" : "") + ")"; }).join(" and ") + ", below average on our ratings." : " Every starter rates above average; they rank lower because of fewer minutes or games."; })() : "") : "")
+      + (await (async function () {   // the current five and opening night, from the play-by-play (Dec 27, the user)
+          try {
+            var SF = (await get("f/starters.json"))[me]; if (!SF || !SF.recent) return "";
+            var ln = function (a) { return a.map(last).join(", "); }, same = SF.recent.slice().sort().join() === (SF.opening || []).slice().sort().join();
+            var risers = SF.recent.filter(function (n) { var r = P.filter(function (x) { return fold(x.Player) === fold(n); })[0]; return r && r.G_S && r.GS * 2 < r.G_S; });
+            return " Starting lately (" + SF.recent.map(function (n) { return esc(last(n)) + " " + SF.recent_starts[n] + " of " + SF.last_n; }).join(", ") + ")."
+              + (same ? " The same five as opening night." : " Opening night: " + esc(ln(SF.opening)) + ".")
+              + (risers.length ? " " + esc(risers.map(function (n) { return n; }).join(" and ")) + (risers.length > 1 ? " have" : " has") + " moved into the starting five lately, so the season split still counts him mostly as bench." : "");
+          } catch (e) { return ""; }
+        })())
       + (bl.length ? " Best off the bench: " + bl.slice(0, 2).map(function (r) { return esc(r.Player) + " (" + sg(+r.WINS) + ")"; }).join(", ") + "." : "");
     var row = function (r, role) { return [esc(r.Player), role, r.GS + " of " + r.G_S, (+r.MIN).toFixed(1), sg(+r.RATING), sg(+r.WINS)]; };
     var html = table(["Player", "Role", "Starts", "Min", "Rating", "Wins added"], sl.map(function (r) { return row(r, "Starter"); }).concat(bl.map(function (r) { return row(r, "Bench"); })), true)
@@ -1495,6 +1505,10 @@
         if (/sixth/i.test(spec.award)) {
           var pr = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(items[0].name); })[0];
           if (pr && pr.GS != null && pr.G_S) stx = " He\u2019s started " + pr.GS + " of his " + pr.G_S + " games with the team; voters favor a true reserve, so starts count against him, and past half he\u2019d no longer qualify.";
+          try {   // the trend (Dec 27): 9 of the last 10 as a starter puts his eligibility at risk
+            var SF2 = (await get("f/starters.json"))[items[0].team], k2 = SF2 && SF2.recent_starts ? (SF2.recent_starts[items[0].name] || 0) : 0;
+            if (SF2 && k2 * 2 > SF2.last_n) stx += " Watch this: he\u2019s started " + k2 + " of the last " + SF2.last_n + ". If that keeps up he\u2019ll pass half and won\u2019t qualify, which our odds don\u2019t account for yet.";
+          } catch (e) {}
         }
         var pr2 = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(items[0].name); })[0];
         var box2 = pr2 && pr2.PTS != null ? " He\u2019s " + ordinal(pr2.RANK) + " of " + (await get("f/players.json")).length + " on our player ratings, with " + (+pr2.PTS).toFixed(1) + " points, " + (+pr2.REB).toFixed(1) + " rebounds and " + (+pr2.AST).toFixed(1) + " assists a game" + (pr2.TS_PCT ? " on " + pct(pr2.TS_PCT) + " true shooting" : "") + "." : "";

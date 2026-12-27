@@ -206,6 +206,46 @@ def _starts(p):
     p["G_S"], p["GS"] = g, gs
 
 
+def _starting_fives(season="2026-27", last_n=10):
+    """Each team's starting five, from the play-by-play (Dec 27, the user: "go off the 5-10 most recent starting lineups,
+    so we know both the current starting lineup and the one from the start of the year"): opening night, the five who
+    started most of the last N games, and each player's starts in those N. Local files only, no NBA.com calls."""
+    import sys
+    sys.path.insert(0, str(ROOT / "pipeline"))
+    import rapm_stints as R
+    sd = R.PBP / season
+    names_ix = pd.read_parquet(ROOT / "data" / f"player_index_{season}.parquet")
+    full = {int(i): f"{a} {b}".strip() for i, a, b in zip(names_ix["PERSON_ID"], names_ix["PLAYER_FIRST_NAME"], names_ix["PLAYER_LAST_NAME"])}
+    pm = R._name_map(sd)
+    games = {}
+    for f in sorted(sd.glob("00226*.parquet")):           # regular season only
+        try:
+            rows, _ = R._game(pd.read_parquet(f), pm, f.stem)
+        except Exception:
+            continue
+        r0 = next((r for r in rows if r[0] == 1), None)
+        if not r0:
+            continue
+        d0 = pd.read_parquet(f, columns=["teamTricode"])
+        tms = [t for t in d0["teamTricode"].dropna().unique() if t]
+        other = next((t for t in tms if t != r0[1]), None)
+        for t, five in ((r0[1], r0[3]), (other, r0[4])):
+            if t:
+                games.setdefault(t, []).append((f.stem, [full.get(int(x)) for x in five if int(x) in full]))
+    out = {}
+    for t, gl in games.items():
+        gl.sort()
+        last = gl[-last_n:]
+        cnt = {}
+        for i, (_, five) in enumerate(last):
+            for n in five:
+                c = cnt.setdefault(n, [0, -1]); c[0] += 1; c[1] = i
+        recent = sorted(cnt, key=lambda n: (-cnt[n][0], -cnt[n][1]))[:5]
+        out[t] = {"games": len(gl), "last_n": len(last), "opening": gl[0][1], "latest": gl[-1][1], "recent": recent,
+                  "recent_starts": {n: c[0] for n, c in cnt.items()}}
+    return out
+
+
 def _players(d):
     """The Players page's ranking (this season): rank, rating (offense/defense), wins added and per 82, games, box line."""
     p = d.get("players")
@@ -680,6 +720,10 @@ def build(d, master, out, B=None):
         _dump(out / "f" / "recent.json", recent)
     deserving = _deserving(d)
     _dump(out / "f" / "deserving.json", deserving)
+    try:
+        _dump(out / "f" / "starters.json", _starting_fives())
+    except Exception as ex:
+        print(f"⚠️ Ask: starting lineups not refreshed ({type(ex).__name__}: {ex})")
     stories = _stories(B)
     _dump(out / "f" / "stories.json", stories)
     inj_day, injuries = _injuries()
