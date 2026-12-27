@@ -2222,9 +2222,9 @@ def standings_page(d):
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{share_button()}{team_jump()}</div>
 {teams_subnav("standings")}
 </header>
-<div id="proj-moves" style="scroll-margin-top: 80px">{changes_card(d, "standings")}</div>
 {conf_toggle(s)}
 <section class="grid2" id="confs">{"".join(blocks)}</section>
+<div id="proj-moves" style="scroll-margin-top: 80px">{changes_card(d, "standings")}</div>
 {style_card(d)}
 {score_card}
 <section class="side" style="max-width: 760px">
@@ -6428,7 +6428,7 @@ READABLE_CSS = ('<style id="readable">.sub, .foot, footer { color: #A3A8B2 !impo
                 '.hero a.tlink, #yourteam a.tlink, #yourteam a.plink { text-decoration: none !important; } '
                 '@media (max-width: 600px) { .hero h1 { font-size: 32px !important; line-height: 1.1 !important; } '
                 '#headsub { font-size: 17px !important; } .nteaser { display: none !important; } '
-                '#yourteam:not(.open) .ytp ~ .ytp { display: none; } } #yourteam { border-top: 0 !important; padding-top: 0 !important; }</style>')
+                '#yourteam:not(.open) .ytp ~ .ytp { display: none; } } #yourteam { border-top: 0 !important; padding-top: 0 !important; } .chg .sub { font-size: 12px !important; }</style>')
 
 
 def signup_spot(text, start):
