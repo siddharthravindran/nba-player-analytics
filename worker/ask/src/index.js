@@ -297,6 +297,10 @@ function context(man, body) {
   let text = `Active season: ${man.season} (games through ${man.through}; most games any player has played: ${man.max_gp}).`;
   if (body.page) text += `\nThe fan is on this page: ${String(body.page).slice(0, 120)}`;
   const prev = body.previous;
+  // the visit's earlier questions too, oldest first (Dec 27: one question back lost the thread on longer runs). Text only;
+  // nothing is kept between visits on our side
+  if (prev && Array.isArray(prev.earlier) && prev.earlier.length)
+    text += `\nEarlier questions this visit, oldest first: ${prev.earlier.slice(-3).map((q) => JSON.stringify(String(q).slice(0, 200))).join("; ")}`;
   if (prev && prev.question && prev.spec)
     text += `\nPrevious question: ${JSON.stringify(String(prev.question).slice(0, MAX_CHARS))}\n` +
       `Previous spec: ${JSON.stringify(prev.spec).slice(0, 2000)}\n` +

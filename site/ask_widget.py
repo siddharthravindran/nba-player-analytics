@@ -148,7 +148,7 @@ JS = """
   if(/[?&]nocount\\b/.test(location.search)) ls.set('nbn_self','1');
   var anon=ls.get('nbn_anon'); if(!anon){ anon=rid(); ls.set('nbn_anon',anon); }
   var sess; try{ sess=sessionStorage.getItem('nbn_sess'); if(!sess){ sess=rid(); sessionStorage.setItem('nbn_sess',sess); } }catch(e){ sess=rid(); }
-  var self=ls.get('nbn_self')==='1', prev=null, opened=false, busy=false, loader=null;
+  var self=ls.get('nbn_self')==='1', prev=null, hist=[], opened=false, busy=false, loader=null;
   function beacon(type,extra){ try{ var b=JSON.stringify(Object.assign({type:type,anon_id:anon,session_id:sess,self:self,page:location.pathname},extra||{}));
     if(tab.hasAttribute('data-live')) navigator.sendBeacon(tab.getAttribute('data-endpoint')+'/event', new Blob([b],{type:'text/plain'})); }catch(e){} }
   // once a day per browser, on any page: counts readers who come back (Dec 25). The same random ID; nothing else is sent.
@@ -197,7 +197,7 @@ JS = """
     return answer().then(function(){ return window.NBNAsk.render(spec,{through:through,question:t}); }).then(function(r){
       wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
       chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow');
-      prev={question:t,spec:spec}; show(wait); done();
+      if(prev&&prev.question){ hist.push(String(prev.question).slice(0,200)); hist=hist.slice(-3); } prev={question:t,spec:spec,earlier:hist.slice()}; show(wait); done();
       // what the answer said, for the owner's log (Dec 24): the text only, capped, no personal data
       try{ var vp=wait.querySelector('.ask-verdict'), said=((vp?vp.innerText:wait.innerText)||'').replace(/\s+/g,' ').trim().slice(0,1200);
         if(said) setTimeout(function(){ beacon('answer',{question:t,text:said}); },1500); }catch(e){}

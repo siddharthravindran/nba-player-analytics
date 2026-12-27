@@ -29,7 +29,7 @@ CHARTS = {
 FACTS = {
     "bio": "age, birthday, height, weight, position, draft year/round/pick, college, country, and teams since 2015-16, for every rostered player",
     "players": "the site's player ranking right now: rank, rating, wins per 82 games",
-    "contracts": "salary this season, years left, total owed, and the site's contract value (worth vs paid). A question about deals running through a later season (\"who's paid through 2028-29\", \"under contract past 2028\") sets season to that season (2028-29); otherwise season stays null",
+    "contracts": "salary this season, years left, total owed, and the site's contract value (worth vs paid). A question about deals running through a later season (\"who's paid through 2028-29\", \"under contract past 2028\") sets season to that season (2028-29); otherwise season stays null. Team-level questions (\"which team has the best contracts\", \"where do the Grizzlies rank in contract value\") show every team's contracts added up: fact contracts, teams [] or [the team], no players",
     "awards": "each player's chance today in each award race (MVP, DPOY, ROY, MIP, SMOY, Clutch, All-NBA, All-Defensive, All-Rookie, All-Star, COY)",
     "deserving": "who the numbers say deserves each award if the season ended today (top 15 per race), apart from the odds",
     "standings": "record, projected wins, playoff and title chances for every team; with one team and `stat` a goal (SEED_1, TOP_4, TOP_6, PLAYOFFS, TOP_10, TITLE), what the simulated seasons where that team reaches it look like (the record it takes, the rivals who fall back): the answer to what would it take / can they still",
