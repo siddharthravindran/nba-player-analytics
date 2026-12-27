@@ -1887,7 +1887,7 @@
   }
   // undefined: not a contract question, carry on. null: one, but not sure enough, so the model takes it.
   async function tradeRoute(t, S) {
-    if (!/\b(for|trade|traded|swap|deal)\b/.test(t)) return null;
+    if (!/\b(for|trade|traded|swap|deal|to get)\b/.test(t) && !/^(?:what (?:would|will|does|do) it take|how (?:do|could|can|would|should) (?:i|we|u|you) (?:get|land|acquire))\b/.test(t)) return null;
     var bio = await get("f/bio.json"), m, x;
     var names = function (s) {          // "trae young and dyson daniels" -> ["Trae Young", "Dyson Daniels"], or null
       var out = [], parts = s.replace(/^(?:the |a |an )/, "").split(/\s*(?:,|\band\b|&|\+|\bplus\b)\s*/).filter(Boolean);
@@ -1910,6 +1910,24 @@
     if ((m = t.match(/^(?:the )?best (?:player|guy|upgrade) (?:the )?(.+?) (?:can|could) (?:get|trade for)(?: back)? (?:for|with|using)(?: the)? (.+?)(?: (?:salary|contract|expiring|deal))?$/)) && team(m[1]) && (x = poss(m[2])))
       return idea(x, [], true);
     if ((m = t.match(/^(?:trade |use )(?:the )?(.+?)(?: salary| contract| expiring)? (?:for|as) (?:an |a )?(?:upgrade|better player|salary match)$/)) && (x = poss(m[1]))) return idea(x, [], true);
+    // getting a player with no team named (Dec 26: "if i do a swap for jalen smith who should i trade" got his profile):
+    // ask which team, with buttons for the team they follow and for our best idea from any team
+    var acq = function (x) {
+      var nm = x.join(" and "), my = null, ch = [], own = {};
+      bio.forEach(function (b) { if (x.indexOf(b.player) >= 0) own[b.team] = 1; });
+      try { my = window.localStorage.getItem("nbn_team"); } catch (e) {}
+      if (my && TEAMS[my] && !own[my]) ch.push(F("The " + TEAMS[my], idea(x, [my]).spec));
+      ch.push(F("Any team: our best idea", idea(x, []).spec));
+      return { spec: Object.assign({}, BLANK, { chart: "clarify", explanation: "Which team is trading for " + nm + "? Name it and we’ll find a deal, like “what would the Lakers give for " + nm + "”." }), choices: ch };
+    };
+    if ((m = t.match(/^what (?:would|will|does|do) it take (?:for (?:me |us )?)?to (?:get|trade for|land|acquire|bring in) (.+?)$/)
+        || t.match(/^if (?:i|we|u) (?:do|did|make|made|want|wanted) (?:a |to )?(?:swap|trade|deal)(?: for)? (.+?)[, ]+who (?:should|would|could|do) (?:i|we|u|you) (?:trade|give|give up|send|offer)(?: up)?$/)
+        || t.match(/^who (?:should|would|could|do) (?:i|we|u|you) (?:trade|give up|give|send|offer)(?: up)? (?:for|to get) (.+?)$/)
+        || t.match(/^how (?:do|could|can|would|should) (?:i|we|u|you) (?:trade for|get|land|acquire) (.+?)$/)
+        || t.match(/^trade for (.+?)$/)) && (x = names(m[1]) || names(m[1].replace(/ (?:for|to|on) (?:the )?[a-z0-9]+(?: [a-z]+)?$/, "")))) {
+      var tm0 = teamIn(t);
+      return tm0 ? idea(x, [tm0]) : acq(x);
+    }
     // ideas first: their wording would otherwise read as a swap ("what could the hawks get for trae young")
     if ((m = t.match(/^(?:give me |make |build |suggest |do you have |got |any |whats |what is |find )?(?:me )?(?:a |an |good |your )?(?:good |fair )?trade(?: ideas?| suggestions?)? (?:for|involving|with|around) (.+?)(?: to (?:the )?(.+?))?$/)) && (x = names(m[1])))
       return idea(x, m[2] && team(m[2]) ? [team(m[2])] : []);

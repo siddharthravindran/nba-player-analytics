@@ -1,619 +1,634 @@
 [
-{
-"q": "Is Jaren Jackson Jr. worth his contract?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Jaren Jackson Jr."
-]
-},
-"starts": "No\\.",
-"lacks": "^Yes"
-},
-{
-"q": "Is Jaren Jackson Jr. a bad contract?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Jaren Jackson Jr."
-]
-},
-"starts": "Yes"
-},
-{
-"q": "Is Trae Young worth his contract?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Trae Young"
-]
-},
-"starts": "No\\."
-},
-{
-"q": "Is Trae Young the worst contract?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Trae Young"
-]
-},
-"starts": "Not the worst"
-},
-{
-"q": "Is Jaren Jackson Jr. the worst contract in the league?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Jaren Jackson Jr."
-]
-},
-"starts": "Yes, the worst"
-},
-{
-"q": "Is Dyson Daniels overpaid?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Dyson Daniels"
-]
-},
-"starts": "No\\."
-},
-{
-"q": "Is Dyson Daniels worth his contract?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Dyson Daniels"
-]
-},
-"starts": "Yes\\."
-},
-{
-"q": "Is Wembanyama the best contract?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Victor Wembanyama"
-]
-},
-"starts": "Yes\\. It.s the best"
-},
-{
-"q": "What about his deal? Is he the best contract in the NBA?",
-"spec": {
-"fact": "contracts",
-"players": [
-"LaMelo Ball"
-]
-},
-"starts": "No, not the best"
-},
-{
-"q": "Jaren Jackson Jr. contract",
-"spec": {
-"fact": "contracts",
-"players": [
-"Jaren Jackson Jr."
-]
-},
-"starts": "It.s the worst contract"
-},
-{
-"q": "How do you calculate value?",
-"route": "must",
-"starts": "Value is what his play",
-"has": "Full method"
-},
-{
-"q": "how do you calculate contract value?",
-"route": "must",
-"starts": "Value is what"
-},
-{
-"q": "How is worth determined?",
-"route": "must",
-"starts": "Value is what"
-},
-{
-"q": "Which teams have the best contracts overall?",
-"spec": {
-"fact": "contracts"
-},
-"has": "most contract value",
-"lacks": "Not exactly what you asked"
-},
-{
-"q": "What team has the most total contract value?",
-"spec": {
-"fact": "contracts",
-"substitute": true,
-"explanation": "stand-in"
-},
-"has": "most contract value",
-"lacks": "Not exactly"
-},
-{
-"q": "Which franchise has the best contract value in total?",
-"spec": {
-"fact": "contracts"
-},
-"has": "most contract value"
-},
-{
-"q": "Where do the Grizzlies rank in team contract value?",
-"spec": {
-"fact": "contracts",
-"teams": [
-"MEM"
-]
-},
-"starts": "Grizzlies contracts add up to",
-"has": "of 30"
-},
-{
-"q": "Which team has the worst contracts?",
-"spec": {
-"fact": "contracts",
-"direction": "bottom"
-},
-"has": "least contract value"
-},
-{
-"q": "Show me every 76ers contract",
-"spec": {
-"fact": "contracts",
-"teams": [
-"PHI"
-]
-},
-"has": "is the best value",
-"lacks": "contracts add up"
-},
-{
-"q": "Grizzlies contracts",
-"spec": {
-"fact": "contracts",
-"teams": [
-"MEM"
-]
-},
-"has": "is the best value",
-"lacks": "contracts add up"
-},
-{
-"q": "Worst contract in the NBA?",
-"spec": {
-"fact": "contracts",
-"direction": "bottom"
-},
-"starts": "Jaren Jackson Jr\\.|\\w",
-"has": "is the worst value"
-},
-{
-"q": "Hawks roster",
-"spec": {
-"fact": "bio",
-"teams": [
-"ATL"
-],
-"intent": "lookup"
-},
-"starts": "The Hawks have \\d+ players",
-"has": "Our rank",
-"lacks": "born|Before the NBA"
-},
-{
-"q": "Warriors roster",
-"spec": {
-"fact": "bio",
-"teams": [
-"GSW"
-]
-},
-"starts": "The Warriors have",
-"lacks": "born"
-},
-{
-"q": "How tall is Wembanyama",
-"spec": {
-"fact": "bio",
-"players": [
-"Victor Wembanyama"
-]
-},
-"starts": "Victor Wembanyama is 7-4"
-},
-{
-"q": "Are the Knicks still a playoff team?",
-"spec": {
-"fact": "standings",
-"teams": [
-"NYK"
-],
-"intent": "yes_no"
-},
-"lacks": "isn.t ready"
-},
-{
-"q": "Are the Heat contenders?",
-"spec": {
-"fact": "standings",
-"teams": [
-"MIA"
-],
-"intent": "yes_no"
-},
-"starts": "(Yes|No|A playoff|On the fringe|In the playoff)"
-},
-{
-"q": "Will the Wizards make the playoffs?",
-"spec": {
-"fact": "standings",
-"teams": [
-"WAS"
-],
-"intent": "chance"
-},
-"starts": "(Yes|Very|Probably|It.s about|Very unlikely)"
-},
-{
-"q": "Is Trae Young worth his contract?",
-"route": "must",
-"starts": "No\\."
-},
-{
-"q": "is jaren jackson jr worth it",
-"route": "must",
-"starts": "No\\."
-},
-{
-"q": "Is Dyson Daniels overpaid?",
-"route": "must",
-"starts": "No\\."
-},
-{
-"q": "Is Wemby the best contract in the NBA?",
-"route": "must",
-"starts": "Yes\\. It.s the best"
-},
-{
-"q": "Devin Booker contract",
-"route": "must",
-"has": "Devin Booker"
-},
-{
-"q": "Best contracts",
-"route": "must",
-"has": "is the best value"
-},
-{
-"q": "show me the top 5 value",
-"route": "must",
-"has": "is the best value"
-},
-{
-"q": "Who has the worst contract in the league?",
-"route": "must",
-"has": "is the worst value"
-},
-{
-"q": "Which team has the best contracts?",
-"route": "must",
-"has": "most contract value"
-},
-{
-"q": "Where do the Grizzlies rank in team contract value?",
-"route": "must",
-"starts": "Grizzlies contracts add up to"
-},
-{
-"q": "Sixers contracts",
-"route": "must",
-"has": "is the best value",
-"lacks": "contracts add up"
-},
-{
-"q": "show me every Celtics contract",
-"route": "must",
-"has": "is the best value"
-},
-{
-"q": "Is Devin Booker worth",
-"route": "must",
-"starts": "No\\."
-},
-{
-"q": "Rank the Knicks contracts",
-"route": "must",
-"has": "is the best value",
-"lacks": "contracts add up"
-},
-{
-"q": "Rank the Knicks contracts",
-"spec": {
-"fact": "contracts",
-"teams": [
-"NYK"
-]
-},
-"has": "is the best value",
-"lacks": "contracts add up"
-},
-{
-"q": "How do the Knicks rank in contract value?",
-"spec": {
-"fact": "contracts",
-"teams": [
-"NYK"
-]
-},
-"starts": "Knicks contracts add up"
-},
-{
-"q": "Tell me about Devin Booker's contract",
-"route": "must",
-"has": "Devin Booker"
-},
-{
-"q": "What's Trae Young's contract like?",
-"route": "must",
-"has": "Trae Young"
-},
-{
-"q": "tell me about the Celtics contracts",
-"route": "must",
-"has": "is the best value"
-},
-{
-"q": "Who's the most fairly paid player?",
-"route": "must",
-"has": "paid closest to what his play is worth"
-},
-{
-"q": "Fairest contracts in the NBA",
-"route": "must",
-"has": "paid closest"
-},
-{
-"q": "Most fairly paid Knicks",
-"route": "must",
-"has": "paid closest"
-},
-{
-"q": "Who has the fairest contract",
-"spec": {
-"fact": "contracts",
-"substitute": true,
-"explanation": "x"
-},
-"has": "paid closest",
-"lacks": "Not exactly"
-},
-{
-"q": "Is Jaren Jackson Jr. paid fairly?",
-"spec": {
-"fact": "contracts",
-"players": [
-"Jaren Jackson Jr."
-]
-},
-"starts": "No\\."
-},
-{
-"q": "Lakers contracts",
-"route": "must",
-"has": "of 30 in contract value"
-},
-{
-"q": "Which teams have the best contracts?",
-"spec": {
-"fact": "contracts",
-"top_n": 10
-},
-"has": "most contract value"
-},
-{
-"q": "Schroeder contract",
-"route": "must",
-"has": "Dennis Schroder is owed"
-},
-{
-"q": "show the thunder’s contracts",
-"route": "must",
-"has": "Thunder contracts come to"
-},
-{
-"q": "Victor Wembanyama",
-"route": "must",
-"lacks": "of 330"
-},
-{
-"q": "celtics contract numbers",
-"route": "must",
-"has": "Celtics contracts come to"
-},
-{
-"q": "is lebron worth is contract",
-"route": "must",
-"starts": "Yes"
-},
-{
-"q": "Who is valued near zero",
-"route": "must",
-"has": "paid closest"
-},
-{
-"q": "Which contracts break even",
-"route": "must",
-"has": "paid closest"
-},
-{
-"q": "Luka for SGA",
-"route": "must",
-"has": [
-"doesn.t work under the CBA|win it by|About even",
-"Trade machine"
-]
-},
-{
-"q": "would you do Giannis for Jalen Brunson and Josh Hart",
-"route": "must",
-"has": "Trade machine",
-"lacks": "Our idea"
-},
-{
-"q": "trade idea for Trae Young",
-"route": "must",
-"starts": "Our idea, from the numbers",
-"has": "Trade machine"
-},
-{
-"q": "what could the Wizards get for Trae Young",
-"route": "must",
-"starts": "Our idea, from the numbers"
-},
-{
-"q": "who should the Warriors trade for Giannis",
-"route": "must",
-"has": "No deal we found makes sense for the Heat"
-},
-{
-"q": "trade Wemby",
-"route": "must",
-"starts": "Our idea",
-"has": "would want picks"
-},
-{
-"q": "Trae Young for Jalen Green",
-"spec": {
-"fact": "trade",
-"players": [
-"Trae Young",
-"Jalen Green"
-],
-"intent": "yes_no"
-},
-"has": "Trade machine"
-},
-{
-"q": "best contract for the money",
-"spec": {
-"fact": "contracts",
-"top_n": 10
-},
-"lacks": "Our idea"
-},
-{
-"q": "Which teams have the best contracts without rookie deals",
-"route": "must",
-"has": "Rookie deals left out",
-"lacks": "Spurs have the most"
-},
-{
-"q": "best contracts excluding rookie deals",
-"route": "must",
-"has": "Leaving out rookie deals",
-"lacks": "Wembanyama"
-},
-{
-"q": "worst rookie deals",
-"route": "must",
-"has": "Rookie deals only"
-},
-{
-"q": "Who should the Warriors trade for using Porzingis' salary",
-"route": "must",
-"has": "Kristaps Porzi"
-},
-{
-"q": "what can the Kings get for Zach LaVine",
-"route": "must",
-"starts": "Our idea",
-"has": "best player we found"
-},
-{
-"q": "Porzingis upgrade",
-"spec": {
-"fact": "trade",
-"players": [
-"Kristaps Porziņģis"
-],
-"intent": "suggest",
-"stat": "UPGRADE"
-},
-"has": "Kristaps Porzi"
-},
-{
-"q": "what do the Kings need",
-"route": "must",
-"has": "biggest weakness"
-},
-{
-"q": "where are the Suns bad",
-"route": "must",
-"has": "By our numbers"
-},
-{
-"q": "who should the Bulls trade for",
-"route": "must",
-"has": "Our idea, from the numbers"
-},
-{
-"q": "Kings targets",
-"spec": {
-"fact": "needs",
-"teams": [
-"SAC"
-],
-"intent": "suggest"
-},
-"has": "Our idea"
-},
-{
-"q": "are the knicks capped out",
-"route": "must",
-"has": "payroll of"
-},
-{
-"q": "do the jazz have cap space",
-"route": "must",
-"has": "Salary cap"
-},
-{
-"q": "Lillard and Randle idea",
-"spec": {
-"fact": "trade",
-"players": [
-"Damian Lillard",
-"Julius Randle"
-],
-"teams": [
-"LAL"
-],
-"intent": "suggest"
-},
-"has": "are on different teams"
-},
-{
-"q": "Reaves for Wembanyama",
-"route": "must",
-"has": "would say no"
-},
-{
-"q": "is walker kessler untouchable",
-"route": "must",
-"has": "most valuable player"
-},
-{
-"q": "would you trade victor wembanyama",
-"route": "must",
-"has": "most valuable player"
-},
-{
-"q": "what draft picks do the knicks have",
-"route": "must",
-"has": "first-round pick"
-}
+ {
+  "q": "Is Jaren Jackson Jr. worth his contract?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Jaren Jackson Jr."
+   ]
+  },
+  "starts": "No\\.",
+  "lacks": "^Yes"
+ },
+ {
+  "q": "Is Jaren Jackson Jr. a bad contract?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Jaren Jackson Jr."
+   ]
+  },
+  "starts": "Yes"
+ },
+ {
+  "q": "Is Trae Young worth his contract?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Trae Young"
+   ]
+  },
+  "starts": "No\\."
+ },
+ {
+  "q": "Is Trae Young the worst contract?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Trae Young"
+   ]
+  },
+  "starts": "Not the worst"
+ },
+ {
+  "q": "Is Jaren Jackson Jr. the worst contract in the league?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Jaren Jackson Jr."
+   ]
+  },
+  "starts": "Yes, the worst"
+ },
+ {
+  "q": "Is Dyson Daniels overpaid?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Dyson Daniels"
+   ]
+  },
+  "starts": "No\\."
+ },
+ {
+  "q": "Is Dyson Daniels worth his contract?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Dyson Daniels"
+   ]
+  },
+  "starts": "Yes\\."
+ },
+ {
+  "q": "Is Wembanyama the best contract?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Victor Wembanyama"
+   ]
+  },
+  "starts": "Yes\\. It.s the best"
+ },
+ {
+  "q": "What about his deal? Is he the best contract in the NBA?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "LaMelo Ball"
+   ]
+  },
+  "starts": "No, not the best"
+ },
+ {
+  "q": "Jaren Jackson Jr. contract",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Jaren Jackson Jr."
+   ]
+  },
+  "starts": "It.s the worst contract"
+ },
+ {
+  "q": "How do you calculate value?",
+  "route": "must",
+  "starts": "Value is what his play",
+  "has": "Full method"
+ },
+ {
+  "q": "how do you calculate contract value?",
+  "route": "must",
+  "starts": "Value is what"
+ },
+ {
+  "q": "How is worth determined?",
+  "route": "must",
+  "starts": "Value is what"
+ },
+ {
+  "q": "Which teams have the best contracts overall?",
+  "spec": {
+   "fact": "contracts"
+  },
+  "has": "most contract value",
+  "lacks": "Not exactly what you asked"
+ },
+ {
+  "q": "What team has the most total contract value?",
+  "spec": {
+   "fact": "contracts",
+   "substitute": true,
+   "explanation": "stand-in"
+  },
+  "has": "most contract value",
+  "lacks": "Not exactly"
+ },
+ {
+  "q": "Which franchise has the best contract value in total?",
+  "spec": {
+   "fact": "contracts"
+  },
+  "has": "most contract value"
+ },
+ {
+  "q": "Where do the Grizzlies rank in team contract value?",
+  "spec": {
+   "fact": "contracts",
+   "teams": [
+    "MEM"
+   ]
+  },
+  "starts": "Grizzlies contracts add up to",
+  "has": "of 30"
+ },
+ {
+  "q": "Which team has the worst contracts?",
+  "spec": {
+   "fact": "contracts",
+   "direction": "bottom"
+  },
+  "has": "least contract value"
+ },
+ {
+  "q": "Show me every 76ers contract",
+  "spec": {
+   "fact": "contracts",
+   "teams": [
+    "PHI"
+   ]
+  },
+  "has": "is the best value",
+  "lacks": "contracts add up"
+ },
+ {
+  "q": "Grizzlies contracts",
+  "spec": {
+   "fact": "contracts",
+   "teams": [
+    "MEM"
+   ]
+  },
+  "has": "is the best value",
+  "lacks": "contracts add up"
+ },
+ {
+  "q": "Worst contract in the NBA?",
+  "spec": {
+   "fact": "contracts",
+   "direction": "bottom"
+  },
+  "starts": "Jaren Jackson Jr\\.|\\w",
+  "has": "is the worst value"
+ },
+ {
+  "q": "Hawks roster",
+  "spec": {
+   "fact": "bio",
+   "teams": [
+    "ATL"
+   ],
+   "intent": "lookup"
+  },
+  "starts": "The Hawks have \\d+ players",
+  "has": "Our rank",
+  "lacks": "born|Before the NBA"
+ },
+ {
+  "q": "Warriors roster",
+  "spec": {
+   "fact": "bio",
+   "teams": [
+    "GSW"
+   ]
+  },
+  "starts": "The Warriors have",
+  "lacks": "born"
+ },
+ {
+  "q": "How tall is Wembanyama",
+  "spec": {
+   "fact": "bio",
+   "players": [
+    "Victor Wembanyama"
+   ]
+  },
+  "starts": "Victor Wembanyama is 7-4"
+ },
+ {
+  "q": "Are the Knicks still a playoff team?",
+  "spec": {
+   "fact": "standings",
+   "teams": [
+    "NYK"
+   ],
+   "intent": "yes_no"
+  },
+  "lacks": "isn.t ready"
+ },
+ {
+  "q": "Are the Heat contenders?",
+  "spec": {
+   "fact": "standings",
+   "teams": [
+    "MIA"
+   ],
+   "intent": "yes_no"
+  },
+  "starts": "(Yes|No|A playoff|On the fringe|In the playoff)"
+ },
+ {
+  "q": "Will the Wizards make the playoffs?",
+  "spec": {
+   "fact": "standings",
+   "teams": [
+    "WAS"
+   ],
+   "intent": "chance"
+  },
+  "starts": "(Yes|Very|Probably|It.s about|Very unlikely)"
+ },
+ {
+  "q": "Is Trae Young worth his contract?",
+  "route": "must",
+  "starts": "No\\."
+ },
+ {
+  "q": "is jaren jackson jr worth it",
+  "route": "must",
+  "starts": "No\\."
+ },
+ {
+  "q": "Is Dyson Daniels overpaid?",
+  "route": "must",
+  "starts": "No\\."
+ },
+ {
+  "q": "Is Wemby the best contract in the NBA?",
+  "route": "must",
+  "starts": "Yes\\. It.s the best"
+ },
+ {
+  "q": "Devin Booker contract",
+  "route": "must",
+  "has": "Devin Booker"
+ },
+ {
+  "q": "Best contracts",
+  "route": "must",
+  "has": "is the best value"
+ },
+ {
+  "q": "show me the top 5 value",
+  "route": "must",
+  "has": "is the best value"
+ },
+ {
+  "q": "Who has the worst contract in the league?",
+  "route": "must",
+  "has": "is the worst value"
+ },
+ {
+  "q": "Which team has the best contracts?",
+  "route": "must",
+  "has": "most contract value"
+ },
+ {
+  "q": "Where do the Grizzlies rank in team contract value?",
+  "route": "must",
+  "starts": "Grizzlies contracts add up to"
+ },
+ {
+  "q": "Sixers contracts",
+  "route": "must",
+  "has": "is the best value",
+  "lacks": "contracts add up"
+ },
+ {
+  "q": "show me every Celtics contract",
+  "route": "must",
+  "has": "is the best value"
+ },
+ {
+  "q": "Is Devin Booker worth",
+  "route": "must",
+  "starts": "No\\."
+ },
+ {
+  "q": "Rank the Knicks contracts",
+  "route": "must",
+  "has": "is the best value",
+  "lacks": "contracts add up"
+ },
+ {
+  "q": "Rank the Knicks contracts",
+  "spec": {
+   "fact": "contracts",
+   "teams": [
+    "NYK"
+   ]
+  },
+  "has": "is the best value",
+  "lacks": "contracts add up"
+ },
+ {
+  "q": "How do the Knicks rank in contract value?",
+  "spec": {
+   "fact": "contracts",
+   "teams": [
+    "NYK"
+   ]
+  },
+  "starts": "Knicks contracts add up"
+ },
+ {
+  "q": "Tell me about Devin Booker's contract",
+  "route": "must",
+  "has": "Devin Booker"
+ },
+ {
+  "q": "What's Trae Young's contract like?",
+  "route": "must",
+  "has": "Trae Young"
+ },
+ {
+  "q": "tell me about the Celtics contracts",
+  "route": "must",
+  "has": "is the best value"
+ },
+ {
+  "q": "Who's the most fairly paid player?",
+  "route": "must",
+  "has": "paid closest to what his play is worth"
+ },
+ {
+  "q": "Fairest contracts in the NBA",
+  "route": "must",
+  "has": "paid closest"
+ },
+ {
+  "q": "Most fairly paid Knicks",
+  "route": "must",
+  "has": "paid closest"
+ },
+ {
+  "q": "Who has the fairest contract",
+  "spec": {
+   "fact": "contracts",
+   "substitute": true,
+   "explanation": "x"
+  },
+  "has": "paid closest",
+  "lacks": "Not exactly"
+ },
+ {
+  "q": "Is Jaren Jackson Jr. paid fairly?",
+  "spec": {
+   "fact": "contracts",
+   "players": [
+    "Jaren Jackson Jr."
+   ]
+  },
+  "starts": "No\\."
+ },
+ {
+  "q": "Lakers contracts",
+  "route": "must",
+  "has": "of 30 in contract value"
+ },
+ {
+  "q": "Which teams have the best contracts?",
+  "spec": {
+   "fact": "contracts",
+   "top_n": 10
+  },
+  "has": "most contract value"
+ },
+ {
+  "q": "Schroeder contract",
+  "route": "must",
+  "has": "Dennis Schroder is owed"
+ },
+ {
+  "q": "show the thunder’s contracts",
+  "route": "must",
+  "has": "Thunder contracts come to"
+ },
+ {
+  "q": "Victor Wembanyama",
+  "route": "must",
+  "lacks": "of 330"
+ },
+ {
+  "q": "celtics contract numbers",
+  "route": "must",
+  "has": "Celtics contracts come to"
+ },
+ {
+  "q": "is lebron worth is contract",
+  "route": "must",
+  "starts": "Yes"
+ },
+ {
+  "q": "Who is valued near zero",
+  "route": "must",
+  "has": "paid closest"
+ },
+ {
+  "q": "Which contracts break even",
+  "route": "must",
+  "has": "paid closest"
+ },
+ {
+  "q": "Luka for SGA",
+  "route": "must",
+  "has": [
+   "doesn.t work under the CBA|win it by|About even",
+   "Trade machine"
+  ]
+ },
+ {
+  "q": "would you do Giannis for Jalen Brunson and Josh Hart",
+  "route": "must",
+  "has": "Trade machine",
+  "lacks": "Our idea"
+ },
+ {
+  "q": "trade idea for Trae Young",
+  "route": "must",
+  "starts": "Our idea, from the numbers",
+  "has": "Trade machine"
+ },
+ {
+  "q": "what could the Wizards get for Trae Young",
+  "route": "must",
+  "starts": "Our idea, from the numbers"
+ },
+ {
+  "q": "who should the Warriors trade for Giannis",
+  "route": "must",
+  "has": "No deal we found makes sense for the Heat"
+ },
+ {
+  "q": "trade Wemby",
+  "route": "must",
+  "starts": "Our idea",
+  "has": "would want picks"
+ },
+ {
+  "q": "Trae Young for Jalen Green",
+  "spec": {
+   "fact": "trade",
+   "players": [
+    "Trae Young",
+    "Jalen Green"
+   ],
+   "intent": "yes_no"
+  },
+  "has": "Trade machine"
+ },
+ {
+  "q": "best contract for the money",
+  "spec": {
+   "fact": "contracts",
+   "top_n": 10
+  },
+  "lacks": "Our idea"
+ },
+ {
+  "q": "Which teams have the best contracts without rookie deals",
+  "route": "must",
+  "has": "Rookie deals left out",
+  "lacks": "Spurs have the most"
+ },
+ {
+  "q": "best contracts excluding rookie deals",
+  "route": "must",
+  "has": "Leaving out rookie deals",
+  "lacks": "Wembanyama"
+ },
+ {
+  "q": "worst rookie deals",
+  "route": "must",
+  "has": "Rookie deals only"
+ },
+ {
+  "q": "Who should the Warriors trade for using Porzingis' salary",
+  "route": "must",
+  "has": "Kristaps Porzi"
+ },
+ {
+  "q": "what can the Kings get for Zach LaVine",
+  "route": "must",
+  "starts": "Our idea",
+  "has": "best player we found"
+ },
+ {
+  "q": "Porzingis upgrade",
+  "spec": {
+   "fact": "trade",
+   "players": [
+    "Kristaps Porziņģis"
+   ],
+   "intent": "suggest",
+   "stat": "UPGRADE"
+  },
+  "has": "Kristaps Porzi"
+ },
+ {
+  "q": "what do the Kings need",
+  "route": "must",
+  "has": "biggest weakness"
+ },
+ {
+  "q": "where are the Suns bad",
+  "route": "must",
+  "has": "By our numbers"
+ },
+ {
+  "q": "who should the Bulls trade for",
+  "route": "must",
+  "has": "Our idea, from the numbers"
+ },
+ {
+  "q": "Kings targets",
+  "spec": {
+   "fact": "needs",
+   "teams": [
+    "SAC"
+   ],
+   "intent": "suggest"
+  },
+  "has": "Our idea"
+ },
+ {
+  "q": "are the knicks capped out",
+  "route": "must",
+  "has": "payroll of"
+ },
+ {
+  "q": "do the jazz have cap space",
+  "route": "must",
+  "has": "Salary cap"
+ },
+ {
+  "q": "Lillard and Randle idea",
+  "spec": {
+   "fact": "trade",
+   "players": [
+    "Damian Lillard",
+    "Julius Randle"
+   ],
+   "teams": [
+    "LAL"
+   ],
+   "intent": "suggest"
+  },
+  "has": "are on different teams"
+ },
+ {
+  "q": "Reaves for Wembanyama",
+  "route": "must",
+  "has": "would say no"
+ },
+ {
+  "q": "is walker kessler untouchable",
+  "route": "must",
+  "has": "most valuable player"
+ },
+ {
+  "q": "would you trade victor wembanyama",
+  "route": "must",
+  "has": "most valuable player"
+ },
+ {
+  "q": "what draft picks do the knicks have",
+  "route": "must",
+  "has": "first-round pick"
+ },
+ {
+  "q": "what would it take to land jalen smith",
+  "route": "must",
+  "has": "Which team is trading for Jalen Smith"
+ },
+ {
+  "q": "who should we send to get jalen smith",
+  "route": "must",
+  "has": "Which team is trading for"
+ },
+ {
+  "q": "what would it take to get jalen smith for the lakers",
+  "route": "must",
+  "has": "to the Lakers"
+ }
 ]

@@ -4674,7 +4674,7 @@ def style_card(d):
         top = z.reindex(z.abs().sort_values(ascending=False).index[:3])
         rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px">'
                     f'<a href="{team_file(t)}" class="tlink" style="font-weight: 600">{e(team_name(t))}</a>'
-                    f'<span class="sub">{r["CHANGE"]:.1f} SDs of change</span></div>'
+                    f'</div>'   # no "SDs of change" number: the order already says who changed most (user, Dec 26)
                     f'<div class="sub" style="margin-top: 4px; line-height: 1.6">{"<br>".join(word(k, v) for k, v in top.items())}</div></div>')
     lead = st.index[0]
     spec = dict(race="Play style · change since last season", accent=STANDINGS_ACCENT, through=f"Games through {day(d['today'])}",
