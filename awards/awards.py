@@ -2661,6 +2661,89 @@ def _absence_shift(d, cur, award):
     return out.to_numpy(), (out / SEASON_GAMES / spread).to_numpy(), can.to_numpy()
 
 
+def _smoy_stays_bench(cur, season, team_games=None):
+    """Each candidate's chance of finishing the season with fewer starts than bench games (the NBA's Sixth Man rule).
+
+    Dec 27, 2026: Cam Spencer started 9 of Memphis's last 10, but every one of his starts came with Ty Jerome out
+    (the user's read, confirmed in the play-by-play), so a last-10 projection would wrongly drop him. For each regular
+    starter (his team's five most-started others) we take how often he started when that player sat, and how often he
+    started when all five played; the starter's games still to miss are KNOWN_ABSENCES (the user's overrides and the
+    injury report) plus his miss rate outside his current absence. Normal approximation on the remaining starts."""
+    import sys
+    from math import erf, sqrt
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
+    from starting_fives import game_fives
+    G = game_fives(season)
+    ix = pd.read_parquet(Path(__file__).resolve().parent.parent / "data" / f"player_index_{season}.parquet")
+    name_of = {int(i): f"{a} {b}".strip() for i, a, b in zip(ix["PERSON_ID"], ix["PLAYER_FIRST_NAME"], ix["PLAYER_LAST_NAME"])}
+    absent = {norm_name(k): v for k, v in KNOWN_ABSENCES.items()}
+    # past availability (the user, Dec 27: "Jerome is also injury prone"): games played in the last three seasons,
+    # Basketball-Reference, blended with this season's miss rate at the weight of half a season
+    hist = {}
+    try:
+        bb = pd.read_parquet(Path(__file__).resolve().parent.parent / "cache" / "bbref_starts.parquet")
+        bb = bb[~bb["Team"].astype(str).str.match(r"^(TOT|\dTM)$")]
+        past = sorted(x for x in bb["SEASON"].unique() if x < season)[-3:]
+        bb = bb[bb["SEASON"].isin(past)].assign(n=lambda t: t["Player"].map(norm_name))
+        g = bb.groupby(["n", "SEASON"])["G"].sum().groupby("n").agg(["sum", "count"])
+        hist = {k: (1 - r["sum"] / (SEASON_GAMES * r["count"])) for k, r in g.iterrows()}
+    except Exception as e:
+        print(f"⚠️ Sixth Man: past availability left out ({type(e).__name__})")
+    out = []
+    for pid, team, gp, gs in zip(cur["PID"], cur["TEAM_ABBREVIATION"], cur["GAMES"], cur["STARTS"].fillna(0)):
+        try:
+            pid = int(pid)
+            T = G[G["team"] == team]
+            if T.empty:
+                out.append(1.0); continue
+            n_team = len(T)
+            starts = {}
+            for f in T["five"]:
+                for x in f:
+                    starts[x] = starts.get(x, 0) + 1
+            U = [x for x in sorted(starts, key=starts.get, reverse=True) if x != pid][:5]
+            mine = T[[pid in set(pl) for pl in T["played"]]]
+            if mine.empty:
+                out.append(1.0); continue
+            started = [pid in set(f) for f in mine["five"]]
+            sat = [[u not in set(pl) for u in U] for pl in mine["played"]]
+            healthy = [s for s, m in zip(started, sat) if not any(m)]
+            h = (sum(healthy) + 0.5) / (len(healthy) + 1)
+            left = max(SEASON_GAMES - n_team, 0)
+            plays = gp / max(n_team, 1)                             # his share of team games
+            mean = var = 0.0
+            fill_games = 0.0
+            for k, u in enumerate(U):
+                # only the games where u was the one regular starter out, so overlapping absences aren't counted twice
+                # (Boozer sat 12, but mostly alongside Jerome); a thin sample leans toward his healthy-five rate
+                when = [s for s, m in zip(started, sat) if m[k] and sum(m) == 1]
+                a = (sum(when) + 2 * h) / (len(when) + 2)
+                # u's miss rate, leaving out the absence he's in now (an injury streak would otherwise count twice)
+                played_u = [u in set(pl) for pl in T["played"]]
+                tail = 0
+                for x in reversed(played_u):
+                    if x: break
+                    tail += 1
+                before = played_u[:len(played_u) - tail] or [True]
+                miss = 1 - sum(before) / len(before)
+                hp = hist.get(norm_name(name_of.get(u, "")))
+                if hp is not None:
+                    miss = (len(before) * miss + 41 * max(hp, 0)) / (len(before) + 41)
+                known = min(absent.get(norm_name(name_of.get(u, "")), tail and 0), left)
+                exp_out = known + (left - known) * miss
+                m = exp_out * plays
+                mean += m * (a - h); var += m * a * (1 - a)
+                fill_games += m
+            mean += left * plays * h; var += left * plays * h * (1 - h)
+            final_g = gp + left * plays
+            sd = sqrt(var) + 1.5                                    # lineup changes nobody can see coming
+            z = (final_g / 2 - 0.5 - (gs + mean)) / sd              # fewer starts than bench games
+            out.append(0.5 * (1 + erf(z / sqrt(2))))
+        except Exception:
+            out.append(1.0)
+    return np.array(out)
+
+
 def _predict_group(voters, df_master, rating_model, season, top, title):
     d = _award_pool(df_master, rating_model, voters.award)
     cur = d[d["SEASON"] == season].copy()
@@ -2685,6 +2768,14 @@ def _predict_group(voters, df_master, rating_model, season, top, title):
         missing, shift, can = _absence_shift(d, cur, voters.award)
         score = np.where(can, score - voters.weights["GAMES"] * shift, -np.inf)
     chance = _softmax(early * voters.temperature * score)
+    stay = np.ones(len(cur))
+    if in_progress and voters.award == "smoy":
+        try:                                       # a player who'll end up starting half his games can't win it
+            stay = _smoy_stays_bench(cur, season)
+            chance = chance * stay
+            chance = chance / chance.sum()
+        except Exception as e:
+            print(f"⚠️ Sixth Man: starts projection left out ({type(e).__name__}: {e})")
     out = pd.DataFrame({"Player": cur["PLAYER_NAME"].to_numpy(), "TEAM": cur["TEAM_ABBREVIATION"].to_numpy(),
                         "GP": cur["GAMES"].astype(int).to_numpy(), "MIN": cur["MINUTES_PG"].round(1).to_numpy(),
                         "PTS": cur["PTS"].round(1).to_numpy(), "REB": cur["REB"].round(1).to_numpy(),
@@ -2696,6 +2787,8 @@ def _predict_group(voters, df_master, rating_model, season, top, title):
         out.insert(out.columns.get_loc("GP") + 1, "OUT", missing.astype(int))
     if voters.award == "smoy":                    # how much of his season came off the bench
         out.insert(out.columns.get_loc("GP") + 1, "STARTS", cur["STARTS"].fillna(0).astype(int).to_numpy())
+        if in_progress:
+            out["STAYS_BENCH"] = stay.round(3)
         try:
             bench = _bench_split(season).reindex(cur["PID"].to_numpy())
             out["BENCH_GP"] = bench["GP"].fillna(0).astype(int).to_numpy()

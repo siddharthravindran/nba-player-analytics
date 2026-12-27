@@ -1507,7 +1507,7 @@
           if (pr && pr.GS != null && pr.G_S) stx = " He\u2019s started " + pr.GS + " of his " + pr.G_S + " games with the team; voters favor a true reserve, so starts count against him, and past half he\u2019d no longer qualify.";
           try {   // the trend (Dec 27): 9 of the last 10 as a starter puts his eligibility at risk
             var SF2 = (await get("f/starters.json"))[items[0].team], k2 = SF2 && SF2.recent_starts ? (SF2.recent_starts[items[0].name] || 0) : 0;
-            if (SF2 && k2 * 2 > SF2.last_n) stx += " Watch this: he\u2019s started " + k2 + " of the last " + SF2.last_n + ". If that keeps up he\u2019ll pass half and won\u2019t qualify, which our odds don\u2019t account for yet.";
+            if (SF2 && k2 * 2 > SF2.last_n) stx += " He\u2019s started " + k2 + " of the last " + SF2.last_n + ". Our odds count the chance he ends up starting half his games and no longer qualifies, from how often he starts when a regular starter is out and how often that starter misses games.";
           } catch (e) {}
         }
         var pr2 = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(items[0].name); })[0];
