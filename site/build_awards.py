@@ -1932,6 +1932,20 @@ anything personal into the box.</p>
 """
 
 
+def _with_scorecard(html):
+    """The weekly-copies scorecard (scorecard.py) at the end of the method page's projected-standings section."""
+    try:
+        import scorecard
+        from team_projection import load_games
+        sc = scorecard.card(load_games(SEASON), team_name, team_file, section_head, INK, MUTED, DIM, LINE, STANDINGS_ACCENT)
+    except Exception as ex:
+        print(f"⚠️ method page: projections scorecard skipped ({type(ex).__name__}: {ex})")
+        return html
+    a = html.find('<section class="mcard" id="m-standings">')
+    b = html.find("</section>", a)
+    return html if a < 0 or b < 0 or not sc else html[:b] + sc + html[b:]
+
+
 def method_page(d):
     mine = read_method()
     say = lambda k: "".join(f'<p class="prose">{_md(p)}</p>' for p in mine.get(k, []))
@@ -1988,7 +2002,7 @@ Each square is a season: the real winner’s rank by the model, or how many real
 Lit squares are winners picked, or seasons where it beat the best simple rule.</p>
 </section>
 {"".join(cards)}
-{OTHER_METHODS}
+{_with_scorecard(OTHER_METHODS)}
 <footer style="font-size: 12px; color: {DIM}; line-height: 1.6; border-top: 1px solid {LINE}; padding-top: 20px">
 Votes since 2015-16 from Basketball-Reference (Coach of the Year since 2005-06). Games through {day(d['today'])}.</footer>
 </div></div>
@@ -2194,6 +2208,11 @@ def standings_page(d):
     except Exception as ex:
         print(f"⚠️ projections scorecard skipped ({type(ex).__name__}: {ex})")
         score_card = ""
+    # the full table lives on the method page now (Dec 27, the user: "this should be a separate page"); here, one line
+    sm = getattr(scorecard.card, "summary", None) if score_card else None
+    score_line = (f'<p class="foot" style="margin: 0">Since {sm["saved"]} our projections have missed by {sm["model"]:.1f} wins a team, '
+                  + (f'closer than going by the record ({sm["record"]:.1f}).' if sm["model"] < sm["record"] else f'no closer than going by the record ({sm["record"]:.1f}).')
+                  + f' <a href="method.html#scorecard" style="color: {INK}; text-decoration: underline">How they’re tested →</a></p>') if sm else ""
     best = s.sort_values("PROJ_W", ascending=False).iloc[0]
     fav = s.sort_values("TITLE", ascending=False).iloc[0]
     h = f"The {team_name(best['TEAM'])} are headed for the best record"
@@ -2225,7 +2244,7 @@ def standings_page(d):
 <section class="grid2" id="confs">{"".join(blocks)}</section>
 <div id="proj-moves" style="scroll-margin-top: 80px">{changes_card(d, "standings")}</div>
 <p class="foot" style="margin: 0"><a href="play-types.html#style" style="color: {INK}; text-decoration: underline">Who plays differently this year →</a> The biggest changes in style since last season.</p>
-{score_card}
+{score_line}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
 pulled toward its roster (last season's player ratings at this season's minutes; a player who has been traded is rated on

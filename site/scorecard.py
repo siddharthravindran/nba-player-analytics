@@ -52,6 +52,7 @@ def _day(s):
 
 def card(games, team_name, team_file, section_head, ink, muted, dim, line, accent):
     """The section's HTML, or "" when no copy has enough games since it to grade."""
+    card.summary = None
     games = games.copy()
     games["DATE"] = pd.to_datetime(games["DATE"]).dt.normalize()
     graded = []
@@ -64,6 +65,7 @@ def card(games, team_name, team_file, section_head, ink, muted, dim, line, accen
     meta, t, m = ready[0]                                       # the oldest copy: the most games to judge it on
     saved = _day(meta["frozen_at"][:10])
     better = m["MODEL"] < min(m["RECORD"], m["EVEN"])
+    card.summary = {"saved": saved, "games": m["GAMES"], "model": m["MODEL"], "record": m["RECORD"]}     # the standings page's one line
     lead = (f"On {saved} we saved a copy of every team's projection. In the {m['GAMES']:.0f} or so games each team has played "
             f"since, it missed a team's record by <b style=\"color: {ink}\">{m['MODEL']:.1f} wins</b> on average. Going by each "
             f"team's record at the time would have missed by {m['RECORD']:.1f}, and calling every team .500 by {m['EVEN']:.1f}."
