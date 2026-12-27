@@ -151,6 +151,11 @@ JS = """
   var anon=ls.get('nbn_anon'); if(!anon){ anon=rid(); ls.set('nbn_anon',anon); }
   var sess; try{ sess=sessionStorage.getItem('nbn_sess'); if(!sess){ sess=rid(); sessionStorage.setItem('nbn_sess',sess); } }catch(e){ sess=rid(); }
   var self=ls.get('nbn_self')==='1', prev=null, hist=[], lastSaid='', opened=false, busy=false, loader=null;
+  // the chat survives a reload (Muse, Dec 27): this tab's questions on this page, kept in the tab only (sessionStorage,
+  // gone when the tab closes, never sent anywhere), redrawn from the spec, so no new model calls
+  var CK='nbn_chat:'+location.pathname, restoring=false, restored=false;
+  function ss(k,v){ try{ if(v===undefined) return JSON.parse(sessionStorage.getItem(k)||'null'); sessionStorage.setItem(k,JSON.stringify(v)); }catch(e){ return null; } }
+  function keep(turn){ if(restoring) return; var a=ss(CK)||[]; a.push(turn); ss(CK,a.slice(-8)); }
   function beacon(type,extra){ try{ var b=JSON.stringify(Object.assign({type:type,anon_id:anon,session_id:sess,self:self,page:location.pathname},extra||{}));
     if(tab.hasAttribute('data-live')) navigator.sendBeacon(tab.getAttribute('data-endpoint')+'/event', new Blob([b],{type:'text/plain'})); }catch(e){} }
   // once a day per browser, on any page: counts readers who come back (Dec 25). The same random ID; nothing else is sent.
@@ -161,6 +166,8 @@ JS = """
     beacon('visit',{ref:ref}); } }catch(e){}
   function grow(){ if(!q.offsetParent){ go.disabled=!q.value.trim(); return; } q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,140)+'px'; go.disabled=busy||!q.value.trim(); }
   function set(open){ tab.classList.toggle('open',open); document.getElementById('ask-open').setAttribute('aria-expanded',open);
+    if(!restoring) ss(CK+':open',!!open);
+    if(open&&!restored){ restored=true; restore(); }
     if(open){ grow(); if(!opened){ opened=true; beacon('open'); if(tab.hasAttribute('data-live')) answer().then(function(){ window.NBNAsk.warm&&window.NBNAsk.warm(); }).catch(function(){}); } } if(open&&window.innerWidth>600) setTimeout(function(){q.focus();},50); }
   document.getElementById('ask-open').onclick=function(){set(true);};
   document.getElementById('ask-min').onclick=function(){set(false);};
@@ -197,15 +204,15 @@ JS = """
   function done(){ busy=false; grow(); }
   function draw(wait,t,spec,through,choices){
     return answer().then(function(){ return window.NBNAsk.render(spec,{through:through,question:t}); }).then(function(r){
-      wait.className='ask-msg bot ans'; wait.innerHTML=r.html;
+      wait.className='ask-msg bot ans'; wait.innerHTML=r.html; keep({t:t,spec:spec,through:through||null,choices:choices||null});
       chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow');
       if(prev&&prev.question){ hist.push(String(prev.question).slice(0,200)); hist=hist.slice(-3); } prev={question:t,spec:spec,earlier:hist.slice()}; show(wait); done();
       // what the answer said, for the owner's log (Dec 24): the text only, capped, no personal data
       try{ var vp=wait.querySelector('.ask-verdict'), said=((vp?vp.innerText:wait.innerText)||'').replace(/\s+/g,' ').trim().slice(0,1200);
         lastSaid=said;     // a local answer sends it with its log row; a model answer's row is already logged, so send it now (Dec 27: share-link visitors left before a 1.5s beacon)
-        if(said&&through) beacon('answer',{question:t,text:said}); }catch(e){}
+        if(said&&through&&!restoring) beacon('answer',{question:t,text:said}); }catch(e){}
       // a two-part question: the second part is asked next, by itself (once; its own answer can't chain another)
-      if(spec&&spec.second&&!chained){ chained=true; setTimeout(function(){ q.value=spec.second; send('second'); },350); } else chained=false; });
+      if(spec&&spec.second&&!chained&&!restoring){ chained=true; setTimeout(function(){ q.value=spec.second; send('second'); },350); } else chained=false; });
   }
   function local(t,spec,entry,choices){
     if(busy) return; var wait=start(t), t0=performance.now();
@@ -237,15 +244,25 @@ JS = """
       body:JSON.stringify({question:t,page:location.pathname,previous:prev,anon_id:anon,session_id:sess,entry:entry||'typed',self:self})})
       .then(function(r){return r.json();})
       .then(function(a){ if(over) return; clearTimeout(slow); clearTimeout(stop);
-        if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; if(a.why==='day'||a.error==='budget') chips(wait,EX,'example'); show(wait); done(); return; }
+        if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; if(a.text) keep({t:t,text:a.text}); if(a.why==='day'||a.error==='budget') chips(wait,EX,'example'); show(wait); done(); return; }
         return draw(wait,t,a.spec,a.through).then(function(){
           if(a.left!=null&&a.left<=5){ var n=document.createElement('p'); n.className='ask-left'; n.textContent=(a.left?a.left+' typed question'+(a.left===1?'':'s')+' left today.':"That was today's last typed question.")+' Example questions don\u2019t count.'; wait.appendChild(n); show(wait); }
           beacon('shown',{ms:Math.round(performance.now()-t0),entry:entry||'typed',cached:!!a.cached}); });
       })
       .catch(function(){ if(over) return; clearTimeout(slow); clearTimeout(stop); wait.textContent="Ask couldn't be reached. Try again in a minute."; show(wait); done(); });
   }
+  function restore(){ var turns=ss(CK)||[]; if(!turns.length||!tab.hasAttribute('data-live')) return;
+    body.classList.add('used'); body.classList.remove('ex');
+    var slots=turns.map(function(x){ var you=say(x.t,'you'), w=say('','bot'); w.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; return {x:x,you:you,w:w}; });
+    restoring=true; busy=true; grow();
+    slots.reduce(function(p,s){ return p.then(function(){
+      if(s.x.text){ s.w.textContent=s.x.text; return; }
+      return draw(s.w,s.x.t,s.x.spec,s.x.through,s.x.choices).catch(function(){ s.you.remove(); s.w.remove(); }); }); }, Promise.resolve())
+      .then(function(){ restoring=false; busy=false; grow(); var last=slots[slots.length-1]; if(last&&last.w.isConnected) show(last.w); else body.scrollTop=body.scrollHeight; });
+  }
   document.getElementById('ask-form').onsubmit=function(e){ e.preventDefault(); send('typed'); };
   grow();
+  if(ss(CK+':open')&&(ss(CK)||[]).length) set(true);
   // a shared link that asks a question for you: nothingbutnumbers.net/?ask=Are+the+Knicks+still+a+playoff+team (Dec 24).
   // The address is cleaned right away so a reload doesn't ask again; the same first question the same day is free (cache).
   try{ var sq=new URLSearchParams(location.search).get('ask');
