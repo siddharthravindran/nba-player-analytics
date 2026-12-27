@@ -40,7 +40,8 @@
   function card(name) { return { chart: "fact", fact: "players", players: [name] }; }
   function last(n) { var p = String(n).split(" "); return p.length > 1 && /^(Jr|Sr|II|III|IV)\.?$/.test(p[p.length - 1]) ? p[p.length - 2] : p[p.length - 1]; }
   function pct(v) { return v == null ? "—" : (v * 100 >= 99.5 ? ">99" : v * 100 < 0.5 && v > 0 ? "<1" : Math.round(v * 100)) + "%"; }
-  function money(m) { return m == null ? "—" : (m < 0 ? "−" : "") + "$" + (Math.abs(m) >= 9.95 ? Math.round(Math.abs(m)) : Math.abs(m).toFixed(1)) + "M"; }
+  // "\u2060" (word joiner) keeps "−$139M" on one line (Dec 27: it split after the minus on phones)
+  function money(m) { return m == null ? "—" : (m < 0 ? "−\u2060" : "") + "$" + (Math.abs(m) >= 9.95 ? Math.round(Math.abs(m)) : Math.abs(m).toFixed(1)) + "M"; }
   function fmt(v, info) {
     if (v == null || isNaN(v)) return "—";
     var f = info && info.fmt;
