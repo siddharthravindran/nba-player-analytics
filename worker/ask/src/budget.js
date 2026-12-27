@@ -81,7 +81,11 @@ export class Budget extends DurableObject {
   used(visitor) { return this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ? AND COALESCE(free, 0) = 0", visitor).one().n; }
   limits(visitor, perMinute, per5, perDay) {
     const now = Date.now(), n = (ms) => this.sql.exec("SELECT COUNT(*) n FROM hits WHERE visitor = ? AND at > ?", visitor, now - ms).one().n;
-    if (n(60_000) >= perMinute || n(300_000) >= per5) return { ok: false, why: "minute", retry_after: 60 };
+    if (n(60_000) >= perMinute) return { ok: false, why: "minute", retry_after: 60 };
+    if (n(300_000) >= per5) {                     // the 5-minute cap: say when the oldest of those questions ages out (Dec 27)
+      const r = this.sql.exec("SELECT at FROM hits WHERE visitor = ? AND at > ? ORDER BY at LIMIT 1 OFFSET ?", visitor, now - 300_000, n(300_000) - per5).toArray()[0];
+      return { ok: false, why: "five", retry_after: r ? Math.max(30, Math.ceil((r.at + 300_000 - now) / 1000)) : 300 };
+    }
     if (this.used(visitor) >= perDay) return { ok: false, why: "day", retry_after: 3600 };
     return { ok: true };
   }
