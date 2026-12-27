@@ -4270,8 +4270,9 @@ def contracts_page(d):
     def per_yr(v, yrs):
         if yrs < 2:
             return ""
-        return (f'<span class="peryr" style="display: block; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
-                f'{money(v / yrs, sign=True)} a yr</span>')
+        # reaches left over the Owed column's empty second line, so it fits on phones without a wider column
+        return (f'<span class="peryr" style="display: block; margin-left: -72px; text-align: right; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
+                f'{money(v / yrs, sign=True)} per year<br>over {yrs} years</span>')
 
     def row(r, extra=""):
         w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
