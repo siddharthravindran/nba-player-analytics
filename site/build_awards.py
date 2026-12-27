@@ -2088,8 +2088,7 @@ def standings_script(specs):
     return (f"<script>{top_js()}\nconst CONF_IMG = {t};\n"
             "['East', 'West'].forEach((c) => { const b = document.getElementById('save' + c); if (b) b.onclick = function () { "
             "saveButton(this, 'standings', () => [topImage(CONF_IMG[c]), c.toLowerCase() + '-projected-standings.png']); }; });\n"
-            "{ const b = document.getElementById('saveStyle'); if (b && typeof STYLE_IMG !== 'undefined') b.onclick = function () { "
-            "saveButton(this, 'standings', () => [topImage(STYLE_IMG), 'play-style-changes.png']); }; }</script>")
+            "</script>")
 
 
 def conf_toggle(s):
@@ -2225,7 +2224,7 @@ def standings_page(d):
 {conf_toggle(s)}
 <section class="grid2" id="confs">{"".join(blocks)}</section>
 <div id="proj-moves" style="scroll-margin-top: 80px">{changes_card(d, "standings")}</div>
-{style_card(d)}
+<p class="foot" style="margin: 0"><a href="play-types.html#style" style="color: {INK}; text-decoration: underline">Who plays differently this year →</a> The biggest changes in style since last season.</p>
 {score_card}
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">How it works.</span> Each team's rating is its scoring margin adjusted for opponents and home court,
@@ -3175,7 +3174,10 @@ def play_types_page(d):
   draw();
 })();
 </script>""" % json.dumps(data, separators=(",", ":"))
-    body = (f'<section class="card">{section_head("Every team, every type of play", "From NBA.com’s play-type tracking, this season")}'
+    # "Who plays differently this year" opens this page (moved from the standings page, Dec 27: style, not standings)
+    style_js = ("<script>" + top_js() + "\n{ const b = document.getElementById('saveStyle'); if (b && typeof STYLE_IMG !== 'undefined') b.onclick = function () { "
+                "saveButton(this, 'play-types', () => [topImage(STYLE_IMG), 'play-style-changes.png']); }; }</script>")
+    body = (style_card(d) + style_js + f'<section class="card">{section_head("Every team, every type of play", "From NBA.com’s play-type tracking, this season")}'
             f'{controls}<p id="pt-note" class="sub" style="margin: 0"></p>'
             f'<div id="pt-pick" style="display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px"></div><div class="ptwrap"><table id="pt-table" class="pttab num"></table></div>'
             f'<p class="foot">Each play is tagged by how it ended: a shot, a turnover or free throws. Spot-up: a catch-and-shoot or a quick move off the catch. '
@@ -4798,7 +4800,7 @@ def style_card(d):
                     "Change is in standard deviations against the league: 1 is a big shift.",
                 unit="Change (SDs)", cols=[], flat=False, noteSize=27, rows=img[:STYLE_IMAGE])
     spec_js = json.dumps(spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}@media(max-width:600px){{.chgg{{grid-template-columns:1fr 1fr !important;column-gap:16px !important}}.chgt{{flex-direction:column;gap:2px !important}}.chgt>div:last-child{{text-align:left !important;white-space:normal !important}}}}</style>'
+    return (f'<section class="card" id="style" style="gap: 12px; scroll-margin-top: 80px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}@media(max-width:600px){{.chgg{{grid-template-columns:1fr 1fr !important;column-gap:16px !important}}.chgt{{flex-direction:column;gap:2px !important}}.chgt>div:last-child{{text-align:left !important;white-space:normal !important}}}}</style>'
             f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
             f'{section_head("Who plays differently this year", f"The {STYLE_SHOW} biggest changes in style since last season: shot diet, pace, play types, rebounding, turnovers. Not results, which mostly follow the players")}'
             f'{save_button("saveStyle")}</div>'
