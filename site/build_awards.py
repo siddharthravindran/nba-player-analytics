@@ -4271,8 +4271,15 @@ def contracts_page(d):
         if yrs < 2:
             return ""
         # reaches left over the Owed column's empty second line, so it fits on phones without a wider column
-        return (f'<span class="peryr" style="display: block; margin-left: -72px; text-align: right; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
-                f'{money(v / yrs, sign=True)} per year</span>')
+        return (f'<span class="peryr" style="display: block; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
+                f'{money(v / yrs, sign=True)}<br>per year</span>')
+
+    def aav(o, yrs):
+        # average salary under Owed, in gray (user, Dec 26)
+        if yrs < 2:
+            return ""
+        return (f'<span class="aav" style="display: block; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
+                f'{money(o / yrs)}<br>per year</span>')
 
     def row(r, extra=""):
         w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
@@ -4296,7 +4303,7 @@ def contracts_page(d):
                 f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["SALARY_NOW_M"], r.get("OWED_AFTER_M"), yrs)}</span>'
                 f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["WORTH_THIS_M"] if pd.notna(r.get("WORTH_THIS_M")) else r["WORTH_NOW_M"], r.get("WORTH_AFTER_M"), yrs)}</span>'
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(tip)}">{money(w)}</span>'
-                f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(owed_tip)}">{money(o)}</span>'
+                f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(owed_tip)}">{money(o)}{aav(o, yrs)}</span>'
                 f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if v >= 0 else "#F6AD55"}" '
                 f'title="{e(value_tip(w, o, yrs, r["RESIGN_M"]) + healthy_tip(r, w, o))}">{money(v, sign=True)}{per_yr(v, yrs)}{healthy_line(r, w, o)}</span></div>')
 
