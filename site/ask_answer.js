@@ -1053,6 +1053,7 @@
   // matched and value as close to even as we can get it (fewest players when it's close). Said plainly to be ours.
   // up = "who should the Warriors get using Porzingis' salary" (Dec 26): the best player coming back (this season's
   // wins per 82 games), among deals the other team doesn't lose more than T_UP of value on; else the closest-value deal
+  var T_FAIR = 15;   // $M: the most one side of a trade idea can come out behind (Dec 27)
   var T_UP = 0;   // the other team must come out even or ahead: "the trade has to make sense for both teams" (user, Dec 26)
   async function tIdea(con, rules, give, from, partners, up) {
     var pr = {}; if (up) (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
@@ -1117,6 +1118,12 @@
     var core3 = give.some(function (r) { return top3.indexOf(r.Player) >= 0; });
     if (SD.contend(from) || (core3 && !SD.rebuild(from))) ideas = ideas.filter(function (x) { return W3(x.pkg) >= W3(x.give || give) - 2; });
     var winsCut = cut0 > 0 && !ideas.length;
+    // both teams have to come out close (user: "both teams must benefit"; blind test Dec 26: a Herb Jones idea left the
+    // Lakers $40M behind, and a scan on Dec 27 found 43 of 404 ideas more than $15M apart, Wembanyama for a Grizzlies
+    // package $181M short). An idea more than T_FAIR apart either way is no idea.
+    var unfair = !winsCut && ideas.length > 0;
+    ideas = ideas.filter(function (x) { return Math.abs(tSum(x.give || give, "TRADE_VALUE_M") - tSum(x.pkg, "TRADE_VALUE_M")) <= T_FAIR; });
+    unfair = unfair && !ideas.length;
     // the plausible ones and why each would or wouldn't work (user, Dec 26: "have Ask list plausible trades and why
     // they wouldn't work, and let people push back"): the best-rated players paid near his salary, one row each
     var close = "";
@@ -1152,6 +1159,8 @@
         html: close + '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>.</p>', source: "trade.html" };
     }
     if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);
+    if (unfair) return { ideas: [], up: !!up, verdict: "No fair deal we could find. Every package that works under the cap rules leaves one team more than " + money(T_FAIR) + " behind on value, so one side would say no. A bigger package, picks or a third team could change that.",
+      html: close + '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>, where you can add picks.</p>', source: "trade.html" };
     if (winsCut) return { ideas: [], up: !!up, verdict: "No deal we found makes sense for the " + esc(TEAMS[from] || from) + " (" + SD.rec[from] + "). Every package that works under the cap rules and gives the other team a reason sends back players who\u2019d add fewer wins over the next three seasons than " + esc(tNames(give)) + ", and a winning team won\u2019t take that just because the contract is cheaper.", html: '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try your own in the Trade machine</a>, which shows how a deal moves each team\u2019s wins.</p>', source: "trade.html?a=" + from };   // no clear upgrade that works for both: the closest even deal
     if (!ideas.length) return { html: '<p class="ask-none">We couldn\u2019t find players ' + (partners.length ? "on the " + esc(partners.map(function (t) { return TEAMS[t] || t; }).join(" or ")) + " " : "") + "whose salaries match " + esc(tNames(give)) + "\u2019s. Try a bigger package or picks in the <a href=\"trade.html?a=" + esc(from) + "\">Trade machine</a>.</p>", source: "trade.html" };
     var top = ideas[0], gb = top.pkg, net = tSum(top.give || give, "TRADE_VALUE_M") - tSum(gb, "TRADE_VALUE_M"), by = Math.abs(net), them = TEAMS[top.t] || top.t, us = TEAMS[from] || from;
