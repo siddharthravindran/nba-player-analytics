@@ -127,15 +127,16 @@ export class Budget extends DurableObject {
     return { ok: true, id, left: Math.max(0, perDay - this.used(visitor)) };
   }
 
-  settle({ id, day, cost, question, spec, verdict, who = {}, path = "model", ms = null }) {
+  settle({ id, day, cost, question, spec, verdict, who = {}, path = "model", ms = null, answer = null }) {
     const p = this.sql.exec("SELECT day, cost FROM pending WHERE id = ?", id).toArray()[0];
     if (p) {
       this.sql.exec("UPDATE spend SET reserved = MAX(0, reserved - ?), spent = spent + ? WHERE day = ?", p.cost, cost, p.day);
       this.sql.exec("DELETE FROM pending WHERE id = ?", id);
     }
-    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self, path, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self, path, ms, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       Date.now(), day, outcome(spec, verdict), scrub(question), JSON.stringify(spec), verdict, cost,
-      who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0, path, ms ? JSON.stringify(ms) : null);
+      who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0, path, ms ? JSON.stringify(ms) : null,
+      answer ? scrub(answer, 2000, false) || null : null);   // a local answer's text comes with its row (Dec 27: share links left before the later beacon)
     return { ok: true };
   }
 

@@ -148,7 +148,7 @@ JS = """
   if(/[?&]nocount\\b/.test(location.search)) ls.set('nbn_self','1');
   var anon=ls.get('nbn_anon'); if(!anon){ anon=rid(); ls.set('nbn_anon',anon); }
   var sess; try{ sess=sessionStorage.getItem('nbn_sess'); if(!sess){ sess=rid(); sessionStorage.setItem('nbn_sess',sess); } }catch(e){ sess=rid(); }
-  var self=ls.get('nbn_self')==='1', prev=null, hist=[], opened=false, busy=false, loader=null;
+  var self=ls.get('nbn_self')==='1', prev=null, hist=[], lastSaid='', opened=false, busy=false, loader=null;
   function beacon(type,extra){ try{ var b=JSON.stringify(Object.assign({type:type,anon_id:anon,session_id:sess,self:self,page:location.pathname},extra||{}));
     if(tab.hasAttribute('data-live')) navigator.sendBeacon(tab.getAttribute('data-endpoint')+'/event', new Blob([b],{type:'text/plain'})); }catch(e){} }
   // once a day per browser, on any page: counts readers who come back (Dec 25). The same random ID; nothing else is sent.
@@ -187,7 +187,7 @@ JS = """
   var EP=tab.getAttribute('data-endpoint');
   // the free log of an answer drawn here (fast path) or a timeout: fired after the answer shows, never in its way
   function logLocal(t,spec,entry,ms,verdict){ try{ if(!tab.hasAttribute('data-live')) return;
-    var b=JSON.stringify({question:t,spec:spec,entry:entry,ms:ms,verdict:verdict||'local',anon_id:anon,session_id:sess,self:self,page:location.pathname});
+    var b=JSON.stringify({question:t,spec:spec,entry:entry,ms:ms,verdict:verdict||'local',text:verdict?'':lastSaid,anon_id:anon,session_id:sess,self:self,page:location.pathname});
     navigator.sendBeacon(EP+'/local', new Blob([b],{type:'text/plain'})); }catch(e){} }
   function start(t){ q.value=''; busy=true; grow(); body.classList.add('used'); body.classList.remove('ex'); say(t,'you');
     var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; body.scrollTop=body.scrollHeight; return wait; }
@@ -200,7 +200,8 @@ JS = """
       if(prev&&prev.question){ hist.push(String(prev.question).slice(0,200)); hist=hist.slice(-3); } prev={question:t,spec:spec,earlier:hist.slice()}; show(wait); done();
       // what the answer said, for the owner's log (Dec 24): the text only, capped, no personal data
       try{ var vp=wait.querySelector('.ask-verdict'), said=((vp?vp.innerText:wait.innerText)||'').replace(/\s+/g,' ').trim().slice(0,1200);
-        if(said) setTimeout(function(){ beacon('answer',{question:t,text:said}); },1500); }catch(e){}
+        lastSaid=said;     // a local answer sends it with its log row; a model answer's row is already logged, so send it now (Dec 27: share-link visitors left before a 1.5s beacon)
+        if(said&&through) beacon('answer',{question:t,text:said}); }catch(e){}
       // a two-part question: the second part is asked next, by itself (once; its own answer can't chain another)
       if(spec&&spec.second&&!chained){ chained=true; setTimeout(function(){ q.value=spec.second; send('second'); },350); } else chained=false; });
   }

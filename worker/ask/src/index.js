@@ -100,7 +100,7 @@ const worker = {
         const spec = timeout || !b.spec || typeof b.spec !== "object" ? null : b.spec;
         ctx.waitUntil(budget.fetch("https://budget/settle", { method: "POST", body: JSON.stringify({ id: -1, day: pacificDay(), cost: 0, question,
           spec: spec && { chart: String(spec.chart || "").slice(0, 30), fact: spec.fact || null, stat: spec.stat || null, players: (spec.players || []).slice(0, 4).map(String), teams: (spec.teams || []).slice(0, 4).map(String) },
-          verdict: timeout ? "timeout" : "local", who: who(b), path: timeout ? "timeout" : "fast", ms: { client: Number.isFinite(+b.ms) ? Math.round(+b.ms) : null } }) }));
+          verdict: timeout ? "timeout" : "local", who: who(b), path: timeout ? "timeout" : "fast", ms: { client: Number.isFinite(+b.ms) ? Math.round(+b.ms) : null }, answer: timeout ? null : String(b.text || "").slice(0, 1200) || null }) }));
       }
       return new Response(null, { status: 204, headers: cors });
     }
