@@ -2715,7 +2715,7 @@ def _night_streak(dt, night):
     try:
         import win_prob as W
         g = W._pre(SEASON)[1].reset_index()
-        g = g[g["DATE"] <= dt].sort_values("DATE")
+        g = g[(g["DATE"] <= dt) & g["GAME_ID"].astype(str).str.startswith("002")].sort_values("DATE")   # regular season only: the NBA Cup final doesn't count
     except Exception:
         return None
     res = {}
