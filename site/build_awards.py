@@ -2343,8 +2343,10 @@ def your_team(d):
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
     const mv = x.mv && Math.abs(x.mv[1] - x.mv[0]) >= 0.05 ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw > 0;   // 0.0 says nothing
       return `<span><span style="color:${{up ? "#34D399" : "#F6AD55"}};white-space:nowrap">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}} wins</span> since yesterday: ${{esc(x.mv[2])}}</span>`; }})() : "";
-    const pl = x.players.map(p => `<span>${{p[2] ? `<a href="${{p[2]}}" class="plink" style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</a>` : `<span style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</span>`}} ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</span>`).join('<br>');   // one player per line (user, Dec 26)
-    const second = [pl, mv].filter(Boolean).join('<br>');   // the win change always starts its own line (user, Dec 26)
+    const pl = x.players.map(p => `<div class="ytp">${{p[2] ? `<a href="${{p[2]}}" class="plink" style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</a>` : `<span style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</span>`}} ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</div>`).join('');   // one player per line (user, Dec 26)
+    const more = phone() && x.players.length > 1 ? `<button class="ytmore" style="all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline">+${{x.players.length - 1}} more</button>` : "";
+    box.classList.remove("open");
+    const second = pl + more + (mv ? `<div>${{mv}}</div>` : "");   // the win change always starts its own line (user, Dec 26)
     box.innerHTML = `<div style="display:flex;gap:14px;align-items:stretch">
 <div aria-hidden="true" style="flex:0 0 4px;border-radius:2px;background:linear-gradient(180deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%)"></div>
 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
@@ -2355,6 +2357,7 @@ def your_team(d):
 <button id="unfollow" style="all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline">Unfollow</button></span></div>
 ${{second ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.6">${{second}}</div>` : ""}}
 </div></div>`;
+    const mb = box.querySelector(".ytmore"); if (mb) mb.onclick = () => {{ box.classList.add("open"); mb.remove(); }};
     document.getElementById("changeteam").onclick = () => {{ place(true); pick.style.display = "flex"; pick.style.order = -1; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
       document.getElementById("followpick").focus(); }};
     document.getElementById("unfollow").onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }};
@@ -2765,7 +2768,7 @@ def _night_teaser():
     dt = list(n[0])[-1]
     hl = _night_headline(dt, n[0][dt])
     line, link = hl if hl else ("Every game, with the stretch that swung it", "latest-games.html")
-    return (f'<div style="font-size: 15px; color: {MUTED}"><span style="color: #6EA8FF">●</span> {dt:%a}: '
+    return (f'<div class="nteaser" style="font-size: 15px; color: {MUTED}"><span style="color: #6EA8FF">●</span> {dt:%a}: '
             f'<a href="{link}" class="tlink" style="color: {INK}; font-weight: 600">{e(line)} →</a></div>')
 
 
@@ -4834,8 +4837,8 @@ def changes_strip(d):
             f'<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: {MUTED}">{"".join(lines)}</ul>'
             + _night_teaser() +
             f'<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px">'
-            + (f'<a href="#changes" style="color: {DIM}; text-decoration: underline">Why the award odds moved</a>'
-               f'<a href="standings.html#proj-moves" style="color: {DIM}; text-decoration: underline">Why the projections moved</a>'
+            + (f'<span style="color: {DIM}">Why: <a href="#changes" style="color: {MUTED}; text-decoration: underline">award odds</a> · '
+               f'<a href="standings.html#proj-moves" style="color: {MUTED}; text-decoration: underline">projections</a></span>'
                if any("race" not in it for it in pick) else
                f'<a href="#changes" style="color: {DIM}; text-decoration: underline">Why they moved</a>')
             + '</div></div>')
@@ -6419,7 +6422,14 @@ def race_share_pages(site_dir):
 # from #7C828D to #969CA7 everywhere; section notes and footers go a step lighter and larger; table headers 10.5px.
 READABLE_CSS = ('<style id="readable">.sub, .foot, footer { color: #A3A8B2 !important; font-size: 13px !important; line-height: 1.5; } '
                 '.sort, .thead > span { font-size: 10.5px !important; } '
-                'h1 { overflow-wrap: break-word; } @media (max-width: 340px) { h1 { font-size: 32px !important; } }</style>')
+                'h1 { overflow-wrap: break-word; } @media (max-width: 340px) { h1 { font-size: 32px !important; } } '
+                # the homepage's first screen on a phone (Dec 27, the user: "does this feel crowded"): a smaller headline and
+                # summary, links up top marked by color and weight rather than dotted underlines, three change lines, the
+                # followed team in two lines with the rest behind "more"
+                '.hero a.tlink, #yourteam a.tlink, #yourteam a.plink { text-decoration: none !important; } '
+                '@media (max-width: 600px) { .hero h1 { font-size: 32px !important; line-height: 1.1 !important; } '
+                '#headsub { font-size: 17px !important; } .nteaser { display: none !important; } '
+                '#yourteam:not(.open) .ytp ~ .ytp { display: none; } }</style>')
 
 
 def signup_spot(text, start):

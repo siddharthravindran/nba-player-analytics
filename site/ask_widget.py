@@ -130,7 +130,9 @@ CSS = """
 #ask-foot{padding:0 18px 12px;font-size:11.5px;color:#969CA7}
 #ask-foot a{color:#A3A8B2}
 @media (max-width:600px){
- #ask-tab{right:14px;bottom:14px}
+ #ask-tab{right:12px;bottom:12px}
+ #ask-open{min-height:48px;padding:0 20px 0 16px;font-size:16px;gap:7px}
+ #ask-open svg{width:18px;height:18px}
  #ask-panel{position:fixed;left:0;right:0;bottom:0;width:auto;height:auto;max-height:88vh;max-height:88dvh;border-radius:18px 18px 0 0}
  body{padding-bottom:72px}
  #ask-q{font-size:16px}
