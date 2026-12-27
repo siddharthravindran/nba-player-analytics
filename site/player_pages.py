@@ -453,7 +453,7 @@ h1{{font-size:50px}}@media (max-width:600px){{h1{{font-size:36px}}}}
 .pline b{{font-size:26px;font-weight:600;line-height:1.15;color:{B.INK}}}.pline span{{font-size:13px;color:{B.DIM}}}
 @media (max-width:600px){{.pline{{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:6px}}.pline b{{font-size:18px}}.pline span{{font-size:11.5px}}}}
 {__import__("all_stats").CSS if any('id="all-stats"' in x for x in blocks) else ""}
-.pstats{{overflow-x:auto}}.pstats .trow{{min-width:620px}}
+.pstats{{overflow-x:auto}}.pstats .trow{{min-width:620px}}@media (max-width:600px){{.pstats{{overflow-x:visible}}.pstats .trow{{min-width:0 !important;column-gap:4px !important;row-gap:2px !important;font-size:12px}}.pstats .trow>span:nth-child(2){{display:none}}.pstats .trow>span:first-child{{grid-column:1/-1;font-size:11px;color:#A3A8B2}}.pstats .thead>span:first-child{{display:none}}.pstats .trow:has(>span:nth-child(11)){{grid-template-columns:repeat(9,minmax(0,1fr)) !important}}.pstats .trow:not(:has(>span:nth-child(11))){{grid-template-columns:1fr 1.7fr 1fr 1fr 1fr 1fr !important}}.pstats .trow:not(:has(>span:nth-child(11)))>span:nth-child(3),.pstats .trow:not(:has(>span:nth-child(11)))>span:nth-child(7){{display:none}}.pstats .thead{{font-size:9.5px !important;letter-spacing:0 !important}}}}
 @media (max-width:600px){{.pscroll{{overflow-x:auto;direction:rtl}}.pscroll .pwrap{{min-width:620px;direction:ltr}}}}
 .kv{{display:flex;justify-content:space-between;gap:24px;font-size:14px;color:{B.MUTED}}}.kv b{{color:{B.INK};font-weight:600}}</style>
 </head>
