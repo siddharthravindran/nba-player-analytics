@@ -186,7 +186,8 @@ def check_site(site, hist, data=ROOT / "data"):
         raw = c.read_text(errors="ignore")
         for row in re.findall(r'role="row" class="trow body[^"]*".*?</div>', raw, flags=re.S):
             name = re.search(r'class="who"[^>]*>(?:<[^>]+>)*([^<]+)', row)
-            money = re.findall(r">([+−]\$[\d.,]+M)</span>", H.unescape(row))
+            # the main value only: not the gray "if healthy" line under it (a <br> before it) or the per-year line (Dec 26)
+            money = re.findall(r"(?<!<br)>([+−]\$[\d.,]+M)(?:</span>|<span)", H.unescape(row))
             if name and money:
                 vals.setdefault(name.group(1).strip(), money[-1])
     for f, t in texts.items():
