@@ -90,10 +90,11 @@ def card(games, team_name, team_file, section_head, ink, muted, dim, line, accen
                  f'<span role="cell" class="r" style="color: {accent if us else muted}; font-size: 13px">{"Us" if us else "Record"}</span></div>')
     hits = int(sum(abs(r.MODEL - r.ACTUAL) < abs(r.RECORD - r.ACTUAL) for r in top.itertuples()))
     later = [f"{_day(x[0]['frozen_at'][:10])} ({x[2]['GAMES']:.0f} games since)" for x in graded[1:] if x[2]] if len(graded) > 1 else []
-    note = (f"The teams where our projection and the standings disagreed most on {saved}: we were closer on {hits} of {len(top)}. "
-            f"Then: the record on {saved}. We said: the pace we projected for the rest of the season, over the games each team has played since. "
-            "About a dozen games is a small sample, so read this as an early check, not a verdict."
-            + (f" Closer: Us, our projection; Record, going by the team's record then. Newer copies, graded once they have {MIN_GAMES}+ games behind them: {', '.join(later)}." if later else ""))
+    # short (user, Dec 27: "this is a lot of writing"): the result, what the columns mean, the caveat
+    note = (f"Where we and the standings disagreed most on {saved}, we were closer on {hits} of {len(top)}. "
+            f"Then: the record that day. We said: our projected pace since. Closer: whose guess was nearer. "
+            "A dozen games is an early check, not a verdict.")
+
     return (f'<div class="card" id="scorecard" style="scroll-margin-top: 80px">'
             f'{section_head("How our projections are doing", "We save a copy every week and never edit it. Here’s how the oldest one has held up.")}'
             f'<p style="font-size: 15px; line-height: 1.6; color: {muted}; margin: 0">{lead}</p>'
