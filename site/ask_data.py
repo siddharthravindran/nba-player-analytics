@@ -190,7 +190,13 @@ def _players(d):
         return []
     keep = [k for k in ("RANK", "Player", "TEAM", "GP", "MIN", "RATING", "O_RATING", "D_RATING", "WINS", "WINS_82", "WINS_RANK",
                         "PTS", "REB", "AST", "STL", "BLK", "TOV", "TS_PCT") if k in p.columns]
-    return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in p[keep].to_dict("records")]
+    p = p[keep].copy()
+    # ranks come from the whole pool before low-games players are dropped, so renumber 1..N over the rows kept:
+    # a bottom-of-list answer read 361, 359, 357... (Dec 27). Player pages count the same N ("126th of 329").
+    for c in ("RANK", "WINS_RANK"):
+        if c in p:
+            p[c] = p[c].rank(method="first").astype(int)
+    return [{k: (_num(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in p.to_dict("records")]
 
 
 def _bio(raw, season):
