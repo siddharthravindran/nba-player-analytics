@@ -3111,6 +3111,8 @@ def play_types_page(d):
 (() => {
   const D = %s, el = document.getElementById("pt-table"), note = document.getElementById("pt-note");
   let side = "o", m = "ppp", sortK = null, sortDir = 1;
+  // phones: one play type at a time, every team ranked (the 11-column grid needed a sideways swipe; Dec 27)
+  const mq = window.matchMedia("(max-width: 600px)"), pick = document.getElementById("pt-pick"); let pk = D.order[0];
   const val = (r, k) => { const v = r[side][k]; return v ? (m === "ppp" ? v[0] : v[1]) : null; };
   function ranks(k) {           // 1 = best (offense: most points; defense: fewest) or most often
     const vs = D.teams.map(r => val(r, k)).filter(v => v !== null);
@@ -3125,7 +3127,23 @@ def play_types_page(d):
     return "background: " + (t >= 0 ? "rgba(52,211,153," : "rgba(248,113,113,") + (Math.abs(t) * 0.42).toFixed(3) + ")";
   }
   const fmt = v => v === null ? "–" : (m === "ppp" ? v.toFixed(2) : (v * 100).toFixed(1) + "%%");
+  function drawPhone() {
+    pick.style.display = "flex"; el.classList.add("ptph");
+    pick.innerHTML = D.order.map(k => "<button type='button' class='ptb" + (k === pk ? " on" : "") + "' data-pk='" + k + "'>" + D.label[k] + "</button>").join("");
+    pick.querySelectorAll("button").forEach(b => b.onclick = () => { pk = b.dataset.pk; draw(); });
+    const R = ranks(pk), lg = D.lg[side];
+    const rows = D.teams.slice().sort((a, b) => { const ra = R(val(a, pk)), rb = R(val(b, pk)); return ((ra === null) - (rb === null)) || (ra - rb); });
+    let html = "<thead><tr><th class='ptn'>#</th><th class='ptt'>Team</th><th>" + D.label[pk] + "</th><th>A game</th></tr></thead><tbody>";
+    html += "<tr class='ptlg'><td class='ptn'></td><td class='ptt'>League average</td><td>" + fmt(m === "ppp" ? lg[pk][0] : lg[pk][1]) + "</td><td></td></tr>";
+    rows.forEach(r => { const v = val(r, pk), rk = R(v), p = r[side][pk];
+      html += "<tr><td class='ptn'>" + (rk || "") + "</td><td class='ptt'><a href='" + r.h + "'>" + r.t + "</a></td><td style='" + tint(rk) + "'>" + fmt(v) + "</td><td class='ptg'>" + (p ? p[2].toFixed(1) : "–") + "</td></tr>"; });
+    el.innerHTML = html + "</tbody>";
+    note.textContent = (m === "freq" ? "Share of " + (side === "o" ? "its own" : "opponents'") + " plays that end in this type. Darker blue: more often."
+      : (side === "o" ? "Points scored per play. Green: better than most teams; red: worse." : "Points allowed per play. Green: allows fewer than most teams; red: more.")) + " Tap a play type to rank every team by it. A game: plays like this per game.";
+  }
   function draw() {
+    if (mq.matches) return drawPhone();
+    pick.style.display = "none"; el.classList.remove("ptph");
     const R = {}; D.order.forEach(k => R[k] = ranks(k));
     let rows = D.teams.slice();
     if (sortK) rows.sort((a, b) => { const ra = R[sortK](val(a, sortK)), rb = R[sortK](val(b, sortK));
@@ -3150,12 +3168,13 @@ def play_types_page(d):
     if (b.dataset.g === "side") side = b.dataset.k; else m = b.dataset.k;
     draw();
   }));
+  mq.addEventListener("change", draw);
   draw();
 })();
 </script>""" % json.dumps(data, separators=(",", ":"))
     body = (f'<section class="card">{section_head("Every team, every type of play", "From NBA.com’s play-type tracking, this season")}'
             f'{controls}<p id="pt-note" class="sub" style="margin: 0"></p>'
-            f'<div class="ptwrap"><table id="pt-table" class="pttab num"></table></div>'
+            f'<div id="pt-pick" style="display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px"></div><div class="ptwrap"><table id="pt-table" class="pttab num"></table></div>'
             f'<p class="foot">Each play is tagged by how it ended: a shot, a turnover or free throws. Spot-up: a catch-and-shoot or a quick move off the catch. '
             f'Transition: before the defense sets. P&amp;R ball handler and roll man: the two ends of a pick-and-roll. Cut: a move to the basket off the ball. '
             f'Handoff: from a teammate’s hand-off. Off screen: coming off a screen away from the ball. Putback: a shot right after an offensive rebound. '
@@ -3168,7 +3187,7 @@ def play_types_page(d):
             f'.pttab th.on{{color:#6EA8FF}}.pttab th.ptt{{text-align:left;cursor:default}}'
             f'.pttab td{{text-align:right;padding:7px 8px;border-radius:4px;color:{INK}}}'
             f'.pttab .ptt{{text-align:left;font-family:Inter,system-ui,sans-serif;position:sticky;left:0;background:#0C0D10;z-index:1;white-space:nowrap;padding-right:14px}}'
-            f'.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>'
+            f'.pttab.ptph{{min-width:0}}.pttab .ptn{{color:#7C828D;width:24px;text-align:right;padding-right:4px}}.pttab .ptg{{color:#7C828D}}.pttab.ptph .ptt{{position:static;white-space:normal}}.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>'
             f'{script}</section>')
     return _page_shell(d, "play-types", f"NBA Team Play Types {SEASON}: Offense and Defense", h, sub, "play-types.html",
                        "Play types", h, sub, body, "Play types from NBA.com.")
