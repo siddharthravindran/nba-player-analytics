@@ -139,6 +139,8 @@ const worker = {
     // Owner eval runs skip it, so every eval question really reaches Claude.
     const q = PROMPT_V + "|" + question.toLowerCase().replace(/[^a-z0-9%' ]+/g, " ").replace(/\s+/g, " ").trim();
     const cacheable = !owner && !(body.previous && body.previous.question);
+    // owner eval runs can try another effort (Dec 27: the low-effort test on "why" questions); visitors always get env.EFFORT
+    const effortFor = owner && ["low", "medium", "high"].includes(body.effort) ? body.effort : null;
     if (cacheable) {
       const c = await call("cached", { day, q, visitor, ...lim });
       if (c.hit && !c.ok) return rateReply(c);
@@ -177,7 +179,7 @@ const worker = {
       // now also pays for the main call; logged in its cost.
       const userTurn = context(data.manifest, body) + `\n\nRequest: ${question}`;
       let messages = [{ role: "user", content: userTurn }];
-      first = plan(client, env, data.prompt, messages).then((r) => { ms.plan = Date.now() - t0; return r; }, (e) => ({ error: e, cost: 0 }));
+      first = plan(client, env, data.prompt, messages, effortFor).then((r) => { ms.plan = Date.now() - t0; return r; }, (e) => ({ error: e, cost: 0 }));
       const topic = await topicCheck(client, env, question, body.previous);
       ms.topic = Date.now() - t0;
       spent += topic.cost;
@@ -191,7 +193,7 @@ const worker = {
       // 2. the spec, then the check; one repair with the error if the check fails
       let spec, err, repaired = false;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const r = attempt === 0 ? await first : await plan(client, env, data.prompt, messages);
+        const r = attempt === 0 ? await first : await plan(client, env, data.prompt, messages, effortFor);
         if (attempt === 0) first = null;
         if (r.error) throw r.error;
         spent += r.cost;
@@ -266,13 +268,13 @@ async function topicCheck(client, env, question, previous) {
   return { nba, cost: cost(env.TOPIC_MODEL, r.usage) };
 }
 
-async function plan(client, env, prompt, messages) {
+async function plan(client, env, prompt, messages, effort) {
   const r = await client.beta.messages.create({
     model: env.MODEL,
     max_tokens: MAX_TOKENS,
     system: [{ type: "text", text: prompt.system, cache_control: { type: "ephemeral", ttl: "1h" } }],   // 1 hour, not 5 min (Dec 25): cold starts were ~90% of spend
     messages,
-    output_config: { effort: env.EFFORT, format: { type: "json_schema", schema: prompt.schema } },
+    output_config: { effort: effort || env.EFFORT, format: { type: "json_schema", schema: prompt.schema } },
     // if a safety classifier declines, the API re-runs the request on a fallback model in the same call
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
