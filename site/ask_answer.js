@@ -846,9 +846,21 @@
       html += '<div class="acard"><b>' + (await nameLink(r.Player)) + '</b> <span class="ab-tm">' + esc(TEAMS[r.TEAM] || r.TEAM) + "</span>" + kv([
         ["Paid this season", money(r.SALARY_NOW_M)], ["Through", esc(r.THROUGH) + " (" + r.YEARS + " season" + (r.YEARS > 1 ? "s" : "") + ")"],
         ["Owed", r.NOT_VALUED ? null : money(r.OWED_M)], ["Worth", r.NOT_VALUED ? null : money(r.WORTH_M)],
-        ["Value", r.NOT_VALUED ? '<span class="ask-dim">not valued yet: not enough minutes this season</span>' : (r.VALUE_M >= 0 ? "+" : "") + money(r.VALUE_M) + ' <span class="ask-dim">(' + ordinal(rankOf(r)) + " of " + ranked.length + ")</span>"]]) + "</div>";
+        ["Value", r.NOT_VALUED ? '<span class="ask-dim">not valued yet: not enough minutes this season</span>' : (r.VALUE_M >= 0 ? "+" : "") + money(r.VALUE_M) + ' <span class="ask-dim">(' + ordinal(rankOf(r)) + " of " + ranked.length + ")</span>"],["Value per year", r.NOT_VALUED || r.YEARS < 2 ? null : (r.VALUE_M >= 0 ? "+" : "\u2212") + money(Math.abs(r.VALUE_M / r.YEARS))],]) + "</div>";
     }
     html = html.replace(/<\/div>$/, "") + (list.length === 1 && list[0].NOTE ? '<p class="ask-sub"><b>Note:</b> ' + esc(list[0].NOTE) + "</p></div>" : "</div>");
+    // years left, said out loud (user, Dec 26: a visitor asked why Ausar Thompson is worth more than Luka Dončić): a long
+    // cheap deal can out-total a short great one, so when the per-year order flips, say why
+    var pv = list.filter(function (r) { return !r.NOT_VALUED && r.YEARS > 0; });
+    if (pv.length >= 2 && pv[0].YEARS !== pv[1].YEARS) {
+      var x0 = pv[0], x1 = pv[1], y0v = x0.VALUE_M / x0.YEARS, y1v = x1.VALUE_M / x1.YEARS, sy = function (n) { return n + " season" + (n > 1 ? "s" : ""); };
+      var pm = function (v) { return (v >= 0 ? "+" : "\u2212") + money(Math.abs(v)); };
+      var hi = x0.VALUE_M >= x1.VALUE_M ? x0 : x1, lo = hi === x0 ? x1 : x0;
+      html += (hi.VALUE_M / hi.YEARS < lo.VALUE_M / lo.YEARS)
+        ? '<p class="ask-sub"><b>Per year it flips:</b> ' + esc(lo.Player) + " is " + pm(lo.VALUE_M / lo.YEARS) + " a year over his salary, " + esc(hi.Player) + " " + pm(hi.VALUE_M / hi.YEARS)
+          + ". " + esc(hi.Player) + "\u2019s total is bigger because his deal has " + sy(hi.YEARS) + " left to " + esc(lo.Player) + "\u2019s " + sy(lo.YEARS) + ". Value counts every year left, so it isn\u2019t a ranking of who\u2019s better.</p>"
+        : '<p class="ask-sub">Years left matter: ' + esc(x0.Player) + " has " + sy(x0.YEARS) + ", " + esc(x1.Player) + " " + sy(x1.YEARS) + ". Per year: " + pm(y0v) + " and " + pm(y1v) + ".</p>";
+    }
     var def = list.some(function (r) { return !r.NOT_VALUED; }) ? '<p class="ask-sub">Owed: salary left on the deal. Worth: his projected wins over those seasons, priced at what teams pay for a win (our estimate). Value: worth minus owed.</p>' : "";
     return { verdict: verdict, why: why, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + html + def, source: "contracts.html" };
   };

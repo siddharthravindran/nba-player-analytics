@@ -4265,6 +4265,14 @@ def contracts_page(d):
         return (f" We expect him to play about {round(r['AVAILABILITY'] * 100)}% of games; if he stayed healthy "
                 f"({round(HEALTHY * 100)}%), his Value would be about {money(hv, sign=True)}.")
 
+    # value per season under the total (user, Dec 26: a visitor asked why Ausar Thompson is worth more than Luka Dončić;
+    # 6 years of a smaller surplus beat 2 of a bigger one, and the total alone hides that)
+    def per_yr(v, yrs):
+        if yrs < 2:
+            return ""
+        return (f'<span class="peryr" style="display: block; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
+                f'{money(v / yrs, sign=True)} a yr</span>')
+
     def row(r, extra=""):
         w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
         v = w - o
@@ -4288,7 +4296,7 @@ def contracts_page(d):
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(tip)}">{money(w)}</span>'
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(owed_tip)}">{money(o)}</span>'
                 f'<span role="cell" class="num r" style="font-weight: 600; cursor: help; color: {"#6EA8FF" if v >= 0 else "#F6AD55"}" '
-                f'title="{e(value_tip(w, o, yrs, r["RESIGN_M"]) + healthy_tip(r, w, o))}">{money(v, sign=True)}{healthy_line(r, w, o)}</span></div>')
+                f'title="{e(value_tip(w, o, yrs, r["RESIGN_M"]) + healthy_tip(r, w, o))}">{money(v, sign=True)}{per_yr(v, yrs)}{healthy_line(r, w, o)}</span></div>')
 
     # rookie-scale deals (first-round picks of the last four drafts): capped by rule, so they crowd the best list.
     # "Hide rookie deals" takes them out; the best/worst cards carry enough extra rows to still show 15 (Dec 24, 2026)
@@ -4414,7 +4422,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 {ask_line}
 </header>
 <section class="grid2">
-<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high")}{card_tbl(best, "Best contracts")}</div>
+<div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high. Under Value: the same per year, so a 2-year deal and a 6-year deal compare fairly")}{card_tbl(best, "Best contracts")}</div>
 <div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. “If healthy” under a Value: what it would be if he played as often as a healthy player, for regulars we expect to miss a lot of games")}{card_tbl(worst, "Worst contracts")}</div>
 </section>
 <section class="card" id="every" style="gap: 14px">
