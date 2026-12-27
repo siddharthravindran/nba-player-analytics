@@ -3061,9 +3061,7 @@ def night_page(d, dt, latest=False):
            'location.href = (location.pathname.indexOf("/games/") >= 0 ? "../" : "") + this.value; };</script>')
     how = (f'<style>.gcard:target{{border-color:#6EA8FF;box-shadow:0 0 0 1px #6EA8FF}}</style>'
            f'<p style="font-size: 13px; line-height: 1.55; color: {MUTED}; max-width: 860px; margin: 0"><b style="color: {INK}">How to read it:</b> '
-           "the line rises when the home team (the top label) is more likely to win, and the blue stretch is the swing. Before tip, "
-           "the chance comes from how both teams have played so far, so a strong team can stay the favorite while trailing early. "
-           "Upset: the winner had under a 35% chance at tip. Games are ordered by how low the winner’s chance fell.</p>")
+           f"{GAME_HOW}</p>")
     body = (bar + how + f'<section style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px">'
             + "".join(game_card(s) for s in night) + "</section>")
     foot = ("Play-by-play from NBA.com. The model reads the score, time left, who has the ball, and how both teams had played "
@@ -6458,6 +6456,9 @@ WPC_FIT_JS = """<script id="wpcfit">(function () {
   }); }
   fit(); addEventListener('resize', fit);
 })();</script>"""
+
+
+GAME_HOW = "the line climbs as the home team (top label) gets likelier to win, and blue marks the swing. Upset: the winner had under 35% at tip."     # shorter (user, Dec 27); the method page has the rest
 
 
 def finish_page(path, text, site_dir):
