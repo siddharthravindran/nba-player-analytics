@@ -639,6 +639,11 @@
       var one = list[0], nm = last(one.Player), page = (await pages())[fold(one.Player)];
       var typed = spec.players[0]; one = Object.assign({}, one, { Shown: fold(typed) === fold(one.Player) && typed !== one.Player ? typed : one.Player });
       var said = await talk(man, one, all, (extra || {}).question || "");
+      // "where does he rank on the Nuggets" (Dec 26): his place on his own team, not only the league
+      if ((spec.teams || []).length === 1 && spec.teams[0] === one.TEAM) {
+        var mates = all.filter(function (r) { return r.TEAM === one.TEAM; }).sort(function (a, b) { return a.RANK - b.RANK; }), tr = mates.indexOf(list[0]) + 1;
+        if (tr > 0) said.verdict = "On the " + esc(TEAMS[one.TEAM] || one.TEAM) + ", <b>" + esc(one.Player) + "</b> ranks " + ordinal(tr) + " of " + mates.length + " on our player ratings. " + said.verdict;
+      }
       return { verdict: said.verdict, why: said.why,
         html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + (await playerCard(man, one, poolN(all))) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model.</p>',
         source: page || "players.html", follow: [F(nm + "'s contract", { fact: "contracts", players: [one.Player] }), F(nm + " points by season", { chart: "player_trend_seasons", stat: "PTS", players: [one.Player] }),
@@ -840,6 +845,20 @@
           + (Math.abs(hv) < 5 ? "about what he\u2019s owed." : money(Math.round(Math.abs(hv))) + (hv > 0 ? " more" : " less") + " than he\u2019s owed.");
       }
       if (o2.ROOKIE) why += " He\u2019s on a rookie deal, which the Contracts page\u2019s \u201cHide rookie deals\u201d box leaves out.";
+      // against his position (Dec 26: "Christian Braun vs other players at his position, factor in the contract")
+      if ((spec.positions || []).length || /\b(position|postion|positon|guards?|wings?|forwards?|centers?|bigs?)\b/i.test(String((extra && extra.question) || ""))) {
+        var pb = await get("f/bio.json"), pos = {}; pb.forEach(function (x) { pos[fold(x.player)] = String(x.position || "").split("-")[0]; });
+        var mine2 = pos[fold(o2.Player)];
+        if (mine2) {
+          var same = ranked.filter(function (r) { return pos[fold(r.Player)] === mine2; }), at = same.indexOf(o2) + 1;
+          if (at > 0) why += " Among " + same.length + " " + mine2 + "s with contracts we value, his is " + (at <= same.length / 2 ? ordinal(at) + "-best" : ordinal(same.length - at + 1) + "-worst") + ".";
+          try {
+            var pl2 = (await get("f/players.json")).filter(function (r) { return pos[fold(r.Player)] === mine2; }).sort(function (a, b) { return a.RANK - b.RANK; });
+            var pr = pl2.findIndex(function (r) { return fold(r.Player) === fold(o2.Player); }) + 1;
+            if (pr > 0) why += " As a player he\u2019s " + ordinal(pr) + " of " + pl2.length + " " + mine2 + "s on our ratings this season.";
+          } catch (e) {}
+        }
+      }
     } catch (e) { why = ""; } }
     for (var k = 0; k < Math.min(list.length, 4); k++) {
       var r = list[k];
@@ -1821,6 +1840,11 @@
     }
     // a stand-in: the limitation comes first and can't be missed, then the answer
     var lead = spec.substitute && spec.explanation ? '<p class="ask-standin"><b>Not exactly what you asked.</b> ' + esc(spec.explanation) + "</p>" : "";
+    // "what's a hockey assist?" (Dec 26): the meaning first, then the leaders
+    if (!lead && spec.explanation && !out.own && /^\s*(what(?:'|\u2019)?s|what is|what are|whats|define|meaning of|what does)\b/i.test(qh) && !(spec.players || []).length && !(spec.teams || []).length) {
+      lead = '<p class="ask-verdict">' + esc(spec.explanation) + "</p>"; spec = Object.assign({}, spec, { explanation: "" });
+      if (out.verdict) { out = Object.assign({}, out, { verdict: "", why: "" , html: '<p class="ask-sub">' + out.verdict + "</p>" + out.html }); }
+    }
     return { html: lead + (out.verdict ? '<p class="ask-verdict">' + out.verdict + (out.why ? ' <span class="ask-why">' + out.why + "</span>" : "") + "</p>" : "") + (!lead && spec.explanation && !out.own ? '<p class="ask-exp">' + esc(spec.explanation) + "</p>" : "") + left + out.html + foot,
       follow: (out.follow || []).map(function (x) { return typeof x === "string" ? F(x, null) : x; }), options: opts };
   }
