@@ -2002,6 +2002,16 @@
     // fold drops apostrophes, so a possessive ("Wemby's last 5 games") comes off first
     var t = fold(String(text).replace(/['’]s(?= (?:(?:stats|numbers) )?(?:(?:over|in) )?(?:(?:the|his) )?(?:last|past) )/gi, "")).replace(/[?!]+\s*$/, "").replace(/,/g, " ").replace(/\s+/g, " ").trim(), m, a;
     if (!t || t.length > 90) return null;
+    // "should we trade for X" from someone who follows a team (Dec 26, user): ask whether it's that team first.
+    // The button re-asks with the team named. Only we/us/our: "they" usually points back at the conversation.
+    var mine = null; try { mine = window.localStorage.getItem("nbn_team"); } catch (e) {}
+    if (mine && TEAMS[mine] && /\b(we|us|our|ours)\b/.test(t) && !teamIn(t) && !/\b(the team|my team)\b/.test(t)) {
+      var nmT = "the " + TEAMS[mine], re = String(text).trim()
+        .replace(/\bour\b/gi, nmT + "\u2019").replace(/\bours\b/gi, nmT + "\u2019").replace(/\b(we|us)\b/gi, nmT);
+      re = re.charAt(0).toUpperCase() + re.slice(1);
+      return { spec: Object.assign({}, BLANK, { chart: "clarify", explanation: "Do you mean " + nmT + ", the team you follow? Tap below, or ask again with the team you mean." }),
+        choices: [F(re, null)] };
+    }
     // a season that hasn't been played ("2027-28", "in 2028"): leave it to the server, which says so
     var man0 = await get("manifest.json"), y0 = +man0.season.slice(0, 4), fy;
     if ((fy = String(text).match(/\b(20\d\d)\s*[-\u2013\/]\s*\d\d\b/)) && +fy[1] > y0) return null;
