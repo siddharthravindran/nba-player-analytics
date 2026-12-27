@@ -611,5 +611,10 @@
 "q": "would you trade victor wembanyama",
 "route": "must",
 "has": "most valuable player"
+},
+{
+"q": "what draft picks do the knicks have",
+"route": "must",
+"has": "first-round pick"
 }
 ]

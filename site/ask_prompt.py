@@ -40,6 +40,7 @@ FACTS = {
     "lineups": "this season's two-, three-, four- and five-man groups (the Lineups page): adjusted rating (our best guess at how the group does from here), net rating, offense, defense, minutes together, and how far above or below expectations it has played. Uses group_size, players, teams, stat, direction, top_n",
     "past_awards": "past winners and vote shares: MVP, DPOY, MIP, Clutch (2023-24 on), Coach of the Year (not ROY or Sixth Man)",
     "trade": "a two-team trade of players, graded by the Trade machine's values and cap rules; or, with intent suggest, the site's own trade idea for the named player(s), labeled as ours",
+    "picks": "one team's draft picks it owns (its own and other teams'), with protections and trade values",
     "untouchable": "one player: is he untouchable, should his team trade him; yes/no from the best trade options we find for him and the wins they'd add or lose",
     "cap": "one team's salary-cap picture this season: payroll against the cap, tax and aprons, hard cap, how many contracts run into next season (capped out, cap space, room this summer, over the tax)",
     "needs": "one team's strengths and weaknesses, ranked against the league; with intent suggest, also trade targets for its biggest need that the cap rules allow, labeled as ours",
@@ -109,8 +110,14 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   the trade rules below.
 - TRADES (Dec 26, the site's own call). A trade the fan proposes ("Trae Young for Jalen Green", "would you do Luka
   for SGA", "who wins Giannis for Brunson and Hart"): fact trade, `players` = every player in it from both sides,
-  full names, intent yes_no. Two teams only; picks and three-team deals: say the Trade machine handles them (still
-  fact trade with the players). A trade IDEA ("what could the Hawks get for Trae Young", "trade Ja Morant to the
+  full names, intent yes_no. Two teams only; three-team deals: say the Trade machine handles them. PICKS COUNT:
+  Ask values picks named in a trade ("Hart and a first for Herbert Jones", "what picks would make it fair"), so
+  never say Ask can't value picks. A TEAM'S PICKS ("what picks do we have", "what draft picks can the Knicks
+  trade"): fact picks, teams [the team]. Picks for a star with no star named: chart none, ask which star and say
+  picks are counted at what real trades pay for them (a first is usually worth $1-3M in a trade that way).
+  FOLLOW-UPS ABOUT "THAT DEAL" / "THAT TRADE" ("add a first to that deal", "who says no on that one", "make it
+  fair"): fact trade with EVERY player from the earlier trade's spec, both sides, intent yes_no; picks stay in
+  the question words, which the page reads. A trade IDEA ("what could the Hawks get for Trae Young", "trade Ja Morant to the
   Spurs", "who should the Warriors trade for Giannis", "what would it take to get Jalen Smith"): fact
   trade, intent suggest, `players` = the player(s) moving, `teams` = the team that would GET them, if named, else [].
   The page builds the idea from contract values and cap rules and says plainly it's our idea, not a report.

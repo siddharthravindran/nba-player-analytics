@@ -1119,6 +1119,19 @@
       + (more.length && !partners.length ? '<p class="ask-sub">Other close ones: ' + esc(more.join("; ").replace(/\.$/, "")) + ".</p>" : "")
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this idea in the Trade machine</a> to see how it moves each team\u2019s wins, add picks, or change it.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   }
+  // ---------- a team's draft picks (Dec 26, a blind test: "what draft picks do we actually have left that we can trade?") ----------
+  FACT.picks = async function (man, spec) {
+    var me = (spec.teams || [])[0], tn = TEAMS[me] || me, PK = null;
+    try { PK = await get("f/picks.json"); } catch (e) { PK = null; }
+    if (!me || !PK) return { html: '<p class="ask-none">Name a team, like \u201cwhat picks do the Knicks have?\u201d</p>', source: "trade.html" };
+    var L = (PK.picks[me] || []).slice().sort(function (a, b) { return a[2] - b[2] || a[3] - b[3]; }), pw = PK.pick_w;
+    var F1 = L.filter(function (p) { return p[3] === 1; }), f = F1.length, sec = L.length - f;
+    var verdict = "The <b>" + esc(tn) + "</b> own " + f + " first-round pick" + (f === 1 ? "" : "s") + " and " + sec + " second" + (sec === 1 ? "" : "s") + " in the next seven drafts, counting picks they hold from other teams. "
+      + (f ? "The way teams have traded picks, their firsts are worth about " + money(F1.reduce(function (t, p) { return t + p[1] * pw; }, 0)) + " together in a trade: picks help close a gap, but rarely land a star on their own." : "They have no firsts to offer.");
+    var html = table(["Pick", "As teams trade them", "Our model"], L.map(function (p) { return [esc(p[0]), money(p[1] * pw), money(p[1])]; }), true)
+      + '<p class="ask-sub">\u201cAs teams trade them\u201d: what real trades have paid for picks, about 8% of our pick model\u2019s value, as in the Trade machine. Protections and swaps are in each pick\u2019s name. Ask counts these when you name picks in a trade, like \u201cHart and a first for Herbert Jones\u201d.</p>';
+    return { verdict: verdict, html: html + '<p class="ask-sub"><a href="trade.html?a=' + esc(me) + '">Add them to a deal in the Trade machine</a>.</p>', source: "trade.html?a=" + me };
+  };
   // ---------- "is X untouchable?" (Dec 26, a blind test: "is kessler untouchable or would u move him for a proper wing";
   // the user: answer yes or no, show options, and let the options decide the answer) ----------
   FACT.untouchable = async function (man, spec) {
@@ -1151,7 +1164,7 @@
       return [esc(tNames(o.pkg)) + '<div class="ask-sub">from the ' + esc(TEAMS[o.t] || o.t) + (o.out.length > 1 ? ", adding " + esc(tNames(o.out.slice(1))) : "") + "</div>",
         o.inW.toFixed(1) + " vs " + o.outW.toFixed(1) + '<div class="ask-sub">' + (o.gain >= 1 ? "more" : o.gain <= -1 ? "fewer" : "about the same") + "</div>",
         money(o.val, true)];
-    }), true) + '<p class="ask-sub">Each deal works under the cap rules and gives the other team a reason (value, money or a rebuild), without its young core or best players. Wins: what the players project to add over the next three seasons. Value: what the ' + esc(tn) + " gain or give up in contract value. Our idea, not a report.</p>" : "";
+    }), true) + '<p class="ask-sub">' + (better.length ? "" : "These are the best offers we found, and each is worse for the " + esc(tn) + " than keeping him. ") + 'Each deal works under the cap rules and gives the other team a reason (value, money or a rebuild), without its young core or best players. Wins: what the players project to add over the next three seasons. Value: what the ' + esc(tn) + " gain or give up in contract value. Our idea, not a report.</p>" : "";
     return { verdict: verdict, html: html + '<p class="ask-sub"><a href="trade.html?a=' + esc(T) + '">Try your own in the Trade machine</a>.</p>', source: "trade.html?a=" + T };
   };
   // ---------- team needs (Dec 26: a Hawks fan asked "what are the Hawks' weaknesses" and "who should the Hawks get") ----------
@@ -1917,6 +1930,7 @@
       S = function (o) { o.filters = (o.filters || []).concat([{ column: "ROOKIE", op: "==", value: rk }]);
         o.explanation = rk ? "Rookie deals only, the ones the Contracts page\u2019s \u201cHide rookie deals\u201d box hides." : "Leaving out rookie deals, as the Contracts page\u2019s \u201cHide rookie deals\u201d box does."; return S0(o); };
     }
+    if (/\b(picks?|trades?|traded|swap)\b/.test(t) || /\b(that|this|the|our|their) deal\b/.test(t) && /\b(fair|even|add|adding)\b/.test(t)) return undefined;   // Dec 26: "add picks to that deal to make it fair" got the fairest contracts
     var onPage = typeof location !== "undefined" && /contracts/.test(location.pathname || "");
     var about = /\bworth (it|the money|his|their)\b|^is .+ worth$/.test(t) || FAIR.test(t) && /\b(paid|contracts?|deals?|price|value|valued)\b/.test(t) || /\b(contracts?|deals?|overpaid|underpaid|over paid|under paid|salary|salaries)\b/.test(t) || /\bvalue\b/.test(t) && /\b(contract|best|worst|top|bottom|team|teams)\b/.test(t);
     if (!about && !onPage) return undefined;
@@ -1967,6 +1981,12 @@
     // trades (Dec 26): "trae young for jalen smith", "is giannis for brunson and hart fair", "who wins luka for sga";
     // ideas: "trade idea for trae young", "what could the hawks get for trae young", "trade trae young to the lakers",
     // "who should the warriors trade for giannis". Every name must be certain; otherwise it goes on to the other routes.
+    // a team's picks (Dec 26): "what picks do the knicks have", "what draft picks do we have left"
+    if (/\b(what|which|how many) (?:draft )?picks\b|\bpicks? (?:do|does) (?:the )?\w+/.test(t) && !/\bfor\b/.test(t)) {
+      var pt = null, pw2 = t.split(/[^a-z0-9]+/);
+      for (var pi2 = 0; pi2 < pw2.length && !pt; pi2++) pt = teamSaid(pw2[pi2]) || (pw2[pi2 + 1] ? teamSaid(pw2[pi2] + " " + pw2[pi2 + 1]) : null);
+      if (pt) return S({ chart: "fact", fact: "picks", teams: [pt], intent: "lookup" });
+    }
     // untouchable (Dec 26): "is kessler untouchable", "would you trade wemby", "should the lakers move reaves"
     var um = t.match(/^(?:is|are) (.+?) (?:an? )?untouchable(?: or .*)?$/) || t.match(/^(?:would|should) (?:you|we|u|the \w+(?: \w+)?) (?:ever )?(?:trade|move|deal|shop) (.+?)(?: for .*)?$/);
     if (um) {
