@@ -6418,7 +6418,8 @@ def race_share_pages(site_dir):
 # Readability (Dec 27, 2026, a designer's read of the site: too much small, faint gray text). The faintest gray went
 # from #7C828D to #969CA7 everywhere; section notes and footers go a step lighter and larger; table headers 10.5px.
 READABLE_CSS = ('<style id="readable">.sub, .foot, footer { color: #A3A8B2 !important; font-size: 13px !important; line-height: 1.5; } '
-                '.sort, .thead > span { font-size: 10.5px !important; }</style>')
+                '.sort, .thead > span { font-size: 10.5px !important; } '
+                'h1 { overflow-wrap: break-word; } @media (max-width: 340px) { h1 { font-size: 32px !important; } }</style>')
 
 
 def signup_spot(text, start):
@@ -6432,6 +6433,20 @@ def signup_spot(text, start):
         if nxt > 0:
             end = nxt
     return end + len("</section>")
+
+
+# Win-probability chart labels at a steady size (Dec 27, designer pass): the chart's text is in viewBox units, so on a
+# wide desktop card "LAC", "75%" and "Q1" scaled to ~32px. Undo the scale on the label group, ~12.5px at any width.
+WPC_FIT_JS = """<script id="wpcfit">(function () {
+  function fit() { document.querySelectorAll('svg.wpc').forEach(function (sv) {
+    var k = sv.getBoundingClientRect().width / 600; if (!k) return;
+    sv.querySelectorAll('g[font-size]').forEach(function (g) {
+      g.setAttribute('font-size', (12.5 / k).toFixed(2));
+      g.querySelectorAll('text[font-size]').forEach(function (t) { t.setAttribute('font-size', (11.5 / k).toFixed(2)); });
+    });
+  }); }
+  fit(); addEventListener('resize', fit);
+})();</script>"""
 
 
 def finish_page(path, text, site_dir):
@@ -6478,6 +6493,8 @@ def finish_page(path, text, site_dir):
             text = text[:hd] + "\n" + signup(compact=True, hook=hook) + text[hd:]
     if 'class="wpc"' in text and "svg.wpc" not in text:
         text = text.replace("</body>", GAME_JS + "\n</body>", 1)
+    if 'class="wpc"' in text and 'id="wpcfit"' not in text:
+        text = text.replace("</body>", WPC_FIT_JS + "\n</body>", 1)
     if 'class="share-btn"' in text and "querySelectorAll('.share-btn')" not in text:
         text = text.replace("</body>", SHARE_JS + "\n</body>", 1)
     if path.parent != site_dir:

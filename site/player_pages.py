@@ -165,6 +165,17 @@ svg.addEventListener("mouseleave", () => {{ tip.hidden = true; cr.setAttribute("
 }})();</script>""")
 
 
+def _level(v):
+    return ("well above average" if v >= 1.5 else "above average" if v >= 0.4 else "about average" if v > -0.4
+            else "below average" if v > -1.5 else "well below average")
+
+
+def od_words(o, d):
+    """"+2.3 / -0.2" in words: "Well above average on offense, about average on defense"."""
+    a, b = _level(o), _level(d)
+    return (f"{a.capitalize()} on both ends" if a == b else f"{a.capitalize()} on offense, {b} on defense")
+
+
 def _tile(label, value, note="", color=None, B=None):
     return (f'<div class="card" style="gap: 6px; padding: 16px"><div class="sub" style="font-size: 12px">{label}</div>'
             f'<div class="num" style="font-size: 24px; font-weight: 600; color: {color or B.INK}">{value}</div>'
@@ -331,8 +342,10 @@ def player_page(d, B, key, who, ctx):
     # tiles
     tiles = []
     if r is not None:
-        tiles.append(_tile("Rating this season", B.signed(r["RATING"]), f"{B.ordinal(ctx['rating_rank'][key])[0]} of {ctx['n_rated']}", B=B))
-        tiles.append(_tile("Offense / defense", f"{B.signed(r['O_RATING'])} / {B.signed(r['D_RATING'])}", "points per 100 vs average", B=B))
+        # plain words under the numbers (Dec 27, designer pass: "Rating +2.1" and "+2.3 / -0.2" read as jargon)
+        tiles.append(_tile("Overall impact", B.signed(r["RATING"]), f"{B.ordinal(ctx['rating_rank'][key])[0]} of {ctx['n_rated']} · "
+                           f"points per 100 possessions {'better' if r['RATING'] >= 0 else 'worse'} than an average player", B=B))
+        tiles.append(_tile("Offense / defense", f"{B.signed(r['O_RATING'])} / {B.signed(r['D_RATING'])}", od_words(r["O_RATING"], r["D_RATING"]), B=B))
         tiles.append(_tile("Wins added", B.one(r['WINS']), f"{B.one(r['WINS'] / max(r['GP'], 1) * 82)} per 82 played, {B.ordinal(ctx['wpg_rank'][key])[0]}", B=B))
     if c is not None:
         tiles.append(_tile("Contract value", B.money(shown, sign=True), f"{B.ordinal(crank)[0]} of {ctx['n_contracts']}" if crank else "",
