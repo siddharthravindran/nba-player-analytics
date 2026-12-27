@@ -190,6 +190,23 @@ def why_differ(races_now, B):
     return "".join(f'<p class="sub" style="line-height: 1.5; max-width: 640px; margin: 10px 0 0">{B.e(n)}</p>' for n in notes)
 
 
+def search_desc(disp, B, rank=None, n_rated=0, value=None, award=None, pts=0, reb=0, ast=0, team=None):
+    """The text under the link in Google results. Leads with what only this site has (ratings rank, contract value,
+    award odds), then the box-score line every stats site shows (Dec 27: Search Console showed player-name searches
+    at positions 10-16 with almost no clicks next to ESPN and Basketball-Reference)."""
+    bits = []
+    if rank:
+        bits.append(f"{B.ordinal(rank)[0]} of {n_rated} on our ratings")
+    if award:
+        bits.append(f"{B.short(award[1])} chance at {award[0]}")
+    if value is not None:
+        bits.append("contract worth about what he's owed" if abs(value) < 1 else
+                    f"contract worth {B.money(abs(value))} {'more' if value > 0 else 'less'} than he's owed")
+    lead = f"{disp}: " + "; ".join(bits) + ". " if bits else f"{disp} {B.SEASON}: "
+    line = f"{pts:.1f} pts, {reb:.1f} reb, {ast:.1f} ast a game{' for the ' + team if team else ''}"
+    return f"{lead}{line}. Updated nightly."
+
+
 def player_page(d, B, key, who, ctx):
     name = who["name"]
     disp = B.show(name)
@@ -429,7 +446,14 @@ def player_page(d, B, key, who, ctx):
         card_tiles.append(["Contract value", B.money(shown, sign=True), "#6EA8FF" if shown >= 0 else "#F6AD55"])
     # search-result text: name the player and say "plays for" (sub alone starts "The Trail Blazers, age 36.")
     meta_desc = (f"{disp} plays for the {sub[4:]}" if sub.startswith("The ") else f"{disp}: {sub}")
-    if now is not None:           # his numbers first: the text under the link in search results
+    if now is not None:
+      try:                        # new Dec 27, not yet run in a full build: a failure keeps the old text, not a broken nightly
+        best = max(races_now, key=lambda x: x[1]) if races_now else None
+        meta_desc = search_desc(disp, B, rank=ctx["rating_rank"].get(key) if r is not None else None, n_rated=ctx["n_rated"],
+                                value=shown, award=(lab(best[0]), best[1]) if best and best[1] >= 0.10 else None,
+                                pts=now["PTS"], reb=now["REB"], ast=now["AST"], team=tname if team_ok else None)
+      except Exception as ex:
+        print(f"search_desc failed for {disp}: {ex}")
         meta_desc = (f"{disp} {B.SEASON} stats: {now['PTS']:.1f} points, {now['REB']:.1f} rebounds, {now['AST']:.1f} assists a game. "
                      + (f"Plays for the {sub[4:]}" if sub.startswith("The ") else sub))
     file = page_path(disp)
