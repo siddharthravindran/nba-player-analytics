@@ -113,7 +113,7 @@ def data(d, B, master):
     for a in TRY:
         top = [by.get(nk(n)) for n in now[now["AWARD"] == a].sort_values("CHANCE", ascending=False)["Player"].head(2)]
         if len(top) == 2 and all(top):
-            tries.append([B.CHANGE_RACES.get(a, a) + " race", *top])
+            tries.append([B.CHANGE_RACES.get(a, a), *top])      # no " race": shorter buttons wrap better on phones (Dec 27)
     return rows, players, tries
 
 
@@ -128,7 +128,7 @@ CSS = """
 .clist button.on,.clist button:hover{background:#23262D}.clist button span+span{color:#7C828D;font-size:12px}
 .cswap{all:unset;cursor:pointer;color:#A3A8B2;font-size:18px;width:40px;height:40px;text-align:center;border-radius:8px}.cswap:hover{color:#EEF0F3}
 .cswap:focus-visible,.clist button:focus-visible{outline:2px solid #6EA8FF}
-.ctry{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.ctry::-webkit-scrollbar{display:none}.ctry .pill{white-space:nowrap;flex:none}
+.ctry{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:4px}.ctry::-webkit-scrollbar{display:none}.ctry .pill{white-space:nowrap;flex:none}
 .cmp{max-width:720px;display:flex;flex-direction:column}
 .chead{position:sticky;top:0;z-index:10;background:#0C0D10;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 0;border-bottom:1px solid #23262D}
 @media (min-width:900px){.chead{top:52px}}
