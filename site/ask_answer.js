@@ -1888,6 +1888,7 @@
     + ".akv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0 0;font-size:13.5px}.akv dt{color:#8B91A0}.akv dd{margin:0;color:#EEF0F3}"
     + ".at{width:100%;border-collapse:collapse;font-size:13px}.at td,.at th{padding:5px 8px 5px 0;border-top:1px solid #262A33;text-align:left;vertical-align:top}"
     + ".at th{color:#7C828D;font-size:10.5px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;border-top:0}.at td{color:#EEF0F3}"
+    + ".at th,.at td{overflow-wrap:normal;word-wrap:normal;word-break:normal}"   // the bubble breaks words anywhere; tables break only between words (Dec 27: RAN/K, NY/K on phones)
     + ".ask-follow{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.ask-follow button{background:#1A1D24;color:#EEF0F3;border:1px solid #2E3340;border-radius:999px;padding:6px 11px;font:13px Inter,system-ui,sans-serif;cursor:pointer}"
     + ".ask-follow button:hover{border-color:var(--ask)}";
   var st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
