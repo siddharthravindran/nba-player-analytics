@@ -628,7 +628,17 @@
         var inj = null;
         try { inj = ((await get("f/injuries.json")).out || []).filter(function (x) { return fold(x.player) === fold(b.player); })[0]; } catch (e) {}
         var nm2 = last(b.player), pg = (await pages())[fold(b.player)];
-        return { verdict: "<b>" + esc(b.player) + "</b> isn’t in our rankings this season.",
+        // say why (Dec 27, Muse: "why aint he ranked, is he hurt"): the rankings need half his team's games, 10+ minutes
+        var why0 = "";
+        try {
+          var R0 = await get("p/cur/_rows.json"), G0 = await get("p/cur/GP.json"), ST0 = await get("f/standings.json"), gp0 = null;
+          R0.forEach(function (r, i) { if (r[1] === 0 && fold(r[2]) === fold(b.player)) gp0 = G0[i]; });
+          var tr0 = ST0.filter(function (x) { return x.TEAM === b.team; })[0], tg0 = tr0 ? tr0.W + tr0.L : null;
+          if (gp0 != null && tg0) why0 = gp0 * 2 < tg0 ? " He\u2019s played " + gp0 + " of the " + esc(TEAMS[b.team] || b.team) + "\u2019 " + tg0 + " games, and the rankings need half of his team\u2019s games." + (inj ? "" : " He isn\u2019t on the injury report now, so he should qualify once he\u2019s played enough.")
+            : " He\u2019s played " + gp0 + " of " + tg0 + " games, but not enough minutes a game to rate.";
+          else if (gp0 == null) why0 = " He hasn\u2019t played this season.";
+        } catch (e) {}
+        return { verdict: "<b>" + esc(b.player) + "</b> isn’t in our rankings this season." + why0,
           html: '<p class="ask-sub">The rankings cover rotation players once they have enough minutes to rate.' + (inj ? " He’s out: " + esc(String(inj.injury || "injured").toLowerCase()) + (inj.games_out ? ", expected to miss " + esc(inj.games_out) + " more games." : ".") : "") + "</p>"
             + '<div class="acard"><b>' + (await nameLink(b.player)) + '</b> <span class="ab-tm">' + esc(TEAMS[b.team] || b.team) + "</span>"
             + kv([["Age", esc(b.age)], ["Height", esc(b.height) + (b.weight ? ", " + esc(b.weight) + " lbs" : "")], ["Position", esc(b.position || "")]]) + "</div>",
@@ -822,10 +832,21 @@
             + (negs.length === 1 ? "" : "the biggest ") + nm(negs[0]) + (negs.length > 1 ? ", then " + negs.slice(1, 3).map(nm).join(" and ") : "") + ". ";
       }
       list = valued.slice(0, Math.min(spec.top_n || 10, 25));
+      // both ends (Dec 27, Muse: "who we overpaying the most and who is the biggest steal" showed only the steals)
+      var bothQ = spec.direction === "both" || /\b(overpa|worst|negative)/i.test(q0) && /\b(steal|best|bargain|underpa|value)/i.test(q0);
+      var bothLead = "";
+      if (bothQ && valued.length > 1) {
+        var hi = valued.slice().sort(function (a, b) { return b.VALUE_M - a.VALUE_M; }), lo = hi.slice().reverse();
+        var k2 = Math.min(5, Math.ceil(hi.length / 2));
+        list = hi.slice(0, k2).concat(lo.slice(0, Math.min(3, hi.length - k2)).reverse());
+        var neg2 = lo.filter(function (r) { return r.VALUE_M < 0; });
+        bothLead = "Biggest steal: <b>" + esc(hi[0].Player) + "</b> (" + money(hi[0].VALUE_M).replace(/^\$/, "+$") + "). Most overpaid: <b>" + esc(lo[0].Player) + "</b> (" + money(lo[0].VALUE_M).replace(/^\$/, "+$") + ")"
+          + (neg2.length ? (neg2.length === 1 ? ", the only negative contract on the team. " : ", one of " + neg2.length + " negative contracts. ") : ", and even he isn\u2019t negative. ");
+      }
       var items = [];
       for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM, sub: "Through " + list[i].THROUGH, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
       return { html: '<p class="ask-sub">Value: what his play is worth over the rest of the deal (our estimate) minus what he’s owed, as on the Contracts page.</p>' + (await bars(items, { fmt: "num" }, false)),
-        verdict: allQ + (items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "") + (await teamTotal()), source: "contracts.html" };
+        verdict: allQ + (bothLead ? bothLead : items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "") + (await teamTotal()), source: "contracts.html" };
     }
     var html = "", ranked = all.filter(function (r) { return !r.NOT_VALUED; }).sort(function (a, b) { return b.VALUE_M - a.VALUE_M; });
     var rankOf = function (r) { return ranked.indexOf(r) + 1; }, verdict = "";
@@ -1233,9 +1254,11 @@
     }
     var t = T[me], tn = TEAMS[me] || me, rb = byB.indexOf(t) + 1, rs = byS.indexOf(t) + 1;
     var top = function (l) { return l.slice().sort(function (a, b) { return (b.WINS || 0) - (a.WINS || 0); }); };
-    var bl = top(t.b), sl = top(t.s), shape = rb <= 8 && rs > 15 ? " The bench is doing more of the work than the starters." : rs <= 8 && rb > 22 ? " The starters carry them; the bench adds little." : rb <= 10 && rs <= 10 ? " Good on both ends of the rotation." : rb > 22 && rs > 22 ? " Weak in both groups." : "";
+    var bl = top(t.b), sl = top(t.s), shape = rb <= 8 && rs > 15 ? " Their bench ranks higher league-wide than their starters do." : rs <= 8 && rb > 22 ? " The starters carry them; the bench adds little." : rb <= 10 && rs <= 10 ? " Good on both ends of the rotation." : rb > 22 && rs > 22 ? " Weak in both groups." : "";
     var verdict = "The <b>" + esc(tn) + "</b>\u2019 bench ranks <b>" + ordinal(rb) + " of 30</b> by wins added (" + sg(t.bw) + "), and their starters rank " + ordinal(rs) + " (" + sg(t.sw) + ")."
-      + shape + (bl.length ? " Best off the bench: " + bl.slice(0, 2).map(function (r) { return esc(r.Player) + " (" + sg(+r.WINS) + ")"; }).join(", ") + "." : "");
+      + shape + (sl.length ? " Starters (anyone who started at least half his games" + (sl.length !== 5 ? ", so " + sl.length + " of them" : "") + "): " + sl.map(function (r) { return esc(last(r.Player)); }).join(", ") + "."
+        + (/\b(why|mid|bad|weak|struggl|starters)\b/i.test(String((extra && extra.question) || "")) ? (function () { var w = sl.slice().sort(function (x, y) { return (x.RATING || 0) - (y.RATING || 0); }).filter(function (r) { return r.RATING < 0; }).slice(0, 2); return w.length ? " Holding the starters back: " + w.map(function (r) { return esc(r.Player) + " (" + sg(+r.RATING) + " rating" + (r.GP < 0.75 * (r.G_S || r.GP) ? "" : "") + ")"; }).join(" and ") + ", below average on our ratings." : " Every starter rates above average; they rank lower because of fewer minutes or games."; })() : "") : "")
+      + (bl.length ? " Best off the bench: " + bl.slice(0, 2).map(function (r) { return esc(r.Player) + " (" + sg(+r.WINS) + ")"; }).join(", ") + "." : "");
     var row = function (r, role) { return [esc(r.Player), role, r.GS + " of " + r.G_S, (+r.MIN).toFixed(1), sg(+r.RATING), sg(+r.WINS)]; };
     var html = table(["Player", "Role", "Starts", "Min", "Rating", "Wins added"], sl.map(function (r) { return row(r, "Starter"); }).concat(bl.map(function (r) { return row(r, "Bench"); })), true)
       + '<p class="ask-sub">Points a game: starters ' + Math.round(t.sp) + ", bench " + Math.round(t.bp) + ". Rating: points per 100 possessions he adds over an average player.</p>" + note;
@@ -1247,7 +1270,14 @@
     if (!me || !PK) return { html: '<p class="ask-none">Name a team, like \u201cwhat picks do the Knicks have?\u201d</p>', source: "trade.html" };
     var L = (PK.picks[me] || []).slice().sort(function (a, b) { return a[2] - b[2] || a[3] - b[3]; }), pw = PK.pick_w;
     var F1 = L.filter(function (p) { return p[3] === 1; }), f = F1.length, sec = L.length - f;
-    var verdict = "The <b>" + esc(tn) + "</b> own " + f + " first-round pick" + (f === 1 ? "" : "s") + " and " + sec + " second" + (sec === 1 ? "" : "s") + " in the next seven drafts, counting picks they hold from other teams. "
+    // where that stands (Dec 27, Muse: "we set for the future or nah" got counts and no answer)
+    var cnt = Object.keys(PK.picks).map(function (t) { return (PK.picks[t] || []).filter(function (p) { return p[3] === 1; }).length; });
+    var more = cnt.filter(function (c) { return c > f; }).length, nT = cnt.length;
+    var stand = more === 0 ? " That\u2019s the most firsts in the league" + (cnt.filter(function (c) { return c === f; }).length > 1 ? " (tied)" : "") + ": set for the future, by picks."
+      : more < 5 ? " That\u2019s " + ordinal(more + 1) + "-most in the league: well stocked for the future."
+      : more >= nT - 5 ? " That\u2019s among the fewest in the league: thin on future picks."
+      : " That\u2019s around the middle of the league (" + ordinal(more + 1) + " of " + nT + ").";
+    var verdict = "The <b>" + esc(tn) + "</b> own " + f + " first-round pick" + (f === 1 ? "" : "s") + " and " + sec + " second" + (sec === 1 ? "" : "s") + " in the next seven drafts, counting picks they hold from other teams." + stand + " "
       + (f ? "The way teams have traded picks, their firsts are worth about " + money(F1.reduce(function (t, p) { return t + p[1] * pw; }, 0)) + " together in a trade: picks help close a gap, but rarely land a star on their own." : "They have no firsts to offer.");
     // one pick asked about ("what is the lakers 2028 first worth"): its trade price first (Dec 27)
     var q1 = String((extra && extra.question) || "").toLowerCase(), yr = (q1.match(/\b(20\d\d)\b/) || [])[1], rd = /\b(2nd|second)\b/.test(q1) ? 2 : /\b(1st|first)\b/.test(q1) ? 1 : 0;
@@ -1448,6 +1478,25 @@
     var note = (spec.players || []).length && !list.length ? '<p class="ask-sub">' + esc(spec.players.join(", ")) + " isn’t among the contenders we track for " + esc(spec.award) + ".</p>" : "";
     var verdict = items.length === 1 ? "Our voter model gives <b>" + esc(items[0].name) + "</b>" + (TEAMS[items[0].team] ? " (" + esc(TEAMS[items[0].team]) + ")" : "") + " " + esc(items[0].label) + " to win " + esc(spec.award) + "."
       : items.length ? "Our voter model has <b>" + esc(items[0].name) + "</b> as the " + esc(spec.award) + " favorite at " + esc(items[0].label) + (items[1] ? ", then " + esc(items[1].name) + " at " + esc(items[1].label) : "") + "." : "";
+    // the favorite, asked why (Dec 27, Muse: "cam spencer 84% sixth man?? why yall rate him that high" got the 84% again):
+    // him beside the nearest challenger, on what the race is decided by
+    var q0a = String((extra && extra.question) || "");
+    if ((spec.players || []).length === 1 && items.length === 1 && race.length > 1 && fold(race[0].player) === fold(items[0].name) && !/coach/i.test(spec.award)
+        && /\b(why|how come|so high|that high|so good|rate him|rated|explain|what makes)\b/i.test(q0a)) {
+      var g2 = await awardGap(spec.award, race[0], race[1], a.date, "why");
+      if (g2) {
+        var why2 = String(g2.verdict || "").replace(/\s*[^.]*\u2019s chance: [^%]*%[^%]*%\./, "");   // "Mainly because <b>X</b> is ahead on ..." without the odds again
+        var stx = "";
+        if (/sixth/i.test(spec.award)) {
+          var pr = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(items[0].name); })[0];
+          if (pr && pr.GS != null && pr.G_S) stx = " He\u2019s started " + pr.GS + " of his " + pr.G_S + " games with the team; voters favor a true reserve, so starts count against him, and past half he\u2019d no longer qualify.";
+        }
+        var pr2 = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(items[0].name); })[0];
+        var box2 = pr2 && pr2.PTS != null ? " He\u2019s " + ordinal(pr2.RANK) + " of " + (await get("f/players.json")).length + " on our player ratings, with " + (+pr2.PTS).toFixed(1) + " points, " + (+pr2.REB).toFixed(1) + " rebounds and " + (+pr2.AST).toFixed(1) + " assists a game" + (pr2.TS_PCT ? " on " + pct(pr2.TS_PCT) + " true shooting" : "") + "." : "";
+        return { verdict: "<b>" + esc(items[0].name) + "</b> is the favorite at " + esc(items[0].label) + ", " + (race[1].chance * 5 < race[0].chance ? "far " : "") + "ahead of " + esc(race[1].player) + " (" + esc(pct(race[1].chance)) + "). " + why2 + box2 + stx,
+          html: String(g2.html || "").replace(/these are the gaps between him and the favorite/, "these are the gaps between the favorite and the next contender"), source: g2.source || "index.html" };
+      }
+    }
     // one player who isn't leading ("what would it take for Luka to win MVP"): him beside the leader, on what the race
     // is decided by. Facts only, no forecast: the gap in odds, the "deserves it" rank, team, rating and box line.
     if ((spec.players || []).length === 1 && items.length === 1 && race.length && fold(race[0].player) !== fold(items[0].name) && !/coach/i.test(spec.award)) {
@@ -1943,6 +1992,20 @@
     if (spec.chart === "none" || spec.chart === "clarify") out = { html: "" };
     else if (spec.chart === "fact") out = await (FACT[spec.fact] || function () { return { html: '<p class="ask-none">That isn’t something Ask can look up yet.</p>' }; })(man, spec, extra);
     else out = await (DRAW[spec.chart] || function () { return { html: '<p class="ask-none">That chart isn’t ready yet.</p>' }; })(man, spec, extra);
+    // "who would we lose to" / "who would we face" (Dec 27, Muse): the likely first-round opponent by projected seed, and the conference favorite
+    if (spec.chart === "fact" && spec.fact === "standings" && (spec.teams || []).length === 1 && out && out.verdict
+        && /\b(lose to|face|play in the (first|1st) round|first round|1st round|matchup|match up|opponent|who would (we|they) (even )?(play|get|lose))\b/i.test(String((extra && extra.question) || ""))) {
+      try {
+        var SA = await get("f/standings.json"), me1 = SA.filter(function (x) { return x.TEAM === spec.teams[0]; })[0];
+        var cf = SA.filter(function (x) { return x.CONF === me1.CONF; }).sort(function (a, b) { return b.PROJ_W - a.PROJ_W; }), seed = cf.indexOf(me1) + 1;
+        var nmT = function (r) { return esc(TEAMS[r.TEAM] || r.TEAM); }, favC = cf.slice().sort(function (a, b) { return (b.WIN_CONF || 0) - (a.WIN_CONF || 0); })[0];
+        var opp = seed >= 1 && seed <= 8 ? cf[8 - seed] : null;
+        var mline = seed <= 6 ? " By projected wins they\u2019d be the " + ordinal(seed) + " seed in the " + esc(me1.CONF) + ", facing the " + nmT(opp) + " (" + ordinal(9 - seed) + ", " + Math.round(opp.PROJ_W) + " projected wins) in the first round."
+          : seed <= 10 ? " By projected wins they\u2019d be " + ordinal(seed) + " in the " + esc(me1.CONF) + ", in the play-in." : " By projected wins they\u2019d be " + ordinal(seed) + " in the " + esc(me1.CONF) + ", out of the play-in.";
+        if (favC && favC.TEAM !== me1.TEAM) mline += " The " + esc(me1.CONF) + "\u2019s favorite is the " + nmT(favC) + " (" + pct(favC.WIN_CONF) + " to reach the Finals), the team most likely to end their run.";
+        out = Object.assign({}, out, { verdict: out.verdict + mline + " Seeds move a lot before April." });
+      } catch (e) {}
+    }
     // a position filter on a player chart says so, or the missing names look like a mistake (Dec 27: "best scorer that's not a guard")
     if (/^player_/.test(spec.chart) && (spec.positions || []).length && out && out.html && out.html.indexOf(posWords(spec.positions)) < 0)
       out = Object.assign({}, out, { html: '<p class="ask-sub">' + esc(posWords(spec.positions).replace(/^./, function (c) { return c.toUpperCase(); })) + ", by NBA.com's listed position.</p>" + out.html });
