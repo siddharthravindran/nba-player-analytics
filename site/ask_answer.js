@@ -1195,7 +1195,7 @@
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this idea in the Trade machine</a> to see how it moves each team\u2019s wins, add picks, or change it.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   }
   // ---------- a team's draft picks (Dec 26, a blind test: "what draft picks do we actually have left that we can trade?") ----------
-  FACT.picks = async function (man, spec) {
+  FACT.picks = async function (man, spec, extra) {
     var me = (spec.teams || [])[0], tn = TEAMS[me] || me, PK = null;
     try { PK = await get("f/picks.json"); } catch (e) { PK = null; }
     if (!me || !PK) return { html: '<p class="ask-none">Name a team, like \u201cwhat picks do the Knicks have?\u201d</p>', source: "trade.html" };
@@ -1203,6 +1203,13 @@
     var F1 = L.filter(function (p) { return p[3] === 1; }), f = F1.length, sec = L.length - f;
     var verdict = "The <b>" + esc(tn) + "</b> own " + f + " first-round pick" + (f === 1 ? "" : "s") + " and " + sec + " second" + (sec === 1 ? "" : "s") + " in the next seven drafts, counting picks they hold from other teams. "
       + (f ? "The way teams have traded picks, their firsts are worth about " + money(F1.reduce(function (t, p) { return t + p[1] * pw; }, 0)) + " together in a trade: picks help close a gap, but rarely land a star on their own." : "They have no firsts to offer.");
+    // one pick asked about ("what is the lakers 2028 first worth"): its trade price first (Dec 27)
+    var q1 = String((extra && extra.question) || "").toLowerCase(), yr = (q1.match(/\b(20\d\d)\b/) || [])[1], rd = /\b(2nd|second)\b/.test(q1) ? 2 : /\b(1st|first)\b/.test(q1) ? 1 : 0;
+    if (yr) {
+      var hit = L.filter(function (p) { return String(p[2]) === yr && (!rd || p[3] === rd); });
+      verdict = (hit.length ? hit.map(function (p) { return "Their <b>" + esc(p[0]) + "</b> is worth about " + money(p[1] * pw) + " in a trade, the way teams have paid for picks (" + money(p[1]) + " on our pick model)."; }).join(" ")
+        : "The " + esc(tn) + " don\u2019t own a " + yr + (rd === 2 ? " second" : rd === 1 ? " first" : " pick") + ": it\u2019s been traded.") + " " + verdict;
+    }
     var html = table(["Pick", "As teams trade them", "Our model"], L.map(function (p) { return [esc(p[0]), money(p[1] * pw), money(p[1])]; }), true)
       + '<p class="ask-sub">\u201cAs teams trade them\u201d: what real trades have paid for picks, about 8% of our pick model\u2019s value, as in the Trade machine. Protections and swaps are in each pick\u2019s name. Ask counts these when you name picks in a trade, like \u201cHart and a first for Herbert Jones\u201d.</p>';
     return { verdict: verdict, html: html + '<p class="ask-sub"><a href="trade.html?a=' + esc(me) + '">Add them to a deal in the Trade machine</a>.</p>', source: "trade.html?a=" + me };
@@ -2138,6 +2145,10 @@
     // ideas: "trade idea for trae young", "what could the hawks get for trae young", "trade trae young to the lakers",
     // "who should the warriors trade for giannis". Every name must be certain; otherwise it goes on to the other routes.
     // a team's picks (Dec 26): "what picks do the knicks have", "what draft picks do we have left"
+    // Dec 27: "lakers draft picks", "lakers picks", "what is the lakers 2028 first worth", "how much are the jazz picks worth"
+    var pickQ = /^(?:the )?[a-z0-9 ]+? (?:draft )?picks?$/.test(t) && /\bpicks?$/.test(t) && !/\b(best|worst|top|first|lottery|mock|who)\b/.test(t.replace(/\b(draft )?picks?$/, "")) ||
+      /\b(worth|value|valued)\b/.test(t) && /\b(picks?|(?:20\d\d )?(?:1st|first|2nd|second)(?: round(?:er| pick)?)?)\b/.test(t) && /\b20\d\d\b|\bpicks\b|\b(?:their|the \w+(?: \w+)?)(?:s)? (?:1st|first|2nd|second)\b/.test(t) && !/\b(player|contract|deal|for|trade|traded)\b/.test(t);
+    if (pickQ && teamIn(t)) return S({ chart: "fact", fact: "picks", teams: [teamIn(t)], intent: "lookup" });
     if (/\b(what|which|how many) (?:draft )?picks\b|\bpicks? (?:do|does) (?:the )?\w+/.test(t) && !/\bfor\b/.test(t)) {
       var pt = null, pw2 = t.split(/[^a-z0-9]+/);
       for (var pi2 = 0; pi2 < pw2.length && !pt; pi2++) pt = teamSaid(pw2[pi2]) || (pw2[pi2 + 1] ? teamSaid(pw2[pi2] + " " + pw2[pi2 + 1]) : null);
