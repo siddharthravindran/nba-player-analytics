@@ -814,11 +814,13 @@
         var r1 = rankOf(o), n = ranked.length, low = n - r1 + 1, gap = money(Math.abs(o.VALUE_M));
         // owed, worth and the gap in one sentence (Dec 24: the answer said the same money twice)
         var core = "<b>" + esc(o.Player) + "</b> is owed " + money(o.OWED_M) + " over " + (o.YEARS === 1 ? "this season" : o.YEARS + " seasons, through " + esc(o.THROUGH)) + ", and we expect his play to be worth " + money(o.WORTH_M);
-        // within 3% of the deal (or $3M) is fine either way (user, Dec 26: Jamal Murray's −$3M on $161M read as "overpaid").
+        // inside the model's typical miss, the contract's fine either way (user, Dec 26: Jamal Murray's −$3M on $161M read
+        // as "overpaid"). The miss is the backtest's mean absolute error on contract value (team/backtest.py, 2,405 past
+        // contracts): $7M over 1 season, $15M over 2, $26M over 3; about $9M a season beyond that.
         // "The contract’s fine", not a bare "Fine", which reads as a reply to the person
-        var shareV = Math.abs(o.VALUE_M) / Math.max(o.OWED_M, 1);
-        if (Math.abs(o.VALUE_M) < 3 || shareV < 0.03) verdict = (askBest || askWorst ? "No. " : "") + "The contract\u2019s fine. " + core
-          + (Math.abs(o.VALUE_M) < 1 ? ", about even." : ": " + gap + (o.VALUE_M < 0 ? " less" : " more") + ", about " + Math.max(1, Math.round(shareV * 100)) + "% of the deal, so close to even."
+        var MAE_V = { 1: 7, 2: 15, 3: 26 }, miss = MAE_V[o.YEARS] || Math.round(8.8 * o.YEARS);
+        if (Math.abs(o.VALUE_M) < miss) verdict = (askBest ? "No, not the best. " : askWorst ? "No, not the worst. " : "") + "The contract\u2019s fine. " + core
+          + (Math.abs(o.VALUE_M) < 1 ? ", about even." : ": " + gap + (o.VALUE_M < 0 ? " less" : " more") + ", inside our typical miss of about " + money(miss) + " over " + (o.YEARS === 1 ? "one season" : o.YEARS + " seasons") + ", so close to even."
           + (o.VALUE_M < 0 && /\bnegative|minus|red|under ?water\b/i.test(String((extra && extra.question) || "")) ? " That\u2019s why it shows a small negative." : ""));
         else if (o.VALUE_M < 0) verdict = neg(low === 1 ? "Yes, the worst in the league by our numbers. " : low <= 10 ? "Yes, one of the 10 worst. " : low <= 40 ? "Yes, it’s a bad one. " : (askGood || askBest ? "No. " : "") + "He’s overpaid, but it’s not one of the worst. ", low === 1)
           + core + ": " + gap + " less" + (low === 1 ? ", last of " + n : low <= 40 ? ", " + ordinal(low) + "-worst of " + n : ", worse value than " + Math.round(100 * (n - low) / n) + "% of the league’s contracts") + "." + (low > 1 && low <= 40 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
