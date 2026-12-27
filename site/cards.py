@@ -4,11 +4,12 @@ A page asks for its card through build_awards.share_meta(..., card=spec); the bu
 into cards/ in the site repo. spec: dict(eyebrow, head, tiles=[(label, value, color or None)], colors=(c1, c2)).
 
 To keep the site repo from growing by hundreds of pictures a night, a card is redrawn only when what it says has
-changed, and a player's card at most once a week (FRESH_DAYS); its date line says which night it counts. The image address carries
+changed, and a player's card at most once a week (FRESH_DAYS) unless its headline or a number on it moved a lot (_moved); its date line says which night it counts. The image address carries
 a hash of what's drawn, so sites that cache link previews fetch the new one.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -107,6 +108,39 @@ def render(spec, path, site="nothingbutnumbers.net", day=""):
     img.save(path, quality=80, optimize=True, progressive=True)
 
 
+_NUM = re.compile(r"[-+\u2212]?\$?\d+(?:\.\d+)?")
+MOVE_PTS = 5                     # a percentage or other number on the card moved this much: redraw before the week is up
+MOVE_MONEY, MOVE_MONEY_REL = 10, 0.15   # dollar values ($M): at least $10M and 15%
+
+
+def _num(t):
+    """[value, is money]"""
+    return [float(t.replace("$", "").replace("\u2212", "-")), "$" in t]
+
+
+def _nums(spec):
+    """The numbers a card shows, headline first, then each tile's value."""
+    return [_num(m) for m in _NUM.findall(" ".join([spec["head"]] + [str(t[1]) for t in spec.get("tiles", [])]))]
+
+
+def _moved(old, spec):
+    """A player's card is out of date before its week is up when its headline says something different (not just a
+    new number), or a number on it moved a lot: All-NBA 85% -> 79%, or a contract value $40M -> $55M, but not
+    4.2 -> 4.9 wins added (Dec 27: Cooper Flagg's card still said Dec 20 during a 41-and-15 week)."""
+    gist = lambda head: _NUM.sub("#", head)
+    if gist(old.get("head", "")) != gist(spec["head"]):
+        return True
+    was, now = old.get("nums"), _nums(spec)
+    if was is None:                       # cards drawn before Dec 27 saved only the headline
+        was, now = [_num(m) for m in _NUM.findall(old.get("head", ""))], [_num(m) for m in _NUM.findall(spec["head"])]
+    if len(was) != len(now):
+        return True
+    for (x, money), (y, _) in zip(was, now):
+        if abs(x - y) >= (max(MOVE_MONEY, MOVE_MONEY_REL * abs(x)) if money else MOVE_PTS):
+            return True
+    return False
+
+
 class Cards:
     """The cards one build asks for. url() decides each card's address (and whether it's redrawn); write() draws them."""
 
@@ -122,7 +156,7 @@ class Cards:
         ."""
         h = hashlib.sha1(json.dumps([LAYOUT, spec], sort_keys=True).encode()).hexdigest()[:10]
         old = self.index.get(name)
-        keep = old is not None and (old["hash"] == h or (weekly and old.get("layout") == LAYOUT
+        keep = old is not None and (old["hash"] == h or (weekly and old.get("layout") == LAYOUT and not _moved(old, spec)
                                                          and (self.today - pd.Timestamp(old["day"])).days < FRESH_DAYS))
         if keep and (self.dir / f"{name}.jpg").exists():
             return f"cards/{name}.jpg?v={old['hash']}"
@@ -132,7 +166,7 @@ class Cards:
     def write(self, day_label):
         for name, (spec, h) in self.todo.items():
             render(spec, self.dir / f"{name}.jpg", day=day_label)
-            self.index[name] = {"hash": h, "head": spec["head"], "day": f"{self.today:%Y-%m-%d}", "layout": LAYOUT}
+            self.index[name] = {"hash": h, "head": spec["head"], "day": f"{self.today:%Y-%m-%d}", "layout": LAYOUT, "nums": _nums(spec)}
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
         self.index_path.write_text(json.dumps(self.index, indent=0, sort_keys=True))
         return len(self.todo)
