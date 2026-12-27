@@ -2328,15 +2328,21 @@ def your_team(d):
   const pc = v => v < 0.01 ? "<1%" : v >= 0.995 ? ">99%" : Math.round(v * 100) + "%";          // as pct() rounds everywhere else
   const esc = s => String(s).replace(/[&<>"]/g, c => ({{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}})[c]);
   function ev(p) {{ if (window.goatcounter && goatcounter.count) goatcounter.count({{path: p, title: p, event: true}}); }}
+  const pick0 = document.getElementById("pickteam"), home = pick0.parentNode, homeNext = pick0.nextSibling;
+  const phone = () => !!(window.matchMedia && matchMedia("(max-width:600px)").matches);
+  // phones: the picker sits right under the headline, not three screens down (user, Dec 26: "way too hidden")
+  function place(top) {{ const h1 = document.querySelector(".hero h1"), lede = h1 && h1.nextElementSibling;
+    if (!top && phone() && !lede && document.readyState === "loading") {{ document.addEventListener("DOMContentLoaded", () => {{ if (pick0.style.display !== "none") place(false); }}, {{ once: true }}); return; }}
+    if (!top && phone() && lede) lede.after(pick0); else if (pick0.parentNode !== home) home.insertBefore(pick0, homeNext); }}
   function draw() {{
     let t = null; try {{ t = localStorage.getItem(KEY); }} catch (e) {{}}
     const box = document.getElementById("yourteam"), pick = document.getElementById("pickteam");
-    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; pick.style.order = ""; document.getElementById("picklabel").textContent = "Follow your team to see it at the top of this page";
+    if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; pick.style.order = ""; document.getElementById("picklabel").textContent = phone() ? "Follow your team:" : "Follow your team to see it at the top of this page"; place(false);
       document.getElementById("followpick").value = ""; return; }}
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
     const mv = x.mv && Math.abs(x.mv[1] - x.mv[0]) >= 0.05 ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw > 0;   // 0.0 says nothing
-      return `<span style="white-space:nowrap"><span style="color:${{up ? "#34D399" : "#F6AD55"}}">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}} wins</span> since yesterday: ${{esc(x.mv[2])}}</span>`; }})() : "";
-    const pl = x.players.map(p => `<span style="white-space:nowrap">${{p[2] ? `<a href="${{p[2]}}" class="plink" style="color:#EEF0F3">${{esc(p[0])}}</a>` : `<span style="color:#EEF0F3">${{esc(p[0])}}</span>`}} ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</span>`).join('<span style="color:#5B616B"> / </span>');
+      return `<span><span style="color:${{up ? "#34D399" : "#F6AD55"}};white-space:nowrap">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}} wins</span> since yesterday: ${{esc(x.mv[2])}}</span>`; }})() : "";
+    const pl = x.players.map(p => `<span>${{p[2] ? `<a href="${{p[2]}}" class="plink" style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</a>` : `<span style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</span>`}} ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</span>`).join('<span style="color:#5B616B"> / </span>');
     const second = [pl, mv].filter(Boolean).join('<span style="color:#5B616B"> · </span>');
     box.innerHTML = `<div style="display:flex;gap:14px;align-items:stretch">
 <div aria-hidden="true" style="flex:0 0 4px;border-radius:2px;background:linear-gradient(180deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%)"></div>
@@ -2348,7 +2354,7 @@ def your_team(d):
 <button id="unfollow" style="all:unset;cursor:pointer;font-size:12px;color:#7C828D;text-decoration:underline">Unfollow</button></span></div>
 ${{second ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.6">${{second}}</div>` : ""}}
 </div></div>`;
-    document.getElementById("changeteam").onclick = () => {{ pick.style.display = "flex"; pick.style.order = -1; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
+    document.getElementById("changeteam").onclick = () => {{ place(true); pick.style.display = "flex"; pick.style.order = -1; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
       document.getElementById("followpick").focus(); }};
     document.getElementById("unfollow").onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }};
   }}
@@ -3571,6 +3577,10 @@ def lately_card(t):
     return '<section class="card" style="gap: 10px">' + section_head("Lately", sub) + "".join(rows) + "</section>"
 
 
+DEFENDING_CHAMP = "NYK"          # 2025-26 champions (user, Dec 26, 2026)
+CHAMP_SVG = '<svg width="24" height="28" viewBox="0 0 24 28" role="img" aria-label="Defending champions" style="display: inline-block; vertical-align: -2px; margin-left: 12px"><title>Defending champions: they keep the trophy until they’re eliminated</title><circle cx="12" cy="6" r="4.5" fill="#F2C14E"/><path d="M6.5 11.5h11l-2 9h-7z" fill="#F2C14E"/><rect x="8" y="21.5" width="8" height="2.5" rx="1" fill="#E0B040"/><rect x="5.5" y="25" width="13" height="3" rx="1" fill="#C99A2E"/></svg>'
+
+
 def team_page(d, t):
     """One team: projection and today's move, award candidates, roster with contracts, picks held, style change."""
     st = d["standings"].copy()
@@ -3584,6 +3594,9 @@ def team_page(d, t):
     name = team_name(t)
     pw, pl = int(r["PW"]), 82 - int(r["PW"])
     h = f"The {name} are projected {pw}–{pl}"
+    # the defending champions wear a small trophy until they're eliminated (user, Dec 26). Regular season: while their
+    # playoff chance is above zero. Change DEFENDING_CHAMP each summer; in the playoffs, clear it when they're knocked out.
+    trophy = CHAMP_SVG if t == DEFENDING_CHAMP and float(r["PLAYOFFS"]) > 0 else ""
     sub = (f"{int(r['W'])}–{int(r['L'])} now, {ordinal(seed)[0]} in the {r['CONF']} by projected record "
            f"(range {int(r['LOW_80'])}–{int(r['HIGH_80'])} wins). {pct(r['PLAYOFFS'])[0]} to make the playoffs, "
            f"{pct(r['TITLE'])[0]} to win the title.")
@@ -3800,7 +3813,7 @@ section[id^="s-"]{{scroll-margin-top:80px}}
 {nav("teams")}
 <header class="hero" style="display: flex; flex-direction: column; gap: 14px">
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}"><a href="standings.html" style="color: {DIM}">Teams</a> · <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, {c1} 55%, {c2} 55%); margin-right: 6px; vertical-align: -1px"></span>{e(name)} · {SEASON} · games through {day(d['today'])}</div>
-<h1>{e(h)}</h1>
+<h1>{e(h)}{trophy}</h1>
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">{follow_button(t)}{share_button()}{team_jump(t, "Another team")}</div>
 </header>
@@ -5776,8 +5789,7 @@ h1{font-size:40px}
 .tabs{flex-direction:column;flex-wrap:nowrap;gap:8px}
 .tabg{gap:8px}
 .tabl{flex:0 0 58px}
-.tabr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 24px 2px 2px;margin:-2px 0;
-  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.tabr{flex-wrap:wrap;row-gap:8px}.tabg{align-items:flex-start}.tabl{padding-top:7px}
 .tabr::-webkit-scrollbar{display:none}
 .chart{direction:rtl}.chart svg{min-width:600px;direction:ltr}
 .tbl .trow{gap:6px;font-size:13px}
