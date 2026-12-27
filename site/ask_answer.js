@@ -847,10 +847,20 @@
         bothLead = "Biggest steal: <b>" + esc(hi[0].Player) + "</b> (" + money(hi[0].VALUE_M).replace(/^\$/, "+$") + "). Most overpaid: <b>" + esc(lo[0].Player) + "</b> (" + money(lo[0].VALUE_M).replace(/^\$/, "+$") + ")"
           + (neg2.length ? (neg2.length === 1 ? ", the only negative contract on the team. " : ", one of " + neg2.length + " negative contracts. ") : ", and even he isn\u2019t negative. ");
       }
+      // one team's worst (Dec 27, Muse: "who is overpaid" read "Jerami Grant at -$47M, then Isaiah Stewart at +$0.0M"):
+      // name only the negative ones as overpaid, and say when the rest are worth their pay
+      var lowLead = "";
+      if (!bothLead && !allQ && spec.direction === "bottom" && (spec.teams || []).length === 1 && list.length > 1) {
+        var negL = valued.filter(function (r) { return r.VALUE_M < 0; }).sort(function (a, b) { return a.VALUE_M - b.VALUE_M; }), tn2 = esc(TEAMS[spec.teams[0]] || spec.teams[0]);
+        var nmL = function (r) { return "<b>" + esc(r.Player) + "</b> (" + money(r.VALUE_M) + ")"; };
+        lowLead = !negL.length ? "None, by our numbers: every valued " + tn2 + " contract is worth at least what he’s paid. Closest to even: " + nmL(valued.slice().sort(function (a, b) { return a.VALUE_M - b.VALUE_M; })[0]) + ". "
+          : negL.length === 1 ? "Only one " + tn2 + " contract is overpaid by our numbers: " + nmL(negL[0]) + ". Everyone else is worth at least what he’s paid. "
+          : negL.length + " " + tn2 + " contracts are overpaid by our numbers: " + negL.slice(0, 3).map(nmL).join(", ") + (negL.length > 3 ? " and " + (negL.length - 3) + " more" : "") + ". ";
+      }
       var items = [];
       for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM, sub: "Through " + list[i].THROUGH, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
       return { html: '<p class="ask-sub">Value: what his play is worth over the rest of the deal (our estimate) minus what he’s owed, as on the Contracts page.</p>' + (await bars(items, { fmt: "num" }, false)),
-        verdict: allQ + (bothLead ? bothLead : items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "") + (await teamTotal()), source: "contracts.html" };
+        verdict: allQ + (bothLead ? bothLead : lowLead ? lowLead : items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "") + (await teamTotal()), source: "contracts.html" };
     }
     var html = "", ranked = all.filter(function (r) { return !r.NOT_VALUED; }).sort(function (a, b) { return b.VALUE_M - a.VALUE_M; });
     var rankOf = function (r) { return ranked.indexOf(r) + 1; }, verdict = "";
