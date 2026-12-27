@@ -801,11 +801,21 @@
     if (!named) {
       var valued = list.filter(function (r) { return !r.NOT_VALUED; });
       valued.sort(function (a, b) { return spec.direction === "bottom" ? a.VALUE_M - b.VALUE_M : b.VALUE_M - a.VALUE_M; });
+      // "but all the other wizards are positive?" / "is anyone on the kings negative?": answer that first (Dec 27, a Wizards fan's run)
+      var allQ = "";
+      if ((spec.teams || []).length === 1 && /\b(positive|negative|plus|minus|in the (?:green|red)|under ?water|overpaid|underpaid)\b/i.test(q0) && /\b(all|every|everyone|everybody|any|anyone|anybody|rest|others?|whole)\b/i.test(q0)) {
+        var negs = valued.filter(function (r) { return r.VALUE_M < 0; }).sort(function (a, b) { return a.VALUE_M - b.VALUE_M; }), tnm = esc(TEAMS[spec.teams[0]] || spec.teams[0]);
+        var askNeg = /\b(negative|minus|in the red|under ?water|overpaid)\b/i.test(q0) && !/\b(positive|plus|green|underpaid)\b/i.test(q0);
+        var nm = function (r) { return "<b>" + esc(r.Player) + "</b> (" + money(r.VALUE_M) + ")"; };
+        allQ = !negs.length ? (askNeg ? "No. " : "Yes. ") + "Every valued " + tnm + " contract is positive by our numbers. "
+          : (askNeg ? "Yes: " : "No: ") + negs.length + " of " + valued.length + " " + tnm + " contracts are negative by our numbers, "
+            + (negs.length === 1 ? "" : "the biggest ") + nm(negs[0]) + (negs.length > 1 ? ", then " + negs.slice(1, 3).map(nm).join(" and ") : "") + ". ";
+      }
       list = valued.slice(0, Math.min(spec.top_n || 10, 25));
       var items = [];
       for (var i = 0; i < list.length; i++) items.push({ name: list[i].Player, team: list[i].TEAM, sub: "Through " + list[i].THROUGH, link: await nameLink(list[i].Player), v: list[i].VALUE_M, label: money(list[i].VALUE_M).replace(/^\$/, "+$") });
       return { html: '<p class="ask-sub">Value: what his play is worth over the rest of the deal (our estimate) minus what he’s owed, as on the Contracts page.</p>' + (await bars(items, { fmt: "num" }, false)),
-        verdict: (items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "") + (await teamTotal()), source: "contracts.html" };
+        verdict: allQ + (items.length ? lead(items, {}, spec.direction === "bottom" ? "is the worst value" : "is the best value") : "") + (await teamTotal()), source: "contracts.html" };
     }
     var html = "", ranked = all.filter(function (r) { return !r.NOT_VALUED; }).sort(function (a, b) { return b.VALUE_M - a.VALUE_M; });
     var rankOf = function (r) { return ranked.indexOf(r) + 1; }, verdict = "";
@@ -823,9 +833,12 @@
         // (team/backtest.py, 2,405 past contracts). It adds up over a deal ($15M over 2, $26M over 3: a player who beats his
         // projection tends to beat it every year), so the per-year value is held to it.
         // "The contract’s fine", not a bare "Fine", which reads as a reply to the person
-        if (Math.abs(o.VALUE_M) / Math.max(o.YEARS, 1) < 6) verdict = (askBest ? "No, not the best. " : askWorst ? "No, not the worst. " : "") + "The contract\u2019s fine. " + core
+        var whyNeg = /\b(negative|minus|in the red|under ?water)\b/i.test(q0) && /\b(why|how come|is|are)\b/i.test(q0);
+        var negLead = !whyNeg ? "" : o.VALUE_M >= 0 ? "He isn\u2019t negative by our numbers now: he\u2019s " + money(o.VALUE_M).replace(/^\$/, "+$") + ". "
+          : Math.abs(o.VALUE_M) / Math.max(o.YEARS, 1) < 6 ? "Only barely: he\u2019s " + gap + " short of what he\u2019s owed, basically even. " : "";
+        if (Math.abs(o.VALUE_M) / Math.max(o.YEARS, 1) < 6) verdict = negLead + (askBest ? "No, not the best. " : askWorst ? "No, not the worst. " : "") + "The contract\u2019s fine. " + core
           + (Math.abs(o.VALUE_M) < 1 ? ", about even." : ": " + gap + (o.VALUE_M < 0 ? " less" : " more") + (o.YEARS > 1 ? " (" + money(Math.abs(o.VALUE_M) / o.YEARS) + " a year)" : "") + ", close to even."
-          + (o.VALUE_M < 0 && /\bnegative|minus|red|under ?water\b/i.test(String((extra && extra.question) || "")) ? " That\u2019s why it shows a small negative." : ""));
+          + (o.VALUE_M < 0 && whyNeg ? " That\u2019s why it shows a small negative." : ""));
         else if (o.VALUE_M < 0) verdict = neg(low === 1 ? "Yes, the worst in the league by our numbers. " : low <= 10 ? "Yes, one of the 10 worst. " : low <= 40 ? "Yes, it’s a bad one. " : (askGood || askBest ? "No. " : "") + "He’s overpaid, but it’s not one of the worst. ", low === 1)
           + core + ": " + gap + " less" + (low === 1 ? ", last of " + n : low <= 40 ? ", " + ordinal(low) + "-worst of " + n : ", worse value than " + Math.round(100 * (n - low) / n) + "% of the league’s contracts") + "." + (low > 1 && low <= 40 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
         else verdict = pos(r1 === 1 ? "It’s the best contract in the league by our numbers. " : r1 <= 10 ? "It’s one of the 10 best. " : r1 <= 40 ? "It’s a great deal. " : "It’s a good deal. ", r1 === 1)
@@ -2062,6 +2075,9 @@
     if (/^(why|how|when|should|would|could|can)\b/.test(t) || /\b(trade|sign|extension|extend|cap space|next year|free agen)/.test(t)) return about ? null : undefined;
     var dir = /\b(worst|bottom|overpaid|over paid|least|negative|terrible)\b/.test(t) ? "bottom" : "top";
     var team = teamIn(t);
+    // "but all the other wizards are positive?" on the Contracts page: that team's list, which answers it first (Dec 27; went to the model, $0.24)
+    if (team && /\b(positive|negative|in the (?:green|red)|under ?water)\b/.test(t) && /\b(all|every|everyone|everybody|any|anyone|anybody|rest|others?|whole)\b/.test(t) && !/\b(net|rating|plus minus|record)\b/.test(t))
+      return S({ chart: "fact", fact: "contracts", teams: [team], intent: "lookup" });
     // team totals: "which team has the best contracts", "where do the grizzlies rank in team contract value"
     if (/\b(teams?|franchises?)\b/.test(t) && about && !/\broster\b/.test(t))
       return S({ chart: "fact", fact: "contracts", direction: dir, intent: "rank", teams: team ? [team] : [] });
