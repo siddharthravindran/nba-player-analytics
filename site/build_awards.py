@@ -2749,7 +2749,10 @@ def _night_headline(dt, night):
     if cb:
         top = min(cb, key=lambda s_: s_["low_winner"])
         return f'The {team_name(top["winner"])} beat the {team_name(top["loser"])} after falling to {_a_pct(top["low_winner"])} chance', game_file(top)
-    st = _night_streak(dt, night)
+    try:                                   # a headline never sinks the page
+        st = _night_streak(dt, night)
+    except Exception as ex:
+        print(f"night streak skipped ({type(ex).__name__}: {ex})"); st = None
     return (st[0], game_file(st[1])) if st else None
 
 
