@@ -2336,31 +2336,33 @@ def your_team(d):
     if (!top && phone() && !lede && document.readyState === "loading") {{ document.addEventListener("DOMContentLoaded", () => {{ if (pick0.style.display !== "none") place(false); }}, {{ once: true }}); return; }}
     if (!top && phone() && lede) lede.after(pick0); else if (pick0.parentNode !== home) home.insertBefore(pick0, homeNext); }}
   function draw() {{
+    {{ const uf = document.getElementById("unfollow"); if (uf) uf.remove(); }}
     let t = null; try {{ t = localStorage.getItem(KEY); }} catch (e) {{}}
     const box = document.getElementById("yourteam"), pick = document.getElementById("pickteam");
     if (!t || !T[t]) {{ box.style.display = "none"; pick.style.display = "flex"; pick.style.order = ""; document.getElementById("picklabel").textContent = phone() ? "Follow your team:" : "Follow your team to see it at the top of this page"; place(false);
       document.getElementById("followpick").value = ""; return; }}
     const x = T[t]; pick.style.display = "none"; box.style.display = "flex";
+    // two lines (user, Dec 27: "less info also makes the user have to go to the team page"): record, playoff odds and the
+    // day's change; one player's most notable award chance (a near-lock is less news than 87%); title odds only for a contender
+    const dot = '<span style="color:#5B616B"> · </span>';
     const mv = x.mv && Math.abs(x.mv[1] - x.mv[0]) >= 0.05 ? (() => {{ const dw = x.mv[1] - x.mv[0], up = dw > 0;   // 0.0 says nothing
-      return `<span><span style="color:${{up ? "#34D399" : "#F6AD55"}};white-space:nowrap">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}} wins</span> since yesterday: ${{esc(x.mv[2])}}</span>`; }})() : "";
-    const pl = x.players.map(p => `<div class="ytp">${{p[2] ? `<a href="${{p[2]}}" class="plink" style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</a>` : `<span style="color:#EEF0F3;white-space:nowrap">${{esc(p[0])}}</span>`}} ${{p[1].map(r => esc(r[0]) + " " + pc(r[1])).join(" · ")}}</div>`).join('');   // one player per line (user, Dec 26)
-    const more = phone() && x.players.length > 1 ? `<button class="ytmore" style="all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline">+${{x.players.length - 1}} more</button>` : "";
-    box.classList.remove("open");
-    const second = pl + more + (mv ? `<div>${{mv}}</div>` : "");   // the win change always starts its own line (user, Dec 26)
-    box.innerHTML = `<div style="display:flex;gap:14px;align-items:stretch">
+      return dot + `<span style="color:${{up ? "#34D399" : "#F6AD55"}};white-space:nowrap">${{up ? "▲" : "▼"}} ${{Math.abs(dw).toFixed(1)}} wins</span> since yesterday`; }})() : "";
+    let star = null;
+    x.players.forEach(p => p[1].forEach(r => {{ const s = r[1] < 0.95 ? r[1] : 0.5; if (!star || s > star.s) star = {{s: s, p: p, r: r}}; }}));
+    const edit = '<button id="changeteam" style="all:unset;cursor:pointer;color:#969CA7;text-decoration:underline">Edit</button>';
+    const who = star ? (star.p[2] ? `<a href="${{star.p[2]}}" class="plink" style="color:#EEF0F3">${{esc(star.p[0])}}</a>` : `<span style="color:#EEF0F3">${{esc(star.p[0])}}</span>`)
+      + `: ${{esc(star.r[0])}} ${{pc(star.r[1])}}` + dot : "";
+    box.innerHTML = `<div style="display:flex;gap:12px;align-items:stretch">
 <div aria-hidden="true" style="flex:0 0 4px;border-radius:2px;background:linear-gradient(180deg, ${{x.c[0]}} 0 55%, ${{x.c[1]}} 55% 100%)"></div>
-<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
-<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px 14px;flex-wrap:wrap">
-<div style="font-size:15px;color:#A3A8B2;line-height:1.5"><span style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#969CA7;margin-right:8px">Your team</span><a href="${{x.page}}" class="tlink" style="font-size:17px;font-weight:700;color:#EEF0F3">${{esc(x.name)}}</a> <span class="num" style="color:#A3A8B2">${{x.w}}–${{x.l}}</span>
-<span style="color:#5B616B"> · </span>projected <span class="num" style="color:#EEF0F3">${{x.pw}}–${{82 - x.pw}}</span><span style="color:#5B616B"> · </span><span class="num" style="color:#EEF0F3">${{pc(x.po)}}</span> playoffs<span style="color:#5B616B"> · </span><span class="num" style="color:#EEF0F3">${{pc(x.title)}}</span> title</div>
-<span style="display:flex;gap:14px"><button id="changeteam" style="all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline">Change</button>
-<button id="unfollow" style="all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline">Unfollow</button></span></div>
-${{second ? `<div style="font-size:13px;color:#A3A8B2;line-height:1.6">${{second}}</div>` : ""}}
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+<div style="font-size:15px;color:#A3A8B2;line-height:1.45"><a href="${{x.page}}" class="tlink" style="font-size:17px;font-weight:700;color:#EEF0F3">${{esc(x.name)}}</a> <span class="num" style="color:#EEF0F3">${{x.w}}–${{x.l}}</span>${{dot}}<span class="num" style="color:#EEF0F3">${{pc(x.po)}}</span> playoffs${{x.title >= 0.05 ? dot + `<span class="num" style="color:#EEF0F3">${{pc(x.title)}}</span> title` : ""}}${{mv}}</div>
+<div style="font-size:13px;color:#A3A8B2;line-height:1.45">${{who}}${{edit}}</div>
 </div></div>`;
-    const mb = box.querySelector(".ytmore"); if (mb) mb.onclick = () => {{ box.classList.add("open"); mb.remove(); }};
     document.getElementById("changeteam").onclick = () => {{ place(true); pick.style.display = "flex"; pick.style.order = -1; document.getElementById("picklabel").textContent = "Switch to"; document.getElementById("followpick").value = t;
+      if (!document.getElementById("unfollow")) {{ const u = document.createElement("button"); u.id = "unfollow"; u.textContent = "Unfollow";
+        u.style.cssText = "all:unset;cursor:pointer;font-size:12px;color:#969CA7;text-decoration:underline"; pick.appendChild(u);
+        u.onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }}; }}
       document.getElementById("followpick").focus(); }};
-    document.getElementById("unfollow").onclick = () => {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} ev("unfollow/" + t); draw(); }};
   }}
   document.getElementById("followpick").onchange = function () {{
     if (!this.value) return; try {{ localStorage.setItem(KEY, this.value); }} catch (e) {{}} ev("follow/" + this.value); draw(); }};
@@ -3045,8 +3047,7 @@ def night_page(d, dt, latest=False):
         h = hl[0]
     else:
         h = f"{len(night)} game{'s' if len(night) != 1 else ''}, and the stretch that decided each"
-    sub = (f"Every game from {dt:%a}, {day(dt)}: the win probability through it from our own model, and the swing, the stretch of up to "
-           f"six minutes that moved the odds most. Biggest comebacks and upsets first.")
+    sub = f"Every game from {dt:%a}, {day(dt)}, and the run that swung it. Comebacks and upsets first."     # shorter (user, Dec 27)
     k = nights.index(dt)
     lk = lambda x, txt: f'<a href="{night_file(x)}" style="color: {INK}; text-decoration: underline">{txt}</a>'
     prev = lk(nights[k - 1], f"← {nights[k - 1]:%a}, {day(nights[k - 1])}") if k > 0 else ""
