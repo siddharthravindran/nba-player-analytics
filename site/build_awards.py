@@ -4272,7 +4272,7 @@ def contracts_page(d):
             return ""
         # reaches left over the Owed column's empty second line, so it fits on phones without a wider column
         return (f'<span class="peryr" style="display: block; margin-left: -72px; text-align: right; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
-                f'{money(v / yrs, sign=True)} per year<br>over {yrs} years</span>')
+                f'{money(v / yrs, sign=True)} per year</span>')
 
     def row(r, extra=""):
         w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
@@ -4286,6 +4286,7 @@ def contracts_page(d):
                     if g is not None and len(g) else "")
         extra_yrs = 0 if g is None else max(len(g) - yrs, 0)          # option years past the deal's end aren't counted
         years_tip = f"Through {r['THROUGH']}" + (f", plus {extra_yrs} option year{'s' if extra_yrs > 1 else ''} not counted here" if extra_yrs else "")
+        years_tip += f". Average salary {money(r['OWED_FULL_M'] / max(yrs, 1))} a year"     # AAV on hover (user, Dec 26)
         return (f'<div role="row" class="trow body"{extra} style="grid-template-columns: {cols}">'
                 f'<span role="cell" class="num" style="color: {DIM}; font-size: 12px">{r["N"]}</span>'
                 + (away(r["Player"], r["TEAM"]) if r["Player"] in NOT_RETURNING else noted(r["Player"], r["TEAM"]) if r["Player"] in CNOTES
@@ -4407,9 +4408,9 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 [data-x]{{display:none !important}}
 .norook [data-x]{{display:grid !important}}
 .norook [data-rook]{{display:none !important}}
-.tcard .trow{{grid-template-columns:30px minmax(0,1fr) 70px 70px 74px !important}}
-.tcard .trow>:nth-child(3),.tcard .trow>:nth-child(4),.tcard .trow>:nth-child(5),.tcard .trow>:nth-child(6){{display:none}}
-@media (max-width:600px){{.tcard .trow{{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}}}}</style>
+.tcard .trow{{grid-template-columns:30px minmax(0,1fr) 44px 70px 70px 74px !important}}
+.tcard .trow>:nth-child(3),.tcard .trow>:nth-child(5),.tcard .trow>:nth-child(6){{display:none}}
+@media (max-width:600px){{.tcard .trow{{grid-template-columns:22px minmax(0,1fr) 34px 54px 54px 62px !important}}.rookl{{flex-wrap:wrap;row-gap:2px !important}}.rookl>span{{flex-basis:100%;padding-left:24px}}}}</style>
 </head>
 <body>
 <div class="page"><div class="wrap">
@@ -4419,7 +4420,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <h1 data-off="{e(h)}" data-on="{e(h2)}">{e(h)}</h1>
 <p data-off="{e(sub)}" data-on="{e(sub2)}" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
-<label class="sub" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
+<label class="sub rookl" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
 {ask_line}
 </header>
 <section class="grid2">
@@ -5871,8 +5872,8 @@ h1{font-size:40px}
 .tan .trow{grid-template-columns:20px minmax(0,1fr) 54px 54px 40px !important}
 .tst .trow{grid-template-columns:18px minmax(0,1fr) 40px 46px 64px 40px !important}.tst .trow>:nth-child(5),.tst .who{white-space:nowrap}.tst .who{overflow:hidden;text-overflow:ellipsis}.tst .who .sub{margin-left:4px !important}
 .tst .trow>:last-child{display:none}
-.tct .trow{grid-template-columns:22px minmax(0,1fr) 54px 54px 62px !important}
-.tct .trow>:nth-child(3),.tct .trow>:nth-child(4),.tct .trow>:nth-child(5),.tct .trow>:nth-child(6){display:none}
+.tct .trow{grid-template-columns:22px minmax(0,1fr) 34px 54px 54px 62px !important}
+.tct .trow>:nth-child(3),.tct .trow>:nth-child(5),.tct .trow>:nth-child(6){display:none}
 }
 """
 
