@@ -640,5 +640,10 @@
   "q": "celtics rebuild or stay the course",
   "route": "must",
   "has": "projected wins"
+ },
+ {
+  "q": "team turnover rate leaders",
+  "spec": {"chart": "team_bar", "stat": "TM_TOV_PCT", "top_n": 3},
+  "has": "turnover rate at 1\\d\\.\\d%"
  }
 ]

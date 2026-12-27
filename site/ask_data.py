@@ -664,9 +664,9 @@ def build(d, master, out, B=None):
         key = lambda n: "".join(c for c in unicodedata.normalize("NFKD", n) if c.isalnum()).lower()
         roster = {key(b["player"]): b["team"] for b in json.loads((out / "f" / "bio.json").read_text()) if b.get("team")}
         for r in injuries:
-            t = roster.get(key(r["player"]))
-            if not r.get("team") and t:
-                r["team"] = names.get(t, t)
+            tm = roster.get(key(r["player"]))           # not "t": that's the team stats frame, used for team_columns below (Dec 27)
+            if not r.get("team") and tm:
+                r["team"] = names.get(tm, tm)
     except Exception as ex:
         print(f"⚠️ Ask: injury teams not filled ({type(ex).__name__}: {ex})")
     _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries})

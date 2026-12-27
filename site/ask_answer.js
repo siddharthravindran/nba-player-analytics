@@ -101,6 +101,8 @@
     return true;
   }
   function info(man, c) { return man.columns[c] || (man.skill_columns || {})[c] || (man.team_columns || {})[c] || { label: c, fmt: "num" }; }
+  // team charts read the team entry first: a name can mean a percent for players (TM_TOV_PCT 12.3) and a share for teams (0.144) (Dec 27)
+  function tinfo(man, c) { return (man.team_columns || {})[c] || info(man, c); }
   // one row per player-season: a traded player's rows are folded into the one with the most games
   function onePer(list) {
     var best = {};
@@ -386,7 +388,7 @@
   function teamOnly(man, spec) { return spec.season && spec.season !== man.season ? '<p class="ask-sub">Team stats here are this season only, so this is ' + esc(man.season) + ".</p>" : ""; }
   DRAW.team_bar = async function (man, spec) {
     var me = (spec.teams || []).length === 1 ? spec.teams[0] : null;      // one team named: the whole league, that team marked
-    var inf = info(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && !outSet(spec)[r.team] && (me || !(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
+    var inf = tinfo(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && !outSet(spec)[r.team] && (me || !(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
     var lower = !!inf.lower_better, asc = lower !== (spec.direction === "bottom");
     list.sort(function (a, b) { return asc ? a.v[spec.stat] - b.v[spec.stat] : b.v[spec.stat] - a.v[spec.stat]; });
     var tavg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
@@ -409,7 +411,7 @@
     return { html: teamOnly(man, spec) + (await bars(items, inf, lower, { dots: true, avg: tavg })), verdict: items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "", source: "teams.html" };
   };
   DRAW.team_scatter = async function (man, spec) {
-    var ix = info(man, spec.stat), iy = info(man, spec.stat_y), list = await teamRows(man, [spec.stat, spec.stat_y]);
+    var ix = tinfo(man, spec.stat), iy = tinfo(man, spec.stat_y), list = await teamRows(man, [spec.stat, spec.stat_y]);
     var pts = list.filter(function (r) { return r.v[spec.stat] != null && r.v[spec.stat_y] != null; }).map(function (r) {
       return { name: TEAMS[r.team] || r.team, x: r.v[spec.stat], y: r.v[spec.stat_y], hl: true }; });
     return { html: teamOnly(man, spec) + scatter(pts, ix, iy, { short: true }), source: "teams.html" };
@@ -1265,7 +1267,7 @@
     if (!me) return { html: '<p class="ask-none">Name a team, like \u201cwhat are the Hawks\u2019 weaknesses?\u201d</p>', source: "standings.html" };
     var rows = await teamRows(man, NEEDS.map(function (n) { return n.k; }));
     var areas = NEEDS.map(function (n) {
-      var inf = info(man, n.k), l = rows.filter(function (r) { return r.v[n.k] != null; });
+      var inf = tinfo(man, n.k), l = rows.filter(function (r) { return r.v[n.k] != null; });
       l.sort(function (a, b) { return inf.lower_better ? a.v[n.k] - b.v[n.k] : b.v[n.k] - a.v[n.k]; });
       var at = l.findIndex(function (r) { return r.team === me; });
       return { n: n, inf: inf, rank: at + 1, of: l.length, v: at >= 0 ? l[at].v[n.k] : null };
