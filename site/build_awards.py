@@ -834,7 +834,8 @@ def race_data(d, heads=None):
 
 CHART_JS = r"""
 const RACES = __RACES__;
-const W = 700, X0 = 44, X1 = 640, ns = 'http://www.w3.org/2000/svg';
+// phones draw on a narrower canvas so the text stays readable without a sideways swipe (Dec 27)
+const PHONE = window.matchMedia('(max-width: 600px)').matches, W = PHONE ? 400 : 700, X0 = 44, X1 = W - 60, LX = X1 + 10, STEP = PHONE ? 14 : 7, ns = 'http://www.w3.org/2000/svg';
 const TIERC = __TIERC__;
 const pc = (v) => (v < .01 ? '<1' : Math.round(v * 100)) + '%';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
@@ -878,7 +879,7 @@ function drawDes(key) {
   let g = '';
   const ticks = [1, ...[5, 10, 15, 20].filter((t) => t < r.ymax)];
   for (const t of ticks) g += `<line x1="${X0}" x2="${X1}" y1="${y(t)}" y2="${y(t)}" stroke="#23262D"/><text x="36" y="${y(t) + 4}" fill="#7C828D" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${ord(t)}</text>`;
-  for (let d = 0; d <= span; d += 7) {
+  for (let d = 0; d <= span; d += STEP) {
     const first = new Date(r.start + 'T12:00:00'); first.setDate(first.getDate() + d);
     g += `<text x="${x(d)}" y="290" fill="#7C828D" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${first.toLocaleString('en-US', {month: 'short'}) + ' ' + first.getDate()}</text>`;
   }
@@ -893,10 +894,10 @@ function drawDes(key) {
   let last = -99;
   r.series.map((s) => s.vals[s.vals.length - 1]).filter((v) => v != null).sort((a, b) => a - b).forEach((v) => {
     const yv = Math.max(y(v), last + 14); last = yv;
-    g += `<text x="650" y="${yv + 4}" fill="${r.series.findIndex((s) => s.vals[s.vals.length - 1] === v) < 2 ? '#EEF0F3' : '#7C828D'}" font-size="12" font-family="JetBrains Mono, monospace">${ord(v)}</text>`; });
+    g += `<text x="${LX}" y="${yv + 4}" fill="${r.series.findIndex((s) => s.vals[s.vals.length - 1] === v) < 2 ? '#EEF0F3' : '#7C828D'}" font-size="12" font-family="JetBrains Mono, monospace">${ord(v)}</text>`; });
   g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
-  const svg = document.getElementById('chart-svg'); svg.innerHTML = g;
+  const svg = document.getElementById('chart-svg'); svg.setAttribute('viewBox', `0 0 ${W} 300`); svg.innerHTML = g;
   svg.setAttribute('aria-label', `${r.label}, rank by who deserves it most, ${r.labels[0]} to ${r.labels[r.labels.length - 1]}`);
   document.getElementById('saverace').hidden = false;
   const who = document.getElementById('savewho');            // team races: pick the player; the last one in to start
@@ -961,7 +962,7 @@ function draw(key) {
   let g = '';
   for (const f of [0, .25, .5, .75, 1]) { const v = f * top;
     g += `<line x1="${X0}" x2="${X1}" y1="${y(v)}" y2="${y(v)}" stroke="#23262D"/><text x="36" y="${y(v) + 4}" fill="#7C828D" font-size="11" text-anchor="end" font-family="JetBrains Mono, monospace">${+(v * 100).toFixed(1)}%</text>`; }
-  for (let d = 0; d <= span; d += 7) {
+  for (let d = 0; d <= span; d += STEP) {
     const first = new Date(r.start + 'T12:00:00'); first.setDate(first.getDate() + d);
     const lab = first.toLocaleString('en-US', {month: 'short'}) + ' ' + first.getDate();
     g += `<text x="${x(d)}" y="290" fill="#7C828D" font-size="11" text-anchor="middle" font-family="JetBrains Mono, monospace">${lab}</text>`;
@@ -977,10 +978,10 @@ function draw(key) {
     ends.push([y(rest), '≤' + Math.max(1, Math.ceil(rest * 100)) + '%', '#7C828D']); }
   ends.sort((a, b) => a[0] - b[0]); let last = -99;
   for (const [yy, t, c] of ends) { const yv = Math.max(yy, last + 14); last = yv;
-    g += `<text x="650" y="${yv + 4}" fill="${c}" font-size="12" font-family="JetBrains Mono, monospace">${esc(t)}</text>`; }
+    g += `<text x="${LX}" y="${yv + 4}" fill="${c}" font-size="12" font-family="JetBrains Mono, monospace">${esc(t)}</text>`; }
   g += `<line id="guide" x1="0" x2="0" y1="20" y2="260" stroke="#A3A8B2" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>`;
   g += `<g id="dots"></g><rect x="${X0}" y="0" width="${X1 - X0}" height="270" fill="transparent" id="hit"/>`;
-  document.getElementById('chart-svg').innerHTML = g;
+  document.getElementById('chart-svg').setAttribute('viewBox', `0 0 ${W} 300`); document.getElementById('chart-svg').innerHTML = g;
   current = key;
   document.getElementById('saverace').hidden = false;
   const who = document.getElementById('savewho');            // team races: pick the player the image is about
@@ -5907,7 +5908,7 @@ h1{font-size:40px}
 .tabl{flex:0 0 58px}
 .tabr{flex-wrap:wrap;row-gap:8px}.tabg{align-items:flex-start}.tabl{padding-top:7px}
 .tabr::-webkit-scrollbar{display:none}
-.chart{direction:rtl}.chart svg{min-width:600px;direction:ltr}
+
 .tbl .trow{gap:6px;font-size:13px}
 .tbl .who{white-space:normal;overflow:visible}
 .tbl .thead{font-size:9.5px;letter-spacing:.02em}
