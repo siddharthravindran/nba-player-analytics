@@ -6176,6 +6176,10 @@ def main():
         print(ask_data.build(d, sk_master, out.parent / "ask"))
     except Exception as ex:
         print(f"⚠️ Ask data left out ({type(ex).__name__}: {ex})")
+    try:                                             # a link per award race with its own preview card (Dec 27)
+        print(f"wrote {race_share_pages(out.parent)} award share links")
+    except Exception as ex:
+        print(f"⚠️ award share links left out ({type(ex).__name__}: {ex})")
     for path, text in pages:
         path.parent.mkdir(parents=True, exist_ok=True)
         text = finish_page(path, text, out.parent)
@@ -6369,6 +6373,46 @@ document.querySelectorAll('.share-btn').forEach(b => {
 
 
 ASK_TAB = [os.environ.get("NBN_ASK_TAB") != "0"]   # the floating Ask tab (site/ask_widget.py): on since the soft launch, Dec 21, 2026; "0" builds without it
+
+
+def race_share_pages(site_dir):
+    """One link per award race (awards/mip.html, awards/mvp.html...) with its own preview card, drawn nightly, that sends
+    the visitor on to that race on the home page. Dec 27: a Most Improved post linked /#mip, and X showed the home page's
+    MVP card (X ignores the #), a week old at that. Reads the Ask files just written (awards.json, deserving.json)."""
+    f = Path(site_dir) / "ask" / "f"
+    odds, worth = json.loads((f / "awards.json").read_text())["races"], json.loads((f / "deserving.json").read_text())
+    n = 0
+    for key, short_name, race, _, color in RACES:
+        rows = odds.get(race) or []
+        if key in ("allnba", "alldef", "allrookie", "allstar") or len(rows) < 3:
+            continue
+        top = rows[:3]
+        des = (worth.get(race.replace(" (win)", "")) or {}).get("rows") or []
+        best = des[0]["name"] if des else None
+        lead = last_name(show(top[0]["player"]))
+        if best and A.norm_name(best) != A.norm_name(top[0]["player"]):
+            head = f"{lead} leads the {short_name} odds. {last_name(show(best))} deserves it most"
+        else:
+            head = f"{lead} leads the {short_name} race" + (" and deserves it most" if best else "")
+        tiles = [[(f"{short_name} · " if i == 0 else "") + last_name(show(r["player"])), short(r["chance"]), color if i == 0 else None] for i, r in enumerate(top[:2])]
+        tiles.append(["Deserves it most", last_name(show(best)), color] if best else [last_name(show(top[2]["player"])), short(top[2]["chance"]), None])
+        desc = f"Who deserves {short_name} vs. who voters will pick: the odds for every candidate, updated every night."
+        path = f"awards/{key}.html"
+        meta = share_meta(head, desc, path, eyebrow=f"{short_name} · {SEASON}", card={"colors": [color, color], "tiles": tiles})
+        go = f"/#{key}"
+        out = Path(site_dir) / path
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+{meta}
+<title>{e(short_name)} race {SEASON} · Nothing But Numbers</title>
+<meta http-equiv="refresh" content="0; url={go}">
+<script>location.replace("{go}");</script>
+</head><body><p><a href="{go}">The {e(short_name)} race</a></p></body></html>
+""")
+        n += 1
+    return n
 
 
 def finish_page(path, text, site_dir):
