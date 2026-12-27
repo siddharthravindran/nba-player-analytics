@@ -681,5 +681,5 @@
  {"q": "grizzlies contracts, who we overpaying and who is the biggest steal", "spec": {"chart": "fact", "fact": "contracts", "teams": ["MEM"], "direction": "both"}, "starts": "Biggest steal:"},
  {"q": "grizzlies draft picks, set for the future?", "spec": {"chart": "fact", "fact": "picks", "teams": ["MEM"]}, "has": "in the league"},
  {"q": "who would the grizzlies lose to in the playoffs", "spec": {"chart": "fact", "fact": "standings", "teams": ["MEM"], "intent": "chance", "stat": "PLAYOFFS"}, "has": "in the first round"},
- {"q": "grizzlies bench vs starters", "spec": {"chart": "fact", "fact": "bench", "teams": ["MEM"]}, "has": "anyone who started at least half"}
+ {"q": "grizzlies bench vs starters", "spec": {"chart": "fact", "fact": "bench", "teams": ["MEM"]}, "has": "the five with the most starts"}
 ]

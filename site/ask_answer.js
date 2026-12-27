@@ -683,8 +683,12 @@
       var hi = s2.slice().sort(function (a, b) { return b.RATING - a.RATING; })[0];
       if (hi !== s2[0]) verdict += " " + esc(hi.Player) + " rates higher per possession (" + hi.RATING.toFixed(1) + ") but has added fewer wins in " + esc(hi.GP) + " games.";
     } else if (list.length && !named && spec.direction !== "bottom") {
-      verdict = "<b>" + esc(list[0].Player) + "</b> is " + ((spec.leave_out || []).length ? "the highest of the rest" : "first") + " on our player ratings" +
-        ((spec.teams || []).length === 1 ? ", with the most wins added (" + esc(list[0].WINS.toFixed(1)) + ")" : "") + ".";
+      // one team (Dec 27, Muse: "first on our player ratings" over a list ordered by wins added read as a rating order):
+      // say the order is wins added, and name the next few
+      verdict = (spec.teams || []).length === 1
+        ? "Ranked by wins added, which counts minutes and games as well as how well he plays: <b>" + esc(list[0].Player) + "</b> " + ((spec.leave_out || []).length ? "leads the rest" : "leads") + " (" + esc(list[0].WINS.toFixed(1)) + ")"
+          + (list.length > 1 ? ", then " + list.slice(1, 4).map(function (x) { return esc(x.Player) + " (" + x.WINS.toFixed(1) + ")"; }).join(", ") : "") + "."
+        : "<b>" + esc(list[0].Player) + "</b> is " + ((spec.leave_out || []).length ? "the highest of the rest" : "first") + " on our player ratings.";
       // one team's list is ranked by wins added, which counts minutes: say so when a bench player rates higher per possession
       var top = list.slice(0, 8).slice().sort(function (a, b) { return b.RATING - a.RATING; })[0];
       if ((spec.teams || []).length === 1 && top && top !== list[0] && top.RATING - list[0].RATING >= 0.3)
@@ -711,7 +715,7 @@
         }
       } catch (e) {}
     }
-    return { verdict: verdict, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + unranked + table(["Rank", "Player", "Team", "Rating", "Wins added", "Games"], body) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model. Ranked by wins added, which counts games played. Of ' + all.length + " ranked.</p>", source: "players.html" };
+    return { verdict: verdict, html: missing(spec, list, "Player", "Not in our rankings this season (they cover rotation players with enough minutes)") + unranked + table([(spec.teams || []).length === 1 ? "League rank" : "Rank", "Player", "Team", "Rating", "Wins added", "Games"], body) + '<p class="ask-sub">Rating: points per 100 possessions he adds over an average player, from our model. Ranked by wins added, which counts games played. Of ' + all.length + " ranked.</p>", source: "players.html" };
   };
   FACT.contracts = async function (man, spec, extra) {
     // which way the question leans, so the yes/no opener fits it (Dec 25: "Is JJJ worth his contract?" got "Yes, the worst")
@@ -1232,19 +1236,20 @@
   FACT.bench = async function (man, spec, extra) {
     var P = await get("f/players.json"), st = await get("f/standings.json"), gp = {};
     st.forEach(function (x) { gp[x.TEAM] = x.W + x.L; });
-    var sp = function (r) { return r.GS != null && r.G_S ? r.GS / r.G_S >= 0.5 : null; };
+    // starters: the five with the most starts for the team (Dec 27, the user: "why do we say a team has 6 starters?";
+    // "started half his games" let six through on teams with injuries). Ties go to minutes a game.
     var T = {};
-    P.forEach(function (r) {
-      var s = sp(r); if (s === null || !r.TEAM) return;
-      var t = T[r.TEAM] = T[r.TEAM] || { team: r.TEAM, s: [], b: [] };
-      (s ? t.s : t.b).push(r);
+    P.forEach(function (r) { if (r.GS == null || !r.TEAM) return; (T[r.TEAM] = T[r.TEAM] || { team: r.TEAM, all: [] }).all.push(r); });
+    Object.keys(T).forEach(function (k) {
+      var t = T[k], o = t.all.slice().sort(function (x, y) { return (y.GS - x.GS) || ((y.MIN || 0) - (x.MIN || 0)); });
+      t.s = o.slice(0, 5).filter(function (r) { return r.GS > 0; }); t.b = o.filter(function (r) { return t.s.indexOf(r) < 0; });
     });
     var sg = function (x) { return (x < 0 ? "\u2212" : "+") + Math.abs(x).toFixed(1); };
     var sum = function (l, k) { return l.reduce(function (a, r) { return a + (r[k] || 0); }, 0); };
     var ppg = function (l, tm) { return sum(l.map(function (r) { return { x: (r.PTS || 0) * (r.GP || 0) }; }), "x") / Math.max(1, gp[tm] || 1); };
     var teams = Object.keys(T).map(function (k) { var t = T[k]; t.bw = sum(t.b, "WINS"); t.sw = sum(t.s, "WINS"); t.bp = ppg(t.b, k); t.sp = ppg(t.s, k); return t; });
     var byB = teams.slice().sort(function (a, b) { return b.bw - a.bw; }), byS = teams.slice().sort(function (a, b) { return b.sw - a.sw; });
-    var note = '<p class="ask-sub">Starters: started at least half the games he played for the team (Basketball-Reference). Bench: everyone else on our Players list (players with too few games aren\u2019t counted). Wins added counts minutes and games, as on the Players page.</p>';
+    var note = '<p class="ask-sub">Starters: the five players with the most starts for the team (Basketball-Reference). Bench: everyone else on our Players list (players with too few games aren\u2019t counted). Wins added counts minutes and games, as on the Players page.</p>';
     var me = (spec.teams || [])[0];
     if (!me || !T[me]) {
       var worst = spec.direction === "bottom", L = worst ? byB.slice().reverse() : byB, k = Math.min(spec.top_n || 10, 30);
@@ -1256,7 +1261,7 @@
     var top = function (l) { return l.slice().sort(function (a, b) { return (b.WINS || 0) - (a.WINS || 0); }); };
     var bl = top(t.b), sl = top(t.s), shape = rb <= 8 && rs > 15 ? " Their bench ranks higher league-wide than their starters do." : rs <= 8 && rb > 22 ? " The starters carry them; the bench adds little." : rb <= 10 && rs <= 10 ? " Good on both ends of the rotation." : rb > 22 && rs > 22 ? " Weak in both groups." : "";
     var verdict = "The <b>" + esc(tn) + "</b>\u2019 bench ranks <b>" + ordinal(rb) + " of 30</b> by wins added (" + sg(t.bw) + "), and their starters rank " + ordinal(rs) + " (" + sg(t.sw) + ")."
-      + shape + (sl.length ? " Starters (anyone who started at least half his games" + (sl.length !== 5 ? ", so " + sl.length + " of them" : "") + "): " + sl.map(function (r) { return esc(last(r.Player)); }).join(", ") + "."
+      + shape + (sl.length ? " Starters (the five with the most starts): " + sl.map(function (r) { return esc(last(r.Player)); }).join(", ") + "."
         + (/\b(why|mid|bad|weak|struggl|starters)\b/i.test(String((extra && extra.question) || "")) ? (function () { var w = sl.slice().sort(function (x, y) { return (x.RATING || 0) - (y.RATING || 0); }).filter(function (r) { return r.RATING < 0; }).slice(0, 2); return w.length ? " Holding the starters back: " + w.map(function (r) { return esc(r.Player) + " (" + sg(+r.RATING) + " rating" + (r.GP < 0.75 * (r.G_S || r.GP) ? "" : "") + ")"; }).join(" and ") + ", below average on our ratings." : " Every starter rates above average; they rank lower because of fewer minutes or games."; })() : "") : "")
       + (bl.length ? " Best off the bench: " + bl.slice(0, 2).map(function (r) { return esc(r.Player) + " (" + sg(+r.WINS) + ")"; }).join(", ") + "." : "");
     var row = function (r, role) { return [esc(r.Player), role, r.GS + " of " + r.G_S, (+r.MIN).toFixed(1), sg(+r.RATING), sg(+r.WINS)]; };
