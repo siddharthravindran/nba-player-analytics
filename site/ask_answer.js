@@ -1195,6 +1195,42 @@
       + '<p class="ask-sub"><a href="' + esc(link) + '">Open this idea in the Trade machine</a> to see how it moves each team\u2019s wins, add picks, or change it.</p><p class="ask-sub">' + esc(T_FOOT) + "</p>", source: link };
   }
   // ---------- a team's draft picks (Dec 26, a blind test: "what draft picks do we actually have left that we can trade?") ----------
+  // ---------- bench vs starters (Dec 27, a blind-test leftover): a starter is anyone who started at least half the games he
+  // played for his team (B-Ref starts); everyone else on the Players page's list is bench. Ranked by wins added, which
+  // counts minutes and games, so a bench that plays a lot and plays well ranks high. ----------
+  FACT.bench = async function (man, spec, extra) {
+    var P = await get("f/players.json"), st = await get("f/standings.json"), gp = {};
+    st.forEach(function (x) { gp[x.TEAM] = x.W + x.L; });
+    var sp = function (r) { return r.GS != null && r.G_S ? r.GS / r.G_S >= 0.5 : null; };
+    var T = {};
+    P.forEach(function (r) {
+      var s = sp(r); if (s === null || !r.TEAM) return;
+      var t = T[r.TEAM] = T[r.TEAM] || { team: r.TEAM, s: [], b: [] };
+      (s ? t.s : t.b).push(r);
+    });
+    var sg = function (x) { return (x < 0 ? "\u2212" : "+") + Math.abs(x).toFixed(1); };
+    var sum = function (l, k) { return l.reduce(function (a, r) { return a + (r[k] || 0); }, 0); };
+    var ppg = function (l, tm) { return sum(l.map(function (r) { return { x: (r.PTS || 0) * (r.GP || 0) }; }), "x") / Math.max(1, gp[tm] || 1); };
+    var teams = Object.keys(T).map(function (k) { var t = T[k]; t.bw = sum(t.b, "WINS"); t.sw = sum(t.s, "WINS"); t.bp = ppg(t.b, k); t.sp = ppg(t.s, k); return t; });
+    var byB = teams.slice().sort(function (a, b) { return b.bw - a.bw; }), byS = teams.slice().sort(function (a, b) { return b.sw - a.sw; });
+    var note = '<p class="ask-sub">Starters: started at least half the games he played for the team (Basketball-Reference). Bench: everyone else on our Players list (players with too few games aren\u2019t counted). Wins added counts minutes and games, as on the Players page.</p>';
+    var me = (spec.teams || [])[0];
+    if (!me || !T[me]) {
+      var worst = spec.direction === "bottom", L = worst ? byB.slice().reverse() : byB, k = Math.min(spec.top_n || 10, 30);
+      var items = L.slice(0, k).map(function (t) { return { name: TEAMS[t.team] || t.team, team: t.team, v: +t.bw.toFixed(1), label: sg(t.bw) + " wins", sub: Math.round(t.bp) + " bench points a game" }; });
+      return { verdict: "The <b>" + esc(items[0].name) + "</b> have the " + (worst ? "least" : "most") + " productive bench by our numbers, " + items[0].label + " added, then the " + esc(items[1].name) + " (" + items[1].label + ").",
+        html: (await bars(items, { fmt: "num" }, false)) + note, source: "players.html" };
+    }
+    var t = T[me], tn = TEAMS[me] || me, rb = byB.indexOf(t) + 1, rs = byS.indexOf(t) + 1;
+    var top = function (l) { return l.slice().sort(function (a, b) { return (b.WINS || 0) - (a.WINS || 0); }); };
+    var bl = top(t.b), sl = top(t.s), shape = rb <= 8 && rs > 15 ? " The bench is doing more of the work than the starters." : rs <= 8 && rb > 22 ? " The starters carry them; the bench adds little." : rb <= 10 && rs <= 10 ? " Good on both ends of the rotation." : rb > 22 && rs > 22 ? " Weak in both groups." : "";
+    var verdict = "The <b>" + esc(tn) + "</b>\u2019 bench ranks <b>" + ordinal(rb) + " of 30</b> by wins added (" + sg(t.bw) + "), and their starters rank " + ordinal(rs) + " (" + sg(t.sw) + ")."
+      + shape + (bl.length ? " Best off the bench: " + bl.slice(0, 2).map(function (r) { return esc(r.Player) + " (" + sg(+r.WINS) + ")"; }).join(", ") + "." : "");
+    var row = function (r, role) { return [esc(r.Player), role, r.GS + " of " + r.G_S, (+r.MIN).toFixed(1), sg(+r.RATING), sg(+r.WINS)]; };
+    var html = table(["Player", "Role", "Starts", "Min", "Rating", "Wins added"], sl.map(function (r) { return row(r, "Starter"); }).concat(bl.map(function (r) { return row(r, "Bench"); })), true)
+      + '<p class="ask-sub">Points a game: starters ' + Math.round(t.sp) + ", bench " + Math.round(t.bp) + ". Rating: points per 100 possessions he adds over an average player.</p>" + note;
+    return { verdict: verdict, html: html, source: "players.html" };
+  };
   FACT.picks = async function (man, spec, extra) {
     var me = (spec.teams || [])[0], tn = TEAMS[me] || me, PK = null;
     try { PK = await get("f/picks.json"); } catch (e) { PK = null; }
@@ -2145,6 +2181,12 @@
     // ideas: "trade idea for trae young", "what could the hawks get for trae young", "trade trae young to the lakers",
     // "who should the warriors trade for giannis". Every name must be certain; otherwise it goes on to the other routes.
     // a team's picks (Dec 26): "what picks do the knicks have", "what draft picks do we have left"
+    // bench vs starters (Dec 27): "lakers bench vs starters", "how good is the celtics bench", "best bench in the nba"
+    if (/\b(bench|second unit|reserves)\b/.test(t) && !/\b(player|guy|sixth|6th|smoy|award|who)\b/.test(t)) {
+      var bt = teamIn(t);
+      if (bt || /\b(best|worst|top|deepest|most|least|which|rank|league|nba)\b/.test(t))
+        return S({ chart: "fact", fact: "bench", teams: bt ? [bt] : [], direction: /\b(worst|least|weakest|thinnest)\b/.test(t) ? "bottom" : "top", intent: bt ? "lookup" : "rank" });
+    }
     // Dec 27: "lakers draft picks", "lakers picks", "what is the lakers 2028 first worth", "how much are the jazz picks worth"
     var pickQ = /^(?:the )?[a-z0-9 ]+? (?:draft )?picks?$/.test(t) && /\bpicks?$/.test(t) && !/\b(best|worst|top|first|lottery|mock|who)\b/.test(t.replace(/\b(draft )?picks?$/, "")) ||
       /\b(worth|value|valued)\b/.test(t) && /\b(picks?|(?:20\d\d )?(?:1st|first|2nd|second)(?: round(?:er| pick)?)?)\b/.test(t) && /\b20\d\d\b|\bpicks\b|\b(?:their|the \w+(?: \w+)?)(?:s)? (?:1st|first|2nd|second)\b/.test(t) && !/\b(player|contract|deal|for|trade|traded)\b/.test(t);

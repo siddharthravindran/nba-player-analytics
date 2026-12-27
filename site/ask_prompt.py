@@ -40,6 +40,7 @@ FACTS = {
     "lineups": "this season's two-, three-, four- and five-man groups (the Lineups page): adjusted rating (our best guess at how the group does from here), net rating, offense, defense, minutes together, and how far above or below expectations it has played. Uses group_size, players, teams, stat, direction, top_n",
     "past_awards": "past winners and vote shares: MVP, DPOY, MIP, Clutch (2023-24 on), Coach of the Year (not ROY or Sixth Man)",
     "trade": "a two-team trade of players, graded by the Trade machine's values and cap rules; or, with intent suggest, the site's own trade idea for the named player(s), labeled as ours",
+    "bench": "one team's bench against its starters (starters: started half the games they played), each ranked of 30 by wins added, with the players; with no team, every team's bench ranked (best or worst bench). For \"how's our bench\", \"bench vs starters\", \"deepest team\"",
     "picks": "one team's draft picks it owns (its own and other teams'), with protections and trade values",
     "untouchable": "one player: is he untouchable, should his team trade him; yes/no from the best trade options we find for him and the wins they'd add or lose",
     "cap": "one team's salary-cap picture this season: payroll against the cap, tax and aprons, hard cap, how many contracts run into next season (capped out, cap space, room this summer, over the tax)",

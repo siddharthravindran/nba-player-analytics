@@ -673,5 +673,8 @@
  {"q": "but are all the other wizards contracts positive?", "page": "/contracts.html", "route": "must", "starts": "No: \\d+ of \\d+ Wizards contracts are negative"},
  {"q": "why is jamal murray negative", "spec": {"chart": "fact", "fact": "contracts", "players": ["Jamal Murray"], "intent": "lookup"}, "has": "Only barely|isn’t negative by our numbers"},
  {"q": "lakers draft picks", "route": "must", "has": "first-round pick"},
- {"q": "what is the lakers 2028 first worth", "route": "must", "starts": "Their 2028 1st"}
+ {"q": "what is the lakers 2028 first worth", "route": "must", "starts": "Their 2028 1st"},
+ {"q": "how good is the celtics bench", "route": "must", "has": "bench ranks \\d+\\w\\w of 30"},
+ {"q": "best bench in the nba", "route": "must", "has": "most productive bench"},
+ {"q": "lakers bench vs starters", "route": "must", "has": "their starters rank"}
 ]

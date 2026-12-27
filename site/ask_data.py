@@ -183,6 +183,29 @@ def _contracts(d):
     return rows
 
 
+def _starts(p):
+    """Adds G_S (games he played for his current team, B-Ref) and GS (starts there) to the ranking rows, in place, so Ask
+    can split a team into starters and bench (Dec 27). B-Ref's file is refreshed by the nightly (awards.py)."""
+    try:
+        s = pd.read_parquet(ROOT / "cache" / "bbref_starts_current.parquet")
+    except Exception as ex:
+        print(f"⚠️ Ask: starts left out ({type(ex).__name__})")
+        return
+    bb = {"CHO": "CHA", "BRK": "BKN", "PHO": "PHX"}
+    key = lambda n: "".join(c for c in unicodedata.normalize("NFKD", str(n)) if c.isalnum()).lower().removesuffix("jr").removesuffix("iii").removesuffix("ii")
+    s = s.assign(KEY=s["Player"].map(key), TM=s["Team"].map(lambda t: bb.get(t, t)))
+    by = {}
+    for r in s.itertuples():
+        by.setdefault(r.KEY, []).append(r)
+    g, gs = [], []
+    for name, team in zip(p["Player"], p["TEAM"]):
+        rows = by.get(key(name), [])
+        row = next((r for r in rows if r.TM == team), None) or (max(rows, key=lambda r: r.G) if rows else None)
+        g.append(int(row.G) if row is not None and pd.notna(row.G) else None)
+        gs.append(int(row.GS) if row is not None and pd.notna(row.GS) else None)
+    p["G_S"], p["GS"] = g, gs
+
+
 def _players(d):
     """The Players page's ranking (this season): rank, rating (offense/defense), wins added and per 82, games, box line."""
     p = d.get("players")
@@ -191,6 +214,7 @@ def _players(d):
     keep = [k for k in ("RANK", "Player", "TEAM", "GP", "MIN", "RATING", "O_RATING", "D_RATING", "WINS", "WINS_82", "WINS_RANK",
                         "PTS", "REB", "AST", "STL", "BLK", "TOV", "TS_PCT") if k in p.columns]
     p = p[keep].copy()
+    _starts(p)
     # ranks come from the whole pool before low-games players are dropped, so renumber 1..N over the rows kept:
     # a bottom-of-list answer read 361, 359, 357... (Dec 27). Player pages count the same N ("126th of 329").
     for c in ("RANK", "WINS_RANK"):
