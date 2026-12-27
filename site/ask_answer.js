@@ -100,6 +100,16 @@
       case "<": return v < f.value; case "==": return v === f.value; case "!=": return v !== f.value; }
     return true;
   }
+  // "PG, SG, SF, PF" reads as "everyone but centers", "PG, SG" as "guards only" (Dec 27: four names joined by "and")
+  function posWords(ps) {
+    var N = { PG: "point guards", SG: "shooting guards", SF: "small forwards", PF: "power forwards", C: "centers" }, all = ["PG", "SG", "SF", "PF", "C"];
+    var k = all.filter(function (p) { return ps.indexOf(p) >= 0; }).join(","), out = all.filter(function (p) { return ps.indexOf(p) < 0; });
+    var G = { "PG,SG": "guards", "SF,PF": "forwards", "PF,C": "bigs", "SG,SF": "wings", "SF,PF,C": "forwards and centers", "PG,SG,SF": "guards and wings" };
+    if (G[k]) return G[k] + " only";
+    if (out.length === 1) return "everyone but " + N[out[0]];
+    if (out.join(",") === "PG,SG") return "everyone but guards";
+    return ps.map(function (p) { return N[p] || p; }).join(", ") + " only";
+  }
   function info(man, c) { return man.columns[c] || (man.skill_columns || {})[c] || (man.team_columns || {})[c] || { label: c, fmt: "num" }; }
   // team charts read the team entry first: a name can mean a percent for players (TM_TOV_PCT 12.3) and a share for teams (0.144) (Dec 27)
   function tinfo(man, c) { return (man.team_columns || {})[c] || info(man, c); }
@@ -1583,7 +1593,7 @@
       }
       var head = ["Rank", "Player", "Team"].concat(def ? ["Blocks", "Steals"] : list.some(function (r) { return r.deserves; }) ? ["Deserves"] : []);
       if (ps && !(spec.players || []).length) return { verdict: list.length ? "<b>" + esc(list[0].name) + "</b> ranks highest of that group on the numbers for " + esc(spec.award) + "." : "",
-        html: '<p class="ask-sub">Our ' + esc(spec.award) + " ranking on the numbers, " + esc(spec.positions.map(function (p) { return { PG: "point guards", SG: "shooting guards", SF: "small forwards", PF: "power forwards", C: "centers" }[p] || p; }).join(" and ")) + " only" + (def ? ". Blocks and steals are per game" : "") + ".</p>" + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
+        html: '<p class="ask-sub">Our ' + esc(spec.award) + " ranking on the numbers, " + esc(posWords(spec.positions)) + (def ? ". Blocks and steals are per game" : "") + ".</p>" + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
       return { verdict: list.length ? "<b>" + esc(list[0].name) + "</b> " + ((spec.players || []).length && list.length === 1 ? "ranks " + ordinal(list[0].rank) + " on" : "leads") + " the numbers for " + esc(spec.award) + "." : "",
         html: '<p class="ask-sub">Who deserves ' + esc(spec.award) + " on the numbers, not who voters will pick.</p>" + vote + table(head, body.map(function (r) { return r.slice(0, head.length); })), source: "index.html" };
     }
@@ -1933,6 +1943,9 @@
     if (spec.chart === "none" || spec.chart === "clarify") out = { html: "" };
     else if (spec.chart === "fact") out = await (FACT[spec.fact] || function () { return { html: '<p class="ask-none">That isn’t something Ask can look up yet.</p>' }; })(man, spec, extra);
     else out = await (DRAW[spec.chart] || function () { return { html: '<p class="ask-none">That chart isn’t ready yet.</p>' }; })(man, spec, extra);
+    // a position filter on a player chart says so, or the missing names look like a mistake (Dec 27: "best scorer that's not a guard")
+    if (/^player_/.test(spec.chart) && (spec.positions || []).length && out && out.html && out.html.indexOf(posWords(spec.positions)) < 0)
+      out = Object.assign({}, out, { html: '<p class="ask-sub">' + esc(posWords(spec.positions).replace(/^./, function (c) { return c.toUpperCase(); })) + ", by NBA.com's listed position.</p>" + out.html });
     var through = out.asof || (extra && extra.through) || man.through;
     var src = out.source ? ' · <a class="ask-src" href="/' + esc(out.source) + '">See it on the site</a>' : "";
     // past voting isn't our number or tied to a game date: name where it comes from instead

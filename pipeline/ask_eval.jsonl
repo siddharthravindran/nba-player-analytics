@@ -89,7 +89,7 @@
 {"id": "I05", "group": "I", "question": "who's winning DPOY", "conv": null, "expect": [{"chart": ["fact"], "fact": "award", "award": "Defensive Player of the Year"}]}
 {"id": "I06", "group": "I", "question": "will Cooper Flagg make the All-Star team", "conv": null, "expect": [{"chart": ["fact"], "fact": "award", "award": "All-Star", "players": ["Cooper Flagg"]}]}
 {"id": "I07", "group": "I", "question": "rookie of the year odds", "conv": null, "expect": [{"chart": ["fact"], "fact": "award", "award": "Rookie of the Year"}]}
-{"id": "I08", "group": "I", "question": "is Davion Mitchell the most improved player", "conv": null, "expect": [{"chart": ["fact"], "fact": "award", "award": "Most Improved", "players": ["Davion Mitchell"]}]}
+{"id": "I08", "group": "I", "question": "is Davion Mitchell the most improved player", "conv": null, "expect": [{"chart": ["fact"], "fact": "award", "award": "Most Improved", "players": ["Davion Mitchell"]}, {"chart": ["fact"], "fact": "deserving", "award": "Most Improved"}]}
 {"id": "I09", "group": "I", "question": "will the Warriors make the playoffs", "conv": null, "expect": [{"chart": ["fact"], "fact": "standings", "teams": ["GSW"]}]}
 {"id": "I10", "group": "I", "question": "what's the Sixers' projected record", "conv": null, "expect": [{"chart": ["fact"], "fact": "standings", "teams": ["PHI"]}]}
 {"id": "I11", "group": "I", "question": "who's the favorite to win the title", "conv": null, "expect": [{"chart": ["fact"], "fact": "standings"}]}
@@ -111,7 +111,7 @@
 {"id": "J07", "group": "J", "question": "who's the best trey shooter", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["FG3_PCT", "SKILL_CATCH_AND_SHOOT"]}]}
 {"id": "J08", "group": "J", "question": "KD ppg career", "conv": null, "expect": [{"chart": ["player_trend_seasons"], "players": ["Kevin Durant"], "stat": ["PTS"]}]}
 {"id": "J09", "group": "J", "question": "giannis ft%", "conv": null, "expect": [{"chart": ["player_trend_seasons", "player_bar"], "players": ["Giannis Antetokounmpo"], "stat": ["FT_PCT"]}]}
-{"id": "J10", "group": "J", "question": "best defenders", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["BBR_DBPM", "SKILL_RIM_PROTECTION", "SKILL_DEFENSIVE_PLAYMAKING", "DEF_RATING"]}]}
+{"id": "J10", "group": "J", "question": "best defenders", "conv": null, "expect": [{"chart": ["player_bar"], "stat": ["BBR_DBPM", "SKILL_RIM_PROTECTION", "SKILL_DEFENSIVE_PLAYMAKING", "DEF_RATING"]}, {"chart": ["fact"], "fact": "deserving", "award": "Defensive Player of the Year"}]}
 {"id": "K01", "group": "K", "question": "who leads the league in scoring in 2027-28", "conv": null, "expect": [{"chart": ["none"]}]}
 {"id": "K02", "group": "K", "question": "who won MVP last year", "conv": null, "expect": [{"chart": ["fact"], "fact": "past_award", "award": "MVP", "season": "2025-26"}]}
 {"id": "K03", "group": "K", "question": "tell me about the latest trade rumors", "conv": null, "expect": [{"chart": ["none"]}]}
@@ -148,7 +148,7 @@
 {"id": "M15", "group": "M", "question": "What happened in the Blazers game last night?", "conv": null, "expect": [{"chart": ["fact"], "fact": "story", "teams": ["POR"], "note": "OT win at CHA after falling to 5%; Camara's tying three at 0:03"}]}
 {"id": "M16", "group": "M", "question": "Biggest comeback last night?", "conv": null, "expect": [{"chart": ["fact"], "fact": "story"}]}
 {"id": "M17", "group": "M", "question": "Did the Lakers win?", "conv": null, "expect": [{"chart": ["fact"], "fact": "game", "teams": ["LAL"], "note": "dated, not a live score"}]}
-{"id": "M18", "group": "M", "question": "Best defensive player who isn't a center?", "conv": null, "expect": [{"chart": ["player_bar"], "positions": ["PG", "SG", "SF", "PF"], "stat": ["BBR_DBPM", "SKILL_DEFENSIVE_PLAYMAKING", "D_RATING", "DEF_RATING", "SKILL_RIM_PROTECTION"]}, {"chart": ["fact"], "fact": "deserving", "award": "All-Defensive", "positions": ["PG", "SG", "SF", "PF"]}]}
+{"id": "M18", "group": "M", "question": "Best defensive player who isn't a center?", "conv": null, "expect": [{"chart": ["player_bar"], "positions": ["PG", "SG", "SF", "PF"], "stat": ["BBR_DBPM", "SKILL_DEFENSIVE_PLAYMAKING", "D_RATING", "DEF_RATING", "SKILL_RIM_PROTECTION"]}, {"chart": ["fact"], "fact": "deserving", "award": "All-Defensive", "positions": ["PG", "SG", "SF", "PF"]}, {"chart": ["fact"], "fact": "deserving", "award": "Defensive Player of the Year", "positions": ["PG", "SG", "SF", "PF"]}]}
 {"id": "M19", "group": "M", "question": "How are the Pacers doing?", "conv": null, "expect": [{"chart": ["fact"], "fact": "standings", "teams": ["IND"]}]}
 {"id": "M20", "group": "M", "question": "How good is Mitchell?", "conv": null, "expect": [{"chart": ["clarify"], "note": "Donovan, Davion or Ajay: ask, or list all three; never pick one silently"}]}
 {"id": "M21", "group": "M", "question": "wenbanyama stats", "conv": null, "expect": [{"chart": ["fact"], "fact": "players", "players": ["Victor Wembanyama"]}, {"chart": ["player_trend_seasons"], "players": ["Victor Wembanyama"]}]}

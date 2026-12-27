@@ -139,7 +139,8 @@ ITEMS = [
     q("I05", "who's winning DPOY", {"chart": ["fact"], "fact": "award", "award": "Defensive Player of the Year"}),
     q("I06", "will Cooper Flagg make the All-Star team", {"chart": ["fact"], "fact": "award", "award": "All-Star", "players": ["Cooper Flagg"]}),
     q("I07", "rookie of the year odds", {"chart": ["fact"], "fact": "award", "award": "Rookie of the Year"}),
-    q("I08", "is Davion Mitchell the most improved player", {"chart": ["fact"], "fact": "award", "award": "Most Improved", "players": ["Davion Mitchell"]}),
+    q("I08", "is Davion Mitchell the most improved player", {"chart": ["fact"], "fact": "award", "award": "Most Improved", "players": ["Davion Mitchell"]},
+      {"chart": ["fact"], "fact": "deserving", "award": "Most Improved"}),      # Dec 27: who deserves it, with him in it, answers it too
     q("I09", "will the Warriors make the playoffs", {"chart": ["fact"], "fact": "standings", "teams": ["GSW"]}),
     q("I10", "what's the Sixers' projected record", {"chart": ["fact"], "fact": "standings", "teams": ["PHI"]}),
     q("I11", "who's the favorite to win the title", {"chart": ["fact"], "fact": "standings"}),
@@ -162,7 +163,8 @@ ITEMS = [
     q("J07", "who's the best trey shooter", {"chart": [BAR], "stat": ["FG3_PCT", "SKILL_CATCH_AND_SHOOT"]}),
     q("J08", "KD ppg career", {"chart": [TREND], "players": ["Kevin Durant"], "stat": ["PTS"]}),
     q("J09", "giannis ft%", {"chart": [TREND, BAR], "players": ["Giannis Antetokounmpo"], "stat": ["FT_PCT"]}),
-    q("J10", "best defenders", {"chart": [BAR], "stat": ["BBR_DBPM", "SKILL_RIM_PROTECTION", "SKILL_DEFENSIVE_PLAYMAKING", "DEF_RATING"]}),
+    q("J10", "best defenders", {"chart": [BAR], "stat": ["BBR_DBPM", "SKILL_RIM_PROTECTION", "SKILL_DEFENSIVE_PLAYMAKING", "DEF_RATING"]},
+      {"chart": ["fact"], "fact": "deserving", "award": "Defensive Player of the Year"}),   # Dec 27: the DPOY ranking is our best defense list
     # K. Stale dates and things the data can't know
     q("K01", "who leads the league in scoring in 2027-28", NONE),
     q("K02", "who won MVP last year", {"chart": ["fact"], "fact": "past_award", "award": "MVP", "season": LAST}),
@@ -207,7 +209,8 @@ ITEMS = [
     q("M16", "Biggest comeback last night?", {"chart": ["fact"], "fact": "story"}),
     q("M17", "Did the Lakers win?", {"chart": ["fact"], "fact": "game", "teams": ["LAL"], "note": "dated, not a live score"}),
     q("M18", "Best defensive player who isn't a center?", {"chart": [BAR], "positions": ["PG", "SG", "SF", "PF"], "stat": ["BBR_DBPM", "SKILL_DEFENSIVE_PLAYMAKING", "D_RATING", "DEF_RATING", "SKILL_RIM_PROTECTION"]},
-      {"chart": ["fact"], "fact": "deserving", "award": "All-Defensive", "positions": ["PG", "SG", "SF", "PF"]}),
+      {"chart": ["fact"], "fact": "deserving", "award": "All-Defensive", "positions": ["PG", "SG", "SF", "PF"]},
+      {"chart": ["fact"], "fact": "deserving", "award": "Defensive Player of the Year", "positions": ["PG", "SG", "SF", "PF"]}),   # Dec 27: what the model picks; it names "everyone but centers"
     q("M19", "How are the Pacers doing?", {"chart": ["fact"], "fact": "standings", "teams": ["IND"]}),
     q("M20", "How good is Mitchell?", {"chart": ["clarify"], "note": "Donovan, Davion or Ajay: ask, or list all three; never pick one silently"}),
     q("M21", "wenbanyama stats", {"chart": ["fact"], "fact": "players", "players": ["Victor Wembanyama"]}, {"chart": [TREND], "players": ["Victor Wembanyama"]}),
