@@ -51,7 +51,7 @@ def tables(master, B):
             order = order.sort_values(kind="stable")
             total = S.total(m, vol) if vol else None
             rows = [(int(k), pid, S.FMT[fmt](m.at[pid, col]), int(total[pid]) if vol else None) for pid, k in order.items()]
-            got.append(dict(label=SHORT.get(label, label), slug=slug(label), what=_what(label, col, fmt, vol, need), unit=_unit(vol) if vol else "", rows=rows))
+            got.append(dict(label=SHORT.get(label, label), slug=slug(label), what=_what(label, col, fmt, vol, need), unit=_unit(vol) if vol else "", approx=bool(vol) and vol not in S.EXACT, rows=rows))
         out.append((group, note, got))
     return m, out
 
@@ -88,7 +88,7 @@ def build(d, B, master):
     name = {pid: B.accent_names(B.show(m.at[pid, "PLAYER_NAME"])) for pid in ids}
     team = {pid: m.at[pid, "TEAM_ABBREVIATION"] for pid in ids}
     data = {"players": [[name[p], team[p], str(pos.get(p, "") or ""), B.PLAYER_FILES.get(B.A.norm_name(m.at[p, "PLAYER_NAME"]), "")] for p in ids],
-            "stats": {s["slug"]: dict(label=s["label"], what=s["what"], unit=s["unit"], rows=[[k, at[p], v] + ([a] if a is not None else []) for k, p, v, a in s["rows"]])
+            "stats": {s["slug"]: dict(label=s["label"], what=s["what"], unit=s["unit"], **({"approx": 1} if s["approx"] else {}), rows=[[k, at[p], v] + ([a] if a is not None else []) for k, p, v, a in s["rows"]])
                       for _, _, g in groups for s in g}}
 
     tabs = panels = ""
@@ -176,7 +176,7 @@ SCRIPT = r"""<script>(function () {
     $("stname").textContent = s.label; $("stwhat").textContent = s.what;
     $("stcount").textContent = rows.length ? (t || pos ? rows.length + " of " + s.rows.length + " ranked players. The number is his league rank." : s.rows.length + " ranked players") : "No ranked player here fits that.";
     $("strows").innerHTML = (full ? rows : rows.slice(0, SHOW)).map(function (r) { var p = D.players[r[1]];
-      return '<li><span class="sr num">' + r[0] + '</span><span class="sw">' + (p[3] ? '<a class="plink" style="color:#EEF0F3" href="' + p[3] + '#all-stats">' + esc(p[0]) + "</a>" : esc(p[0])) + ' <span style="color:#969CA7;font-size:12px">' + esc(p[1]) + '</span></span><span class="sv">' + (r.length > 3 ? r[3] + " " + esc(s.unit) : "") + '</span><span class="num sx">' + esc(r[2]) + "</span></li>"; }).join("");
+      return '<li><span class="sr num">' + r[0] + '</span><span class="sw">' + (p[3] ? '<a class="plink" style="color:#EEF0F3" href="' + p[3] + '#all-stats">' + esc(p[0]) + "</a>" : esc(p[0])) + ' <span style="color:#969CA7;font-size:12px">' + esc(p[1]) + '</span></span><span class="sv">' + (r.length > 3 ? (s.approx ? "about " : "") + r[3] + " " + esc(s.unit) : "") + '</span><span class="num sx">' + esc(r[2]) + "</span></li>"; }).join("");
     $("stmore").hidden = full || rows.length <= SHOW; $("stmore").textContent = "Show all " + rows.length;
   }
   function route() {
