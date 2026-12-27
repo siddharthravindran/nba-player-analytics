@@ -1333,6 +1333,44 @@
       + '<details class="ask-sub"><summary>All their areas</summary>' + html + "</details><p class=\"ask-sub\">" + esc(T_FOOT) + "</p>";
     return { verdict: verdict, html: html, source: "trade.html" };
   };
+  // ---------- run it back or blow it up (Dec 27, from the Muse blind test) ----------
+  // this season (record, playoff and title odds), the next three (wins the roster projects, age of its best three) and
+  // money (payroll vs the tax): "our take, from the numbers", never a report of what a team will do
+  FACT.direction = async function (man, spec) {
+    var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
+    if (!me) return { html: '<p class="ask-none">Name a team, like \u201cshould the Kings run it back or blow it up?\u201d</p>', source: "standings.html" };
+    var st = (await get("f/standings.json")), con = await get("f/contracts.json"), C = await get("f/cba.json");
+    var row = st.filter(function (x) { return x.TEAM === me; })[0];
+    if (!row) return { html: '<p class="ask-none">No standings for the ' + esc(tn) + " yet.</p>", source: "standings.html" };
+    var fut = {}; con.forEach(function (r) { if (r.TEAM && r.CORE_WINS_3 != null) fut[r.TEAM] = (fut[r.TEAM] || 0) + r.CORE_WINS_3; });
+    var order = Object.keys(fut).sort(function (a, b) { return fut[b] - fut[a]; }), frank = order.indexOf(me) + 1;
+    var core = con.filter(function (r) { return r.TEAM === me && r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; }).slice(0, 3);
+    var age = core.length ? core.reduce(function (t, r) { return t + (r.AGE || 27); }, 0) / core.length : 27;
+    var pay = (C.pay[me] || 0) + (C.extra && C.extra[me] || 0), taxGap = pay - C.tax;
+    var po = row.PLAYOFFS || 0, title = row.TITLE || 0, pct = function (x) { return x >= 0.995 ? "99%+" : x < 0.01 ? "under 1%" : Math.round(x * 100) + "%"; };
+    var nm = function (l) { var x = l.map(function (r) { return esc(r.Player) + " (" + r.AGE + ")"; }); return x.length > 2 ? x.slice(0, -1).join(", ") + " and " + x[x.length - 1] : x.join(" and "); };
+    var young = core.filter(function (r) { return r.AGE != null && r.AGE <= 24; }), vets = core.filter(function (r) { return r.AGE != null && r.AGE >= 28; });
+    var call, why;
+    if (title >= 0.08) { call = "Run it back."; why = "They\u2019re a real contender now."; }
+    else if (po >= 0.5 && frank <= 15) { call = "Run it back, and add to it."; why = "They\u2019re a playoff team with a core that holds up over the next three seasons, so the move is adding to it, not starting over."; }
+    else if (po >= 0.5) { call = "Run it back this season, then retool."; why = "They should make the playoffs, but the roster projects to fade over the next three seasons, so this core\u2019s window is short."; }
+    else if (frank <= 12) { call = "Neither: keep building."; why = "They\u2019re losing now, but the roster projects well over the next three seasons. Blowing it up would throw that away."; }
+    else if (po < 0.2 && frank >= 18) { call = "Blow it up."; why = "They\u2019re unlikely to make the playoffs and the roster projects among the weaker ones over the next three seasons."
+        + (vets.length ? " Trade " + nm(vets) + " for young players and picks" : " Trade veterans for young players and picks") + (young.length ? ", and build around " + nm(young) + "." : "."); }
+    else { call = "Retool, don\u2019t blow it up."; why = "They\u2019re a long shot for the playoffs, but not hopeless, and the roster projects around the middle over the next three seasons."
+        + (young.length ? " Keep " + nm(young) + " and change the pieces around them." : " Change pieces around the core rather than starting over."); }
+    var names = core.map(function (r) { return esc(r.Player) + " (" + (r.AGE != null ? r.AGE : "?") + ")"; }).join(", ");
+    var verdict = "<b>" + call + "</b> " + why + " Our take, from the numbers (not a rumor or a report)."
+      + "<br><br>Now: the " + esc(tn) + " are " + row.W + "\u2013" + row.L + ", projected for " + Math.round(row.PROJ_W) + " wins, with playoff odds of " + pct(po) + " and title odds of " + pct(title) + "."
+      + " Next three seasons: their roster ranks " + ordinal(frank) + " of " + order.length + " in projected wins" + (core.length ? ", led by " + names : "") + "."
+      + " Money: " + (taxGap > 0 ? money(taxGap) + " over the luxury tax" : money(-taxGap) + " under the luxury tax") + ".";
+    var html = kv([["Record", row.W + "\u2013" + row.L], ["Projected wins", String(Math.round(row.PROJ_W))], ["Playoff chance", pct(po)], ["Title chance", pct(title)],
+      ["Next 3 seasons, projected wins", ordinal(frank) + " of " + order.length], ["Best three, avg age", core.length ? age.toFixed(1) : "\u2014"],
+      ["Payroll vs tax", taxGap > 0 ? "+" + money(taxGap) : money(taxGap)]])
+      + '<p class="ask-sub">Next three seasons: wins each player under contract projects to add (aging, growth and minutes included), summed per team. Playoff and title chances from 10,000 simulations of the rest of the season.</p>';
+    return { verdict: verdict, html: html, source: TEAM_FILE(me),
+      follow: [F("Who should the " + tn + " get?", { chart: "fact", fact: "needs", teams: [me], intent: "suggest" }), F("What are the " + tn + "\u2019s weaknesses?", { chart: "fact", fact: "needs", teams: [me], intent: "yes_no" })] };
+  };
   FACT.awards = async function (man, spec, extra) {
     var a = await get("f/awards.json"), race = (a.races || {})[spec.award] || [];
     var list = pick(race, "player", spec);
@@ -2110,6 +2148,12 @@
         || (nm = t.match(/^(?:who|what player) (?:is|are) (?:a )?(?:good |realistic )?(?:trade )?targets? for (?:the )?(.+?)$/))
         || (nm = t.match(/^(?:trade targets|who to get|what to get) for (?:the )?(.+?)$/))) && (nt = teamSaid(nm[1].replace(/^the /, ""))))
       return S({ chart: "fact", fact: "needs", teams: [nt], intent: "suggest" });
+    // run it back or blow it up (Dec 27): "should the kings blow it up", "lakers run it back or rebuild"
+    if (/\b(run (?:it|this|that) back|blow (?:it|this|that|them|the team|everything|the roster) up|blow up|rebuild|rebuilding|tank|tanking|retool|stay the course|stand pat|start over)\b/.test(t) && !/\b(?:trade|for)\b.*\bfor\b/.test(t)) {
+      var dt = null, dw = t.split(/[^a-z0-9]+/);
+      for (var di = 0; di < dw.length && !dt; di++) dt = teamSaid(dw[di]) || (dw[di + 1] ? teamSaid(dw[di] + " " + dw[di + 1]) : null);
+      if (dt) return S({ chart: "fact", fact: "direction", teams: [dt], intent: "yes_no" });
+    }
     var T = await tradeRoute(t, S);
     if (T) return T;
     // "how is value calculated?" (Dec 25: asked twice on the Contracts page; the server refused it as off-topic once)

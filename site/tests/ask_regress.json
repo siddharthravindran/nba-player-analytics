@@ -630,5 +630,15 @@
   "q": "what would it take to get jalen smith for the lakers",
   "route": "must",
   "has": "to the Lakers"
+ },
+ {
+  "q": "should the kings run it back or blow it up",
+  "route": "must",
+  "has": "Our take, from the numbers"
+ },
+ {
+  "q": "celtics rebuild or stay the course",
+  "route": "must",
+  "has": "projected wins"
  }
 ]
