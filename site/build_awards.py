@@ -3595,8 +3595,12 @@ def team_page(d, t):
     pw, pl = int(r["PW"]), 82 - int(r["PW"])
     h = f"The {name} are projected {pw}–{pl}"
     # the defending champions wear a small trophy until they're eliminated (user, Dec 26). Regular season: while their
-    # playoff chance is above zero. Change DEFENDING_CHAMP each summer; in the playoffs, clear it when they're knocked out.
-    trophy = CHAMP_SVG if t == DEFENDING_CHAMP and float(r["PLAYOFFS"]) > 0 else ""
+    # mathematically alive for the play-in. Change DEFENDING_CHAMP each summer; in the playoffs, clear it when they're knocked out.
+    # "eliminated" means mathematically: even winning every game left, they can't catch the conference's 10th place
+    # (the last play-in spot) as it stands. A simulated 0% isn't enough; ties count as still alive.
+    tenth = sorted(st[st["CONF"] == r["CONF"]]["W"].astype(int), reverse=True)[9]
+    alive = int(r["W"]) + (82 - int(r["W"]) - int(r["L"])) >= tenth
+    trophy = CHAMP_SVG if t == DEFENDING_CHAMP and alive else ""
     sub = (f"{int(r['W'])}–{int(r['L'])} now, {ordinal(seed)[0]} in the {r['CONF']} by projected record "
            f"(range {int(r['LOW_80'])}–{int(r['HIGH_80'])} wins). {pct(r['PLAYOFFS'])[0]} to make the playoffs, "
            f"{pct(r['TITLE'])[0]} to win the title.")
@@ -4679,7 +4683,7 @@ def style_card(d):
                     "Change is in standard deviations against the league: 1 is a big shift.",
                 unit="Change (SDs)", cols=[], flat=False, noteSize=27, rows=img[:STYLE_IMAGE])
     spec_js = json.dumps(spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>'
+    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}@media(max-width:600px){{.chgg{{grid-template-columns:1fr 1fr !important;column-gap:16px !important}}.chgt{{flex-direction:column;gap:2px !important}}.chgt>div:last-child{{text-align:left !important;white-space:normal !important}}}}</style>'
             f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
             f'{section_head("Who plays differently this year", f"The {STYLE_SHOW} biggest changes in style since last season: shot diet, pace, play types, rebounding, turnovers. Not results, which mostly follow the players")}'
             f'{save_button("saveStyle")}</div>'
@@ -4743,15 +4747,15 @@ def changes_card(d, which):
             head = (f'{arrow(up)} <a href="{team_file(it["team"])}" class="tlink" style="font-weight: 600">{e(it["name"])}</a> '
                     f'<span style="color: {DIM}; font-size: 12px">{it["record"]}</span>')
             num = f'<span class="num">{it["before"]:.1f} → {it["after"]:.1f} wins</span>'
-        rows.append(f'<div class="chg"><div style="display: flex; justify-content: space-between; gap: 12px"><div>{head}</div>'
+        rows.append(f'<div class="chg"><div class="chgt" style="display: flex; justify-content: space-between; gap: 12px"><div>{head}</div>'
                     f'<div style="text-align: right; color: {MUTED}; font-size: 13px; white-space: nowrap">{num}</div></div>'
                     f'<div class="sub" style="margin-top: 4px; line-height: 1.45">{e(it["why"])}</div></div>')
     span = f'{day(pd.Timestamp(c["since"]))} → {day(d["today"])}' if c.get("since") is not None else ""
     title = "Award moves" if which == "awards" else "Projection moves"
     sub = (f"Biggest changes, {span}, with last night’s line" if which == "awards"
            else f"Biggest changes in projected wins since the day before, and why")
-    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}</style>{section_head("What changed last night · " + title, sub)}'
-            f'<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 32px">{"".join(rows)}</div></section>')
+    return (f'<section class="card" style="gap: 12px"><style>.chg{{padding:10px 0;border-top:1px solid {LINE}}}@media(max-width:600px){{.chgg{{grid-template-columns:1fr 1fr !important;column-gap:16px !important}}.chgt{{flex-direction:column;gap:2px !important}}.chgt>div:last-child{{text-align:left !important;white-space:normal !important}}}}</style>{section_head("What changed last night · " + title, sub)}'
+            f'<div class="chgg" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 32px">{"".join(rows)}</div></section>')
 
 # The trade machine's wins estimate, run in the browser: a player who leaves hands his minutes to his old team's
 # bench, one who arrives takes them from his new team's bench, so a team's change in strength is
