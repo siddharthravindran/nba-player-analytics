@@ -4344,6 +4344,8 @@ def contracts_page(d):
         return (f'<span class="aav" style="display: block; font-size: 11px; font-weight: 500; line-height: 1.3; color: {DIM}; white-space: nowrap">'
                 f'{money(o / yrs)}/yr</span>')
 
+    OPT_LINE = '<span class="opt" style="display: block; font-size: 10.5px; font-weight: 500; line-height: 1.3; color: #969CA7; white-space: nowrap">+{} opt</span>'
+
     def row(r, extra=""):
         w, o = rnd(r["WORTH_FULL_M"] + r["RESIGN_M"]), rnd(r["OWED_FULL_M"])
         v = w - o
@@ -4362,7 +4364,7 @@ def contracts_page(d):
                 + (away(r["Player"], r["TEAM"]) if r["Player"] in NOT_RETURNING else noted(r["Player"], r["TEAM"]) if r["Player"] in CNOTES
                    else name_cell(r["Player"], r["TEAM"])) +
                 f'<span role="cell" class="num r" style="color: {MUTED}">{int(r["AGE"]) if pd.notna(r["AGE"]) else "—"}</span>'
-                f'<span role="cell" class="num r" style="color: {MUTED}; cursor: help" title="{e(years_tip)}">{yrs}</span>'
+                f'<span role="cell" class="num r" style="color: {MUTED}; cursor: help" title="{e(years_tip)}">{yrs}{OPT_LINE.format(extra_yrs) if extra_yrs else ""}</span>'
                 f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["SALARY_NOW_M"], r.get("OWED_AFTER_M"), yrs)}</span>'
                 f'<span role="cell" class="num r" style="color: {DIM}">{per_year(r["WORTH_THIS_M"] if pd.notna(r.get("WORTH_THIS_M")) else r["WORTH_NOW_M"], r.get("WORTH_AFTER_M"), yrs)}</span>'
                 f'<span role="cell" class="num r" style="color: {INK}; cursor: help" title="{e(tip)}">{money(w)}</span>'
@@ -4478,6 +4480,12 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 [data-x]{{display:none !important}}
 .norook [data-x]{{display:grid !important}}
 .norook [data-rook]{{display:none !important}}
+.tbl .who{{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}}
+.cut{{display:none !important}}
+.tbl .trow.body{{cursor:pointer}}
+.tdet{{font-size:12.5px;line-height:1.5;color:#A3A8B2;padding:8px 10px 12px 30px;border-bottom:1px solid #23262D;background:rgba(110,168,255,0.05)}}
+.tdet b{{color:#EEF0F3;font-weight:500}}
+#showall{{font:inherit;font-size:14px;color:#EEF0F3;background:transparent;border:1px solid #23262D;border-radius:999px;padding:8px 16px;cursor:pointer;align-self:flex-start}}
 .tcard .trow{{grid-template-columns:30px minmax(0,1fr) 44px 70px 70px 74px !important}}
 .tcard .trow>:nth-child(3),.tcard .trow>:nth-child(5),.tcard .trow>:nth-child(6){{display:none}}
 @media (max-width:600px){{.tcard .trow{{grid-template-columns:22px minmax(0,1fr) 34px 54px 54px 62px !important}}.rookl{{flex-wrap:wrap;row-gap:2px !important}}.rookl>span{{flex-basis:100%;padding-left:24px}}}}</style>
@@ -4504,8 +4512,10 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 </div>
 <p class="foot" id="teamsum"></p>
 <p class="foot" data-off="" data-on="Rookie deals hidden: {len(vet)} contracts shown, renumbered."></p>
+<p class="foot" style="margin: 0">Tap any row for its salary by season, option years and what Worth counts.</p>
 {tbl(t, "Every contract", lambda r: f' data-team="{r["TEAM"]}"' + rk_attr(r))}
-{unval}
+<button type="button" id="showall">Show all {len(t)} contracts</button>
+<div id="unval">{unval}</div>
 </section>
 <section class="side" style="max-width: 760px">
 <p><span style="color: {INK}">What Value means.</span> A player's projected worth over his contract, from the start of this
@@ -4515,10 +4525,10 @@ since concentrated talent matters more than the same wins spread around. The pro
 games; known injuries come off this season, and a player who has stepped away and isn't expected back counts for nothing. Each season is in its own dollars, the way contracts are quoted.</p>
 <p><span style="color: {INK}">Reading a row.</span> Worth − Owed = Value. Years is how many seasons the deal covers, this one
 included. An option year counts only if we expect it to be used: a player option when it pays him more than he'd get on the
-market (Anthony Davis), a team option when it's a bargain. Hover over Years for an option left out. Paid / yr and Worth / yr show this season, then the average per season after it, so a rookie deal and the extension
+market (Anthony Davis), a team option when it's a bargain. Tap a row (or hover over Years) for an option left out. Paid / yr and Worth / yr show this season, then the average per season after it, so a rookie deal and the extension
 that follows aren't blended into one number: this season plus the later average times the later years gives the total. Worth
 includes the edge of holding his rights when the deal ends, which is why young stars on rookie deals run so high; Worth / yr
-leaves it out. Hover over Worth to see that piece, and over Owed for the salary in each season. A rookie deal or a bargain
+leaves it out. Tap a row to see that piece and the salary in each season. A rookie deal or a bargain
 contract runs high; a max deal for a player past his peak runs negative. Value isn't a verdict on the player: a negative contract
 can still belong to a very good player. The <a href="trade.html" style="text-decoration: underline">trade machine</a> counts only
 from today on, since a trade moves only what's left of a deal.</p>
@@ -4538,12 +4548,41 @@ NR.addEventListener("change", () => {{
     tb.querySelectorAll(".trow.body").forEach(r => {{ const c = r.firstElementChild; if (!c.dataset.n) c.dataset.n = c.textContent;
       if (getComputedStyle(r).display !== "none") k++; c.textContent = NR.checked ? k : c.dataset.n; }}); }});
 }});
+// the full list is 425 rows (Dec 27, Muse: tall tables on phones): the top 25 until "Show all" or a team is picked
+let ALL = false;
+function clip() {{
+  const every = document.querySelector('#every [role=table]'), team = document.getElementById("team").value, open = ALL || !!team;
+  let k = 0;
+  every.querySelectorAll(".trow.body").forEach(r => {{ r.classList.remove("cut"); if (open || r.classList.contains("hide")) return;
+    if (getComputedStyle(r).display === "none") return; k++; if (k > 25) r.classList.add("cut"); }});
+  document.querySelectorAll('#every .tdet').forEach(x => {{ if (x.previousElementSibling && x.previousElementSibling.classList.contains("cut")) x.remove(); }});
+  document.getElementById("showall").hidden = open;
+  document.getElementById("unval").classList.toggle("cut", !open);
+}}
+document.getElementById("showall").addEventListener("click", () => {{ ALL = true; clip(); }});
+NR.addEventListener("change", clip);
+// tap a row: the details that were hover-only (Dec 27, Muse: nothing hovers on a phone)
+document.querySelectorAll('.tbl').forEach(tb => tb.addEventListener("click", ev => {{
+  if (ev.target.closest("a")) return;
+  const r = ev.target.closest(".trow.body"); if (!r || !tb.contains(r)) return;
+  const nx = r.nextElementSibling; if (nx && nx.classList.contains("tdet")) {{ nx.remove(); return; }}
+  const hd = tb.querySelector(".thead"), cells = [...r.children];
+  const tips = [...r.querySelectorAll("[title]")].map(c => {{ const top = cells.find(x => x === c || x.contains(c)), h = hd && top ? hd.children[cells.indexOf(top)] : null;
+    return [h ? h.textContent.trim() : "", c.getAttribute("title")]; }}).filter(x => x[1]);
+  if (!tips.length) return;
+  const d = document.createElement("div"); d.className = "tdet";
+  const esc = t => t.replace(/[<>&]/g, c => ({{"<": "&lt;", ">": "&gt;", "&": "&amp;"}})[c]);
+  d.innerHTML = tips.map(x => "<div>" + (x[0] ? "<b>" + esc(x[0]) + "</b> " : "") + esc(x[1]) + "</div>").join("");
+  r.after(d);
+}}));
 document.getElementById("team").addEventListener("change", ev => {{
   const v = ev.target.value, rows = document.querySelectorAll('[data-team]');
   rows.forEach(r => r.classList.toggle("hide", v && r.dataset.team !== v));
+  clip();
   const n = TOT[v], s = document.getElementById("teamsum");
   s.textContent = v ? `${{NAMES[v]}} contracts add up to ${{n >= 0 ? "+" : "−"}}$${{Math.abs(n).toLocaleString()}}M, ${{RK[v]}} of 30.` : "";
 }});
+clip();
 </script>
 </body>
 </html>
