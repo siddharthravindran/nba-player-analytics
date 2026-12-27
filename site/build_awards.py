@@ -3199,6 +3199,10 @@ HEAT_JS = """<script>
     const D = JSON.parse(box.querySelector("script[type='application/json']").textContent);
     const el = box.querySelector("table"), note = box.querySelector(".heatnote");
     let side = "o", mi = 0, sortK = null;
+    // phones: one column at a time, every team ranked (the grid needed a sideways swipe; Dec 27)
+    const mq = window.matchMedia("(max-width: 600px)"), wide = el.style.minWidth, pick = document.createElement("div");
+    pick.style.cssText = "display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px"; el.parentElement.before(pick);
+    let pk = D.order[0];
     const M = () => D.metrics[mi];
     const val = (r, k) => { const v = r[side] && r[side][k]; return v ? v[M().i] : null; };
     const fmt = v => v === null || v === undefined ? "–" : (M().fmt === "pct" ? (v * 100).toFixed(1) + "%" : v.toFixed(2));
@@ -3215,7 +3219,22 @@ HEAT_JS = """<script>
       if (M().kind === "freq") return "background: rgba(110,168,255," + (t * 0.22 + 0.24).toFixed(3) + ")";
       return "background: " + (t >= 0 ? "rgba(52,211,153," : "rgba(248,113,113,") + (Math.abs(t) * 0.42).toFixed(3) + ")";
     }
+    function drawPhone() {
+      pick.style.display = "flex"; el.style.minWidth = "0"; el.classList.add("ptph");
+      pick.innerHTML = D.order.map(k => "<button type='button' class='ptb" + (k === pk ? " on" : "") + "' data-pk='" + k + "'>" + D.label[k] + "</button>").join("");
+      pick.querySelectorAll("button").forEach(b => b.onclick = () => { pk = b.dataset.pk; draw(); });
+      const R = ranker(pk), lg = D.lg[side];
+      const rows = D.teams.slice().sort((a, b) => { const ra = R(val(a, pk)), rb = R(val(b, pk)); return ((ra === null) - (rb === null)) || (ra - rb); });
+      let h = "<thead><tr><th class='ptn'>#</th><th class='ptt'>Team</th><th>" + D.label[pk] + "</th></tr></thead><tbody>";
+      h += "<tr class='ptlg'><td class='ptn'></td><td class='ptt'>League average</td><td>" + fmt(lg[pk] ? lg[pk][M().i] : null) + "</td></tr>";
+      rows.forEach(r => { const v = val(r, pk), rk = R(v);
+        h += "<tr><td class='ptn'>" + (rk || "") + "</td><td class='ptt'><a href='" + r.h + "'>" + r.t + "</a></td><td style='" + tint(rk) + "'>" + fmt(v) + "</td></tr>"; });
+      el.innerHTML = h + "</tbody>";
+      note.textContent = (M().note[side] || "") + " Tap a button above to rank every team by it.";
+    }
     function draw() {
+      if (mq.matches) return drawPhone();
+      pick.style.display = "none"; el.style.minWidth = wide; el.classList.remove("ptph");
       const R = {}; D.order.forEach(k => R[k] = ranker(k));
       const rows = D.teams.slice();
       if (sortK) rows.sort((a, b) => { const ra = R[sortK](val(a, sortK)), rb = R[sortK](val(b, sortK)); return ((ra === null) - (rb === null)) || (ra - rb); });
@@ -3237,6 +3256,7 @@ HEAT_JS = """<script>
       if (b.dataset.g === "side") side = b.dataset.k; else mi = +b.dataset.k;
       draw();
     }));
+    mq.addEventListener("change", draw);
     draw();
   });
 })();
@@ -3250,7 +3270,7 @@ HEAT_CSS = (f'<style>.ptb{{cursor:pointer;font:inherit;font-size:13px;color:{INK
             f'.pttab th.on{{color:#6EA8FF}}.pttab th.ptt{{text-align:left;cursor:default}}'
             f'.pttab td{{text-align:right;padding:7px 8px;border-radius:4px;color:{INK}}}'
             f'.pttab .ptt{{text-align:left;font-family:Inter,system-ui,sans-serif;position:sticky;left:0;background:#0C0D10;z-index:1;white-space:nowrap;padding-right:14px}}'
-            f'.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>')
+            f'.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab .ptn{{color:#7C828D;width:24px;text-align:right;padding-right:4px}}.pttab.ptph .ptt{{position:static;white-space:normal}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>')
 
 
 def heat_card(title, subtitle, data, metrics, foot, min_width=640):
