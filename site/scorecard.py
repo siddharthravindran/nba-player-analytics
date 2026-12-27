@@ -89,7 +89,6 @@ def card(games, team_name, team_file, section_head, ink, muted, dim, line, accen
                  f'<span role="cell" class="num r" style="font-weight: 600">{r.WON}–{r.N - r.WON}</span>'
                  f'<span role="cell" class="r" style="color: {accent if us else muted}; font-size: 13px">{"Us" if us else "Record"}</span></div>')
     hits = int(sum(abs(r.MODEL - r.ACTUAL) < abs(r.RECORD - r.ACTUAL) for r in top.itertuples()))
-    later = [f"{_day(x[0]['frozen_at'][:10])} ({x[2]['GAMES']:.0f} games since)" for x in graded[1:] if x[2]] if len(graded) > 1 else []
     # short (user, Dec 27: "this is a lot of writing"): the result, what the columns mean, the caveat
     note = (f"Where we and the standings disagreed most on {saved}, we were closer on {hits} of {len(top)}. "
             f"Then: the record that day. We said: our projected pace since. Closer: whose guess was nearer. "
