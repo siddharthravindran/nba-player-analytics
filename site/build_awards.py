@@ -6388,7 +6388,7 @@ def signup(compact=False, hook="awards"):
                 f'target="_blank" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; '
                 f'border: 1px solid {LINE}; border-radius: 10px; padding: 10px 12px 10px 16px; max-width: 720px">'
                 f'<span style="flex: 1 1 220px; font-size: 14px; color: {MUTED}"><b style="color: {INK}; font-weight: 600">'
-                f'{SIGNUP_HOOKS[hook][0]}</b> {SIGNUP_HOOKS[hook][1]} Free, unsubscribe anytime.</span>'
+                f'{SIGNUP_HOOKS[hook][0]}</b> {SIGNUP_HOOKS[hook][1]} Free, unsubscribe anytime. We’ll email you a link to confirm.</span>'
                 f'<span style="display: flex; gap: 8px; flex: 1 1 300px">'
                 f'<input type="email" name="email" required placeholder="you@example.com" aria-label="Email address" autocomplete="email" '
                 f'style="flex: 1 1 auto; min-width: 0; background: #0C0D10; border: 1px solid {LINE}; border-radius: 6px; color: {INK}; '
