@@ -1089,11 +1089,11 @@
     var teams = []; rows.forEach(function (r) { if (teams.indexOf(r.TEAM) < 0) teams.push(r.TEAM); });
     if (spec.intent === "suggest" && teams.length > 1) {    // one idea per player's team, starting with the first named
       var r0 = rows.filter(function (r) { return r.TEAM === teams[0]; }), rest = rows.filter(function (r) { return r.TEAM !== teams[0]; });
-      var one = await tIdea(con, rules, r0, teams[0], (spec.teams || []).filter(function (t) { return t !== teams[0] && TEAMS[t]; }), spec.stat === "UPGRADE");
+      var one = await tIdea(con, rules, r0, teams[0], (spec.teams || []).filter(function (t) { return t !== teams[0] && TEAMS[t]; }), spec.stat === "UPGRADE", want);
       one.verdict = esc(tNames(r0)) + " and " + esc(tNames(rest)) + " are on different teams, so this is " + esc(tNames(r0)) + " first; ask again for " + esc(tNames(rest)) + ". " + (one.verdict || "");
       return one;
     }
-    if (spec.intent === "suggest" || teams.length === 1) return tIdea(con, rules, rows, teams[0], (spec.teams || []).filter(function (t) { return t !== teams[0] && TEAMS[t]; }), spec.stat === "UPGRADE");
+    if (spec.intent === "suggest" || teams.length === 1) return tIdea(con, rules, rows, teams[0], (spec.teams || []).filter(function (t) { return t !== teams[0] && TEAMS[t]; }), spec.stat === "UPGRADE", want);
     if (teams.length > 2) return { html: '<p class="ask-none">Ask grades two-team trades. For three teams, build it in the <a href="trade.html">Trade machine</a>.</p>', source: "trade.html" };
     var a = teams[0], b = teams[1], ga = rows.filter(function (r) { return r.TEAM === a; }), gb = rows.filter(function (r) { return r.TEAM === b; });
     // picks, counted the way the Trade machine counts them by default ("as teams trade them")
@@ -1144,7 +1144,7 @@
   // wins per 82 games), among deals the other team doesn't lose more than T_UP of value on; else the closest-value deal
   var T_FAIR = 5;    // $M: the most one side of a trade idea can come out behind (user, Dec 27: was 15; at 5, 53 of 60 upgrade questions still find a deal vs 55)
   var T_UP = 0;   // the other team must come out even or ahead: "the trade has to make sense for both teams" (user, Dec 26)
-  async function tIdea(con, rules, give, from, partners, up) {
+  async function tIdea(con, rules, give, from, partners, up, named) {
     var pr = {}; if (up) (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
     var good = function (pkg) { return Math.max.apply(null, pkg.map(function (r) { var x = pr[fold(r.Player)]; return x && x.GP >= 10 ? x.WINS_82 : -99; })); };
     var pool = con.filter(function (r) { return r.TEAM && r.TEAM !== from && r.TRADE_VALUE_M != null && (!partners.length || partners.indexOf(r.TEAM) >= 0) });
@@ -1172,6 +1172,15 @@
     if (up) Object.keys(byTeam).forEach(function (t) {
       var top2 = top2Of[t] = byTeam[t].map(function (r) { return pr[fold(r.Player)]; }).filter(Boolean).sort(function (a, b) { return a.RANK - b.RANK; }).slice(0, 2).map(function (x) { return fold(x.Player); });
       byTeam[t] = byTeam[t].filter(function (r) { return !(r.AGE != null && r.AGE < 25) && top2.indexOf(fold(r.Player)) < 0; });
+    });
+    // nobody offers the players they're built around (user, Dec 27: "Warriors send Stephen Curry to the Wizards for Will
+    // Riley and Anthony Davis"): a team that isn't rebuilding keeps its two best by wins over the next three seasons, a
+    // rebuilding one keeps its young core (under 25 among its three best). Unless the question names him.
+    var SD0 = await standing(); named = (named || []).map(fold);
+    Object.keys(byTeam).forEach(function (t) {
+      var all = con.filter(function (r) { return r.TEAM === t && r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; });
+      var keep = (SD0.rebuild(t) ? all.slice(0, 3).filter(function (r) { return r.AGE != null && r.AGE < 25; }) : all.slice(0, 2)).map(function (r) { return fold(r.Player); });
+      byTeam[t] = byTeam[t].filter(function (r) { var f = fold(r.Player); return keep.indexOf(f) < 0 || named.indexOf(f) >= 0; });
     });
     // a salary dump can be paired with another salary for a bigger target (user, Dec 26): one more of our players,
     // never one of our three best or a young one, and the cap rules decide whether we can aggregate
@@ -1247,7 +1256,7 @@
         + " A pick sweetener or a third team could change that.",
         html: close + '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>.</p>', source: "trade.html" };
     }
-    if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false);
+    if (!ideas.length && up) return tIdea(con, rules, give, from, partners, false, named);
     if (unfair) return { ideas: [], up: !!up, verdict: "No fair deal we could find. Every package that works under the cap rules leaves one team more than " + money(T_FAIR) + " behind on value, so one side would say no. A bigger package, picks or a third team could change that.",
       html: close + '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try one in the Trade machine</a>, where you can add picks.</p>', source: "trade.html" };
     if (winsCut) return { ideas: [], up: !!up, verdict: "No deal we found makes sense for the " + esc(TEAMS[from] || from) + " (" + SD.rec[from] + "). Every package that works under the cap rules and gives the other team a reason sends back players who\u2019d add fewer wins over the next three seasons than " + esc(tNames(give)) + ", and a winning team won\u2019t take that just because the contract is cheaper.", html: '<p class="ask-sub"><a href="trade.html?a=' + esc(from) + '">Try your own in the Trade machine</a>, which shows how a deal moves each team\u2019s wins.</p>', source: "trade.html?a=" + from };   // no clear upgrade that works for both: the closest even deal
