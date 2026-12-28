@@ -247,6 +247,26 @@ KEYCHAIN_ITEM = "nothingbutnumbers-buttondown"     # the API key lives in the ma
 API = "https://api.buttondown.com/v1/emails"
 
 
+BG, INK, DIM, LINK = "#0C0D10", "#EEF0F3", "#A3A8B2", "#6EA8FF"
+
+
+def dark_html(text):
+    """The issue as HTML on the site's dark background (user, Dec 28). Buttondown's custom CSS needs a paid plan, and
+    email apps keep inline colors more reliably than a stylesheet anyway: a full-width table with bgcolor (Outlook reads
+    the attribute) and every color written on the element itself."""
+    import re
+    import markdown
+    h = markdown.markdown(text, extensions=["sane_lists"])
+    h = re.sub(r"<a ", f'<a style="color: {LINK}; text-decoration: underline" ', h)
+    for tag, style in (("h2", f"color: {INK}; font-size: 20px; margin: 28px 0 10px"), ("p", f"color: {INK}; margin: 0 0 14px"),
+                       ("ul", f"color: {INK}; margin: 0 0 14px; padding-left: 20px"), ("li", f"color: {INK}; margin: 0 0 8px"),
+                       ("strong", f"color: {INK}"), ("em", f"color: {DIM}")):
+        h = re.sub(rf"<{tag}>", f'<{tag} style="{style}">', h)
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{BG}" '
+            f'style="background: {BG}; border-radius: 10px"><tr><td style="padding: 24px 22px; color: {INK}; '
+            f'font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.55">{h}</td></tr></table>')
+
+
 def save_draft(subject, body):
     """Save the issue in Buttondown as an unsent draft; returns its id. Buttondown's default for a new email is
     "about_to_send" (it sends), so the status is always given and the reply is checked."""
@@ -257,7 +277,7 @@ def save_draft(subject, body):
     if not key:
         raise RuntimeError(f"no Buttondown API key in the keychain (item '{KEYCHAIN_ITEM}')")
     text = body.split("\n", 2)[2] if body.startswith("# ") else body      # Buttondown shows the subject itself
-    r = requests.post(API, json={"subject": subject, "body": text, "status": "draft"},
+    r = requests.post(API, json={"subject": subject, "body": dark_html(text), "status": "draft"},
                       headers={"Authorization": f"Token {key}", "X-API-Version": "2026-11-10"}, timeout=60)
     if r.status_code not in (200, 201):
         raise RuntimeError(f"Buttondown said {r.status_code}: {r.text[:300]}")
