@@ -123,6 +123,13 @@ def _nums(spec):
     return [_num(m) for m in _NUM.findall(" ".join([spec["head"]] + [str(t[1]) for t in spec.get("tiles", [])]))]
 
 
+def _due(name, age, today):
+    """A player's weekly card is due on its own day of the week (from its name), so ~1/7 redraw each night instead of all
+    at once (Dec 28: 379 cards drawn together on Dec 20 all came due the same night). Never older than FRESH_DAYS + 1."""
+    slot = int(hashlib.sha1(name.encode()).hexdigest()[:8], 16) % FRESH_DAYS
+    return age > FRESH_DAYS or (age >= 1 and today.toordinal() % FRESH_DAYS == slot)
+
+
 def _moved(old, spec):
     """A player's card is out of date before its week is up when its headline says something different (not just a
     new number), or a number on it moved a lot: All-NBA 85% -> 79%, or a contract value $40M -> $55M, but not
@@ -157,7 +164,7 @@ class Cards:
         h = hashlib.sha1(json.dumps([LAYOUT, spec], sort_keys=True).encode()).hexdigest()[:10]
         old = self.index.get(name)
         keep = old is not None and (old["hash"] == h or (weekly and old.get("layout") == LAYOUT and not _moved(old, spec)
-                                                         and (self.today - pd.Timestamp(old["day"])).days < FRESH_DAYS))
+                                                         and not _due(name, (self.today - pd.Timestamp(old["day"])).days, self.today)))
         if keep and (self.dir / f"{name}.jpg").exists():
             return f"cards/{name}.jpg?v={old['hash']}"
         self.todo[name] = (spec, h)
