@@ -908,6 +908,15 @@
           + core + ": " + gap + " less" + (low === 1 ? ", last of " + n : low <= 40 ? ", " + ordinal(low) + "-worst of " + n : ", worse value than " + Math.round(100 * (n - low) / n) + "% of the league’s contracts") + "." + (low > 1 && low <= 40 ? " (" + esc(ranked[n - 1].Player) + " is last.)" : "");
         else verdict = pos(r1 === 1 ? "It’s the best contract in the league by our numbers. " : r1 <= 10 ? "It’s one of the 10 best. " : r1 <= 40 ? "It’s a great deal. " : "It’s a good deal. ", r1 === 1)
           + core + ": " + gap + " more" + (r1 <= 40 ? ", " + ordinal(r1) + "-best of " + n : ", better value than " + Math.round(100 * (n - r1) / n) + "% of the league’s contracts") + ".";
+        // a pick-one question ("undervalued, overvalued, or neutral?", Dec 27 visitor): open with one of their options, in their words
+        var OPT = /\b(undervalued|overvalued|underpaid|overpaid|neutral|fair(?:ly paid)?|about right|bargain)\b/gi, said = (q0.match(OPT) || []).map(function (x) { return x.toLowerCase(); });
+        if (/\bor\b/i.test(q0) && said.length >= 2) {
+          var paid = said.some(function (x) { return /paid/.test(x); }) && !said.some(function (x) { return /valued/.test(x); });
+          var up = paid ? "underpaid" : "undervalued", dn = paid ? "overpaid" : "overvalued", mid = said.filter(function (x) { return /neutral|fair|about right/.test(x); })[0] || "fair";
+          var per = Math.abs(o.VALUE_M) / Math.max(o.YEARS, 1), cap1 = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
+          var chosen = per < 6 ? cap1(mid) + (Math.abs(o.VALUE_M) >= 5 ? ", leaning " + (o.VALUE_M > 0 ? up : dn) : "") : cap1(o.VALUE_M > 0 ? up : dn);
+          var rest = verdict.replace(/^(Yes|No)[,.:]?\s*/, ""); verdict = chosen + ". " + rest.charAt(0).toUpperCase() + rest.slice(1);
+        }
       }
     }
     var why = "";

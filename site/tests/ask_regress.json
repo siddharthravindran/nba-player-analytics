@@ -861,5 +861,31 @@
 "leave_out": []
 },
 "lacks": "at protecting the rim, too"
+},
+{
+"q": "Christian Braun: undervalued, overvalued or neutral?",
+"spec": {
+"chart": "fact",
+"fact": "contracts",
+"players": [
+"Christian Braun"
+],
+"teams": [],
+"leave_out": []
+},
+"starts": "Neutral, leaning undervalued\\. "
+},
+{
+"q": "is Trae Young overpaid or underpaid",
+"spec": {
+"chart": "fact",
+"fact": "contracts",
+"players": [
+"Trae Young"
+],
+"teams": [],
+"leave_out": []
+},
+"starts": "Overpaid\\. One of the 10 worst"
 }
 ]
