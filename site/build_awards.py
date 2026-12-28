@@ -6305,7 +6305,7 @@ def main():
     except Exception as ex:
         print(f"⚠️ Ask data left out ({type(ex).__name__}: {ex})")
     try:                                             # a link per award race with its own preview card (Dec 27)
-        print(f"wrote {race_share_pages(out.parent)} award share links")
+        print(f"wrote {race_share_pages(out.parent, d.get('star_des_lead'))} award share links")
     except Exception as ex:
         print(f"⚠️ award share links left out ({type(ex).__name__}: {ex})")
     for path, text in pages:
@@ -6503,7 +6503,7 @@ document.querySelectorAll('.share-btn').forEach(b => {
 ASK_TAB = [os.environ.get("NBN_ASK_TAB") != "0"]   # the floating Ask tab (site/ask_widget.py): on since the soft launch, Dec 21, 2026; "0" builds without it
 
 
-def race_share_pages(site_dir):
+def race_share_pages(site_dir, star_lead=None):
     """One link per award race (awards/mip.html, awards/mvp.html...) with its own preview card, drawn nightly, that sends
     the visitor on to that race on the home page. Dec 27: a Most Improved post linked /#mip, and X showed the home page's
     MVP card (X ignores the #), a week old at that. Reads the Ask files just written (awards.json, deserving.json)."""
@@ -6540,7 +6540,38 @@ def race_share_pages(site_dir):
 </head><body><p><a href="{go}">The {e(short_name)} race</a></p></body></html>
 """)
         n += 1
-    return n
+    return n + allstar_share_page(site_dir, star_lead, worth)
+
+
+def allstar_share_page(site_dir, star_lead, worth, conf="East"):
+    """awards/allstar-east.html: the All-Star deserving view's link (Dec 28: a post linking /#allstar-deserving showed the
+    MVP card). The card: who the numbers would add, and their wins added; the link opens /#allstar-deserving (East)."""
+    if not star_lead or conf not in star_lead:
+        return 0
+    head, desc = star_lead[conf]
+    rows = [r for r in (worth.get("All-Star") or {}).get("rows") or [] if r.get("conf") == conf]
+    wins = {A.norm_name(r["name"]): r["value"] for r in rows}
+    named = [r["name"] for r in rows if r["name"] in head][:3]
+    tiles = [[("Left off · " if i == 0 else "") + last_name(show(nm)), f"{wins[A.norm_name(nm)]:.1f} wins", ACCENT["allstar"] if i == 0 else None]
+             for i, nm in enumerate(named)]
+    if not tiles:
+        tiles = [[("Most deserving · " if i == 0 else "") + last_name(show(r["name"])), f"{r['value']:.1f} wins", ACCENT["allstar"] if i == 0 else None]
+                 for i, r in enumerate(rows[:3])]
+    path, go = f"awards/allstar-{conf.lower()}.html", "/#allstar-deserving"
+    meta = share_meta(head, desc, path, eyebrow=f"{conf} All-Stars · who deserves it · {SEASON}",
+                      card={"colors": [ACCENT["allstar"], ACCENT["allstar"]], "tiles": tiles})
+    out = Path(site_dir) / path
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+{meta}
+<title>{conf} All-Stars {SEASON}: who deserves it · Nothing But Numbers</title>
+<meta http-equiv="refresh" content="0; url={go}">
+<script>location.replace("{go}");</script>
+</head><body><p><a href="{go}">The {conf} All-Stars who deserve it</a></p></body></html>
+""")
+    return 1
 
 
 # Readability (Dec 27, 2026, a designer's read of the site: too much small, faint gray text). The faintest gray went
@@ -6705,7 +6736,7 @@ def publish(out):
                                                        out.with_name("players.html"), out.with_name("players-2yr.html"), out.with_name("players-3yr.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"), out.with_name("stats.html"), out.with_name("stats.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
-                                                       *sorted((out.parent / "cards").glob("*")),
+                                                       *sorted((out.parent / "cards").glob("*")), *sorted((out.parent / "awards").glob("*.html")),   # the award share links (race_share_pages)
                                                        *sorted((out.parent / "ask").rglob("*.json")), out.parent / "ask" / "answer.js",
                                                        out.with_name("site.css"), out.parent / "ask" / "widget.css", out.parent / "ask" / "widget.js",
                                                        *[out.parent / f.name for f in (ROOT / "site" / "icons").glob("*")],
