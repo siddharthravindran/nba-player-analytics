@@ -51,8 +51,12 @@ def quiet_hours():
 
 
 def up():
+    """One normal stats request (standings, never play-by-play), through nba_api like the nightly and the downloads
+    themselves. Dec 28: the bare requests.get with three headers timed out (and on Dec 23 all day) while nba_api calls
+    worked; stats.nba.com lets thin-header requests hang."""
     try:
-        return P.nba_throttle.throttled_get(PROBE, headers=HEAD, timeout=20).status_code == 200
+        from nba_api.stats.endpoints import LeagueStandingsV3
+        return len(LeagueStandingsV3(season="2025-26", timeout=30).get_data_frames()[0]) > 0
     except Exception:
         return False
 
