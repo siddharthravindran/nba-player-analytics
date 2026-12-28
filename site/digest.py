@@ -108,7 +108,10 @@ def week_lines(lo, hi):
                                         timeout=60).get_data_frames()[0]
     except Exception:
         return {}
-    out = {}
+    out = {"_teams": {}}
+    for abbr, x in g.drop_duplicates(["TEAM_ABBREVIATION", "GAME_ID"]).groupby("TEAM_ABBREVIATION"):   # for coaches
+        w = int((x["WL"] == "W").sum())
+        out["_teams"][abbr] = f"{w}–{len(x) - w}"
     for n, x in g.groupby("PLAYER_NAME"):
         k = len(x)
         m = x[["PTS", "REB", "AST", "STL", "BLK", "DREB"]].mean()
@@ -129,8 +132,12 @@ def injured(day):
     return {n: int(g) for n, g in zip(a["Player"], a["GAMES"])}
 
 
-def reason(name, race, lines, out):
-    """Why a player's chances moved this week, in a few words."""
+def reason(name, race, lines, out, team_abbr=None):
+    """Why a player's chances moved this week, in a few words. A coach: his team's record that week (Dec 28: "Tuomas
+    Iisalo ... Didn't play this week")."""
+    if race == "Coach of the Year":
+        wl = lines.get("_teams", {}).get(team_abbr) if team_abbr else None
+        return f"the {team(team_abbr, False)} went {wl} this week" if wl else "his team didn't play this week"
     x = lines.get(name)
     if name in out:
         tail = f"; played {x['g']} this week" if x else ""
@@ -139,6 +146,10 @@ def reason(name, race, lines, out):
         return "didn't play this week"
     games = f"{x['g']} game{'s' if x['g'] != 1 else ''}"
     return f"{games}: {x['dline'] if race in DEF_RACES else x['line']} a game; his team went {x['wl']}"
+
+
+def cap(t):
+    return t[:1].upper() + t[1:]
 
 
 BIG_RACES = {"MVP", "Defensive Player of the Year", "Rookie of the Year"}
@@ -155,6 +166,7 @@ def digest(h, day=None, sh=None):
     lines = week_lines(week_ago + pd.Timedelta(days=1), day)
     out = injured(day)
 
+    teams = {(a, p): t for a, p, t in zip(now["AWARD"], now["Player"], now["TEAM"])} if "TEAM" in now else {}
     stand, moves, leads = [], [], []
     mvp = None
     for a, label in RACES:
@@ -177,7 +189,8 @@ def digest(h, day=None, sh=None):
         both = pd.concat([n.rename("now"), t.rename("then")], axis=1).fillna(0.0)
         both["d"] = both["now"] - both["then"]
         for p, r in both[both["d"].abs() >= MOVE_MIN].iterrows():
-            moves.append(dict(size=abs(r["d"]), who=p, race=a, label=label, a0=r["then"], a1=r["now"], coach=coach))
+            moves.append(dict(size=abs(r["d"]), who=p, race=a, label=label, a0=r["then"], a1=r["now"], coach=coach,
+                              team=teams.get((a, p))))
     for a, label in TEAM_RACES:
         n, t = chance(now, a), chance(then, a)
         both = pd.concat([n.rename("now"), t.rename("then")], axis=1).fillna(0.0)
@@ -218,9 +231,10 @@ def digest(h, day=None, sh=None):
         intro.append(f"{show(w)}'s MVP chances {verb} {'to' if verb != 'held' else 'at'} {pct(c)} this week.")
     if picked:
         m = picked[0]
-        r = reason(m["who"], m["race"], lines, out)
+        r = reason(m["who"], m["race"], lines, out, m.get("team"))
         intro.append(f"The biggest swing: {show(m['who'])} in the {m['label']} race, {pct(m['a0'])} to {pct(m['a1'])}. "
-                     + (f"He's {r}." if r.startswith("out") else f"He {r}." if r.startswith("didn't") else f"He played {r}."))
+                     + (f"{cap(r)}." if m["race"] == "Coach of the Year" else f"He's {r}." if r.startswith("out")
+                        else f"He {r}." if r.startswith("didn't") else f"He played {r}."))
 
     md = [f"# {subject}", "", " ".join(intro), "",
           f"*Games {week_ago + pd.Timedelta(days=1):%b} {(week_ago + pd.Timedelta(days=1)).day} to {day:%b} {day.day}. "
@@ -232,8 +246,7 @@ def digest(h, day=None, sh=None):
     if picked:
         md += ["## Biggest moves this week", ""]
         md += [f"- {'▲' if m['a1'] > m['a0'] else '▼'} {link(m['who'], m['coach'])}, {m['label']}: "
-               f"{pct(m['a0'])} → {pct(m['a1'])}. {reason(m['who'], m['race'], lines, out)[0].upper()}"
-               f"{reason(m['who'], m['race'], lines, out)[1:]}." for m in picked]
+               f"{pct(m['a0'])} → {pct(m['a1'])}. {cap(reason(m['who'], m['race'], lines, out, m.get('team')))}." for m in picked]
         md.append("")
     md += ["## Where every race stands", ""] + stand + ["", f"[Every race, with the chart of how it moved]({SITE}/)", ""]
     md += standings_section(sh, day)
@@ -254,20 +267,30 @@ EDITOR = "<!-- buttondown-editor-mode: plaintext -->"
 
 
 def dark_html(text):
-    """The issue as HTML on the site's dark background (user, Dec 28). Buttondown's custom CSS needs a paid plan, and
-    email apps keep inline colors more reliably than a stylesheet anyway: a full-width table with bgcolor (Outlook reads
-    the attribute) and every color written on the element itself."""
+    """The issue as HTML on the site's dark background (user, Dec 28). Buttondown's custom CSS needs a paid plan, and its
+    visual editor strips colors from paragraphs, links and list items when a draft is opened, but keeps them on table
+    cells (Dec 28: the box stayed dark, the text went black). So each paragraph, heading and list line is its own cell,
+    colors written on the cell; links take the accent color set in Buttondown (#6EA8FF)."""
     import re
     import markdown
     h = markdown.markdown(text, extensions=["sane_lists"])
-    h = re.sub(r"<a ", f'<a style="color: {LINK}; text-decoration: underline" ', h)
-    for tag, style in (("h2", f"color: {INK}; font-size: 20px; margin: 28px 0 10px"), ("p", f"color: {INK}; margin: 0 0 14px"),
-                       ("ul", f"color: {INK}; margin: 0 0 14px; padding-left: 0; list-style: none"), ("li", f"color: {INK}; margin: 0 0 8px"),
-                       ("strong", f"color: {INK}"), ("em", f"color: {DIM}")):
-        h = re.sub(rf"<{tag}>", f'<{tag} style="{style}">', h)
+    font = "font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; line-height: 1.55"
+    cell = {"p": f"color: {INK}; font-size: 16px; padding: 0 0 14px",
+            "h2": f"color: {INK}; font-size: 20px; font-weight: 700; padding: 18px 0 10px",
+            "li": f"color: {INK}; font-size: 16px; padding: 0 0 10px"}
+    rows = []
+    for tag, inner in re.findall(r"<(p|h2|li)>(.*?)</\1>", h, flags=re.S):
+        inner = inner.strip()
+        if tag == "p" and inner.startswith("<em>") and inner.endswith("</em>"):    # the small print under the lead
+            inner, style = inner[4:-5], f"color: {DIM}; font-size: 14px; font-style: italic; padding: 0 0 14px"
+        else:
+            style = cell[tag]
+        inner = re.sub(r"<strong>", f'<strong style="color: {INK}">', inner)
+        rows.append(f'<tr><td style="{style}; {font}">{inner}</td></tr>')
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{BG}" '
-            f'style="background: {BG}; border-radius: 10px"><tr><td style="padding: 24px 22px; color: {INK}; '
-            f'font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.55">{h}</td></tr></table>')
+            f'style="background: {BG}; border-radius: 10px"><tr><td style="padding: 24px 22px">'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{"".join(rows)}</table>'
+            f'</td></tr></table>')
 
 
 def save_draft(subject, body):
