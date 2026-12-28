@@ -1142,7 +1142,7 @@
   // matched and value as close to even as we can get it (fewest players when it's close). Said plainly to be ours.
   // up = "who should the Warriors get using Porzingis' salary" (Dec 26): the best player coming back (this season's
   // wins per 82 games), among deals the other team doesn't lose more than T_UP of value on; else the closest-value deal
-  var T_FAIR = 15;   // $M: the most one side of a trade idea can come out behind (Dec 27)
+  var T_FAIR = 5;    // $M: the most one side of a trade idea can come out behind (user, Dec 27: was 15; at 5, 53 of 60 upgrade questions still find a deal vs 55)
   var T_UP = 0;   // the other team must come out even or ahead: "the trade has to make sense for both teams" (user, Dec 26)
   async function tIdea(con, rules, give, from, partners, up) {
     var pr = {}; if (up) (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
