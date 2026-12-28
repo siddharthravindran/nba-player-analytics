@@ -3193,10 +3193,10 @@ def play_types_page(d):
   draw();
 })();
 </script>""" % json.dumps(data, separators=(",", ":"))
-    # "Who plays differently this year" opens this page (moved from the standings page, Dec 27: style, not standings)
+    # "Who plays differently this year" (moved from the standings page Dec 27; below the main table since Dec 28)
     style_js = ("<script>" + top_js() + "\n{ const b = document.getElementById('saveStyle'); if (b && typeof STYLE_IMG !== 'undefined') b.onclick = function () { "
                 "saveButton(this, 'play-types', () => [topImage(STYLE_IMG), 'play-style-changes.png']); }; }</script>")
-    body = (style_card(d) + style_js + f'<section class="card">{section_head("Every team, every type of play", "From NBA.com’s play-type tracking, this season")}'
+    body = (f'<section class="card">{section_head("Every team, every type of play", "From NBA.com’s play-type tracking, this season")}'
             f'{controls}<p id="pt-note" class="sub" style="margin: 0"></p>'
             f'<div id="pt-pick" style="display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px"></div><div class="ptwrap"><table id="pt-table" class="pttab num"></table></div>'
             f'<p class="foot">Each play is tagged by how it ended: a shot, a turnover or free throws. Spot-up: a catch-and-shoot or a quick move off the catch. '
@@ -3212,7 +3212,7 @@ def play_types_page(d):
             f'.pttab td{{text-align:right;padding:7px 8px;border-radius:4px;color:{INK}}}'
             f'.pttab .ptt{{text-align:left;font-family:Inter,system-ui,sans-serif;position:sticky;left:0;background:#0C0D10;z-index:1;white-space:nowrap;padding-right:14px}}'
             f'.pttab.ptph{{min-width:0}}.pttab .ptn{{color:#969CA7;width:24px;text-align:right;padding-right:4px}}.pttab .ptg{{color:#969CA7}}.pttab.ptph .ptt{{position:static;white-space:normal}}.pttab .ptt a{{color:{INK}}}.pttab tr.ptlg td{{color:{MUTED};border-bottom:1px solid {LINE}}}.pttab tr.ptlg .ptt{{font-weight:600;color:{INK}}}</style>'
-            f'{script}</section>')
+            f'{script}</section>' + style_card(d) + style_js)  # style changes go below the main table (user, Dec 28)
     return _page_shell(d, "play-types", f"NBA Team Play Types {SEASON}: Offense and Defense", h, sub, "play-types.html",
                        "Play types", h, sub, body, "Play types from NBA.com.")
 
