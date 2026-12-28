@@ -267,30 +267,20 @@ EDITOR = "<!-- buttondown-editor-mode: plaintext -->"
 
 
 def dark_html(text):
-    """The issue as HTML on the site's dark background (user, Dec 28). Buttondown's custom CSS needs a paid plan, and its
-    visual editor strips colors from paragraphs, links and list items when a draft is opened, but keeps them on table
-    cells (Dec 28: the box stayed dark, the text went black). So each paragraph, heading and list line is its own cell,
-    colors written on the cell; links take the accent color set in Buttondown (#6EA8FF)."""
+    """The issue as HTML on the site's dark background (user, Dec 28). Buttondown's custom CSS needs a paid plan, and
+    email apps keep inline colors more reliably than a stylesheet anyway: a full-width table with bgcolor (Outlook reads
+    the attribute) and every color written on the element itself."""
     import re
     import markdown
     h = markdown.markdown(text, extensions=["sane_lists"])
-    font = "font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; line-height: 1.55"
-    cell = {"p": f"color: {INK}; font-size: 16px; padding: 0 0 14px",
-            "h2": f"color: {INK}; font-size: 20px; font-weight: 700; padding: 18px 0 10px",
-            "li": f"color: {INK}; font-size: 16px; padding: 0 0 10px"}
-    rows = []
-    for tag, inner in re.findall(r"<(p|h2|li)>(.*?)</\1>", h, flags=re.S):
-        inner = inner.strip()
-        if tag == "p" and inner.startswith("<em>") and inner.endswith("</em>"):    # the small print under the lead
-            inner, style = inner[4:-5], f"color: {DIM}; font-size: 14px; font-style: italic; padding: 0 0 14px"
-        else:
-            style = cell[tag]
-        inner = re.sub(r"<strong>", f'<strong style="color: {INK}">', inner)
-        rows.append(f'<tr><td style="{style}; {font}">{inner}</td></tr>')
+    h = re.sub(r"<a ", f'<a style="color: {LINK}; text-decoration: underline" ', h)
+    for tag, style in (("h2", f"color: {INK}; font-size: 20px; margin: 28px 0 10px"), ("p", f"color: {INK}; margin: 0 0 14px"),
+                       ("ul", f"color: {INK}; margin: 0 0 14px; padding-left: 20px"), ("li", f"color: {INK}; margin: 0 0 8px"),
+                       ("strong", f"color: {INK}"), ("em", f"color: {DIM}")):
+        h = re.sub(rf"<{tag}>", f'<{tag} style="{style}">', h)
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{BG}" '
-            f'style="background: {BG}; border-radius: 10px"><tr><td style="padding: 24px 22px">'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{"".join(rows)}</table>'
-            f'</td></tr></table>')
+            f'style="background: {BG}; border-radius: 10px"><tr><td style="padding: 24px 22px; color: {INK}; '
+            f'font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.55">{h}</td></tr></table>')
 
 
 def save_draft(subject, body):
@@ -303,7 +293,7 @@ def save_draft(subject, body):
     if not key:
         raise RuntimeError(f"no Buttondown API key in the keychain (item '{KEYCHAIN_ITEM}')")
     text = body.split("\n", 2)[2] if body.startswith("# ") else body      # Buttondown shows the subject itself
-    r = requests.post(API, json={"subject": subject, "body": text, "status": "draft"},   # plain (user, Dec 28: back to the original look)
+    r = requests.post(API, json={"subject": subject, "body": dark_html(text), "status": "draft"},   # the first dark version (user, Dec 28)
                       headers={"Authorization": f"Token {key}", "X-API-Version": "2026-11-10"}, timeout=60)
     if r.status_code not in (200, 201):
         raise RuntimeError(f"Buttondown said {r.status_code}: {r.text[:300]}")
