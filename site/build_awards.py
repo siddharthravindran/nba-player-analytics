@@ -922,7 +922,6 @@ function drawDes(key) {
     `<div style="display:flex;flex-direction:column;gap:3px"><h2 style="font-size:13px">Since ${esc(m.since)}</h2><div class="sub">Biggest climbs and drops in a week</div></div>`
     + (m.up.length ? `<div class="mv"><span class="mvh" style="color:#4ADE80">▲ Climbing</span>${m.up.map((p) => mrow(p, '#4ADE80')).join('')}</div>` : '')
     + (m.down.length ? `<div class="mv"><span class="mvh" style="color:#F87171">▼ Dropping</span>${m.down.map((p) => mrow(p, '#F87171')).join('')}</div>` : '');
-  document.getElementById('injnote').hidden = true;      // about the voter chances only
   modeSeg(key); tabsOn(key); fitMovers();
 }
 function fitMovers() {          // a long list on the right (the team races' deserving view): the week's moves go under the chart
@@ -936,7 +935,6 @@ function draw(key) {
   const base = RACES[key]; if (!base) return;
   modeSeg(key);
   if (mode === 'des' && base.des) return drawDes(key);
-  document.getElementById('injnote').hidden = false;
   const t = base.teams ? (pick[key] = pick[key] || Object.keys(base.teams)[0]) : null;
   const r = t && base.teams[t] ? Object.assign({}, base, base.teams[t]) : base;
   view = r;
@@ -2000,6 +1998,7 @@ against seasons it never saw.</p>
 It does see that season’s final stats, so this is how well it reads a finished season, not what it said in March.
 Each square is a season: the real winner’s rank by the model, or how many real team spots it named.
 Lit squares are winners picked, or seasons where it beat the best simple rule.</p>
+<p>The day-by-day charts count the injury report from Dec 9, 2026 on. There are no saved reports from before, so on earlier days a player sitting out a few games still counts as available.</p>
 </section>
 {"".join(cards)}
 {_with_scorecard(OTHER_METHODS)}
@@ -6093,8 +6092,6 @@ def page(d):
 <div class="chartwrap" style="position: relative"><div class="chart"><svg id="chart-svg" viewBox="0 0 700 300" style="width: 100%; height: auto" role="img">{chart_inner}</svg></div>
 <div id="tip" class="tip" hidden></div></div>
 <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap">{share_button("#chart-title", "Share this race")}<button type="button" id="saverace" style="cursor: pointer; font: inherit; font-size: 13px; color: {INK}; background: transparent; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 12px; white-space: nowrap">Save image</button><select id="savewho" aria-label="Player on the saved image" hidden style="font: inherit; font-size: 13px; color: {INK}; background: #0C0D10; border: 1px solid {LINE}; border-radius: 999px; padding: 5px 10px; max-width: 190px"></select></div>
-<p class="sub" id="injnote" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">The model has counted the injury report since Dec 9.
-There are no saved reports from before, so on earlier days a player sitting out a few games still counts as available.</p>
 <!-- the track record sits under the chart, not in the hero (user, Dec 26) -->
 <p id="herotrack" class="sub" style="margin: 8px 0 0; line-height: 1.5; max-width: 640px">{hero_track(track_record("mvp", d["models"]["mvp"])[3] if "mvp" in d.get("models", {}) else "", "mvp")}</p>
 <div id="movers-left"></div>
