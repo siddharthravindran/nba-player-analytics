@@ -1145,7 +1145,11 @@
   var T_FAIR = 5;    // $M: the most one side of a trade idea can come out behind (user, Dec 27: was 15; at 5, 53 of 60 upgrade questions still find a deal vs 55)
   var T_UP = 0;   // the other team must come out even or ahead: "the trade has to make sense for both teams" (user, Dec 26)
   async function tIdea(con, rules, give, from, partners, up, named) {
-    var pr = {}; if (up) (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
+    // trading his team's best player (user, Dec 28: "0% chance the Warriors trade Curry for Grayson Allen, Coby White and
+    // Royce O'Neale"): a team moving its star wants one real player back, not three role players, so rank by the best one
+    var mine3 = con.filter(function (r) { return r.TEAM === from && r.CORE_WINS_3 != null; }).sort(function (a, b) { return b.CORE_WINS_3 - a.CORE_WINS_3; }).slice(0, 2).map(function (r) { return fold(r.Player); });
+    var star = !up && give.some(function (g) { return mine3.indexOf(fold(g.Player)) >= 0; });
+    var pr = {}; if (up || star) (await get("f/players.json")).forEach(function (r) { pr[fold(r.Player)] = r; });
     var good = function (pkg) { return Math.max.apply(null, pkg.map(function (r) { var x = pr[fold(r.Player)]; return x && x.GP >= 10 ? x.WINS_82 : -99; })); };
     var pool = con.filter(function (r) { return r.TEAM && r.TEAM !== from && r.TRADE_VALUE_M != null && (!partners.length || partners.indexOf(r.TEAM) >= 0) });
     var gs = tSum(give, "SALARY_NOW_M"), gv = tSum(give, "TRADE_VALUE_M"), best = {}, byTeam = {};
@@ -1197,7 +1201,7 @@
         var tryIt = function (pkg) {
           var ps = tSum(pkg, "SALARY_NOW_M");
           if (rules(from, G, pkg).length || rules(t, pkg, G).length) return;
-          var gap = tSum(pkg, "TRADE_VALUE_M") - gv2, score = Math.abs(gap) + 3 * (pkg.length - 1);
+          var gap = tSum(pkg, "TRADE_VALUE_M") - gv2, score = Math.abs(gap) + 3 * (pkg.length - 1) + (star ? 3 * (pkg.length - 1) - 1.5 * good(pkg) : 0);
           if (up) { if (pkg.length > 2 || good(pkg) <= good(G) || (chip && pkg.some(function (r) { return thru(r) > lastOut + 1; }))) return;
             if (chip ? !dumpWhy(t, pkg) || (dumpWhy(t, pkg) === "money" && ps < gs2 - 1e-6) || gap > T_EVEN : gap > T_UP) return; score = -good(pkg) + 0.5 * (pkg.length - 1) + (extra ? 0.5 : 0); }   // and it has to help them: a better player back
           if (!best[t] || score < best[t].score) best[t] = { t: t, pkg: pkg, score: score, give: G };
