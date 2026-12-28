@@ -303,7 +303,7 @@ def save_draft(subject, body):
     if not key:
         raise RuntimeError(f"no Buttondown API key in the keychain (item '{KEYCHAIN_ITEM}')")
     text = body.split("\n", 2)[2] if body.startswith("# ") else body      # Buttondown shows the subject itself
-    r = requests.post(API, json={"subject": subject, "body": EDITOR + dark_html(text), "status": "draft"},
+    r = requests.post(API, json={"subject": subject, "body": text, "status": "draft"},   # plain (user, Dec 28: back to the original look)
                       headers={"Authorization": f"Token {key}", "X-API-Version": "2026-11-10"}, timeout=60)
     if r.status_code not in (200, 201):
         raise RuntimeError(f"Buttondown said {r.status_code}: {r.text[:300]}")
