@@ -1447,7 +1447,8 @@ def dpoy_table(d):
                                 ("ACTIVITY_RANK", "activity"), ("ASSIGNMENT_RANK", "assignment")) if top[c] == 1]
     paras = [("What assignment means.",
               f"How good the scorers he guards are, ranked among {len(des)} rotation players. It counts toward the deserving "
-              "rank. Centers rank low on it because they guard other centers or roam off the weakest scorer.")]
+              "rank, at half weight for centers: they rank low on it because their team puts them on other centers or the "
+              "weakest scorer so they can roam and protect the rim.")]
     if market and any(market.get(A.norm_name(n)) is None for n in p["Player"]):
         paras.append(("A dash under Market", "means no real betting behind that player's price yet, so we leave it out."))
     if leads:

@@ -3095,7 +3095,10 @@ DPOY_ASSIGNMENT = True                           # False: DPOY on the three, as 
 # team defense r 0.588 counted vs 0.579 without; past vote top-5 finishers in our top ten 38 of 45 vs 34. Without,
 # past winners rank higher (Jackson Jr. 4th not 10th, Wembanyama 1st not 3rd), which is the voters' lean, not the test.
 DPOY_ASSIGNMENT_CENTERS = True
-DPOY_ASSIGNMENT_CENTER_WEIGHT = 1.0              # a center's ASSIGNMENT weight in DPOY when counted (the other three: 1)
+DPOY_ASSIGNMENT_CENTER_WEIGHT = 0.5              # a center's ASSIGNMENT weight in DPOY (the other three: 1). Dec 28, 2026 (user):
+# 1.0 had Ausar Thompson over Wembanyama by 0.01. Backtest 2017-18 to 2025-26, weight 1 / 0.5 / 0: vote top-5 in our top ten
+# 38 / 36 / 34 of 45; winner matched 3 / 4 / 4 of 9; median winner rank 4 / 4 / 2; rank-vs-vote corr -.390 / -.413 / -.417.
+# Half keeps most of the perimeter stoppers and gets the winner as often as dropping it.
 # Guards and forwards only. A center's assignment is mostly his scheme: teams put their rim protector on the weakest
 # scorer so he can roam, and the matchup data credits only the man he's nominally on (Clingan, Wembanyama: near the
 # bottom). Centers average the other three. All-Defensive picks 2016-17 to 2025-26: 68 of 100 (every position: 65).
