@@ -5091,7 +5091,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .opt{{display:grid;grid-template-columns:18px minmax(0,1fr) 62px 62px;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid {LINE};font-size:13px;cursor:pointer}}
 .opt:hover{{background:#15171C}}
 .opt input{{margin:0;accent-color:#6EA8FF}}
-.opt .nm{{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.opt .nm{{white-space:normal;overflow-wrap:anywhere;line-height:1.35}}
 .opt .r{{text-align:right}}
 .pw[aria-pressed="true"]{{color:{INK};border-color:#6EA8FF;background:rgba(110,168,255,.12)}}
 .prot{{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 2px 10px 28px;border-bottom:1px solid {LINE};font-size:12px;color:{MUTED}}}
