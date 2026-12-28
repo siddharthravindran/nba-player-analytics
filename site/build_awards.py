@@ -4221,7 +4221,7 @@ q.addEventListener('input', clip); tm.addEventListener('change', clip);
 btns.forEach(b => b.addEventListener('click', () => setTimeout(clip)));
 clip();
 </script>
-<style>.tpl .trow.cut{display:none !important}</style>
+<style>.tpl .trow.cut{{display:none !important}}</style>
 {image}
 </body>
 </html>
@@ -4513,7 +4513,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <h1 data-off="{e(h)}" data-on="{e(h2)}">{e(h)}</h1>
 <p data-off="{e(sub)}" data-on="{e(sub2)}" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
-<style>#by .pill.on{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}</style><div class="views" role="group" aria-label="Rank contracts by" id="by" style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 14px">Rank by</span><button type="button" class="pill on" data-by="tv">Total value</button><button type="button" class="pill" data-by="pv">Per season</button></div>
+<style>#by .pill.on{{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}}</style><div class="views" role="group" aria-label="Rank contracts by" id="by" style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 14px">Rank by</span><button type="button" class="pill on" data-by="tv">Total value</button><button type="button" class="pill" data-by="pv">Per season</button></div>
 <label class="sub rookl" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
 {ask_line}
 </header>
