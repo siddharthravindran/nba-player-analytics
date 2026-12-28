@@ -4513,6 +4513,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <h1 data-off="{e(h)}" data-on="{e(h2)}">{e(h)}</h1>
 <p data-off="{e(sub)}" data-on="{e(sub2)}" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
 <p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
+<style>#by .pill.on{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}</style><div class="views" role="group" aria-label="Rank contracts by" id="by" style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 14px">Rank by</span><button type="button" class="pill on" data-by="tv">Total value</button><button type="button" class="pill" data-by="pv">Per season</button></div>
 <label class="sub rookl" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
 {ask_line}
 </header>
@@ -4576,6 +4577,30 @@ function clip() {{
 }}
 document.getElementById("showall").addEventListener("click", () => {{ ALL = true; clip(); }});
 NR.addEventListener("change", clip);
+// rank by total value or by value per season (Dec 27 TODO: the worst per season isn't the worst in total; a long deal
+// piles up). Read from each row's own cells, so the page and the builder share one copy of this
+const BYB = document.getElementById("by"), CARDS = [...document.querySelectorAll(".tcard")], CARD0 = CARDS.map(c => c.innerHTML);
+const num = t => {{ const m = String(t).replace(/[\u2212\u2013]/g, "-").replace(/[^0-9.\-]/g, ""); return m ? +m : 0; }};
+const EVERY = document.querySelector('#every [role=table]');
+EVERY.querySelectorAll(".trow.body").forEach((r, i) => {{ const c = r.children, v = num(c[8].firstChild.textContent), y = Math.max(1, parseInt(c[3].textContent) || 1);
+  r.dataset.tv = v; r.dataset.pv = v / y; r.dataset.o = i; }});
+function rankBy(by) {{
+  document.querySelectorAll(".tdet").forEach(x => x.remove());
+  const rows = [...EVERY.querySelectorAll(".trow.body")].sort((a, b) => by === "pv" ? b.dataset.pv - a.dataset.pv : a.dataset.o - b.dataset.o);
+  rows.forEach((r, i) => {{ EVERY.appendChild(r); const c = r.firstElementChild; c.textContent = i + 1; c.dataset.n = i + 1; }});
+  CARDS.forEach((tb, k) => {{
+    if (by !== "pv") {{ tb.innerHTML = CARD0[k]; return; }}
+    const hd = tb.querySelector(".thead").outerHTML, list = k === 0 ? rows : rows.slice().reverse();
+    let vet = 0; const keep = [];
+    list.forEach((r, i) => {{ if (i >= 15 && vet >= 15) return; if (i < 15 || !r.dataset.rook) keep.push([i, r]); vet += !r.dataset.rook; }});
+    tb.innerHTML = hd; keep.forEach(([i, r]) => {{ const x = r.cloneNode(true); delete x.dataset.team; x.classList.remove("hide", "cut");
+      if (i >= 15) x.dataset.x = "1"; x.firstElementChild.textContent = i + 1; x.firstElementChild.dataset.n = i + 1; tb.appendChild(x); }});
+  }});
+  CARDS.forEach(tb => {{ const h = tb.closest(".card").querySelector("h2"); if (!h) return; if (!h.dataset.tot) h.dataset.tot = h.textContent; h.textContent = h.dataset.tot + (by === "pv" ? " per season" : ""); }});
+  BYB.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.by === by));
+  NR.dispatchEvent(new Event("change"));
+}}
+BYB.addEventListener("click", ev => {{ const b = ev.target.closest("button[data-by]"); if (b) rankBy(b.dataset.by); }});
 // tap a row: the details that were hover-only (Dec 27, Muse: nothing hovers on a phone)
 document.querySelectorAll('.tbl').forEach(tb => tb.addEventListener("click", ev => {{
   if (ev.target.closest("a")) return;
