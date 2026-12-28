@@ -259,7 +259,7 @@ def dark_html(text):
     h = markdown.markdown(text, extensions=["sane_lists"])
     h = re.sub(r"<a ", f'<a style="color: {LINK}; text-decoration: underline" ', h)
     for tag, style in (("h2", f"color: {INK}; font-size: 20px; margin: 28px 0 10px"), ("p", f"color: {INK}; margin: 0 0 14px"),
-                       ("ul", f"color: {INK}; margin: 0 0 14px; padding-left: 20px"), ("li", f"color: {INK}; margin: 0 0 8px"),
+                       ("ul", f"color: {INK}; margin: 0 0 14px; padding-left: 0; list-style: none"), ("li", f"color: {INK}; margin: 0 0 8px"),
                        ("strong", f"color: {INK}"), ("em", f"color: {DIM}")):
         h = re.sub(rf"<{tag}>", f'<{tag} style="{style}">', h)
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{BG}" '
