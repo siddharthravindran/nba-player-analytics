@@ -1290,6 +1290,8 @@
     var byB = teams.slice().sort(function (a, b) { return b.bw - a.bw; }), byS = teams.slice().sort(function (a, b) { return b.sw - a.sw; });
     var note = '<p class="ask-sub">Starters: the five players with the most starts for the team (Basketball-Reference). Bench: everyone else on our Players list (players with too few games aren\u2019t counted). Wins added counts minutes and games, as on the Players page.</p>';
     var me = (spec.teams || [])[0];
+    var thru = me ? await brefThrough(me, P) : "";
+    if (thru) note = note.replace("(Basketball-Reference)", "(Basketball-Reference, through " + thru + "; it can run a night behind)");
     if (!me || !T[me]) {
       var worst = spec.direction === "bottom", L = worst ? byB.slice().reverse() : byB, k = Math.min(spec.top_n || 10, 30);
       var items = L.slice(0, k).map(function (t) { return { name: TEAMS[t.team] || t.team, team: t.team, v: +t.bw.toFixed(1), label: sg(t.bw) + " wins", sub: Math.round(t.bp) + " bench points a game" }; });
@@ -1314,7 +1316,7 @@
         })())
       + (bl.length ? " Best off the bench: " + bl.slice(0, 2).map(function (r) { return esc(r.Player) + " (" + sg(+r.WINS) + ")"; }).join(", ") + "." : "");
     var row = function (r, role) { return [esc(r.Player), role, r.GS + " of " + r.G_S, (+r.MIN).toFixed(1), sg(+r.RATING), sg(+r.WINS)]; };
-    var html = table(["Player", "Role", "Starts", "Min", "Rating", "Wins added"], sl.map(function (r) { return row(r, "Starter"); }).concat(bl.map(function (r) { return row(r, "Bench"); })), true)
+    var html = table(["Player", "Role", thru ? "Starts (through " + thru + ")" : "Starts", "Min", "Rating", "Wins added"], sl.map(function (r) { return row(r, "Starter"); }).concat(bl.map(function (r) { return row(r, "Bench"); })), true)
       + '<p class="ask-sub">Points a game: starters ' + Math.round(t.sp) + ", bench " + Math.round(t.bp) + ". Rating: points per 100 possessions he adds over an average player.</p>" + note;
     return { verdict: verdict, html: html, source: "players.html" };
   };
@@ -1543,7 +1545,8 @@
         var stx = "";
         if (/sixth/i.test(spec.award)) {
           var pr = (await get("f/players.json")).filter(function (x) { return fold(x.Player) === fold(items[0].name); })[0];
-          if (pr && pr.GS != null && pr.G_S) stx = " He\u2019s started " + pr.GS + " of his " + pr.G_S + " games with the team; voters favor a true reserve, so starts count against him, and past half he\u2019d no longer qualify.";
+          var thr2 = pr ? await brefThrough(pr.TEAM, await get("f/players.json")) : "";
+          if (pr && pr.GS != null && pr.G_S) stx = " He\u2019s started " + pr.GS + " of his " + pr.G_S + " games with the team" + (thr2 ? " through " + thr2 : "") + "; voters favor a true reserve, so starts count against him, and past half he\u2019d no longer qualify.";
           try {   // the trend (Dec 27): 9 of the last 10 as a starter puts his eligibility at risk
             var SF2 = (await get("f/starters.json"))[items[0].team], k2 = SF2 && SF2.recent_starts ? (SF2.recent_starts[items[0].name] || 0) : 0;
             if (SF2 && k2 * 2 > SF2.last_n) stx += " He\u2019s started " + k2 + " of the last " + SF2.last_n + ". Our odds count the chance he ends up starting half his games and no longer qualifies, from how often he starts when a regular starter is out and how often that starter misses games.";
@@ -1774,6 +1777,15 @@
     } catch (e) { why = ""; } }
     return { verdict: verdict, why: why, html: table(["Team", "Record", "Proj. W", "Playoffs", "Title"], body, list.length <= 15) + pathHtml + '<p class="ask-sub">Projected wins and chances from our season simulations. Playoffs counts the top six and the play-in winners.</p>', source: "standings.html" };
   };
+  // Basketball-Reference starts can run a night behind NBA.com (the nightly reads it before it adds the last games):
+  // the date of the team's game number that B-Ref has, when that's behind the games we have (Muse, Dec 27)
+  async function brefThrough(team, P) {
+    try {
+      var n = Math.max.apply(null, P.filter(function (r) { return r.TEAM === team && r.G_S; }).map(function (r) { return r.G_S; }));
+      var G = (await get("f/recent.json")).games.filter(function (x) { return x[1] === team || x[2] === team; });
+      return n > 0 && n < G.length ? day(G[n - 1][0]) : "";
+    } catch (e) { return ""; }
+  }
   FACT.games = async function (man, spec) {
     var g = await get("f/games.json"), list = (g.games || []).filter(function (x) { var t = Object.keys(x.score); return !(spec.teams || []).length || spec.teams.some(function (s) { return t.indexOf(s) >= 0; }); });
     if (!list.length) {
