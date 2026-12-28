@@ -30,7 +30,7 @@ OVERRIDES = {
     "Nolan Traore": (31, "2026-11-20"),          # right hamstring strain: re-evaluated in 8-10 weeks
     "Tyrese Haliburton": (17, "2026-12-18"),     # re-aggravated left hamstring strain (Shams, Dec 18): "several weeks"; same strain cost 5 weeks earlier; Dec 18: rehab with Dr. Heiderscheit, update in ~3 weeks: re-check ~Jan 8
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
-    "Cade Cunningham": (20 ,"2026-11-23", "2026-12-10"), # right knee tendinopathy, 4-6 weeks; length not announced until about Dec 10
+    "Cade Cunningham": (8, "2026-12-28"),          # right knee tendinopathy: on-court work, status update in two weeks (Pistons, Dec 26); user, Dec 28: 8 more games
     "Moses Moody": (40, "2026-10-20"), #torn patella tendon: 8-9 months
     "Myles Turner": (25, "2026-11-30"), # right MCL sprain: 6-8 weeks
     "Bradley Beal": (40, "2026-10-20"), # right knee inflammation: indefinitely
@@ -40,14 +40,14 @@ OVERRIDES = {
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
-    "Damian Lillard": (5, "2026-12-21"), # right calf: says no clot, but the league's fitness-to-play panel has to clear him, no ruling yet (Dec 21); user: 5 games from tonight at BKN
+    "Damian Lillard": (3, "2026-12-28"),           # right calf: still waiting on the fitness-to-play panel (possible new clot); user, Dec 28: 3 more games
     # "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
     "Franz Wagner": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 7-10 days (ESPN); 10 is my estimate, not back at re-eval
     "Jalen Johnson": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 10-14 days (ESPN); 10 is my estimate, not back at re-eval
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
-    "Darryn Peterson": (8, "2026-12-14"), # strained groin: 1-2 weeks
+    "Darryn Peterson": (5, "2026-12-28"),          # adductor: re-evaluated in one week (Dec 26); user, Dec 28: 5 more games
     "Joan Beringer": (8, "2026-12-16"), # left knee sprain: 1-2 weeks
     "PJ Washington": (8, "2026-12-16"), # left finger sprain: 1-2 weeks
 }
@@ -72,7 +72,7 @@ PAST = {
 # The injury, in a few words, for the site's "why it moved" lines (optional; players left out just say "out N games").
 INJURY = {
     "De'Anthony Melton": "knee tendinitis",
-    "DeMar DeRozan": "away from the team, role dispute",
+    "DeMar DeRozan": "released by the Nuggets",
     "Joel Embiid": "left ankle sprain and bone bruise",
     "Kyrie Irving": "left knee soreness",
     "Paolo Banchero": "right high ankle sprain",
