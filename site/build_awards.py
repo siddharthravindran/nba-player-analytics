@@ -4154,6 +4154,7 @@ select,input{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-r
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px"><div class="views" role="group" aria-label="Columns"><button class="pill on" data-view="r">Ratings</button><button class="pill" data-view="b">Box score</button><button class="pill" data-view="s">Shooting</button></div>
 <span class="sub" id="qual" style="display: none; font-size: 12px">Per game. Percentages rank players with at least 5 shots, 2 threes or 1.5 free throws a game; the rest are gray and sort last.</span></div>
 <div role="table" class="tbl tpl view-r" aria-label="Player rankings">{head}{rows}</div>
+<button id="showall" class="pill" style="align-self: flex-start">Show all {rows.count('class="trow body')} players</button>
 <p id="none" class="hide" style="margin: 0; color: {MUTED}; font-size: 14px">No players match. Players need half their team's games and 10 minutes a game to be ranked.</p>
 </section>
 <section class="side" style="max-width: 760px">
@@ -4206,7 +4207,21 @@ btns.forEach(b => b.addEventListener('click', () => {{
   rows.sort((a, c) => flip ? val(a) - val(c) : val(c) - val(a)).forEach(r => tb.appendChild(r));
   rows.forEach((r, i) => {{ r.firstElementChild.textContent = i && val(r) === val(rows[i - 1]) ? rows[i - 1].firstElementChild.textContent : i + 1; }});  // rank by the sorted stat, ties shared
 }}));
+
+// phones: the top 50 by the current sort, the rest one tap away; a search or a team shows every match (Muse, Dec 27: tall tables)
+let ALL = false;
+const more = document.getElementById('showall');
+function clip() {{
+  const on = ALL || q.value.trim() || tm.value; let n = 0;
+  [...document.querySelectorAll('.tpl .trow.body')].forEach(r => {{ const vis = !r.classList.contains('hide'); r.classList.toggle('cut', !on && vis && ++n > 50); }});
+  more.style.display = on || n <= 50 ? 'none' : '';
+}}
+more.addEventListener('click', () => {{ ALL = true; clip(); }});
+q.addEventListener('input', clip); tm.addEventListener('change', clip);
+btns.forEach(b => b.addEventListener('click', () => setTimeout(clip)));
+clip();
 </script>
+<style>.tpl .trow.cut{display:none !important}</style>
 {image}
 </body>
 </html>
