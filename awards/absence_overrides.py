@@ -48,6 +48,7 @@ OVERRIDES = {
     "Jalen Johnson": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 10-14 days (ESPN); 10 is my estimate, not back at re-eval
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
     "Jalen Duren": (3, "2026-12-28"),              # hamstring: out since Dec 16 (6 straight), ESPN est. Dec 30; user, Dec 28: 3 more games
+    "Jonathan Kuminga": (12, "2026-12-28"),        # right shoulder AC joint sprain: ESPN says 3-4 weeks (10-14 MIN games from Dec 28); user, Dec 28: 12 games
     "Darryn Peterson": (5, "2026-12-28"),          # adductor: re-evaluated in one week (Dec 26); user, Dec 28: 5 more games
     "Joan Beringer": (8, "2026-12-16"), # left knee sprain: 1-2 weeks
     "PJ Washington": (8, "2026-12-16"), # left finger sprain: 1-2 weeks
@@ -79,6 +80,7 @@ INJURY = {
     "Paolo Banchero": "right high ankle sprain",
     "Damian Lillard": "right calf",
     "Jalen Duren": "hamstring",
+    "Jonathan Kuminga": "right shoulder AC joint sprain",
     "Goga Bitadze": "ruptured left pectoral tendon",
     "Ajay Mitchell": "torn left ACL and MCL",
     "Aaron Wiggins": "left Achilles tendinitis",
