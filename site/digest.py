@@ -248,6 +248,9 @@ API = "https://api.buttondown.com/v1/emails"
 
 
 BG, INK, DIM, LINK = "#0C0D10", "#EEF0F3", "#A3A8B2", "#6EA8FF"
+# Buttondown's Markdown editor leaves the HTML alone; its visual ("fancy") editor strips the text colors when the draft
+# is opened (Dec 28: black text on the dark box)
+EDITOR = "<!-- buttondown-editor-mode: plaintext -->"
 
 
 def dark_html(text):
@@ -277,7 +280,7 @@ def save_draft(subject, body):
     if not key:
         raise RuntimeError(f"no Buttondown API key in the keychain (item '{KEYCHAIN_ITEM}')")
     text = body.split("\n", 2)[2] if body.startswith("# ") else body      # Buttondown shows the subject itself
-    r = requests.post(API, json={"subject": subject, "body": dark_html(text), "status": "draft"},
+    r = requests.post(API, json={"subject": subject, "body": EDITOR + dark_html(text), "status": "draft"},
                       headers={"Authorization": f"Token {key}", "X-API-Version": "2026-11-10"}, timeout=60)
     if r.status_code not in (200, 201):
         raise RuntimeError(f"Buttondown said {r.status_code}: {r.text[:300]}")
