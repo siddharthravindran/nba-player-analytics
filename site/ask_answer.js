@@ -507,6 +507,9 @@
       var o = list[0], val = { "Height": o.height ? o.height + (o.weight ? ", " + o.weight + " lbs" : "") : null, "Age today": o.age, "Draft": o.draft, "Before the NBA": o.college,
         "From": o.country, "Teams since 2015-16": TEAMS[o.team] ? "plays for the " + TEAMS[o.team] : null, "Position": o.position }[asked];
       if (val != null) verdict = "<b>" + esc(o.player) + "</b>" + (asked === "Height" ? " is " + esc(val) : asked === "Age today" ? " is " + esc(val) : asked === "Teams since 2015-16" ? " " + esc(val) : ": " + esc(val)) + ".";
+      // eval M37/M36 (Dec 27): a birthday question gets the date; a teams question gets the teams, not just today's
+      if (asked === "Age today" && o.birthdate && /birthday|born|birth ?date|date of birth/i.test(q)) verdict = "<b>" + esc(o.player) + "</b> was born " + esc(day(o.birthdate) + ", " + o.birthdate.slice(0, 4)) + (o.age != null ? " (he\u2019s " + esc(o.age) + ")" : "") + ".";
+      if (asked === "Teams since 2015-16" && /\b(teams|played for|been on|career)\b/i.test(q) && o.teams_since_2015_16) verdict = "<b>" + esc(o.player) + "</b> has played for: " + esc(stint(o.teams_since_2015_16)) + " (our data starts in 2015-16).";
     }
     return { verdict: verdict, html: missing(spec, list, "player") + html, source: p || null, follow: list.length === 1 ? [F(last(list[0].player) + "'s contract", { fact: "contracts", players: [list[0].player] }), F(last(list[0].player) + " points by season", { chart: "player_trend_seasons", stat: "PTS", players: [list[0].player] })] : [] };
   };
@@ -622,7 +625,7 @@
       if (d) { try {
         var R = await ranking(man, { chart: "player_bar", stat: "DEF_RIM_FG_PCT", players: [one.Player], teams: [], filters: [], positions: [], leave_out: [] }), rr = R.ranks && R.ranks[one.Player];
         if (rr && rr <= 10 && b >= 3) out = "Somewhat. He’s one of the best rim protectors (" + ordinal(rr) + " of " + R.pool.length + "), but only " + (b === 3 ? "above average" : b === 4 ? "about average" : "below average") + " on defense overall. " + nm + " is " + ordinal(r) + " of " + n + " on defense (" + (one[k] >= 0 ? "+" : "") + one[k].toFixed(1) + " points per 100 possessions).";
-        else if (rr) out += rr <= 20 && b >= 2 ? " Where he still helps: protecting the rim, " + ordinal(rr) + " of " + R.pool.length + "." : rr <= 20 ? " He’s " + ordinal(rr) + " of " + R.pool.length + " at protecting the rim, too." : "";
+        else if (rr) out += rr <= 20 && b >= 2 ? " Where he still helps: protecting the rim, " + ordinal(rr) + " of " + R.pool.length + "." : "";     // a top defender: the skill line below gives his rim protection (points saved, eval M04), not this opponent-FG% rank
       } catch (e) {} }
       var other = d ? rk("O_RATING") : rk("D_RATING");
       if (band(other) < Math.min(b, 4)) out += " His " + (d ? "offense" : "defense") + " carries more of his value (" + ordinal(other) + ").";
@@ -1764,7 +1767,15 @@
   };
   FACT.games = async function (man, spec) {
     var g = await get("f/games.json"), list = (g.games || []).filter(function (x) { var t = Object.keys(x.score); return !(spec.teams || []).length || spec.teams.some(function (s) { return t.indexOf(s) >= 0; }); });
-    if (!list.length) return { html: '<p class="ask-none">No game for that team on ' + esc(day(g.date)) + ".</p>", asof: g.date, source: "latest-games.html" };
+    if (!list.length) {
+      // eval M17 (Dec 27): "did the Lakers win?" on a night they didn't play: their last result, not just "no game"
+      var tm = (spec.teams || [])[0], lastG = null;
+      try { if (tm) lastG = (await get("f/recent.json")).games.filter(function (x) { return x[1] === tm || x[2] === tm; }).slice(-1)[0]; } catch (e) {}
+      if (lastG) { var home = lastG[1] === tm, us = home ? lastG[3] : lastG[4], them = home ? lastG[4] : lastG[3], opp = home ? lastG[2] : lastG[1];
+        return { verdict: "The " + esc(TEAMS[tm] || tm) + " didn\u2019t play on " + esc(day(g.date)) + ". Their last game: " + (us > them ? "a win, " : "a loss, ") + us + "\u2013" + them + (home ? " vs the " : " at the ") + esc(TEAMS[opp] || opp) + " on " + esc(day(lastG[0])) + ".",
+          html: "", asof: g.date, source: TEAM_FILE(tm), follow: [F(TEAMS[tm] + " last 5 games", { fact: "recent", teams: [tm], last_n: 5 })] }; }
+      return { html: '<p class="ask-none">No game for that team on ' + esc(day(g.date)) + ".</p>", asof: g.date, source: "latest-games.html" };
+    }
     var html = list.map(function (x) {
       var t = Object.keys(x.score).sort(function (a, b) { return x.score[b] - x.score[a]; });
       var top = (x.players || []).slice(0, 3).map(function (p) { return esc(p.name) + " " + p.pts + " pts, " + p.reb + " reb, " + p.ast + " ast"; }).join(" · ");

@@ -822,5 +822,44 @@
 "leave_out": []
 },
 "has": "teams best in defensive rating win"
+},
+{
+"q": "what's Victor Wembanyama's birthday",
+"spec": {
+"chart": "fact",
+"fact": "bio",
+"players": [
+"Victor Wembanyama"
+],
+"teams": [],
+"leave_out": []
+},
+"has": "was born Jan 4, 2004"
+},
+{
+"q": "which teams has Jrue Holiday played for",
+"spec": {
+"chart": "fact",
+"fact": "bio",
+"players": [
+"Jrue Holiday"
+],
+"teams": [],
+"leave_out": []
+},
+"has": "has played for: "
+},
+{
+"q": "is Wembanyama a good defender",
+"spec": {
+"chart": "fact",
+"fact": "players",
+"players": [
+"Victor Wembanyama"
+],
+"teams": [],
+"leave_out": []
+},
+"lacks": "at protecting the rim, too"
 }
 ]
