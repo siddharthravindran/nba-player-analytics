@@ -42,6 +42,12 @@ const worker = {
       return new Response(JSON.stringify({ error: "budget", text: "Typed questions are down for a few minutes, sorry. These still work:" }), { status: 503, headers });
     }
   },
+  // keep-warm (user, Dec 28): every 10 min a cron checks; 8am-midnight Pacific, if the 1-hour prompt cache is warm
+  // (a model call in the last hour) but going cold (none in 45 min), one small call keeps it. Never warms a cold cache,
+  // so no forced cold writes; ~$0.01 a ping, logged as the site's own (self) and counted against the daily cap.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(keepWarm(env).catch((e) => console.error("keep-warm:", String((e && e.message) || e).slice(0, 200))));
+  },
   async handle(request, env, ctx) {
     const origin = request.headers.get("Origin") || "";
     const allowed = env.ALLOWED_ORIGINS.split(",").includes(origin) ? origin : null;
@@ -239,6 +245,32 @@ export function futureSeason(question, season) {
   const n = q.match(/\b(?:in|during|for|by)\s+(20\d\d)\b/i);
   if (n && +n[1] > y0 + 1) return `${+n[1] - 1}-${String(n[1]).slice(2)}`;
   return null;
+}
+
+export function warmDue(now, lastAt) {
+  const hour = +new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" }).format(now);
+  const age = (now.getTime() - (lastAt || 0)) / 60000;
+  return hour >= 8 && hour <= 23 && age >= 45 && age < 57;   // 8am to midnight Pacific; the cache lasts 60 min
+}
+
+async function keepWarm(env) {
+  if (env.LIVE === "0") return;
+  const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
+  const last = await (await budget.fetch("https://budget/last_model")).json();
+  if (!warmDue(new Date(), last.at)) return;
+  const day = pacificDay();
+  const reserve = await (await budget.fetch("https://budget/reserve", { method: "POST",
+    body: JSON.stringify({ visitor: "keep-warm", day, cost: 0.05, cap: +env.DAILY_CAP_USD, perMinute: 1e9, per5: 1e9, perDay: 1e9 }) })).json();
+  if (!reserve.ok) return;
+  let spent = 0, verdict = "warm";
+  try {
+    const data = await load(env);
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 0 });
+    const r = await plan(client, env, data.prompt, [{ role: "user", content: context(data.manifest, {}) + "\n\nRequest: who leads the league in points?" }]);
+    spent = r.cost || 0;
+  } catch (e) { verdict = `warm error: ${e && e.name}`; }
+  await budget.fetch("https://budget/settle", { method: "POST", body: JSON.stringify({ id: reserve.id, day, cost: spent,
+    question: "(keep-warm)", spec: null, verdict, who: { self: true }, path: "warm" }) });
 }
 
 // ------------------------------------------------------------------ the Claude calls

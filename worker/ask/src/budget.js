@@ -29,6 +29,7 @@ export class Budget extends DurableObject {
       CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, cost REAL);
       CREATE TABLE IF NOT EXISTS log (at INTEGER, day TEXT, outcome TEXT, question TEXT, spec TEXT, verdict TEXT, cost REAL,
         anon TEXT, session TEXT, entry TEXT, page TEXT, self INTEGER);
+      CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER);
       CREATE TABLE IF NOT EXISTS events (at INTEGER, day TEXT, type TEXT, anon TEXT, session TEXT, page TEXT, self INTEGER);
       CREATE TABLE IF NOT EXISTS cache (day TEXT, q TEXT, spec TEXT, PRIMARY KEY (day, q));`);
     // added Dec 20: path (fast = drawn in the browser, model, cached, timeout) and ms (timings) on the log, ms on events
@@ -61,6 +62,7 @@ export class Budget extends DurableObject {
     this.indexes();
     const url = new URL(request.url);
     const b = request.method === "POST" ? await request.json() : {};
+    if (url.pathname === "/last_model") return Response.json({ at: (this.sql.exec("SELECT v FROM meta WHERE k = 'last_model'").toArray()[0] || {}).v || 0 });   // keep-warm (Dec 28): one row, not a log scan
     if (url.pathname === "/health") return Response.json({ ok: true, rows: this.sql.exec("SELECT COUNT(*) n FROM (SELECT 1 FROM spend LIMIT 1)").one().n });   // reads one row (Dec 25)
     if (url.pathname === "/reserve") return Response.json(this.reserve(b));
     if (url.pathname === "/settle") return Response.json(this.settle(b));
@@ -133,6 +135,7 @@ export class Budget extends DurableObject {
       this.sql.exec("UPDATE spend SET reserved = MAX(0, reserved - ?), spent = spent + ? WHERE day = ?", p.cost, cost, p.day);
       this.sql.exec("DELETE FROM pending WHERE id = ?", id);
     }
+    if (cost > 0.004) this.sql.exec("INSERT INTO meta (k, v) VALUES ('last_model', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", Date.now());   // the prompt cache's last use
     this.sql.exec("INSERT INTO log (at, day, outcome, question, spec, verdict, cost, anon, session, entry, page, self, path, ms, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       Date.now(), day, outcome(spec, verdict), scrub(question), JSON.stringify(spec), verdict, cost,
       who.anon || null, who.session || null, who.entry || null, who.page || null, who.self ? 1 : 0, path, ms ? JSON.stringify(ms) : null,
