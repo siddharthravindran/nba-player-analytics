@@ -16,7 +16,7 @@ OVERRIDES = {
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
     "Kyrie Irving": (1, "2026-12-28"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); user, Dec 28: 1 more game
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
-    "Scottie Barnes": (5, "2026-12-19"),         # right knee hyperextension, no structural damage (Dec 20): out at least a week, then re-evaluated; user: 5 games (HOU, WAS, MEM, ORL, NOP)
+    "Scottie Barnes": (5, "2026-12-28"),         # right knee hyperextension: missed 4 (Dec 20-26), Dec 28 report "at least 1 more week"; user, Dec 28: 5 more games
     "Aaron Wiggins": (10, "2026-12-19"),         # left Achilles tendinitis (Hawks, Dec 19): re-evaluated in 10-14 days
     "Ajay Mitchell": (55, "2026-12-19"),         # torn left ACL + MCL (Thunder, Dec 19): out for the season, OKC 14-13
     "GG Jackson": (40, "2026-11-14"),            # out about three months
