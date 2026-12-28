@@ -2189,7 +2189,7 @@ def standings_page(d):
                      f'<span role="cell" class="num r" style="color: {MUTED}">{pct(r["TITLE"])[0]}</span></div>')
         head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">#</span>'
                 f'<span role="columnheader">Team</span>' + "".join(f'<span role="columnheader" class="r">{h}</span>'
-                for h in ("Now", "Projected", '<span title="Wins: the 80% range for the final total">Win range</span>', "Playoffs", "Title")) + "</div>")
+                for h in ("Now", "Pro&shy;jected", '<span title="Wins: the 80% range for the final total">Win range</span>', "Play&shy;offs", "Title")) + "</div>")   # &shy;: breaks in two on phones
         blocks.append(f'<div class="card" data-conf="{conf}"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">'
                       f'{section_head(conf, "Projected order: a line after 6th (straight to the playoffs) and 10th (the play-in)")}'
                       f'{save_button("save" + conf)}</div>'
@@ -5995,6 +5995,8 @@ button.sort.on .arrow::after{content:"▼";font-size:8px}
 button.sort.on.up .arrow::after{content:"▲"}
 button.sort:focus-visible,button.pill:focus-visible{outline:2px solid #6EA8FF;outline-offset:2px}
 #herotrack b{color:#EEF0F3;font-weight:600}
+:has(> svg.wpc){container-type:inline-size}
+@container (max-width: 330px){svg.wpc text[y="51.0"],svg.wpc text[y="121.0"]{display:none}}
 @media (max-width:600px){
 .page{padding-top:24px}.wrap{gap:28px}
 .navr{display:contents !important}.navs{order:1}#navq{width:176px !important}
@@ -6020,7 +6022,7 @@ h1{font-size:40px}
 .t3 .trow{grid-template-columns:minmax(0,1fr) 48px 48px 64px !important}
 .t4 .trow{grid-template-columns:minmax(0,1fr) 42px 44px 58px 64px !important}
 .tan .trow{grid-template-columns:20px minmax(0,1fr) 54px 54px 40px !important}
-.tst .trow{grid-template-columns:18px minmax(0,1fr) 40px 46px 64px 40px !important}.tst .trow>:nth-child(5),.tst .who{white-space:nowrap}.tst .who{overflow:hidden;text-overflow:ellipsis}.tst .who .sub{margin-left:4px !important}
+.tst .trow{grid-template-columns:15px minmax(0,1fr) 40px 46px 63px 40px !important;gap:4px !important}.tst .trow>:nth-child(5),.tst .who{white-space:nowrap}.tst .who{overflow:hidden;text-overflow:ellipsis}.tst .thead>span{white-space:normal;hyphens:manual;line-height:1.25}.tst .who .sub{display:block;margin-left:0 !important;font-size:11px;line-height:1.2}
 .tst .trow>:last-child{display:none}
 .tct .trow{grid-template-columns:22px minmax(0,1fr) 34px 54px 54px 62px !important}
 .tct .trow>:nth-child(3),.tct .trow>:nth-child(5),.tct .trow>:nth-child(6){display:none}
