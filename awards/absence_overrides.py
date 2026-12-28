@@ -14,7 +14,6 @@ OVERRIDES = {
     "Jaylon Tyson": (6, "2026-12-23"),          # right ankle (Cavs, Dec 23): out tonight at WAS, 7-10 days then re-evaluated; user: 6 games (WAS, WAS, BOS, LAC, CHA, HOU)
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
-    "Joel Embiid": (7, "2026-12-20"),            # left ankle sprain/bone bruise (Dec 20): out Mon vs CHA, re-evaluated in a week; 7 = through Jan 1 at MIL (user: expects extra caution)
     "Kyrie Irving": (1, "2026-12-28"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); user, Dec 28: 1 more game
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
     "Scottie Barnes": (5, "2026-12-19"),         # right knee hyperextension, no structural damage (Dec 20): out at least a week, then re-evaluated; user: 5 games (HOU, WAS, MEM, ORL, NOP)
@@ -24,7 +23,6 @@ OVERRIDES = {
     "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
     "Chet Holmgren": (35, "2026-10-26"),         # patella tendon tear 8-10 weeks
     "Kon Knueppel": (26, "2026-11-4"),          # left hamstring sprain: 3-6 weeks; no timetable as of Dec 10 (SI): +10 games
-    "Caleb Wilson": (8, "2026-12-16"),          # fractured hand, surgery: not cleared for contact as of Dec 13 (Hoops Rumors)
     "CJ McCollum": (20, "2026-11-16"),           # left calf sprain: 4-6 weeks
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (8, "2026-12-21"),         # right high ankle sprain: non-contact work only, no return date (Sweeney, Dec 14); user: 8 games from tonight vs SAC
@@ -33,7 +31,6 @@ OVERRIDES = {
     "Tyrese Haliburton": (17, "2026-12-18"),     # re-aggravated left hamstring strain (Shams, Dec 18): "several weeks"; same strain cost 5 weeks earlier; Dec 18: rehab with Dr. Heiderscheit, update in ~3 weeks: re-check ~Jan 8
     "Kristaps Porzingis": (82, "2026-10-20"),    # stepped away (Nov 6), not expected back; not retired, still tradable
     "Cade Cunningham": (20 ,"2026-11-23", "2026-12-10"), # right knee tendinopathy, 4-6 weeks; length not announced until about Dec 10
-    "Donte DiVincenzo": (2, "2026-12-21"),      # torn Achilles: missed Dec 21 PHX and Dec 23 at MIL; season debut Fri Dec 25 vs OKC (Shams, Dec 24); user: 2 games (was 10)
     "Moses Moody": (40, "2026-10-20"), #torn patella tendon: 8-9 months
     "Myles Turner": (25, "2026-11-30"), # right MCL sprain: 6-8 weeks
     "Bradley Beal": (40, "2026-10-20"), # right knee inflammation: indefinitely
