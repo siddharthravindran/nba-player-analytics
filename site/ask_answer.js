@@ -396,7 +396,7 @@
     return got[0].map(function (t, i) { var v = {}; cols.forEach(function (c, k) { v[c] = got[k + 1][i]; }); return { team: t, v: v }; });
   }
   function teamOnly(man, spec) { return spec.season && spec.season !== man.season ? '<p class="ask-sub">Team stats here are this season only, so this is ' + esc(man.season) + ".</p>" : ""; }
-  DRAW.team_bar = async function (man, spec) {
+  DRAW.team_bar = async function (man, spec, extra) {
     var me = (spec.teams || []).length === 1 ? spec.teams[0] : null;      // one team named: the whole league, that team marked
     var inf = tinfo(man, spec.stat), list = (await teamRows(man, [spec.stat])).filter(function (r) { return r.v[spec.stat] != null && !outSet(spec)[r.team] && (me || !(spec.teams || []).length || spec.teams.indexOf(r.team) >= 0); });
     var lower = !!inf.lower_better, asc = lower !== (spec.direction === "bottom");
@@ -418,7 +418,24 @@
       }
     }
     if (items.length) items[0] = Object.assign({}, items[0], { name: "The " + items[0].name });     // "The Celtics lead"
-    return { html: teamOnly(man, spec) + (await bars(items, inf, lower, { dots: true, avg: tavg })), verdict: items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "", source: "teams.html" };
+    // "...and does it help them win?" (Muse #3): the stat against win % across the league, in plain words
+    var helps = "", q3 = String((extra && extra.question) || "");
+    if (list.length >= 20 && /\b(help|matter|win|winning|work|good thing|correlat|lead to)\b/i.test(q3) && /\b(does|do|is|are|did)\b/i.test(q3)) { try {
+      var stn = await get("f/standings.json"), wp = {}; stn.forEach(function (x) { if (x.W + x.L) wp[x.TEAM] = x.W / (x.W + x.L); });
+      var xy = list.filter(function (r) { return wp[r.team] != null; }).map(function (r) { return [(lower ? -1 : 1) * r.v[spec.stat], wp[r.team]]; });     // "better" first: a lower defensive rating is better
+      if (xy.length >= 20) {
+        var mx = xy.reduce(function (t, a) { return t + a[0]; }, 0) / xy.length, my = xy.reduce(function (t, a) { return t + a[1]; }, 0) / xy.length;
+        var sxy = 0, sxx = 0, syy = 0; xy.forEach(function (a) { sxy += (a[0] - mx) * (a[1] - my); sxx += (a[0] - mx) * (a[0] - mx); syy += (a[1] - my) * (a[1] - my); });
+        var rr = sxy / Math.sqrt(sxx * syy), hiTop = xy.slice().sort(function (a, b) { return b[0] - a[0]; }), k3 = Math.max(5, Math.round(xy.length / 3));
+        var avgW = function (a) { return a.reduce(function (t, x) { return t + x[1]; }, 0) / a.length; }, top3 = avgW(hiTop.slice(0, k3)), bot3 = avgW(hiTop.slice(-k3));
+        var pct = function (x) { return (x * 100).toFixed(0) + "%"; }, sl = lc(inf.label), hiw = lower ? "best in " : "highest in ", tb = lower ? ["best ", "worst "] : ["top ", "bottom "];
+        var gap = top3 - bot3, flat = Math.abs(rr) < 0.2 && Math.abs(gap) < 0.06, mag = Math.abs(rr) < 0.3 ? "a loose link" : Math.abs(rr) < 0.5 ? "a moderate link" : "a strong link";
+        var word = flat ? "Not by itself, this season: " + sl + " shows almost no link to winning"
+          : rr > 0 ? (rr >= 0.45 ? "Yes: the teams " + hiw + sl + " win clearly more" : "Somewhat: the teams " + hiw + sl + " have won a bit more")
+          : (rr <= -0.45 ? "No, the opposite: the teams " + hiw + sl + " win clearly less" : "Not so far: if anything, the teams " + hiw + sl + " have won less");
+        helps = " " + word + ". The " + tb[0] + k3 + " average " + pct(top3) + " wins, the " + tb[1] + k3 + " " + pct(bot3) + (flat ? "" : "; " + mag) + " (correlation " + rr.toFixed(2) + ", across all 30 teams).";
+      } } catch (e) {} }
+    return { html: teamOnly(man, spec) + (await bars(items, inf, lower, { dots: true, avg: tavg })), verdict: (items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "") + helps, source: "teams.html" };
   };
   DRAW.team_scatter = async function (man, spec) {
     var ix = tinfo(man, spec.stat), iy = tinfo(man, spec.stat_y), list = await teamRows(man, [spec.stat, spec.stat_y]);

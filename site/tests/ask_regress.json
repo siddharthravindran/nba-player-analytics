@@ -800,5 +800,27 @@
 "leave_out": []
 },
 "has": "contracts? (is|are) overpaid by our numbers|None, by our numbers"
+},
+{
+"q": "is playing fast good for winning",
+"spec": {
+"chart": "team_bar",
+"stat": "PACE",
+"teams": [],
+"players": [],
+"leave_out": []
+},
+"has": "correlation"
+},
+{
+"q": "does good defense help teams win",
+"spec": {
+"chart": "team_bar",
+"stat": "DEF_RATING",
+"teams": [],
+"players": [],
+"leave_out": []
+},
+"has": "teams best in defensive rating win"
 }
 ]
