@@ -8,14 +8,14 @@ Edit and save; the next notebook run or morning job reads it fresh (awards.load_
 """
 
 OVERRIDES = {
-    "De'Anthony Melton": (2, "2026-12-24"),     # knee tendinitis; misses his sixth straight on Christmas (report Dec 24, BBRef had him day-to-day); user: 2 games
+    "De'Anthony Melton": (2, "2026-12-28"),     # knee tendinitis; still out after the Dec 24 count ran out (Dec 27 alert); user, Dec 28: 2 more games
     "DeMar DeRozan": (54, "2026-12-24"),         # away from the Nuggets while both sides work on parting ways (ESPN, Dec 24); user: rest of season (54 = every DEN game left after 16-12). Stops counting if he plays for a new team
     "Keegan Murray": (5, "2026-12-23"),         # left ankle capsulitis, MRI clean (Kings, Dec 23): out, re-evaluated in ~1 week; user: 5 games (DAL, UTA, PHI, BKN, PHX)
     "Jaylon Tyson": (6, "2026-12-23"),          # right ankle (Cavs, Dec 23): out tonight at WAS, 7-10 days then re-evaluated; user: 6 games (WAS, WAS, BOS, LAC, CHA, HOU)
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
     "Joel Embiid": (7, "2026-12-20"),            # left ankle sprain/bone bruise (Dec 20): out Mon vs CHA, re-evaluated in a week; 7 = through Jan 1 at MIL (user: expects extra caution)
-    "Kyrie Irving": (3, "2026-12-20"),           # left knee soreness (Dec 21): out Tue at GSW, Wed at SAC; Dec 25: also ruled out Sat Dec 26 vs PHX (fifth straight missed); user: 3 games
+    "Kyrie Irving": (1, "2026-12-28"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); user, Dec 28: 1 more game
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
     "Scottie Barnes": (5, "2026-12-19"),         # right knee hyperextension, no structural damage (Dec 20): out at least a week, then re-evaluated; user: 5 games (HOU, WAS, MEM, ORL, NOP)
     "Aaron Wiggins": (10, "2026-12-19"),         # left Achilles tendinitis (Hawks, Dec 19): re-evaluated in 10-14 days
