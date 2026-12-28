@@ -1092,11 +1092,15 @@ svgEl.addEventListener('pointerleave', unhover);
 function show(key) {
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== key; });
 }
-document.querySelectorAll('#modeseg .segb').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.m; draw(current); }));
+// the address keeps the race and, when it's on, the Most deserving view (#allstar-deserving), so a shared link opens there
+const setHash = (key) => history.replaceState(null, '', '#' + key + (mode === 'des' && RACES[key].des ? '-deserving' : ''));
+document.querySelectorAll('#modeseg .segb').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.m; draw(current); setHash(current); }));
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   show(b.dataset.race);
-  draw(b.dataset.race); history.replaceState(null, '', '#' + b.dataset.race); }));
-const start = RACES[location.hash.slice(1)] ? location.hash.slice(1) : 'mvp';
+  draw(b.dataset.race); setHash(b.dataset.race); }));
+const hash0 = location.hash.slice(1), hashKey = hash0.replace(/-deserving$/, '');
+if (hashKey !== hash0) mode = 'des';
+const start = RACES[hashKey] ? hashKey : 'mvp';
 draw(start); show(start);
 
 // All-NBA: one team at a time (who deserves it, and who voters put there)
