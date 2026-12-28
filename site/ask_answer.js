@@ -2227,10 +2227,11 @@
       return { spec: Object.assign({}, BLANK, { chart: "clarify", explanation: "Which team is trading for " + nm + "? Name it and we’ll find a deal, like “what would the Lakers give for " + nm + "”." }), choices: ch };
     };
     if ((m = t.match(/^what (?:would|will|does|do) it take (?:for (?:me |us )?)?to (?:get|trade for|land|acquire|bring in) (.+?)$/)
-        || t.match(/^if (?:i|we|u) (?:do|did|make|made|want|wanted) (?:a |to )?(?:swap|trade|deal)(?: for)? (.+?)[, ]+who (?:should|would|could|do) (?:i|we|u|you) (?:trade|give|give up|send|offer)(?: up)?$/)
+        || t.match(/^(?:if (?:i|we|u) (?:do|did|make|made|want|wanted) (?:a |to )?|(?:i|we) (?:want|wanna|would like) (?:to )?(?:do |make )?(?:a )?)?(?:swap|trade|deal)(?: for)? (.+?)[, ]+who (?:should|would|could|do) (?:i|we|u|you) (?:trade|give|give up|send|offer)(?: up| away)?$/)
         || t.match(/^who (?:should|would|could|do) (?:i|we|u|you) (?:trade|give up|give|send|offer)(?: up)? (?:for|to get) (.+?)$/)
         || t.match(/^how (?:do|could|can|would|should) (?:i|we|u|you) (?:trade for|get|land|acquire) (.+?)$/)
-        || t.match(/^trade for (.+?)$/)) && (x = names(m[1]) || names(m[1].replace(/ (?:for|to|on) (?:the )?[a-z0-9]+(?: [a-z]+)?$/, "")))) {
+        || t.match(/^trade for (.+?)$/)
+        || t.match(/^(?:who|what) (?:should|would|could|do) (?:i|we|u) (?:trade|give|give up|send|offer)(?: up| away)? (?:to (?:get|land)|for) (.+?)$/)) && (x = names(m[1]) || names(m[1].replace(/ (?:for|to|on) (?:the )?[a-z0-9]+(?: [a-z]+)?$/, "")))) {
       var tm0 = teamIn(t);
       return tm0 ? idea(x, [tm0]) : acq(x);
     }

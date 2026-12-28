@@ -887,5 +887,10 @@
 "leave_out": []
 },
 "starts": "Overpaid\\. One of the 10 worst"
+},
+{
+"q": "swap for Devin Booker, who should I trade",
+"route": "must",
+"starts": "Which team is trading for Devin Booker"
 }
 ]
