@@ -6560,15 +6560,37 @@ WPC_FIT_JS = """<script id="wpcfit">(function () {
 GAME_HOW = "the line climbs as the home team (top label) gets likelier to win, and blue marks the swing. Upset: the winner had under 35% at tip."     # shorter (user, Dec 27); the method page has the rest
 
 
+# shared style and the Ask widget as files of their own (repo size plan step 2, user OK Dec 28): a design tweak changes
+# 3 files, not ~1,150 pages. No ?v= on the links (a hash would change every page again); GitHub Pages caches 10 minutes.
+EXTERNAL = [os.environ.get("NBN_EXTERNAL") != "0"]
+SITE_CSS_LINK = '<link rel="stylesheet" href="/site.css">'
+_STATIC_DONE = set()
+
+
+def write_static(site_dir):
+    """site.css, ask/widget.css and ask/widget.js in the site folder, rewritten only if they changed."""
+    import ask_widget
+    for rel, body in (("site.css", CSS), ("ask/widget.css", ask_widget.CSS), ("ask/widget.js", ask_widget.JS)):
+        f = Path(site_dir) / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if not f.exists() or f.read_text() != body:
+            f.write_text(body)
+
+
 def finish_page(path, text, site_dir):
     """What every page gets on its way out: footer links, the signup forms, ../ links one folder down."""
+    if EXTERNAL[0]:
+        if str(site_dir) not in _STATIC_DONE:
+            write_static(site_dir)
+            _STATIC_DONE.add(str(site_dir))
+        text = text.replace(f"<style>{CSS}</style>", SITE_CSS_LINK, 1).replace(f"<style>{CSS}", SITE_CSS_LINK + "\n<style>", 1)
     if 'id="readable"' not in text:
         text = text.replace("</head>", READABLE_CSS + "\n</head>", 1)
     if ASK_TAB[0]:
         import ask_widget
         if not ask_widget.CODES:
             ask_widget.CODES.update({team_file(t): t for t in _ALL_TEAMS})
-        text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS}, live=True)
+        text = ask_widget.add(path, text, {team_file(t): team_name(t) for t in _ALL_TEAMS}, live=True, external=EXTERNAL[0])
     here = {**{h: k for h, _, k in PLAYER_NAV}, "players-2yr.html": "players", "players-3yr.html": "players"}
     hero = text.find('<header class="hero"')
     if path.parent == site_dir and path.name in here and hero >= 0:          # the Players pages' link row, first thing on the page
@@ -6658,6 +6680,7 @@ def publish(out):
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
                                                        *sorted((out.parent / "cards").glob("*")),
                                                        *sorted((out.parent / "ask").rglob("*.json")), out.parent / "ask" / "answer.js",
+                                                       out.with_name("site.css"), out.parent / "ask" / "widget.css", out.parent / "ask" / "widget.js",
                                                        *[out.parent / f.name for f in (ROOT / "site" / "icons").glob("*")],
                                                        *sorted((out.parent / "players").glob("*.html")),
                                                        *[out.with_name(team_file(t)) for t in _ALL_TEAMS])

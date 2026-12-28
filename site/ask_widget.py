@@ -391,7 +391,7 @@ def widget(questions, bottom=20, live=False, through=None, specs=None):
             f'</div></div>')
 
 
-def add(path, text, team_names, live=False):
+def add(path, text, team_names, live=False, external=False):
     """The tab, its style and script, added before </body> (once)."""
     if 'id="ask-tab"' in text or "</body>" not in text:
         return text
@@ -407,5 +407,9 @@ def add(path, text, team_names, live=False):
     if path.parent.name == "skills":
         skill_col = "SKILL_" + path.stem.upper().replace("-", "_")
     specs = [example_spec(x, path, team_names, who, rival, skill_col) for x in qs]
-    block = f"<style>{CSS}</style>\n{widget(qs, bottom, live, m.group(1) if m else None, specs)}\n<script>{JS}</script>\n"
+    if external:                  # /ask/widget.css and /ask/widget.js where the inline copies were (build_awards.write_static)
+        block = (f'<link rel="stylesheet" href="/ask/widget.css">\n{widget(qs, bottom, live, m.group(1) if m else None, specs)}'
+                 f'\n<script src="/ask/widget.js"></script>\n')     # same spot as the inline style was: same cascade order
+    else:
+        block = f"<style>{CSS}</style>\n{widget(qs, bottom, live, m.group(1) if m else None, specs)}\n<script>{JS}</script>\n"
     return text.replace("</body>", block + "</body>", 1)
