@@ -1281,9 +1281,9 @@ def mvp_table(d):
         name = {"voters": "our voter model", "market": "the market", "tracker": "Basketball-Reference’s tracker"}
         others = [name[c] for c in ("voters", "market", "tracker") if c != hi]
         paras.append((f"{last_name(r['name'])} is the outlier.",
-                      f"{name[hi][0].upper() + name[hi][1:]} gives him {short(r[hi])}; {others[0]} and {others[1]} have him at "
-                      f"{short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][0]])} and "
-                      f"{short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][1]])}."))
+                      f"{name[hi][0].upper() + name[hi][1:]} gives him {short(r[hi])}; "
+                      + (lambda a, b: f"{others[0]} and {others[1]} both have him at {a}." if a == b else f"{others[0]} and {others[1]} have him at {a} and {b}.")(
+                          short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][0]]), short(r[[c for c in ('voters', 'market', 'tracker') if c != hi][1]]))))
     return table("MVP", "t4", "minmax(0, 1fr) 64px 64px 72px 76px", ["Voters", "Market", "B-Ref", "Deserving"], rows,
                  sortable=True, accent=ACCENT["mvp"]), notes(
         paras, "Click a column to sort by it. Deserving ranks wins added so far, averaged over two ratings: ours and a second version "
@@ -1463,13 +1463,13 @@ def coy_table(d):
         over = r["OVER_EXPECT"] * 82
         rows.append((r["COACH"], r["TEAM"], [(f"{w}–{g - w}", INK, float(r["W_PCT"])),
                                              (f"{over:+.0f}", INK if over > 0 else DIM, float(over)),
-                                             pct(r["WIN_CHANCE"]), with_sub(ordinal(rank.get(r["COACH"])), None if pd.isna(cval.get(r["COACH"], np.nan)) else (lambda v: f"{v:+.0f} win" + ("" if abs(round(v)) == 1 else "s"))(cval[r['COACH']]))], "", "#1A1C21"))
+                                             pct(r["WIN_CHANCE"]), with_sub(ordinal(rank.get(r["COACH"])), None if pd.isna(cval.get(r["COACH"], np.nan)) else (lambda v: f"{v:+.1f} wins" if abs(v) < 0.95 else f"{v:+.0f} win" + ("" if abs(round(v)) == 1 else "s"))(cval[r['COACH']]))], "", "#1A1C21"))
     lead, top = p.iloc[0], des.iloc[0]
     paras = [(f"Why voters like {lead['COACH']}.", f"{lead['TEAM']} is on pace for {lead['W_PCT'] * 82:.0f} wins against a "
               f"preseason betting line of {lead['EXP_W_PCT'] * 82:.1f}, and is the {ordinal(lead['SEED'])[0]} seed in its conference. "
               "Voters reward beating the line most, then a high seed."),
              (f"{top['COACH']} has earned it most.", f"{top['TEAM']} is {top['EXCESS']:+.1f} points a game better than its "
-              f"players’ ratings from before the season say it should be, worth about {top['VALUE']:+.0f} wins over a season "
+              f"players’ ratings from before the season say it should be, worth about {top['VALUE']:+.0f} win{'' if abs(round(top['VALUE'])) == 1 else 's'} over a season "
               "after allowing for luck this early."),
              ("Read the deserving rank loosely.", "Outplaying your players’ past ratings is partly coaching and partly young "
               "players improving, health and luck. It barely repeats from one season to the next, even under the same coach.")]
@@ -5154,6 +5154,8 @@ minutes to his old team's bench; one who arrives takes them from his new team's 
 and teams' hard caps. Payroll after is this season's salaries once the trade is done, money owed to waived players included; the cap and the tax go by it. The aprons and hard caps also count bonuses a player isn't expected to earn. In a three-team trade, every team has to send something and deal with both of the others. When a trade doesn't work, “Make it work” lists the smallest changes that would pass. Trade exceptions count: one takes in a player whose salary fits in it, outside matching, if the team ends at or under the first apron.
 Not checked: trade bonuses, whether a player signed too recently to be traded, no-trade clauses, and roster spots.
 Pick lists follow public ownership data and can lag a new trade.</p>
+<p><span style="color: {INK}">Unrated players.</span> Under Value left, “unrated” means he hasn’t played enough this season for a
+rating, usually a rookie or a minimum deal at the end of the bench. His worth isn’t known, so the verdict counts him as neither a plus nor a minus; his salary still counts for the cap.</p>
 <p><span style="color: {INK}">Two ways to value picks.</span> The model values a pick by what that slot has produced over a rookie
 deal. But in real trades teams have given picks far less weight than that: across 222 two-team trades since 2020, a dollar of
 pick value traded like about {t['pick_w']:.0%} of a dollar of a prime-age player's value. “As teams trade them” (the default)
