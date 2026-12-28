@@ -829,6 +829,8 @@ def race_data(d, heads=None):
         real = {show(p): round(float(mk[A.norm_name(p)]), 4) for p in latest.index[:5] if A.norm_name(p) in mk}
         out[key].update(full=IMAGE_RACES.get(key), mk=real if len(real) >= 3 else None)
         out[key]["des"] = deserving_data(key, label)     # for Save image: no market column for one price
+        if key == "allstar" and d.get("star_des_lead"):
+            out[key]["deslead"] = d["star_des_lead"]
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -1102,6 +1104,17 @@ const hash0 = location.hash.slice(1), hashKey = hash0.replace(/-deserving$/, '')
 if (hashKey !== hash0) mode = 'des';
 const start = RACES[hashKey] ? hashKey : 'mvp';
 draw(start); show(start);
+// a link to one race (#allstar-deserving, #dpoy) opens with that race's headline instead of the MVP one
+function setLead(key) {
+  const r = RACES[key], award = key !== 'mvp' && r.full ? r.full : r.label;     // "Defensive Player of the Year", not "Defensive Player"
+  let h = r.h && r.label !== award ? r.h.replace(r.label, award) : r.h, s = r.sub;
+  if (mode === 'des' && r.des) {
+    if (r.deslead) [h, s] = r.deslead[desPick[key] || 'East'] || r.deslead.East || [h, s];
+    else if (r.des.today && r.des.today.length) { h = `${r.des.today[0].name} deserves ${award} most`; s = 'Ranked by our deserving model, which ignores what voters will do.'; }
+  }
+  if (h) { document.getElementById('headline').textContent = h; document.getElementById('headsub').textContent = s || ''; }
+}
+if (RACES[hashKey] && (hashKey !== 'mvp' || mode === 'des')) setLead(start);
 
 // All-NBA: one team at a time (who deserves it, and who voters put there)
 function tier(box, t) {
@@ -1633,6 +1646,14 @@ def allstar_table(d):
             line += f" The numbers would add {_join(snubbed[:3])}" + (f" (and {len(snubbed) - 3} more)" if len(snubbed) > 3 else "")
             line += f"; voters take {_join(lifted[:3])}" + (f" (and {len(lifted) - 3} more)" if len(lifted) > 3 else "") + " instead."
         paras.append((f"The {conf}.", line))
+        # a link to the All-Star deserving view leads with this (#allstar-deserving): who the numbers would add
+        lead = d.setdefault("star_des_lead", {})
+        if snubbed:
+            lead[conf] = [f"{_join(snubbed[:3])} {'have' if len(snubbed) > 1 else 'has'} earned {conf} All-Star spots voters won’t give them"
+                          if len(snubbed) > 1 else f"{snubbed[0]} has earned an {conf} All-Star spot voters won’t give him",
+                          f"The {conf}’s 12 most deserving, ranked by wins added so far. Voters’ likely picks take {_join(lifted[:3])} instead."]
+        else:
+            lead[conf] = [f"Voters and the numbers agree on the {conf} All-Stars", f"The {conf}’s 12 most deserving, by wins added so far, match voters’ likely picks."]
     if hurt:
         paras.append(("Games missed.", _cap(_join(hurt)) + " of their teams’ games. Voters forgive about a dozen missed "
                       "by the vote; past that, each game cuts the odds by about a third."))

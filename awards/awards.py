@@ -3095,6 +3095,7 @@ DPOY_ASSIGNMENT = True                           # False: DPOY on the three, as 
 # team defense r 0.588 counted vs 0.579 without; past vote top-5 finishers in our top ten 38 of 45 vs 34. Without,
 # past winners rank higher (Jackson Jr. 4th not 10th, Wembanyama 1st not 3rd), which is the voters' lean, not the test.
 DPOY_ASSIGNMENT_CENTERS = True
+DPOY_ASSIGNMENT_CENTER_WEIGHT = 1.0              # a center's ASSIGNMENT weight in DPOY when counted (the other three: 1)
 # Guards and forwards only. A center's assignment is mostly his scheme: teams put their rim protector on the weakest
 # scorer so he can roam, and the matchup data credits only the man he's nominally on (Clingan, Wembanyama: near the
 # bottom). Centers average the other three. All-Defensive picks 2016-17 to 2025-26: 68 of 100 (every position: 65).
@@ -3170,7 +3171,11 @@ def defense_categories(df_master, rating_model, season, by_position=(), prior_ga
         r["CURRENT_WEIGHT"] = gp / (gp + k)
         for cat in cats:
             r[cat] = r["CURRENT_WEIGHT"] * r[cat] + (1 - r["CURRENT_WEIGHT"]) * before[cat].reindex(r.index).fillna(0.0)
-    r["DSCORE"] = r[list(cats)].mean(axis=1)              # a category with no data that season (pre-2017 ASSIGNMENT) is skipped
+    w = pd.DataFrame(1.0, index=r.index, columns=list(cats))   # a category with no data that season (pre-2017 ASSIGNMENT) is skipped
+    if "ASSIGNMENT" in w and "ASSIGNMENT" not in by_position and DPOY_ASSIGNMENT_CENTERS:
+        w.loc[~r["POS"].isin(ASSIGNMENT_POSITIONS), "ASSIGNMENT"] = DPOY_ASSIGNMENT_CENTER_WEIGHT
+    w = w.where(r[list(cats)].notna(), 0.0)
+    r["DSCORE"] = (r[list(cats)].fillna(0.0) * w).sum(axis=1) / w.sum(axis=1).replace(0.0, np.nan)
     r["DVALUE_C"] = r["DSCORE"] * r["MINUTES"] / FULL_SEASON_MINUTES
     return r[list(cats) + ["DSCORE", "DVALUE_C", "MINUTES", "POS", "CURRENT_WEIGHT"]]
 
