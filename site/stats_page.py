@@ -4,6 +4,7 @@ The page itself holds the top five in all of them (so it reads without JavaScrip
 stats.json holds the full lists, fetched when a fan opens one. The numbers, minimums and ranks are the player pages'
 own (all_stats.prepare), so the three places that rank a player (here, his page, Ask) can't disagree.
 """
+from pathlib import Path
 import json
 import re
 
@@ -114,6 +115,43 @@ def hot_cold(B):
     if not len(hot) and not len(cold):
         return None
     return lo, hi, hot, cold, sorted(back)
+
+
+def hot_cold_share_page(site_dir, B):
+    """share/hot-cold.html: the hot and cold table's own link, with its own preview card (redrawn nightly), forwarding to
+    latest-games.html#hot-cold. Dec 29: a post linking the table showed the Games page's card, about the Celtics' streak."""
+    r = hot_cold(B)
+    if not r:
+        return 0
+    lo, hi, hot, cold, _ = r
+    HOT, COLD = "#FB923C", "#6EA8FF"
+    sign = lambda v: ("+" if v > 0 else "−") + f"{abs(v):.1f} pts"
+    tiles = []
+    if len(hot):
+        tiles.append(["Hottest · " + B.last_name(hot.iloc[0].NAME), sign(hot.iloc[0].DP), HOT])
+    if len(hot) > 1:
+        tiles.append([B.last_name(hot.iloc[1].NAME), sign(hot.iloc[1].DP), None])
+    if len(cold):
+        tiles.append(["Coldest · " + B.last_name(cold.iloc[0].NAME), sign(cold.iloc[0].DP), COLD])
+    t = hot.iloc[0] if len(hot) else None
+    head = (f"Who's hot, who's not: {t.NAME} is scoring {t.DP:.1f} more a game" if t is not None
+            else f"Who's hot, who's not: {cold.iloc[0].NAME} is scoring {abs(cold.iloc[0].DP):.1f} less a game")
+    desc = (f"{B.day(lo)} to {B.day(hi)}, each player against his own season before: the five hottest and coldest scorers, "
+            "updated every night.")
+    path, go = "share/hot-cold.html", "/latest-games.html?ref=share-hot-cold#hot-cold"
+    meta = B.share_meta(head, desc, path, eyebrow=f"Hot and cold · last two weeks · {B.SEASON}", card={"colors": [HOT, COLD], "tiles": tiles})
+    out = Path(site_dir) / path
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+{meta}
+<title>Who's hot, who's not {B.SEASON} · Nothing But Numbers</title>
+<meta http-equiv="refresh" content="0; url={go}">
+<script>location.replace("{go}");</script>
+</head><body><p><a href="{go}">Hot and cold, last two weeks</a></p></body></html>
+""")
+    return 1
 
 
 def hot_cold_html(B):

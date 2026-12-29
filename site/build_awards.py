@@ -6444,6 +6444,11 @@ def main():
         print(f"wrote {race_share_pages(out.parent, d.get('star_des_lead'))} award share links")
     except Exception as ex:
         print(f"⚠️ award share links left out ({type(ex).__name__}: {ex})")
+    try:                                             # the hot and cold table's own link and card (Dec 29)
+        import stats_page
+        print(f"wrote {stats_page.hot_cold_share_page(out.parent, sys.modules[__name__])} hot-cold share link")
+    except Exception as ex:
+        print(f"⚠️ hot-cold share link left out ({type(ex).__name__}: {ex})")
     for path, text in pages:
         path.parent.mkdir(parents=True, exist_ok=True)
         text = finish_page(path, text, out.parent)
@@ -6872,7 +6877,7 @@ def publish(out):
                                                        out.with_name("players.html"), out.with_name("players-2yr.html"), out.with_name("players-3yr.html"), out.with_name("compare.html"), out.with_name("lineups.html"), out.with_name("search.json"), out.with_name("stats.html"), out.with_name("stats.json"),
                                                        out.with_name("sitemap.xml"), out.with_name("robots.txt"),
                                                        out.with_name("skills.html"), *sorted((out.parent / "skills").glob("*.html")),
-                                                       *sorted((out.parent / "cards").glob("*")), *sorted((out.parent / "awards").glob("*.html")),   # the award share links (race_share_pages)
+                                                       *sorted((out.parent / "cards").glob("*")), *sorted((out.parent / "awards").glob("*.html")), *sorted((out.parent / "share").glob("*.html")),   # the award share links (race_share_pages)
                                                        *sorted((out.parent / "ask").rglob("*.json")), out.parent / "ask" / "answer.js",
                                                        out.with_name("site.css"), out.parent / "ask" / "widget.css", out.parent / "ask" / "widget.js",
                                                        *[out.parent / f.name for f in (ROOT / "site" / "icons").glob("*")],
