@@ -1075,5 +1075,31 @@
    ]
   },
   "has": "lower is better"
+ },
+ {
+  "q": "Would the Knicks trade Brunson for Clowney and Murphy?",
+  "spec": {
+   "chart": "fact",
+   "fact": "trade",
+   "players": [
+    "Noah Clowney",
+    "Trey Murphy III",
+    "Jalen Brunson"
+   ],
+   "intent": "yes_no"
+  },
+  "has": "This season, by the Trade machine"
+ },
+ {
+  "q": "trade Jayson Tatum",
+  "spec": {
+   "chart": "fact",
+   "fact": "trade",
+   "players": [
+    "Jayson Tatum"
+   ],
+   "intent": "suggest"
+  },
+  "lacks": "Josh Hart and OG Anunoby"
  }
 ]
