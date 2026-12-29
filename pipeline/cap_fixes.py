@@ -62,7 +62,7 @@ SALARIES = {
 MISSING = [
     # Dec 25, 2026: waived by Milwaukee, signed with Portland for the minimum. Cap hit is an estimate: the 2-year minimum
     # (2,449,421) prorated for 107 of 174 days; check against capsheets.com when it updates
-    ('trentga02', 'Gary Trent Jr.', 'POR', {'2026-27': (1506252, '')}),
+    ('trentga02', 'Gary Trent Jr.', 'POR', {'2026-27': (1520330, '')}),   # capsheets.com, Dec 28 (was our estimate, 1,506,252: one day of proration less)
     ('jacksqu01', 'Quenton Jackson', 'IND', {'2026-27': (2584539, ''), '2027-28': (2930000, 'team')}),
     ('cardwdy01', 'Dylan Cardwell', 'SAC', {'2026-27': (2150917, ''), '2027-28': (2530000, 'non-guaranteed'), '2028-29': (2740000, 'team')}),
     ('vukcetr01', 'Tristan Vukčević', 'WAS', {'2026-27': (3000000, ''), '2027-28': (3000000, 'team')}),
