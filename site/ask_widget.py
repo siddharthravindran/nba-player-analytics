@@ -277,9 +277,16 @@ JS = """
     body.classList.add('used'); body.classList.remove('ex');
     var slots=turns.map(function(x){ var you=say(x.t,'you'), w=say('','bot'); w.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; return {x:x,you:you,w:w}; });
     restoring=true; busy=true; grow();
+    // an answer kept from before the nightly redraws with today's numbers, so say so (Muse, Dec 29: restored answers
+    // "changed" after a reload)
+    var now=fetch('/ask/manifest.json',{cache:'no-cache'}).then(function(r){ return r.json(); }).then(function(m){ return m.through||null; }).catch(function(){ return null; });
+    var md=function(d){ var x=String(d||'').split('-'); return x.length===3?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+x[1]-1]+' '+(+x[2]):d; };
     slots.reduce(function(p,s){ return p.then(function(){
       if(s.x.text){ s.w.textContent=s.x.text; return; }
-      return draw(s.w,s.x.t,s.x.spec,s.x.through,s.x.choices).catch(function(){ s.you.remove(); s.w.remove(); }); }); }, Promise.resolve())
+      return draw(s.w,s.x.t,s.x.spec,s.x.through,s.x.choices).then(function(){ return now.then(function(cur){
+          if(cur&&s.x.through&&cur!==s.x.through){ var n=document.createElement('p'); n.className='ask-sub'; n.style.margin='0 0 8px';
+            n.textContent='Updated with the latest numbers (games through '+md(cur)+'); this was first answered with games through '+md(s.x.through)+'.'; s.w.insertBefore(n,s.w.firstChild); } }); })
+        .catch(function(){ s.you.remove(); s.w.remove(); }); }); }, Promise.resolve())
       .then(function(){ restoring=false; busy=false; grow(); var last=slots[slots.length-1]; if(last&&last.w.isConnected) show(last.w); else body.scrollTop=body.scrollHeight; });
   }
   document.getElementById('ask-form').onsubmit=function(e){ e.preventDefault(); send('typed'); };

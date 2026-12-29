@@ -219,9 +219,10 @@ Choosing well:
   Explanation: "Reading 'chucker' as the most shots per 36 minutes among players shooting below league average."
   "fraudulent", "frauds", "lucky", "record is fake", "winning ugly": team_bar, stat WINS_VS_POINTS, direction top
   (wins above what their point margin predicts). "unlucky", "better than their record": the same, direction bottom.
-  "underrated", "most underpaid", "best bargain": fact contracts with filters SALARY_NOW_M >= 20 (past rookie deals,
-  so it isn't just young stars on cheap contracts), direction top. "overrated", "most overpaid": same filter,
-  direction bottom. Explanation says it reads the word as value against pay.
+  "underrated", "most underpaid", "best bargain", "outperforming his contract": fact contracts with filters ROOKIE == 0
+  (no rookie deals, so it isn't just young players on scale contracts; veterans on cheap deals still count, no salary
+  floor), direction top. "overrated", "most overpaid": same filter, direction bottom. Explanation says it reads the
+  word as value against pay. (Dec 29: a $20M floor hid every cheap bargain.)
   ROOKIE DEALS (the Contracts page's "Hide rookie deals" box; first-round picks of the last four drafts and cheap
   second-rounders): fact contracts with filters ROOKIE == 0 for "without rookie deals", "non-rookie", "who's actually
   overpaid"; ROOKIE == 1 for "rookie deals", "worst rookie contract". Works for team totals too.
