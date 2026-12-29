@@ -15,7 +15,7 @@ OVERRIDES = {
     "Jaylon Tyson": (6, "2026-12-23"),          # right ankle (Cavs, Dec 23): out tonight at WAS, 7-10 days then re-evaluated; user: 6 games (WAS, WAS, BOS, LAC, CHA, HOU)
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
-    "Kyrie Irving": (1, "2026-12-28"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); user, Dec 28: 1 more game
+    "Kyrie Irving": (1, "2026-12-28"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); user, Dec 28: 1 more game. Dec 29: listed out vs MIA (injury management), day-to-day per May; user: keep 1
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
     "Scottie Barnes": (5, "2026-12-28"),         # right knee hyperextension: missed 4 (Dec 20-26), Dec 28 report "at least 1 more week"; user, Dec 28: 5 more games
     "Aaron Wiggins": (6, "2026-12-28"),         # left Achilles tendinitis: progressing, re-evaluated in 7-10 days (Hawks, Dec 28); user, Dec 28: 6 more games
