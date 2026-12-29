@@ -174,6 +174,14 @@ Choosing well:
   codes and full player names in `leave_out`, and never list the other 29 teams. The page drops them and says so.
 - "This season" is the active season in the request; "last season" is the one before. No season named = this one.
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
+- A follow-up on the same play ("just the roll man part", "and as the handler") keeps the same kind of number as the
+  previous answer: points per play (the _PPP columns) stays points per play; don't switch to a SKILL_ column. (Dec 29)
+- "Who's hot and who's cold" / "who's hot or ice cold": fact recent with a stat (TS_PCT for shooting, else PTS) and
+  direction "both"; the answer compares each player's stretch with his own games before it. (Dec 29)
+- "Why is our defense ranked X" / "what's dragging our defense down": fact needs for that team, intent why; the answer
+  ranks each part of the defense. Opponents' shooting "in the paint" or "at the rim" is OPP_SHOT_PAINT_FG_PCT /
+  OPP_SHOT_RIM_FG_PCT (not points in the paint). For "is our three-point defense luck", the answer checks how many
+  wide-open threes they allow, so don't say Ask can't separate luck from skill. (Dec 29)
 - A bare player name ("joel embiid"), "how good is X", "how's X doing", "what kind of player is X", or "how good
   is X defensively/offensively": fact players for him (his card shows rank, offense and defense ratings, his box
   line, his strongest skills and injury status). Use bio only for size, age, draft, college, country or his team.

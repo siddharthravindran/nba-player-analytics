@@ -189,7 +189,7 @@
     var v = items.map(function (x) { return x.v; }), hi = Math.max.apply(null, v), lo = Math.min.apply(null, v);
     return items.length > 1 && lo > 0 && (hi - lo) / hi < 0.3;
   }
-  function dots(items, inf, lower, avg) {
+  function dots(items, inf, lower, avg, league) {
     // a dot per row on one shared axis, zoomed to the band, with the average of everyone who qualified
     var v = items.map(function (x) { return x.v; }).concat(avg != null ? [avg] : []), hi = Math.max.apply(null, v), lo = Math.min.apply(null, v);
     var pad = (hi - lo) * 0.12 || Math.abs(hi) * 0.05 || 1, a = lo - pad, b = hi + pad, at = function (x) { return Math.round((x - a) / (b - a) * 1000) / 10; };
@@ -201,12 +201,12 @@
         + '<span class="ab-dot">' + (avg != null ? '<b style="left:' + at(avg) + '%"></b>' : "") + '<i style="left:' + at(x.v) + '%"></i></span></div>';
     }
     var ap = avg != null ? at(avg) : null, end = function (pos, x) { return ap != null && Math.abs(ap - pos) < 22 ? "<span></span>" : "<span>" + esc(fmt(x, inf)) + "</span>"; };
-    var scale = '<div class="ab-scale">' + end(0, a) + (ap != null ? '<span class="ab-avg" style="left:' + Math.min(88, Math.max(8, ap)) + '%">avg ' + esc(fmt(avg, inf)) + "</span>" : "") + end(100, b) + "</div>";
-    return '<p class="ask-sub">' + (lower ? "Lower is better. " : "") + "Dots on a zoomed-in scale" + (avg != null ? "; the line is the average of everyone who qualified" : "") + ".</p>"
+    var scale = '<div class="ab-scale">' + end(0, a) + (ap != null ? '<span class="ab-avg" style="left:' + Math.min(88, Math.max(8, ap)) + '%">' + (league ? "league avg " : "avg ") + esc(fmt(avg, inf)) + "</span>" : "") + end(100, b) + "</div>";
+    return '<p class="ask-sub">' + (lower ? "Lower is better. " : "") + "Dots on a zoomed-in scale" + (avg != null ? (league ? "; the line is the league average (every qualifier, all teams)" : "; the line is the average of everyone who qualified") : "") + ".</p>"
       + '<div class="ab">' + html + scale + more(items.length) + "</div>";
   }
   async function bars(items, inf, lower, opts) {
-    if (opts && opts.dots && narrow(items)) return dots(items, inf, lower, opts.avg);
+    if (opts && opts.dots && narrow(items)) return dots(items, inf, lower, opts.avg, opts.league);
     // items: [{name, team, v}] in the order asked. Bar length is the value itself, measured from zero (so 40% is twice
     // 20%); with negatives, bars run left or right of a zero line. Lower-is-better stats say so in words.
     if (!items.length) return '<p class="ask-none">No one matches that.</p>';
@@ -293,7 +293,12 @@
     var R = await ranking(man, spec), inf = R.inf, lower = R.lower, list = R.pool;
     if (R.named) return namedBar(man, spec, R, (extra || {}).question || "");
     if (spec.direction === "bottom") list = list.slice().reverse();
-    var avg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null;
+    var avg = list.length ? list.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / list.length : null, lg = false;
+    // Muse Rockets #3 (Dec 29): one team's 3 qualifiers drew "avg 1.03", their own average. A team's list is measured
+    // against the league instead: the average of every qualifier, all teams.
+    if ((spec.teams || []).length && !(spec.players || []).length) { try {
+      var L = (await ranking(man, Object.assign({}, spec, { teams: [] }))).pool;
+      if (L.length >= 10) { avg = L.reduce(function (t, r) { return t + r.v[spec.stat]; }, 0) / L.length; lg = true; } } catch (e) {} }
     list = list.slice(0, Math.min(spec.top_n || 15, 25));
     var items = await Promise.all(list.map(async function (r) { return { name: r.player, team: r.team, v: r.v[spec.stat], n: spec.direction === "bottom" ? null : R.ranks[r.player], link: await nameLink(r.player) }; }));
     var verdict = items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "has the highest" : "has the lowest") : "leads") : "";
@@ -305,7 +310,7 @@
       var vals = list.slice(0, 6).map(function (r) { return esc(last(r.player)) + " " + esc(fmt(r.v[f.column], ci)); });
       if (vals.length) cutNote += '<p class="ask-sub">' + esc(ci.label || f.column) + " (only players " + esc(f.op === "<" ? "under" : f.op === "<=" ? "at or under" : f.op === ">" ? "over" : f.op === ">=" ? "at or over" : f.op) + " " + esc(fmt(f.value, ci)) + "): " + vals.join(", ") + ".</p>";
     });
-    return { html: await bars(items, inf, lower, { dots: true, avg: avg }) + cutNote + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
+    return { html: await bars(items, inf, lower, { dots: true, avg: avg, league: lg }) + cutNote + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
   };
   // "where does Flagg rank in steals": his number and his rank among everyone who qualifies, never "he leads" a list of one
   async function namedBar(man, spec, R, q) {
@@ -336,6 +341,15 @@
   DRAW.player_scatter = async function (man, spec) {
     var season = spec.season || man.season, ix = info(man, spec.stat), iy = info(man, spec.stat_y), sm = siteMin(man, spec), sel = await selected(man, spec, [season], sm.cols);
     var list = onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, true) && r.v[spec.stat] != null && r.v[spec.stat_y] != null && (sel.named || qualifies(r, sm, man)); }));
+    // Muse Rockets #2/#4 (Dec 29): "best handler and best roll man" on one team: almost no one does both, so the scatter
+    // said "No one matches that" (or showed 2 dots). With fewer than 5 who have both, each stat gets its own ranked list.
+    if (list.length < 5 && spec.stat_y && spec.stat_y !== spec.stat && DRAW.player_bar) {
+      var one = function (st) { return DRAW.player_bar(man, Object.assign({}, spec, { chart: "player_bar", stat: st, stat_y: null, top_n: spec.top_n || 8 })); };
+      var A = await one(spec.stat), Bq = await one(spec.stat_y);
+      var head = function (inf) { return '<p class="ask-sub" style="margin-top:12px"><b>' + esc(inf.label) + "</b></p>"; };
+      return { html: '<p class="ask-sub">Few players have numbers for both, so here is each on its own.</p>' + head(ix) + A.html + head(iy) + Bq.html,
+               verdict: [A.verdict, Bq.verdict].filter(Boolean).join(" "), source: A.source || "players.html" };
+    }
     if (!list.length) return { html: '<p class="ask-none">No one matches that.</p>' };
     var score = function (r, c, i) { return i.lower_better ? -r.v[c] : r.v[c]; };
     var ranked = list.slice().sort(function (a, b) { return (score(b, spec.stat, ix) + 0) - (score(a, spec.stat, ix) + 0); });
@@ -439,9 +453,38 @@
   };
   DRAW.team_scatter = async function (man, spec) {
     var ix = tinfo(man, spec.stat), iy = tinfo(man, spec.stat_y), list = await teamRows(man, [spec.stat, spec.stat_y]);
-    var pts = list.filter(function (r) { return r.v[spec.stat] != null && r.v[spec.stat_y] != null; }).map(function (r) {
-      return { name: TEAMS[r.team] || r.team, x: r.v[spec.stat], y: r.v[spec.stat_y], hl: true }; });
-    return { html: teamOnly(man, spec) + scatter(pts, ix, iy, { short: true }), source: "teams.html" };
+    list = list.filter(function (r) { return r.v[spec.stat] != null && r.v[spec.stat_y] != null; });
+    var named = (spec.teams || []).filter(function (t) { return list.some(function (r) { return r.team === t; }); });
+    // Muse Rockets #1/#13 (Dec 29): every dot was "highlighted", so the named team's dot often went unlabeled, and there
+    // was no answer in words. Now: the named teams are the labeled dots (else the top few on each axis), and a verdict
+    // gives each named team's rank on both stats.
+    var rank = function (c, inf, t) {
+      var lower = !!inf.lower_better, vs = list.map(function (r) { return r.v[c]; }).sort(function (a, b) { return lower ? a - b : b - a; });
+      var v = list.find(function (r) { return r.team === t; }).v[c]; return { n: vs.indexOf(v) + 1, v: v };
+    };
+    var top = {};
+    if (!named.length) [[spec.stat, ix], [spec.stat_y, iy]].forEach(function (a) {
+      list.slice().sort(function (p, q) { return a[1].lower_better ? p.v[a[0]] - q.v[a[0]] : q.v[a[0]] - p.v[a[0]]; }).slice(0, 3).forEach(function (r) { top[r.team] = 1; }); });
+    var pts = list.map(function (r) {
+      return { name: TEAMS[r.team] || r.team, x: r.v[spec.stat], y: r.v[spec.stat_y], hl: named.length ? named.indexOf(r.team) >= 0 : !!top[r.team] }; });
+    pts.sort(function (a, b) { return a.hl - b.hl; });          // the marked dots drawn last, on top
+    var tier = function (n) { return n <= 5 ? "near the top" : n <= 12 ? "above the middle" : n <= 18 ? "in the middle" : n <= 25 ? "below the middle" : "near the bottom"; };
+    var verdict = named.slice(0, 3).map(function (t) {
+      var a = rank(spec.stat, ix, t), b = rank(spec.stat_y, iy, t), tn = TEAMS[t] || t;
+      var lower = function (inf) { return inf.lower_better ? ", lower is better" : ""; };
+      var vol = (ix.fmt === "pct" || ix.fmt === "pct100") && /share|frequency/i.test(ix.label) && !/share|frequency/i.test(iy.label);
+      var how = !vol ? "" : b.n <= 10 ? (a.n <= 10 ? " So it's not just volume: they run it a lot and it works." : a.n >= 21 ? " They don't run it much, but it works when they do."
+                                                    : " It works: they're " + tier(b.n) + " in how well it goes.")
+        : b.n >= 21 ? (a.n <= 10 ? " More volume than results: they run it a lot, but it doesn't work well." : " It hasn't worked well: they're " + tier(b.n) + " in how well it goes.") : "";
+      return "The <b>" + esc(tn) + "</b> are " + ordinal(a.n) + " of " + list.length + " in " + esc(lc(ix.label)) + " (" + esc(fmt(a.v, ix)) + lower(ix) + ")"
+        + " and " + ordinal(b.n) + " in " + esc(lc(iy.label)) + " (" + esc(fmt(b.v, iy)) + lower(iy) + ")." + how;
+    }).join(" ");
+    if (named.length === 1 && (spec.stat === "OPP_FG3_PCT" || spec.stat_y === "OPP_FG3_PCT") && man.team_columns.OPP_SHOT_WIDE_OPEN_SHARE) { try {
+      var w = await teamRows(man, ["OPP_FG3_PCT", "OPP_SHOT_WIDE_OPEN_SHARE"]), ord = function (k) { return w.filter(function (r) { return r.v[k] != null; }).sort(function (a, b) { return a.v[k] - b.v[k]; }).map(function (r) { return r.team; }); };
+      var o3 = ord("OPP_FG3_PCT"), ow = ord("OPP_SHOT_WIDE_OPEN_SHARE");
+      verdict += threeLuck(o3.indexOf(named[0]) + 1, ow.indexOf(named[0]) + 1, ow.length); } catch (e) {} }
+    var src = ix.page || iy.page || "teams.html";
+    return { html: teamOnly(man, spec) + scatter(pts, ix, iy, { short: true }), verdict: verdict, source: src };
   };
 
   // ---------- facts ----------
@@ -1426,10 +1469,49 @@
       + '<p class="ask-sub">Next season\u2019s exact cap and their future salaries aren\u2019t in Ask yet; each contract\u2019s season-by-season pay is on the <a href="/contracts.html">Contracts page</a> (hover Owed). Cap lines are this season\u2019s, as in the Trade machine.</p>';
     return { verdict: verdict, html: html, source: "contracts.html" };
   };
-  FACT.needs = async function (man, spec) {
+  // "why is our defense only 10th, what's dragging it down" (Muse Rockets #6, Dec 29): the parts of a team's defense,
+  // each ranked, instead of the general strengths-and-weaknesses list
+  var DEF_PARTS = [
+    { k: "OPP_EFG_PCT", label: "opponents' shooting (effective FG%)" }, { k: "OPP_FG3_PCT", label: "opponents' three-point %" },
+    { k: "OPP_SHOT_RIM_FG_PCT", label: "opponents' FG% at the rim" }, { k: "OPP_TOV_PCT", label: "forcing turnovers" },
+    { k: "DREB_PCT", label: "defensive rebounding" }, { k: "OPP_FTA_RATE", label: "keeping opponents off the line" },
+    { k: "OPP_PTS_FB", label: "fast-break points allowed" }, { k: "OPP_PTS_2ND_CHANCE", label: "second-chance points allowed" }];
+  // opponents' three-point % is the least steady part of a defense: earned (few open looks) or the shots just missing?
+  function threeLuck(r3, rw, of) {
+    var hi3 = r3 <= 8, lo3 = r3 > of - 8;
+    if (!hi3 && !lo3) return "";
+    if (hi3) return rw <= 10 ? " The low opponent three-point % looks earned: they allow the " + ordinal(rw) + "-fewest wide-open shots."
+      : rw > of - 10 ? " Some of the low opponent three-point % may be luck: they allow the " + ordinal(of + 1 - rw) + "-most wide-open shots, and shooting on open looks tends to even out."
+      : " The low opponent three-point % is part defense, part shots missing: they're " + ordinal(rw) + " in fewest wide-open shots allowed.";
+    return rw <= 10 ? " The high opponent three-point % looks like bad luck: they allow the " + ordinal(rw) + "-fewest wide-open shots, so it should come down."
+      : rw > of - 10 ? " The high opponent three-point % is earned: they allow the " + ordinal(of + 1 - rw) + "-most wide-open shots." : "";
+  }
+  async function defenseParts(man, me, tn) {
+    var have = DEF_PARTS.filter(function (n) { return man.team_columns[n.k]; }), cols = ["DEF_RATING"].concat(have.map(function (n) { return n.k; }));
+    if (man.team_columns.OPP_SHOT_WIDE_OPEN_SHARE) cols.push("OPP_SHOT_WIDE_OPEN_SHARE");
+    var rows = await teamRows(man, cols);
+    var rk = function (k, lower) { var l = rows.filter(function (r) { return r.v[k] != null; }).sort(function (a, b) { return lower ? a.v[k] - b.v[k] : b.v[k] - a.v[k]; });
+      var at = l.findIndex(function (r) { return r.team === me; }); return at < 0 ? null : { rank: at + 1, of: l.length, v: l[at].v[k] }; };
+    var dr = rk("DEF_RATING", true);
+    if (!dr) return null;
+    var parts = have.map(function (n) { var inf = tinfo(man, n.k), r = rk(n.k, !!inf.lower_better); return r && Object.assign({ n: n, inf: inf }, r); }).filter(Boolean);
+    var bad = parts.filter(function (a) { return a.rank > 15; }).sort(function (a, b) { return b.rank - a.rank; }).slice(0, 3);
+    var good = parts.filter(function (a) { return a.rank <= 10; }).sort(function (a, b) { return a.rank - b.rank; }).slice(0, 3);
+    var say = function (l) { return l.map(function (a) { return esc(a.n.label) + " (" + ordinal(a.rank) + ")"; }).join(", "); };
+    var verdict = "The <b>" + esc(tn) + "</b> are " + ordinal(dr.rank) + " of " + dr.of + " in defensive rating (" + esc(fmt(dr.v, tinfo(man, "DEF_RATING"))) + ")."
+      + (bad.length ? " Dragging it down: " + say(bad) + "." : " Nothing we track is below average.") + (good.length ? " Holding it up: " + say(good) + "." : "");
+    // three-point defense is the least steady part: is it earned (few open looks) or the shots just missing?
+    var f3 = parts.filter(function (a) { return a.n.k === "OPP_FG3_PCT"; })[0], wo = man.team_columns.OPP_SHOT_WIDE_OPEN_SHARE ? rk("OPP_SHOT_WIDE_OPEN_SHARE", true) : null;
+    if (f3 && wo) verdict += threeLuck(f3.rank, wo.rank, wo.of);
+    var html = table(["Part of the defense", "Rank", ""], parts.map(function (a) { return [esc(a.n.label), ordinal(a.rank) + " of " + a.of, esc(fmt(a.v, a.inf))]; }), true);
+    return { verdict: verdict, html: html, source: TEAM_FILE(me) };
+  }
+  FACT.needs = async function (man, spec, extra) {
     if (!(spec.teams || []).length && (spec.players || []).length) return FACT.untouchable(man, spec);
     var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
     if (!me) return { html: '<p class="ask-none">Name a team, like \u201cwhat are the Hawks\u2019 weaknesses?\u201d</p>', source: "standings.html" };
+    var q = String((extra && extra.question) || "");
+    if (spec.intent !== "suggest" && /\bdefen[cs]e|\bdefensive|\bdefending\b/i.test(q) && !/\boffen[cs]e\b/i.test(q)) { var dp = await defenseParts(man, me, tn); if (dp) return dp; }
     var rows = await teamRows(man, NEEDS.map(function (n) { return n.k; }));
     var areas = NEEDS.map(function (n) {
       var inf = tinfo(man, n.k), l = rows.filter(function (r) { return r.v[n.k] != null; });
@@ -1987,6 +2069,27 @@
           ? (/_PCT$/.test(spec.stat) ? "is at " + rfmt(rval(one.s, spec.stat), spec.stat) + " on " : "is averaging " + rfmt(rval(one.s, spec.stat), spec.stat) + " ") + esc(RSTAT[spec.stat]) + " " + esc(span(one)) + ", against " + rfmt(rval(one.all.s, spec.stat), spec.stat) + " for the season."
           : one.cut.length === 1 ? "had " + one.s.PTS + " points, " + one.s.REB + " rebounds and " + one.s.AST + " assists " + esc(w.days ? "on " + day(G[one.cut[0][0]][0]) : span(one)) + "."
           : "is averaging " + rfmt(rval(one.s, "PTS"), "PTS") + " points, " + rfmt(rval(one.s, "REB"), "REB") + " rebounds and " + rfmt(rval(one.s, "AST"), "AST") + " assists " + esc(span(one)) + ".");
+        // "is his hot streak real or just luck" (Muse Rockets #9, Dec 29): split the jump into shooting (which tends to come
+        // back toward a player's usual, more so on few attempts) and role (minutes, shots), which is what tends to stick
+        if (/\b(real|luck|lucky|fluke|sustain|sustainable|crash|regress|keep (it|this) up|come back down|for real|legit)\b/i.test(String((extra && extra.question) || "")) && one.cut.length >= 3) {
+          var from0 = one.cut[0][0], prev = one.all.rows.filter(function (r) { return r[0] < from0; });
+          if (prev.length >= 5) {
+            var A0 = one.s, B0 = rsum(box, prev), per = function (x, c) { return x[c] / x.G; }, pc = function (v) { return (v * 100).toFixed(0) + "%"; };
+            var two = function (x) { var a = x.FGA - x.FG3A; return a > 0 ? (x.FGM - x.FG3M) / a : null; }, three = function (x) { return x.FG3A > 0 ? x.FG3M / x.FG3A : null; };
+            var ts0 = rval(A0, "TS_PCT"), ts1 = rval(B0, "TS_PCT"), f0 = per(A0, "FGA"), f1 = per(B0, "FGA"), m0 = per(A0, "MIN"), m1 = per(B0, "MIN");
+            var bits = [], t3 = three(A0), t3b = three(B0), t2 = two(A0), t2b = two(B0);
+            if (t3 != null && t3b != null && Math.abs(t3 - t3b) >= 0.05) bits.push(pc(t3) + " from three on " + A0.FG3A + " attempts (" + pc(t3b) + " before)");
+            if (t2 != null && t2b != null && Math.abs(t2 - t2b) >= 0.05) bits.push(pc(t2) + " on twos (" + pc(t2b) + " before)");
+            var shootUp = ts0 != null && ts1 != null && ts0 - ts1 >= 0.04, roleUp = m0 - m1 >= 3 || f0 - f1 >= 2;
+            var role = "His minutes (" + m0.toFixed(1) + " vs " + m1.toFixed(1) + ") and shots (" + f0.toFixed(1) + " vs " + f1.toFixed(1) + " a game) "
+              + (roleUp ? "are up too, and a bigger role is the part that tends to last." : "have barely changed.");
+            verdict += shootUp
+              ? " Is it real? Mostly it's shooting: " + (bits.length ? bits.join(" and ") : "true shooting " + pc(ts0) + " vs " + pc(ts1) + " before") + ". " + role
+                + " Shooting this far above his usual, on " + (A0.FGA < 120 ? "this few shots" : "this many games") + ", usually comes back toward his normal, so expect some cooling; Ask can't say when."
+              : ts0 != null && ts1 != null && ts1 - ts0 >= 0.04 ? " He's actually shooting worse than before (true shooting " + pc(ts0) + " vs " + pc(ts1) + "). " + role
+              : " His shooting is about his usual (true shooting " + pc(ts0) + " vs " + pc(ts1) + " before). " + role;
+          }
+        }
         verdict = verdict.replace(/ on (field goal|three-point|free throw) %/, " from $1 range").replace("field goal range", "the field").replace("three-point range", "three").replace("free throw range", "the line").replace(" on effective field goal %", " effective field goal").replace(" on true shooting", " true shooting");
         html += table(["Per game", w.days ? w.head : "Last " + one.cut.length, "Season"], ["MIN"].concat(cols).map(function (c) { return [esc(c === "PTS" ? "Points" : lcUp(RSTAT[c])), "<b>" + rfmt(rval(one.s, c), c) + "</b>", rfmt(rval(one.all.s, c), c)]; }).concat([["Games", one.s.G, one.all.s.G]]), true);
         var ix = function (c) { return box.indexOf(c) + 2; };
@@ -2014,8 +2117,25 @@
         var tw = cache[t] = cache[t] || rcut(teamGames(t), w, date); if (!tw.length) return;
         var from = tw[0].i, rows = p.g.filter(function (r) { return r[0] >= from; }), s = rsum(box, rows);
         if (rows.length < Math.max(1, tw.length / 2) || (vol && s[vol[0]] < vol[1] * tw.length)) return;
-        items.push({ name: n, team: t, v: rval(s, st), g: rows.length, tn: tw.length });
+        items.push({ name: n, team: t, v: rval(s, st), g: rows.length, tn: tw.length, sv: rval(rsum(box, p.g.filter(function (r) { return r[0] < from; })), st), all: p.g.length });
       });
+      // "who's hot and who's ice cold for us" (Muse Rockets #8, Dec 29): hot means above his own season, so both ends,
+      // each against the player's season, instead of one list ranked by the raw number
+      var hc = spec.direction === "both" || /\b(hot|cold|ice|streak|slump|heat(ing)? up)\b/i.test(String((extra && extra.question) || ""));
+      if (hc) {
+        var H = items.filter(function (x) { return x.v != null && x.sv != null && x.all > x.g; }).map(function (x) { return Object.assign(x, { d: x.v - x.sv }); }).sort(function (a, b) { return b.d - a.d; });
+        if (H.length >= 2) {
+          var pctS = /_PCT$/.test(st), dfm = function (d) { return (d >= 0 ? "+" : "\u2212") + (pctS ? (Math.abs(d) * 100).toFixed(1) : Math.abs(d).toFixed(1)); };
+          for (var j = 0; j < H.length; j++) { H[j].link = await nameLink(H[j].name); H[j].label = rfmt(H[j].v, st) + " (before " + rfmt(H[j].sv, st) + ")"; }
+          var hot = H.filter(function (x) { return x.d > 0; }).slice(0, 2), cold = H.slice().reverse().filter(function (x) { return x.d < 0; }).slice(0, 2);
+          var nm2 = function (l) { return l.map(function (x) { return "<b>" + esc(x.name) + "</b> " + rfmt(x.v, st) + " (" + (x.d > 0 ? "up" : "down") + " from " + rfmt(x.sv, st) + ")"; }).join(" and "); };
+          var span3 = w.days ? w.say : "over the last " + w.n + " games";
+          return { verdict: (hot.length ? "Hottest " + esc(span3) + " in " + esc(RSTAT[st]) + ": " + nm2(hot) + "." : "No one is above his usual.") + (cold.length ? " Coldest: " + nm2(cold) + "." : ""),
+            html: '<p class="ask-sub">' + esc(lcUp(RSTAT[st])) + " " + esc(span3) + ", against each player\u2019s games before that, hottest first. Players who played at least half of them" + (vol ? ", with " + vol[1] + "+ " + vol[2] + " a team game" : "") + ".</p>"
+              + table(["Player", w.days ? w.head : "Last " + w.n, "Before", "Change"], H.slice(0, 15).map(function (x) { return [x.link, "<b>" + rfmt(x.v, st) + "</b>" + (x.g < x.tn ? '<div class="ask-sub">' + x.g + " of " + x.tn + " games</div>" : ""), rfmt(x.sv, st), dfm(x.d)]; }), true),
+            source: "latest-games.html#hot-cold", follow: [other] };
+        }
+      }
       var dir = spec.direction === "bottom" ? 1 : -1; items = items.filter(function (x) { return x.v != null; }).sort(function (a, b) { return dir * (a.v - b.v) || b.g - a.g; });
       var top = items.slice(0, Math.min(spec.top_n || 10, 15)); if (!top.length) return { html: '<p class="ask-none">No one has played enough ' + esc(w.say || "over that stretch") + ".</p>", source: "stats.html" };
       for (var i = 0; i < top.length; i++) { top[i].link = await nameLink(top[i].name); top[i].label = rfmt(top[i].v, st);       // games played when he missed some (Muse, Dec 22)

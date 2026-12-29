@@ -202,28 +202,31 @@ JS = """
     var b=JSON.stringify({question:t,spec:spec,entry:entry,ms:ms,verdict:verdict||'local',text:verdict?'':lastSaid,anon_id:anon,session_id:sess,self:self,page:location.pathname});
     navigator.sendBeacon(EP+'/local', new Blob([b],{type:'text/plain'})); }catch(e){} }
   function start(t){ q.value=''; busy=true; grow(); body.classList.add('used'); body.classList.remove('ex'); say(t,'you');
-    var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; body.scrollTop=body.scrollHeight; return wait; }
-  var chained=false;
-  function done(){ busy=false; grow(); }
+    var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; if(!pin) body.scrollTop=body.scrollHeight; return wait; }
+  // a two-part question (Muse Rockets, Dec 29): the second part's wait and answer kept the first answer scrolled away.
+  // pin = the first answer; while it's set, nothing jumps to the bottom, and the second answer leaves the first in view
+  var chained=false, pin=null;
+  function done(){ busy=false; grow(); if(pin&&!chained) pin=null; }
   function draw(wait,t,spec,through,choices){
     return answer().then(function(){ return window.NBNAsk.render(spec,{through:through,question:t}); }).then(function(r){
       wait.className='ask-msg bot ans'; wait.innerHTML=r.html; keep({t:t,spec:spec,through:through||null,choices:choices||null});
       chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow');
-      if(prev&&prev.question){ hist.push(String(prev.question).slice(0,200)); hist=hist.slice(-3); } prev={question:t,spec:spec,earlier:hist.slice()}; show(wait); done();
+      if(prev&&prev.question){ hist.push(String(prev.question).slice(0,200)); hist=hist.slice(-3); } prev={question:t,spec:spec,earlier:hist.slice()};
+      if(pin&&pin!==wait&&pin.isConnected){ var pq=pin.previousElementSibling||pin; body.scrollTop=Math.max(0,pq.offsetTop-body.offsetTop-8); pin=null; } else show(wait); done();
       // what the answer said, for the owner's log (Dec 24): the text only, capped, no personal data
       try{ var vp=wait.querySelector('.ask-verdict'), said=((vp?vp.innerText:wait.innerText)||'').replace(/\s+/g,' ').trim().slice(0,1200);
         lastSaid=said;     // a local answer sends it with its log row; a model answer's row is already logged, so send it now (Dec 27: share-link visitors left before a 1.5s beacon)
         if(said&&through&&!restoring) beacon('answer',{question:t,text:said}); }catch(e){}
       // a two-part question: the second part is asked next, by itself (once; its own answer can't chain another)
-      if(spec&&spec.second&&!chained&&!restoring){ chained=true; setTimeout(function(){ q.value=spec.second; send('second'); },350); } else chained=false; });
+      if(spec&&spec.second&&!chained&&!restoring){ chained=true; pin=wait; setTimeout(function(){ q.value=spec.second; send('second'); },350); } else { chained=false; pin=null; } });
   }
   function local(t,spec,entry,choices){
-    if(busy) return; var wait=start(t), t0=performance.now();
+    if(busy) return; if(entry!=='second') pin=null; var wait=start(t), t0=performance.now();
     draw(wait,t,spec,null,choices).then(function(){ logLocal(t,spec,entry,Math.round(performance.now()-t0)); })
       .catch(function(){ wait.textContent="Something went wrong drawing that. Try asking another way."; show(wait); done(); });
   }
   function send(entry){
-    var t=q.value.trim(); if(!t||busy) return;
+    var t=q.value.trim(); if(!t||busy) return; if(entry!=='second') pin=null;
     if(!tab.hasAttribute('data-live')){ var w0=start(t); setTimeout(function(){ w0.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; show(w0); done(); },600); return; }
     // a bare player name is answered here: one match -> his card, several -> "which one?" (never picked silently).
     // So are the commonest whole questions (NBNAsk.route): two players compared, an award race, a team or player's last N games
@@ -235,7 +238,7 @@ JS = """
     var wait=start(t), t0=performance.now(), ctl=window.AbortController?new AbortController():null, over=false;
     // never silent: a note at 3 seconds, and an honest stop at 12 with examples that answer instantly
     // the shape of an answer straight away, so a slow one doesn't look stuck
-    wait.innerHTML='<span class="ask-sk" role="status"><span class="ask-slow" style="margin:0">Looking it up…</span><i style="width:92%"></i><i style="width:74%"></i><i style="width:58%"></i></span>'; body.scrollTop=body.scrollHeight;
+    wait.innerHTML='<span class="ask-sk" role="status"><span class="ask-slow" style="margin:0">Looking it up…</span><i style="width:92%"></i><i style="width:74%"></i><i style="width:58%"></i></span>'; if(!pin) body.scrollTop=body.scrollHeight;
     // name what it's looking up, when the question says (Dec 25): a wait feels shorter when you can see it's on your question
     try{ if(window.NBNAsk&&window.NBNAsk.hint) window.NBNAsk.hint(t).then(function(h){ var s=wait.querySelector('.ask-sk .ask-slow'); if(h&&s&&s.textContent==='Looking it up\u2026') s.textContent=h; }).catch(function(){}); }catch(e){}
     var slow=setTimeout(function(){ var s=wait.querySelector('.ask-sk .ask-slow'); if(s) s.textContent="Writing it up from our numbers, a few more seconds…"; },3000);

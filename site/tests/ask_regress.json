@@ -983,5 +983,97 @@
    "stat": "OPP_SHOT_RIM_FG_PCT"
   },
   "has": "Lower is better"
+ },
+ {
+  "q": "are the Rockets good in transition or do they just run a lot",
+  "spec": {
+   "chart": "team_scatter",
+   "stat": "PT_TRANSITION_POSS_PCT",
+   "stat_y": "PT_TRANSITION_PPP",
+   "teams": [
+    "HOU"
+   ]
+  },
+  "starts": "The Rockets are \\d+(st|nd|rd|th) of 30 in transition share of plays",
+  "lacks": "No one matches"
+ },
+ {
+  "q": "best pick-and-roll handler and roll man on the Rockets",
+  "spec": {
+   "chart": "player_scatter",
+   "stat": "PNRBH_PPP",
+   "stat_y": "RM_PPP",
+   "teams": [
+    "HOU"
+   ]
+  },
+  "has": [
+   "each on its own",
+   "Roll-man PPP"
+  ],
+  "lacks": "No one matches"
+ },
+ {
+  "q": "best Rockets pick-and-roll handler",
+  "spec": {
+   "chart": "player_bar",
+   "stat": "PNRBH_PPP",
+   "teams": [
+    "HOU"
+   ]
+  },
+  "has": "league avg"
+ },
+ {
+  "q": "what's dragging the Rockets' defense down",
+  "spec": {
+   "chart": "fact",
+   "fact": "needs",
+   "teams": [
+    "HOU"
+   ],
+   "intent": "why"
+  },
+  "starts": "The Rockets are \\d+(st|nd|rd|th) of 30 in defensive rating",
+  "has": "Dragging it down|Nothing we track"
+ },
+ {
+  "q": "who's hot and who's cold on the Rockets, shooting",
+  "spec": {
+   "chart": "fact",
+   "fact": "recent",
+   "stat": "TS_PCT",
+   "teams": [
+    "HOU"
+   ],
+   "last_n": 10,
+   "direction": "both"
+  },
+  "starts": "Hottest over the last 10 games",
+  "has": "Before"
+ },
+ {
+  "q": "is Tari Eason's hot streak real or luck",
+  "spec": {
+   "chart": "fact",
+   "fact": "recent",
+   "players": [
+    "Tari Eason"
+   ],
+   "last_n": 10
+  },
+  "has": "(Is it real\\?|shooting is about his usual|shooting worse)"
+ },
+ {
+  "q": "are the Rockets lucky on threes on defense",
+  "spec": {
+   "chart": "team_scatter",
+   "stat": "OPP_FG3_PCT",
+   "stat_y": "DEF_RATING",
+   "teams": [
+    "HOU"
+   ]
+  },
+  "has": "lower is better"
  }
 ]
