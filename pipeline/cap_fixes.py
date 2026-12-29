@@ -12,6 +12,7 @@ AS_OF = "2026-12-16"
 # {player as Basketball-Reference writes him: his real 2026-27 cap hit}
 SALARIES = {
     'Luguentz Dort': 17_722_222,            # ATL; the page has 18,222,222
+    'Blake Wesley': 1_590_716,              # IND (prorated minimum); the page has 1,604,793. capsheets.com, Dec 28
     'Dorian Finney-Smith': 14_196_974,      # ATL; the page has 13,335,000
     'Aaron Wiggins': 8_831_776,             # ATL; the page has 9,224,300
     'Moritz Wagner': 9_000_000,             # BKN; the page has 9,268,293
@@ -91,6 +92,27 @@ WAIVED = [
     ('Ricky Rubio', 'CLE', {'2026-27': 424_672}),
     ('Drew Peterson', 'CHI', {'2026-27': 204_169}),          # partly guaranteed; his 2027-28 team option is gone
     ('Didi Louzada', 'POR', {'2026-27': 268_032}),          # stretched dead money from an old waiver
+    # the other 24 teams, same check (Dec 28). Later seasons: the rest of a fully guaranteed deal, as the page has it
+    ('Devin Carter', 'ATL', {'2026-27': 5_158_080}),
+    ('Rob Dillingham', 'CHO', {'2026-27': 6_889_320}),
+    ('Ryan Nembhard', 'CHO', {'2026-27': 2_150_917}),
+    ('JaVale McGee', 'DAL', {'2026-27': 2_208_856, '2027-28': 2_208_856}),
+    ('DeMar DeRozan', 'DEN', {'2026-27': 2_449_421}),
+    ('Gary Harris', 'DET', {'2026-27': 3_815_861}),
+    ('Johni Broome', 'LAC', {'2026-27': 2_150_917}),
+    ('Dalton Knecht', 'LAL', {'2026-27': 4_201_080}),
+    ('Jordan Hawkins', 'MEM', {'2026-27': 6_343_013}),
+    ("D'Angelo Russell", 'MEM', {'2026-27': 5_969_250}),
+    ('Cole Anthony', 'MEM', {'2026-27': 3_700_000, '2027-28': 3_700_000}),
+    ('Micah Peavy', 'MEM', {'2026-27': 2_150_917}),
+    ('Mamadi Diakite', 'MEM', {'2026-27': 464_050}),
+    ('Lawson Lovering', 'MEM', {'2026-27': 140_771}),
+    ('Taj Gibson', 'NOP', {'2026-27': 148_828}),
+    ('Nassir Little', 'PHO', {'2026-27': 3_107_143, '2027-28': 3_107_143, '2028-29': 3_107_143}),
+    ('E.J. Liddell', 'PHO', {'2026-27': 706_898}),
+    ('Mason Plumlee', 'SAC', {'2026-27': 646_088}),
+    ('Tony Bradley', 'UTA', {'2026-27': 886_741}),
+    ('Walter Clayton', 'MEM', {'2026-27': 4_190_520}),       # capsheets: Walter Clayton Jr.
 ]
 
 # Contracts cut short by the league but still on the team's cap: (BBR_ID, team, last season he's paid). The later seasons
