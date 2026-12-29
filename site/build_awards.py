@@ -6528,7 +6528,7 @@ def race_share_pages(site_dir, star_lead=None):
         desc = f"Who deserves {short_name} vs. who voters will pick: the odds for every candidate, updated every night."
         path = f"awards/{key}.html"
         meta = share_meta(head, desc, path, eyebrow=f"{short_name} · {SEASON}", card={"colors": [color, color], "tiles": tiles})
-        go = f"/#{key}"
+        go = f"/?ref=share-{key}#{key}"            # ref: GoatCounter lists the click under its referrers (the forward hides X)
         out = Path(site_dir) / path
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -6558,7 +6558,7 @@ def allstar_share_page(site_dir, star_lead, worth, conf="East"):
     if not tiles:
         tiles = [[("Most deserving · " if i == 0 else "") + last_name(show(r["name"])), f"{r['value']:.1f} wins", ACCENT["allstar"] if i == 0 else None]
                  for i, r in enumerate(rows[:3])]
-    path, go = f"awards/allstar-{conf.lower()}.html", "/#allstar-deserving"
+    path, go = f"awards/allstar-{conf.lower()}.html", f"/?ref=share-allstar-{conf.lower()}#allstar-deserving"
     meta = share_meta(head, desc, path, eyebrow=f"{conf} All-Stars · who deserves it · {SEASON}",
                       card={"colors": [ACCENT["allstar"], ACCENT["allstar"]], "tiles": tiles})
     out = Path(site_dir) / path
