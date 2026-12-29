@@ -927,5 +927,29 @@
   "lacks": [
    "Pascal Siakam"
   ]
+ },
+ {
+  "q": "Which team is best in transition?",
+  "spec": {
+   "chart": "team_bar",
+   "stat": "PT_TRANSITION_PPP"
+  },
+  "has": "lead in transition points per play at \\d\\.\\d\\d"
+ },
+ {
+  "q": "Which team defends the pick-and-roll best?",
+  "spec": {
+   "chart": "team_bar",
+   "stat": "OPP_PT_PNR_HANDLER_PPP"
+  },
+  "has": "Lower is better"
+ },
+ {
+  "q": "Which teams run the most pick-and-roll?",
+  "spec": {
+   "chart": "team_bar",
+   "stat": "PT_PNR_HANDLER_POSS_PCT"
+  },
+  "has": "share of plays at \\d\\d?\\.\\d%"
  }
 ]

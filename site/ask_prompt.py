@@ -281,6 +281,11 @@ def system_prompt(man):
               "not your own words):"] + [f"  {k} ({v.get('label', k)}): {v.get('means', '')}".rstrip(": ")
                                          for k, v in sorted(man.get("skill_columns", {}).items())]
     lines += ["", "TEAM columns (team_bar, team_scatter):", ", ".join(sorted(man["team_columns"]))]
+    if any(c.startswith("PT_") for c in man["team_columns"]):     # Dec 29: the Play Types page's numbers, per team
+        lines += ["Team play types (NBA.com tracking, as play-types.html shows them): PT_<type>_PPP = points per play on offense, "
+                  "OPP_PT_<type>_PPP = points per play allowed on defense (lower is better), PT_<type>_POSS_PCT = share of the "
+                  "team's plays. A question about a TEAM's transition, isolation, pick-and-roll, post-ups etc. uses these with "
+                  "team_bar; a question about PLAYERS uses the SKILL columns."]
     lines += ["", f"Seasons in the data: {', '.join(man['seasons'])}"]
     return "\n".join(lines)
 
