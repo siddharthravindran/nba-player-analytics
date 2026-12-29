@@ -68,7 +68,7 @@ def suggestions(path, text, team_names):
         "lineups.html": ["Best defensive players who aren't centers", "Assists vs turnovers for guards"],
         "compare.html": ["Who's better, Luka or Giannis?", "Curry vs SGA this season"],
         "ball-screens.html": ["Who runs the most pick and roll?", "Most efficient roll men"],
-        "play-types.html": ["Best isolation scorer", "Who's the best in transition?"],
+        "play-types.html": ["Best isolation scorer", "Who's the best in transition?", "Best pick-and-roll ball handlers", "Best post-up scorers"],
         "shots.html": ["Which centers shoot the most threes?", "Best three-point shooters this season"],
     }
     return pages.get(name, GENERIC)
@@ -310,6 +310,7 @@ _STATIC = {
     "Best isolation scorer": {"chart": "player_bar", "stat": "SKILL_ISOLATION"},
     "Who's the best in transition?": {"chart": "player_bar", "stat": "SKILL_TRANSITION"},
     "Best pick-and-roll ball handlers": {"chart": "player_bar", "stat": "SKILL_PICK_AND_ROLL"},
+    "Best post-up scorers": {"chart": "player_bar", "stat": "SKILL_POST_UPS"},
     "Who deserves to be an All-Star?": {"fact": "deserving", "award": "All-Star"},
     "Biggest scoring jumps from last season": {"chart": "player_season_change", "stat": "PTS", "filters": [{"column": "GP", "op": ">=", "value": 10}]},
 }
