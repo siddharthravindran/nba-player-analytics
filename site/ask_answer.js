@@ -1307,7 +1307,12 @@
     // stand in for one starter: Brunson for Clowney + Murphy, Dec 29)
     var TW0 = await tWinsData();
     var nowW = function (x) { var w = tWins(TW0, from, x.t, x.give || give, x.pkg); return w ? w[from] : 0; };
-    if (SD.contend(from) || (core3 && !SD.rebuild(from))) ideas = ideas.filter(function (x) { return W3(x.pkg) >= W3(x.give || give) - 2 && nowW(x) >= -1; });
+    // and no star for a lesser player plus filler (Dec 29, the user: "Brunson for Okongwu & Finney-Smith can't pass"):
+    // the best player coming back must rate within max(0.25, 15%) of the best one going out (this season's rating)
+    var rt = function (r) { var p = TW0 && TW0.p[r.Player]; if (!p && TW0) { var f = fold(r.Player); Object.keys(TW0.p).some(function (n) { if (fold(n) === f) { p = TW0.p[n]; return true; } }); } return p ? p[0] : null; };
+    var bestR = function (g) { var v = g.map(rt).filter(function (x) { return x != null; }); return v.length ? Math.max.apply(null, v) : null; };
+    var closeR = function (x) { var o = bestR(x.give || give), i = bestR(x.pkg); return o == null || i == null || i >= o - Math.max(0.25, 0.15 * Math.abs(o)); };
+    if (SD.contend(from) || (core3 && !SD.rebuild(from))) ideas = ideas.filter(function (x) { return W3(x.pkg) >= W3(x.give || give) - 2 && nowW(x) >= -1 && (!core3 || closeR(x)); });
     var winsCut = cut0 > 0 && !ideas.length;
     // both teams have to come out close (user: "both teams must benefit"; blind test Dec 26: a Herb Jones idea left the
     // Lakers $40M behind, and a scan on Dec 27 found 43 of 404 ideas more than $15M apart, Wembanyama for a Grizzlies
