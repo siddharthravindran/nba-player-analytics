@@ -24,7 +24,7 @@ TABS = [
     ("Playmaking", [("AST", "Ast", "1", None), ("AST_PCT", "Ast%", "%", None), ("POTENTIAL_AST", "Pot. ast", "1", None),
                     ("AST_TO", "Ast/TO", "2", None), ("TOV", "TOV", "1", None)]),
     ("Defense", [("STL", "Stl", "1", None), ("BLK", "Blk", "1", None), ("DEFLECTIONS", "Defl.", "1", None),
-                 ("DEF_RIM_FGA", "Rim shots faced", "1", None), ("DEF_RIM_FG_PCT", "Opp. rim FG%", "%", "DEF_RIM_FGA")]),
+                 ("RIM_SAVED", "Rim saved/100", "s1", None), ("DEF_RIM_FG_PCT", "Opp. rim FG%", "%", "DEF_RIM_FGA")]),
     ("Rebounding", [("OREB_PCT", "OReb%", "%", None), ("DREB_PCT", "DReb%", "%", None), ("OREB", "OReb", "1", None),
                     ("DREB", "DReb", "1", None), ("BOX_OUTS", "Box-outs", "1", None)]),
     ("Creating", [("ISO_PPP", "Iso", "2", "ISO_POSS"), ("PNRBH_PPP", "P&R handler", "2", "PNRBH_POSS"), ("POST_PPP", "Post-up", "2", "POST_POSS"),
@@ -45,7 +45,17 @@ def _season(season):
     raw = raw.reset_index() if isinstance(raw.index, pd.MultiIndex) else raw
     m = all_stats._derived(ask_data._master(raw))
     m["ROTATION"] = all_stats.rotation(m).astype(int)
-    c = m[(m["SEASON"] == season) & (m["SEASON_TYPE"] == "Regular Season")].drop_duplicates("PLAYER_NAME", keep="last")
+    c = m[(m["SEASON"] == season) & (m["SEASON_TYPE"] == "Regular Season")].drop_duplicates("PLAYER_NAME", keep="last").copy()
+    c["RIM_SAVED"] = np.nan
+    try:                          # rim points saved per 100 opponent shots (pipeline/rim_saved.py); left blank if it's not there
+        import rim_saved
+        f = rim_saved.OUT / f"rim_saved_{season}.parquet"
+        if f.exists():
+            r = pd.read_parquet(f)
+            r = r[r.shots >= rim_saved.MIN_SHOTS]
+            c["RIM_SAVED"] = c["PLAYER_ID"].astype(str).map(r.set_index(r.PLAYER_ID.astype(str))["saved"]).values
+    except Exception as ex:
+        print(f"⚠️ rim points saved left out of roster stats ({type(ex).__name__}: {ex})")
     return c.set_index("PLAYER_NAME")
 
 
@@ -75,6 +85,8 @@ def _pctile(pool, col, samp):
 def _fmt(x, f):
     if x is None or pd.isna(x):
         return None
+    if f == "s1":
+        return f"{x:+.1f}"
     return f"{100 * x:.1f}" if f == "%" else f"{x:.{int(f)}f}"
 
 
@@ -129,5 +141,5 @@ def card(B, d, team):
             f'<div id="{uid}">{css}<div role="tablist" aria-label="Stats shown" style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px">{"".join(tabs)}</div>'
             f'{"".join(panes)}</div>'
             f'<p class="foot">Shooting rates need {MIN_SAMPLE} attempts this season and play types {MIN_SAMPLE} plays, or they show a dash. '
-            f'Play types are points per play. Traded players show their whole season, both teams. <a href="play-types.html" style="text-decoration:underline">Play types for every player</a>.</p>'
+            f'Play types are points per play. Rim saved/100: points he saves per 100 opponent shots while he’s on the floor, by keeping shots away from the rim and making the ones taken there miss (adjusted for teammates and the offense, steadied by his last four seasons; see <a href="skills/rim-protection.html" style="text-decoration:underline">Rim protection</a>). Traded players show their whole season, both teams. <a href="play-types.html" style="text-decoration:underline">Play types for every player</a>.</p>'
             f'{js}</section>')

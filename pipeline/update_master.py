@@ -189,6 +189,7 @@ def extras():
     }
     jobs["lineups"] = lambda: lineups.refresh(GAME_DAY)
     jobs["play-by-play"] = play_by_play             # before the site: the Last night page and team pages draw from it
+    jobs["rim points saved"] = rim_points_saved     # after the play-by-play it reads, before the site; if it fails, pages use the last file or leave the column out
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
     jobs["game of the night card"] = swing_card       # after the site, which saves each game's story
@@ -248,6 +249,12 @@ def play_by_play():
     failed = pbp_backfill.backfill(ACTIVE_SEASON)
     if failed:
         raise RuntimeError(f"{len(failed)} game(s) not fetched: {', '.join(failed[:5])}")
+
+
+def rim_points_saved():
+    """Rim points saved per 100 opponent shots (pipeline/rim_saved.py), from the play-by-play just saved. No requests."""
+    import rim_saved
+    rim_saved.build()
 
 
 def backup_data():

@@ -12,6 +12,7 @@ team's misses he grabs while on the floor, pulled toward the league's the same w
 Stats are NBA.com tracking and play-type numbers, per game, in the master (update_master.py refreshes them nightly).
 A play type the NBA leaves blank for a player (too few possessions to list) counts as none.
 """
+import numpy as np
 import pandas as pd
 
 FOLDER = "skills"
@@ -46,7 +47,19 @@ def _rim(c):
     fga, fgm = c.DEF_RIM_FGA.fillna(0), c.DEF_RIM_FGM.fillna(0)
     lg = (fgm * c.GP).sum() / (fga * c.GP).sum()
     shr = _shrink(fgm * c.GP, fga * c.GP, lg, 80)
-    return pd.DataFrame({"VAL": (lg - shr) * 2, "TOT": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "BLK": c.BLK}), lg
+    out = pd.DataFrame({"VAL": (lg - shr) * 2, "TOT": (lg - shr) * 2 * fga, "FGA": fga, "PCT": c.DEF_RIM_FG_PCT, "BLK": c.BLK})
+    out["RSAVED"] = np.nan
+    try:                                 # rim points saved per 100 opponent shots, on/off the floor (pipeline/rim_saved.py)
+        import rim_saved
+        f = rim_saved.OUT / f"rim_saved_{rim_saved.SEASON}.parquet"
+        if f.exists():
+            r = pd.read_parquet(f)
+            r = r[r.shots >= rim_saved.MIN_SHOTS]
+            r = r.set_index(r.PLAYER_ID.astype(str))["saved"]
+            out["RSAVED"] = c.PLAYER_ID.astype(str).map(r).values
+    except Exception as ex:
+        print(f"⚠️ rim points saved left out of rim protection ({type(ex).__name__}: {ex})")
+    return out, lg
 
 
 def _takeaways(c):
@@ -177,8 +190,11 @@ SKILLS = [
      "Points saved per shot at the rim with him the nearest defender: how much less often those shots go in than against an "
      "average defender. Per shot, not per game, so a player isn't ranked up for being attacked more; shots he scares off "
      "never show up here at all. Each defender's rate counts as if he'd also faced 80 shots at the league's rate, so a "
-     "low Opp FG% on few shots ranks below a good one on many. Pts saved/g is the total, which rewards facing more shots.",
-     [("Pts saved/g", "TOT", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Saved/shot", sg)),
+     "low Opp FG% on few shots ranks below a good one on many. Pts saved/g is the total, which rewards facing more shots. "
+     "Rim saved/100 counts what this misses: points saved per 100 opponent shots while he's on the floor, from fewer shots "
+     "at the rim and worse shooting on the ones taken, adjusted for his teammates and the offense and steadied by his last "
+     "four seasons.",
+     [("Rim saved/100", "RSAVED", lambda v: "—" if pd.isna(v) else f"{v:+.1f}"), ("Pts saved/g", "TOT", sg), ("Rim shots faced/g", "FGA", f1), ("Opp FG% at rim", "PCT", pc), ("Blk/g", "BLK", f1)], ("Saved/shot", sg)),
     ("defensive-playmaking", "Defensive playmaking", "defensive playmaker", DEF, _takeaways,
      "Takeaways a game above an average player in his minutes, judged from his steals and charges drawn (the two ways a "
      "defender ends the other team's possession himself) and his deflections. Deflections count as evidence: players who "
@@ -239,7 +255,7 @@ FINISH_Q = {"drives": " on drives he finishes himself", "isolation": " on isolat
             "pick-and-roll": " on pick-and-rolls he finishes as the ball handler", "roll-man": " on rolls and pops he finishes",
             "post-ups": " on post-ups he finishes", "cutting": " on cuts he finishes", "transition": " on fast breaks he finishes"}
 # the saved picture's column heads: shorter, and in plain words
-IMAGE_HEAD = {"C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Points added", "Pts saved/g": "Points saved",
+IMAGE_HEAD = {"Rim saved/100": "Rim saved per 100", "C&S 3PA/g": "Threes/game", "C&S 3P%": "Made", "Pts added/g": "Points added", "Pts saved/g": "Points saved",
               "Rim shots faced/g": "Shots/game", "Opp FG% at rim": "Opp. made", "Saved/shot": "Per shot", "Off reb/g": "Per game", "Putback pts/g": "Putback pts",
               "Off reb %": "Share", "Poss/g": "Plays/game", "Pts/poss": "Pts/play", "Pull-ups/g": "Shots/game", "3PA/g": "Threes",
               "Drives/g": "Drives/game", "Pts/g off drives": "Pts/game", "Shots/g": "Shots/game",

@@ -114,12 +114,26 @@ def _skills(d, B, raw):
     for slug, t in SK.boards(d, B, raw).items():
         col = "SKILL_" + slug.upper().replace("-", "_")
         out[col] = dict(zip(t["Player"].map(fold), t["VAL"]))
+    try:                       # rim points saved per 100 opponent shots (pipeline/rim_saved.py, Dec 29); left out if missing
+        import rim_saved
+        r = rim_saved.load()
+        if r is not None and len(r):
+            out[RIM_COL] = {fold(n): float(v) for n, v in r["saved"].items()}
+    except Exception as ex:
+        print(f"⚠️ Ask: rim points saved left out ({type(ex).__name__}: {ex})")
     return out
+
+
+RIM_COL = "SKILL_RIM_POINTS_SAVED"
 
 
 def _skill_info(col):
     """A skill column's label (the Skills page's title and ranking unit) and its one-line meaning, from skills.SKILLS, so
     Ask describes it the way the page does."""
+    if col == RIM_COL:
+        return {"label": "Rim points saved (per 100 opponent shots)", "dec": 1,
+                "means": "Points he saves per 100 opponent shots while he's on the floor, by keeping shots away from the rim and "
+                         "making the ones taken there miss; adjusted for teammates and the offense, steadied by his last four seasons."}
     import skills as SK
     for row in SK.SKILLS:
         if "SKILL_" + row[0].upper().replace("-", "_") == col:
@@ -881,7 +895,7 @@ def build(d, master, out, B=None):
         "team_columns": {c: {**_col_info(t, c, _team_lower(c, is_lower_better)), **({"dec": 2} if c.endswith("_PPP") else {}),
                              **({"page": TEAM_PAGE[c]} if c in TEAM_PAGE else {})} for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), **_skill_info(c),
-                              "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
+                              "page": "skills/rim-protection.html" if c == RIM_COL else "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
                   "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()},
