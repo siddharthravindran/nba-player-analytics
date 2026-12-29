@@ -797,6 +797,12 @@ def build(d, master, out, B=None):
     tr = d.get("trade") or {}
     if tr.get("picks"):
         _dump(out / "f" / "picks.json", {"pick_w": tr.get("pick_w"), "picks": {t: [x[:4] for x in v] for t, v in tr["picks"].items()}})
+    # the Trade machine's wins estimate, for Ask's trade checks (Dec 29, the user: Brunson for Clowney + Murphy passed a
+    # check that added up three-season wins; two players can't both play one starter's minutes). Per player: rating,
+    # minutes a game, games out; per team: bench rating and games left; k: wins per unit (trade.html's delta())
+    if tr.get("players"):
+        _dump(out / "f" / "tradewins.json", {"k": tr.get("k"), "t": {t: [v["bench"], v["left"]] for t, v in tr["teams"].items()},
+                                             "p": {x[0]: [x[6], x[7], x[8]] for x in tr["players"] if len(x) > 8}})
     # each team's contracts added up, exactly as the Contracts page's team picker shows them ("Hawks contracts add up
     # to +$422M, 5th of 30"): Dec 25, asked four times in a morning ("Which team has the best contracts")
     c0 = d.get("contracts")

@@ -1058,6 +1058,26 @@
   var HEALTHY = 0.82;     // the most the contract model projects for anyone (a player who played every game lately): "healthy"
   var T_EVEN = 5;
   function tSum(l, k) { return l.reduce(function (s, r) { return s + (+r[k] || 0); }, 0); }
+  // this season's wins from a trade, the Trade machine's way (trade.html delta()): a player who leaves hands his minutes
+  // to his old team's bench, one who arrives takes them from his new team's bench (Dec 29: summing three-season wins let
+  // two lesser players "replace" one starter). Returns wins for team a and team b; null without the data.
+  var TWD = null;
+  async function tWinsData() { if (TWD === null) { try { TWD = await get("f/tradewins.json"); } catch (e) { TWD = false; } } return TWD || null; }
+  function tWins(W, a, b, ga, gb) {
+    if (!W) return null;
+    var idx = {}; Object.keys(W.p).forEach(function (n) { idx[fold(n)] = W.p[n]; });
+    var s = {}; s[a] = 0; s[b] = 0;
+    var move = function (r, src, dst) {
+      var p = idx[fold(r.Player)], S = W.t[src], D = W.t[dst];
+      if (!p || !S || !D) return;
+      var eff = S[1] ? Math.max(S[1] - (p[2] || 0), 0) / S[1] : 0;
+      s[src] += 5 * p[1] * (S[0] - p[0]) / 240 * S[1] * eff;
+      s[dst] += 5 * p[1] * (p[0] - D[0]) / 240 * D[1] * eff;
+    };
+    ga.forEach(function (r) { move(r, a, b); }); gb.forEach(function (r) { move(r, b, a); });
+    var o = {}; o[a] = W.k * s[a]; o[b] = W.k * s[b]; return o;
+  }
+  function wTxt(v) { return (v >= 0 ? "+" : "\u2212") + Math.abs(v).toFixed(1); }
   // the Trade machine's cap rules for players (trade.html fits/cbaCheck, ported Dec 26 so Ask and the machine agree):
   // matching room by apron, traded player exceptions, hard caps, and no combining salaries over the 2nd apron
   function cbaRules(C, con) {
@@ -1174,6 +1194,16 @@
       : "The <b>" + wn + "</b> win it by " + money(by) + " of value. It works under the cap rules.";
     var lose = netA >= 0 ? b : a;      // who says no (Muse, Dec 26: "who says no" got only the cap answer)
     if (!even) verdict += " The " + esc(TEAMS[lose] || lose) + " would " + (by > 50 ? "say no" : "likely say no") + ": they\u2019d give up " + money(by) + " more value than they get back" + (by > 50 ? "." : ", unless picks make up the gap.");
+    // and wins this season (Dec 29, the user: Brunson for Clowney + Murphy was "about even" for a Knicks team trying to win)
+    var WW = tWins(await tWinsData(), a, b, ga, gb);
+    if (WW && !bad.length) {
+      // the same teams the trade ideas protect: a contender, or a team that isn't rebuilding sending one of its three best
+      var SDg = await standing(), best3 = function (t) { return con.filter(function (r) { return r.TEAM === t; }).sort(function (x, y) { return (y.CORE_WINS_3 || 0) - (x.CORE_WINS_3 || 0); }).slice(0, 3).map(function (r) { return r.Player; }); };
+      var sends = function (t) { var b3 = best3(t); return (t === a ? ga : gb).filter(function (r) { return b3.indexOf(r.Player) >= 0; }); };
+      var sayNo = [a, b].filter(function (t) { return WW[t] <= -1 && (SDg.contend(t) || (sends(t).length && !SDg.rebuild(t))); });
+      verdict += " This season, by the Trade machine\u2019s estimate: the " + esc(TEAMS[a] || a) + " " + wTxt(WW[a]) + " wins, the " + esc(TEAMS[b] || b) + " " + wTxt(WW[b]) + ".";
+      sayNo.forEach(function (t) { if (t !== lose || even) verdict += " The <b>" + esc(TEAMS[t] || t) + "</b> (" + SDg.rec[t] + ") would likely say no: " + (SDg.contend(t) ? "they\u2019re trying to win now" : esc(tNames(sends(t))) + (sends(t).length > 1 ? " are" : " is") + " one of their three best players") + ", and this costs them about " + Math.abs(WW[t]).toFixed(1) + " wins this season."; });
+    }
     var pkHtml = "";
     if (pkA.length || pkB.length) {
       var prow = function (t, p) { return [esc(TEAMS[t] || t), esc(p[0]), money(p[1] * pw), money(p[1])]; };
@@ -1273,7 +1303,11 @@
     // the 15-16 Knicks wouldn't move Brunson for Salaun either
     var top3 = con.filter(function (r) { return r.TEAM === from; }).sort(function (a, b) { return (b.CORE_WINS_3 || 0) - (a.CORE_WINS_3 || 0); }).slice(0, 3).map(function (r) { return r.Player; });
     var core3 = give.some(function (r) { return top3.indexOf(r.Player) >= 0; });
-    if (SD.contend(from) || (core3 && !SD.rebuild(from))) ideas = ideas.filter(function (x) { return W3(x.pkg) >= W3(x.give || give) - 2; });
+    // and this season's wins, the Trade machine's way: no more than 1 lost (three-season sums let two lesser players
+    // stand in for one starter: Brunson for Clowney + Murphy, Dec 29)
+    var TW0 = await tWinsData();
+    var nowW = function (x) { var w = tWins(TW0, from, x.t, x.give || give, x.pkg); return w ? w[from] : 0; };
+    if (SD.contend(from) || (core3 && !SD.rebuild(from))) ideas = ideas.filter(function (x) { return W3(x.pkg) >= W3(x.give || give) - 2 && nowW(x) >= -1; });
     var winsCut = cut0 > 0 && !ideas.length;
     // both teams have to come out close (user: "both teams must benefit"; blind test Dec 26: a Herb Jones idea left the
     // Lakers $40M behind, and a scan on Dec 27 found 43 of 404 ideas more than $15M apart, Wembanyama for a Grizzlies
@@ -1431,7 +1465,9 @@
     });
     // a deal beats keeping him only if it adds wins without giving up value, and without stacking three players' wins for
     // one (their minutes don't add up: Wembanyama for three Grizzlies rookies "added" 1.4 wins and cost $189M of value)
-    var better = opts.filter(function (o) { return o.gain >= 1 && o.val >= -T_EVEN && o.pkg.length <= o.out.length + 1; }).sort(function (a, b) { return b.gain - a.gain; });
+    var TWu = await tWinsData();
+    opts.forEach(function (o) { var w = tWins(TWu, T, o.t, o.out, o.pkg); o.now = w ? w[T] : null; });
+    var better = opts.filter(function (o) { return o.gain >= 1 && o.val >= -T_EVEN && o.pkg.length <= o.out.length + 1 && !(o.now != null && o.now < 0); }).sort(function (a, b) { return b.gain - a.gain; });
     var who = esc(P.Player), core = "He\u2019s the " + esc(tn) + "\u2019 " + (rk === 1 ? "most valuable player" : ordinal(rk) + " most valuable player") + " over the next three seasons by our numbers (" + mine.toFixed(1) + " wins)" + (P.AGE < 25 ? ", and he\u2019s " + P.AGE : "") + ".";
     var verdict;
     var star = rk === 1 && (P.AGE < 27 || mine >= 20);

@@ -38,6 +38,10 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     0.07, seconds 0.08, draftees 0.29; young players -0.08, players 30+ 0.64). Salary dumps price near even (-$2.5M
     median, n=11). So it isn't picks: teams pay heavily for prime-age players on fair contracts, which this model
     values at about zero (a team over the cap can't buy those wins in free agency at the model's price of a win).
+  - Likely-lottery firsts (Dec 29, 2026; the user asked whether a projected top pick is worth more than 8%): split
+    by a 50%+ chance of a top-14 slot when traded (47 such picks, in 21 of the 222 trades), they come out 0.06 (90%
+    -0.06 to 0.16), other picks 0.09 (-0.11 to 0.23), so one weight stays (0.08). The model's slot curve already
+    prices a top pick well above a late one; teams discount both about alike. Script: the Dec 29 scratchpad pk/fit.py.
   - Salary dumps into cap room: teams under the cap took on salary for far less than face value (-$13M median for the
     absorbers). trade_fit.ROOM_DISCOUNT now counts this season's salary absorbed into room at half.
   - Tax: counting the luxury tax a side saves (in-season trades only; an offseason dump changes the roster the tax is
