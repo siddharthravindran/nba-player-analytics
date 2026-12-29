@@ -506,6 +506,20 @@ def _injuries():
     return f"{newest:%Y-%m-%d}", out
 
 
+def _day_to_day(out, day):
+    """Day-to-day players on the injury report (Basketball-Reference's copy), not already counted as out: Muse Rockets,
+    Dec 29 ("who's hurt or missing games rn" said none, with day-to-day left out). Updated in the last week only."""
+    f = ROOT / "data" / "bbref_injuries.parquet"
+    if not f.exists() or not day:
+        return []
+    rep = pd.read_parquet(f).drop_duplicates("Player", keep="last")
+    have = {r["player"] for r in out}
+    rep = rep[rep["Description"].astype(str).str.startswith("Day To Day") & ~rep["Player"].isin(have)]
+    rep = rep[pd.to_datetime(rep["Update"]) >= pd.Timestamp(day) - pd.Timedelta(days=7)]
+    return [{"player": r.Player, "team": r.Team, "report": str(r.Description), "report_date": f"{pd.Timestamp(r.Update):%Y-%m-%d}"}
+            for r in rep.itertuples()]
+
+
 def _past_awards():
     """Past results: each award's top five by vote share, by season (MVP, DPOY, MIP from 2015-16; Clutch from 2023-24;
     Coach of the Year). Winners of other awards aren't on disk yet."""
@@ -829,7 +843,7 @@ def build(d, master, out, B=None):
                 r["team"] = names.get(tm, tm)
     except Exception as ex:
         print(f"⚠️ Ask: injury teams not filled ({type(ex).__name__}: {ex})")
-    _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries})
+    _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries, "dtd": _day_to_day(injuries, inj_day)})
     try:
         past = _past_awards()
     except Exception as ex:

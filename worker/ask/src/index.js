@@ -87,7 +87,7 @@ const worker = {
         if (question && text) ctx.waitUntil(budget.fetch("https://budget/answer", { method: "POST", body: JSON.stringify({ question, text, session: who(b).session }) }));
         return new Response(null, { status: 204, headers: cors });
       }
-      if (b.type === "open" || b.type === "source" || b.type === "shown" || b.type === "visit") {   // visit: once a day per browser (Dec 25)
+      if (b.type === "open" || b.type === "source" || b.type === "shown" || b.type === "visit" || b.type === "share") {   // share: Dec 29   // visit: once a day per browser (Dec 25)
         const budget = env.BUDGET.get(env.BUDGET.idFromName("global"));
         ctx.waitUntil(budget.fetch("https://budget/event", { method: "POST", body: JSON.stringify({ day: pacificDay(), type: b.type, ...who(b), ms: +b.ms, ref: b.type === "visit" ? String(b.ref || "").toLowerCase().replace(/[^a-z0-9.-]/g, "").slice(0, 40) || null : null }) }));
       }

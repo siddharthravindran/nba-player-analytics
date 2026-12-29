@@ -87,6 +87,7 @@ CSS = """
 #ask-open{min-height:56px;padding:0 28px 0 23px;font-size:18px;white-space:nowrap}
 #ask-panel{display:none;position:absolute;right:0;bottom:0;width:384px;height:min(560px,80vh);background:#12141A;
  border:1px solid #2E323B;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.6);flex-direction:column;overflow:hidden}
+@media (min-width:1100px){#ask-panel{width:452px;height:min(680px,84vh)}}
 #ask-panel:before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--ask),var(--ask2))}
 #ask-tab.open #ask-panel{display:flex;animation:askup .18s ease-out}
 #ask-tab.open #ask-open{display:none}
@@ -190,6 +191,14 @@ JS = """
     body.appendChild(d); return d; }
   function show(d){ var top=d.offsetTop-body.offsetTop-8, fit=d.offsetHeight+16<=body.clientHeight;   // the chat scrolls, never the page
     body.scrollTop=Math.max(0, fit ? top+d.offsetHeight+16-body.clientHeight : top); }   // all of it if it fits (follow-up buttons too), else its top
+  // share an answer (Muse Rockets, Dec 29: no way to copy or share one): a link that asks the same question on this page
+  function shareBtn(d,t){ try{ var u=location.origin+location.pathname+'?ask='+encodeURIComponent(t).replace(/%20/g,'+');
+    var b=document.createElement('button'); b.type='button'; b.className='ask-share'; b.textContent='\u2197 Share this answer';
+    b.onclick=function(){ beacon('share',{}); var ok=function(){ b.textContent='Link copied'; setTimeout(function(){ b.textContent='\u2197 Share this answer'; },1800); };
+      if(navigator.share&&/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)){ navigator.share({title:t,url:u}).catch(function(){}); return; }
+      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(ok,function(){ prompt('Copy this link:',u); });
+      else prompt('Copy this link:',u); };
+    d.appendChild(b); }catch(e){} }
   // a button is a plain question (sent to the Worker) or carries its own spec (drawn here: instant, free, no Claude)
   function chips(d,list,entry,wrap){ if(!list||!list.length) return; var w=document.createElement('div'); w.className='ask-follow';
     list.forEach(function(x){ var label=typeof x==='string'?x:x.q, spec=typeof x==='string'?null:x.spec;
@@ -205,12 +214,12 @@ JS = """
     var wait=say('','bot'); wait.innerHTML='<span class="ask-dots"><span></span><span></span><span></span></span>'; if(!pin) body.scrollTop=body.scrollHeight; return wait; }
   // a two-part question (Muse Rockets, Dec 29): the second part's wait and answer kept the first answer scrolled away.
   // pin = the first answer; while it's set, nothing jumps to the bottom, and the second answer leaves the first in view
-  var chained=false, pin=null;
+  var chained=false, pin=null, pre=null;
   function done(){ busy=false; grow(); if(pin&&!chained) pin=null; }
   function draw(wait,t,spec,through,choices){
     return answer().then(function(){ return window.NBNAsk.render(spec,{through:through,question:t}); }).then(function(r){
       wait.className='ask-msg bot ans'; wait.innerHTML=r.html; keep({t:t,spec:spec,through:through||null,choices:choices||null});
-      chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow');
+      chips(wait,choices||[],'clarify'); chips(wait,r.options,'clarify',function(x){ return t+' (I mean '+x+')'; }); chips(wait,r.follow,'follow'); shareBtn(wait,t);
       if(prev&&prev.question){ hist.push(String(prev.question).slice(0,200)); hist=hist.slice(-3); } prev={question:t,spec:spec,earlier:hist.slice()};
       if(pin&&pin!==wait&&pin.isConnected){ var pq=pin.previousElementSibling||pin; body.scrollTop=Math.max(0,pq.offsetTop-body.offsetTop-8); pin=null; } else show(wait); done();
       // what the answer said, for the owner's log (Dec 24): the text only, capped, no personal data
@@ -246,10 +255,17 @@ JS = """
       wait.textContent="That took too long, sorry. Try one of these:"; chips(wait,EX,'example'); show(wait); done();
       logLocal(t,null,entry,Math.round(performance.now()-t0),'timeout'); },12000);
     answer();
-    fetch(EP,{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl?ctl.signal:undefined,
+    // a two-part question's second part was sent as soon as the first part's spec came back (Muse Rockets, Dec 29:
+    // the two ran one after the other); use that reply instead of asking again
+    var mine=entry==='second'&&pre&&pre.q===t?pre.p:null; if(entry==='second') pre=null;
+    (mine||fetch(EP,{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl?ctl.signal:undefined,
       body:JSON.stringify({question:t,page:location.pathname,previous:prev,anon_id:anon,session_id:sess,entry:entry||'typed',self:self})})
-      .then(function(r){return r.json();})
+      .then(function(r){return r.json();}))
       .then(function(a){ if(over) return; clearTimeout(slow); clearTimeout(stop);
+        if(a&&a.spec&&a.spec.second&&entry!=='second'&&!restoring){ var sq=a.spec.second;
+          pre={q:sq,p:fetch(EP,{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({question:sq,page:location.pathname,previous:{question:t,spec:a.spec,earlier:(prev&&prev.question?hist.concat([String(prev.question).slice(0,200)]):hist).slice(-3)},anon_id:anon,session_id:sess,entry:'second',self:self})})
+            .then(function(r){return r.json();})}; pre.p.catch(function(){ pre=null; }); }
         if(!a.spec){ wait.textContent=a.text||a.detail||"I couldn't answer that. Try asking another way."; if(a.text) keep({t:t,text:a.text}); if(a.why==='day'||a.error==='budget') chips(wait,EX,'example'); show(wait); done(); return; }
         return draw(wait,t,a.spec,a.through).then(function(){
           if(a.left!=null&&a.left<=5){ var n=document.createElement('p'); n.className='ask-left'; n.textContent=(a.left?a.left+' typed question'+(a.left===1?'':'s')+' left today.':"That was today's last typed question.")+' Example questions don\u2019t count.'; wait.appendChild(n); show(wait); }

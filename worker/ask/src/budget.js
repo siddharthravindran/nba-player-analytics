@@ -173,6 +173,7 @@ export class Budget extends DurableObject {
       unanswered_pct: rate((out.unanswered || 0) + (out.substitute || 0), (out.answered || 0) + (out.unanswered || 0) + (out.substitute || 0)),
       substitute_pct: rate(out.substitute || 0, all), turned_away_cap: out.capped || 0,
       refused_share_pct: rate(out.refused || 0, all), failed_pct: rate(out.failed || 0, all),
+      shares: one(`SELECT COUNT(*) n ${E} AND type = 'share'`, since),   // Dec 29: the answer Share button
       source_clicks: clicks, source_click_pct: rate(clicks, out.answered || 0),
       returners_7d: returners(7), returners_28d: returners(28),
       // the whole site, from the once-a-day visit ping (Dec 25): browsers seen, and those seen on 2+ different days

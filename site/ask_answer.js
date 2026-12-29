@@ -165,10 +165,11 @@
   async function ranking(man, spec) {
     var season = spec.season || man.season, st = spec.stat, inf = info(man, st), sm = siteMin(man, spec), sel = await selected(man, spec, [season], sm.cols);
     var of = function (anyone, filters) { return onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, filters, anyone) && r.v[st] != null; })); };
-    var pool = of(true, true).filter(function (r) { return qualifies(r, sm, man); }), lower = !!inf.lower_better, ranks = {};
+    var any = of(true, true), pool = any.filter(function (r) { return qualifies(r, sm, man); }), lower = !!inf.lower_better, ranks = {};
     pool.sort(function (a, b) { return lower ? a.v[st] - b.v[st] : b.v[st] - a.v[st]; });
     pool.forEach(function (r, i) { ranks[r.player] = i && pool[i - 1].v[st] === r.v[st] ? ranks[pool[i - 1].player] : i + 1; });
-    return { pool: pool, ranks: ranks, named: sel.named ? of(false, false) : null, sm: sm, inf: inf, lower: lower };
+    return { pool: pool, ranks: ranks, named: sel.named ? of(false, false) : null, sm: sm, inf: inf, lower: lower,
+             rest: any.filter(function (r) { return !qualifies(r, sm, man); }) };
   }
   function whyNot(man, sm, r) {          // why a named player has a number but no rank
     if (sm.rot && r.v[man.minimums.rotation] !== 1) return "he hasn’t played enough to be ranked";
@@ -310,6 +311,17 @@
       var vals = list.slice(0, 6).map(function (r) { return esc(last(r.player)) + " " + esc(fmt(r.v[f.column], ci)); });
       if (vals.length) cutNote += '<p class="ask-sub">' + esc(ci.label || f.column) + " (only players " + esc(f.op === "<" ? "under" : f.op === "<=" ? "at or under" : f.op === ">" ? "over" : f.op === ">=" ? "at or over" : f.op) + " " + esc(fmt(f.value, ci)) + "): " + vals.join(", ") + ".</p>";
     });
+    // one team's list: name its rotation players left off for too few plays (Muse Rockets #3, Dec 29: "Sengun and Amen
+    // def run pick n rolls" when Sengun wasn't ranked as a ball handler, and the answer didn't say why)
+    if ((spec.teams || []).length && !(spec.players || []).length && R.rest && R.rest.length && man.minimums) {
+      var off = R.rest.filter(function (r) { return r.v[man.minimums.rotation] === 1; }).sort(function (a, b) { return (b.v.MIN || 0) - (a.v.MIN || 0); }).slice(0, 4);
+      if (off.length) {
+        var why = off.map(function (r) { return whyNot(man, R.sm, r); }), re = /^that’s on ([\d.]+) (.+?) a game, and it takes (.+?) to be ranked$/;
+        var m0 = why.map(function (w) { return w.match(re); }), same = m0.every(function (m) { return m && m[2] === m0[0][2] && m[3] === m0[0][3]; });
+        cutNote += '<p class="ask-sub">' + (same ? "Not ranked, under " + esc(m0[0][3].replace(/\+$/, "")) + " " + esc(m0[0][2]) + " a game: " + off.map(function (r, i) { return esc(r.player) + " (" + m0[i][1] + ")"; }).join(", ")
+          : "Not ranked: " + off.map(function (r, i) { return esc(r.player) + " (" + esc(why[i]) + ")"; }).join("; ")) + ".</p>";
+      }
+    }
     return { html: await bars(items, inf, lower, { dots: true, avg: avg, league: lg }) + cutNote + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
   };
   // "where does Flagg rank in steals": his number and his rank among everyone who qualifies, never "he leads" a list of one
@@ -1931,11 +1943,25 @@
     var t = (spec.teams || []).map(function (c) { return TEAMS[c]; });
     if (t.length) list = list.filter(function (r) { return t.some(function (n) { return String(r.team).indexOf(n) >= 0; }); });
     list = pick(list, "player", spec);
-    var scope = "Day-to-day and game-time decisions aren’t counted.";
+    // day-to-day players, listed apart (Muse Rockets, Dec 29: "who's hurt rn" left them out): the report's own status
+    var dd = inj.dtd || [];
+    if (t.length) dd = dd.filter(function (r) { return t.some(function (n) { return String(r.team).indexOf(n) >= 0; }); });
+    dd = (spec.players || []).length ? pick(dd, "player", spec) : t.length ? dd : [];
+    var ddHtml = "";
+    if (dd.length) {
+      var rows = [];
+      for (var k = 0; k < Math.min(dd.length, 12); k++) {
+        var x = dd[k], what = (String(x.report).match(/^Day To Day \(([^)]+)\)/) || [])[1] || "", st = String(x.report).match(/is (Questionable|Probable|Doubtful|Out|Available) for (\w+)'s \(([A-Z][a-z]{2})\.? (\d+)\)/i);
+        rows.push([await nameLink(x.player), esc(what.toLowerCase()), esc(st ? st[1] + " for " + st[2] + " (" + st[3] + " " + st[4] + ")" : "day to day")]);
+      }
+      ddHtml = '<p class="ask-sub" style="margin-top:10px"><b>Day to day</b> (not counted as missing games)</p>' + table(["Player", "Injury", "Status"], rows);
+    }
+    var scope = dd.length ? "" : "Day-to-day players: none on the latest report.";
     var tn = (spec.teams || []).length === 1 ? "the " + (TEAMS[spec.teams[0]] || spec.teams[0]) : null;
-    if (!list.length) return { verdict: (spec.players || []).length ? esc(spec.players.join(", ")) + " isn’t expected to miss games as of " + esc(day(inj.date)) + "."
-        : "No one on " + esc(tn || "that team") + " is expected to miss games as of " + esc(day(inj.date)) + ".",
-      html: '<p class="ask-sub">' + scope + "</p>", asof: inj.date, source: tn ? TEAM_FILE(spec.teams[0]) : "players.html" };
+    var ddSay = dd.length ? " Day to day: " + dd.slice(0, 3).map(function (x) { var st = String(x.report).match(/is (Questionable|Probable|Doubtful|Out|Available) for/i); return "<b>" + esc(x.player) + "</b>" + (st ? " (" + st[1].toLowerCase() + ")" : ""); }).join(", ") + "." : "";
+    if (!list.length) return { verdict: ((spec.players || []).length ? esc(spec.players.join(", ")) + " isn’t expected to miss games as of " + esc(day(inj.date)) + "."
+        : "No one on " + esc(tn || "that team") + " is expected to miss games as of " + esc(day(inj.date)) + ".") + ddSay,
+      html: ddHtml + (scope ? '<p class="ask-sub">' + scope + "</p>" : ""), asof: inj.date, source: tn ? TEAM_FILE(spec.teams[0]) : "players.html" };
     var body = [];
     for (var i = 0; i < Math.min(list.length, 15); i++) {
       var r = list[i], what = r.injury || (String(r.report || "").match(/^Out \(([^)]+)\)/) || [])[1] || "";
@@ -1944,8 +1970,8 @@
     // the source: his player page (it shows the same note), else the team's page, else the rankings
     var src = list.length === 1 ? (await pages())[fold(list[0].player)] : null;
     if (!src && (spec.teams || []).length === 1) src = TEAM_FILE(spec.teams[0]);
-    var verdict = tn && !(spec.players || []).length ? list.length + " " + (list.length === 1 ? "player" : "players") + " on " + esc(tn) + (list.length === 1 ? " is" : " are") + " expected to miss games." : "";
-    return { verdict: verdict, html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Players expected to miss games, our estimate from team reports, as of ' + esc(day(inj.date)) + ". " + scope + "</p>", asof: inj.date, source: src || "players.html" };
+    var verdict = tn && !(spec.players || []).length ? list.length + " " + (list.length === 1 ? "player" : "players") + " on " + esc(tn) + (list.length === 1 ? " is" : " are") + " expected to miss games." + ddSay : "";
+    return { verdict: verdict, html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Players expected to miss games, our estimate from team reports, as of ' + esc(day(inj.date)) + ". " + scope + "</p>" + ddHtml, asof: inj.date, source: src || "players.html" };
   };
   FACT.lineups = async function (man, spec) {
     var L = await get("f/lineups.json"), n = spec.group_size || ((spec.players || []).length > 1 ? Math.max(5, spec.players.length) : (spec.players || []).length ? 2 : 5);
@@ -2282,7 +2308,8 @@
     + ".at th{color:#7C828D;font-size:10.5px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;border-top:0}.at td{color:#EEF0F3}"
     + ".at th,.at td{overflow-wrap:normal;word-wrap:normal;word-break:normal}"   // the bubble breaks words anywhere; tables break only between words (Dec 27: RAN/K, NY/K on phones)
     + ".ask-follow{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.ask-follow button{background:#1A1D24;color:#EEF0F3;border:1px solid #2E3340;border-radius:999px;padding:6px 11px;font:13px Inter,system-ui,sans-serif;cursor:pointer}"
-    + ".ask-follow button:hover{border-color:var(--ask)}";
+    + ".ask-follow button:hover{border-color:var(--ask)}"
+    + ".ask-share{display:block;margin-top:8px;background:none;border:0;color:#7C8290;font:inherit;font-size:12px;cursor:pointer;padding:2px 0}.ask-share:hover{color:#EEF0F3}";
   var st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
 
   async function byName(text) {
