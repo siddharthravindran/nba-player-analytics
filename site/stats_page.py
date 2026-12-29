@@ -128,7 +128,7 @@ def hot_cold_html(B):
                      f'<span class="num">{"+" if x.DP > 0 else "−"}{abs(x.DP):.1f}</span></li>' for k, (_, x) in enumerate(rows.iterrows(), 1))
         return f'<div class="stc" style="border-left: 3px solid {col}"><h3>{title}</h3><ol>{li}</ol></div>'
     note = (f" {', '.join(back)} left off the cold side: back from an injury inside the window." if back else "")
-    return (f'<section class="hcg" id="hot-cold"><h2>Hot and cold, last two weeks</h2>'
+    return (f'<section class="stg" data-g="hc" id="hot-cold"><h2>Hot and cold, last two weeks</h2>'
             f'<div class="sub">{B.day(lo)} to {B.day(hi)}: points a game against the same player\'s games before {B.day(lo)}. '
             f'Hot means scoring more without shooting worse; cold, scoring less in about the same minutes. 4+ games in these two weeks, '
             f'10+ before, 20+ minutes a game. TS = true shooting.{B.e(note)}</div>'
@@ -162,6 +162,10 @@ def build(d, B, master):
                       f'<a class="stall" href="{FILE}#{s["slug"]}" data-s="{s["slug"]}">All {len(s["rows"])} →</a></div>')
         panels += (f'<section class="stg" data-g="{i}" id="g-{i}"><h2>{B.e(group)}</h2>' + (f'<div class="sub">{B.e(note)}.</div>' if note else "")
                    + f'<div class="sthub">{cards}</div></section>')
+    hc = hot_cold_html(B)                        # its own tab, last: the season's leaders come first
+    if hc:
+        tabs += '<button type="button" class="pill" data-g="hc" aria-pressed="false">Hot and cold</button>'
+        panels += hc
     total = sum(len(g) for _, _, g in groups)
     lead = lambda sl: next(s for _, _, g in groups for s in g if s["slug"] == sl)
     top = lambda sl: (lambda r: (B.accent_names(B.show(m.at[r[1], "PLAYER_NAME"])), r[2]))(lead(sl)["rows"][0])
@@ -193,7 +197,7 @@ def build(d, B, master):
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
 <div>{B.share_button()}</div>
 </header>
-<div id="sthubs">{hot_cold_html(B)}<div class="sttabs" role="group" aria-label="Kind of stat">{tabs}</div>
+<div id="sthubs"><div class="sttabs" role="group" aria-label="Kind of stat">{tabs}</div>
 {panels}</div>
 <section id="stlist" hidden><a class="stback" href="{FILE}">← All stats</a><h2 id="stname" tabindex="-1"></h2><div class="sub" id="stwhat"></div>
 <div class="stf"><select id="stteam" aria-label="Team"><option value="">Every team</option>{teams}</select><span id="stpos" role="group" aria-label="Position"><button type="button" class="pill on" data-p="" aria-pressed="true">All</button><button type="button" class="pill" data-p="G" aria-pressed="false">Guards</button><button type="button" class="pill" data-p="F" aria-pressed="false">Forwards</button><button type="button" class="pill" data-p="C" aria-pressed="false">Centers</button></span></div>
@@ -218,7 +222,7 @@ CSS = """
 #stlist{display:flex;flex-direction:column;gap:12px;max-width:720px;scroll-margin-top:70px}#stlist h2{font-size:26px;outline:0}.stback{font-size:13px}
 .stf{display:flex;flex-wrap:wrap;gap:10px;align-items:center}#stpos{display:flex;gap:6px;flex-wrap:wrap}.stf select{font:inherit;font-size:16px;color:#EEF0F3;background:#0C0D10;border:1px solid #2A2E36;border-radius:999px;padding:6px 12px;max-width:100%}
 #strows li{display:grid;grid-template-columns:38px minmax(0,1fr) auto 72px;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid #1A1C21;font-size:14px}#strows .sv{font-size:12px;color:#969CA7;text-align:right}#strows .sx{text-align:right}#stmore{align-self:flex-start}
-.hcg{display:flex;flex-direction:column;gap:12px}#hot-cold{scroll-margin-top:70px}.hc .stc li{align-items:baseline}.hcs{display:block;font-size:12px;color:#969CA7;margin-top:2px}
+#hot-cold{scroll-margin-top:70px}.hc .stc li{align-items:baseline}.hcs{display:block;font-size:12px;color:#969CA7;margin-top:2px}
 @media (max-width:600px){#strows li{grid-template-columns:32px minmax(0,1fr) auto 62px;gap:8px}#stlist h2{font-size:22px}.stf .pill{padding:6px 10px}}
 """
 SCRIPT = r"""<script>(function () {
@@ -242,6 +246,7 @@ SCRIPT = r"""<script>(function () {
   }
   function route() {
     var h = location.hash.slice(1);
+    if (h === "hot-cold" && document.getElementById(h)) { cur = null; hubs.hidden = false; list.hidden = true; group("hc"); document.getElementById(h).scrollIntoView(); return; }
     if (!document.getElementById("c-" + h)) { var was = cur; cur = null; hubs.hidden = false; list.hidden = true;
       if (was) document.getElementById("c-" + was).scrollIntoView({ block: "center" }); return; }
     group(document.getElementById("c-" + h).closest(".stg").dataset.g);
