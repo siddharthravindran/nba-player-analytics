@@ -24,7 +24,7 @@ OVERRIDES = {
     "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
     "Chet Holmgren": (35, "2026-10-26"),         # patella tendon tear 8-10 weeks
     "Kon Knueppel": (26, "2026-11-4"),          # left hamstring sprain: 3-6 weeks; no timetable as of Dec 10 (SI): +10 games
-    "CJ McCollum": (20, "2026-11-16"),           # left calf sprain: 4-6 weeks
+    "CJ McCollum": (17, "2026-11-16"),           # left calf sprain: 4-6 weeks; missed 17, returns Dec 29 vs CHI (user, Dec 29)
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (8, "2026-12-21"),         # right high ankle sprain: non-contact work only, no return date (Sweeney, Dec 14); user: 8 games from tonight vs SAC
     "Kawhi Leonard": (60, "2026-10-24"),          # left knee swelling 4 months; Dec 17: arthroscopic knee surgery, re-evaluated in 2 months
