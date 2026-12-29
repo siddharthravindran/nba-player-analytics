@@ -485,6 +485,11 @@ def _cap_fixes(df):
         if k not in set(df["name_key"]):
             rows.append({"BBR_ID": f"{k}:{team}", "SEASON": F.SEASON, "Player": f"{player} (waived)", "Tm": team, "Salary": dollars,
                          "OPTION": "", "name_key": k, "DEAD": True})
+    for player, team, owed in getattr(F, "WAIVED", []):
+        df = df[~((df["Player"] == player) & (df["Tm"] == team))]
+        k = f"{name_key(player)} waived {team.lower()}"
+        rows += [{"BBR_ID": f"{k}:{team}", "SEASON": se, "Player": f"{player} (waived)", "Tm": team, "Salary": v, "OPTION": "",
+                  "name_key": k, "DEAD": True} for se, v in owed.items()]
     return pd.concat([df, pd.DataFrame(rows)], ignore_index=True).sort_values(["SEASON", "Salary"], ascending=[True, False]
                                                                               ).reset_index(drop=True)
 

@@ -83,6 +83,16 @@ DEAD_MONEY = [
     ('Gary Trent Jr.', 'MIL', 15_200_000),     # waived Dec 25, 2026 (no buyout reported): this season's salary
 ]
 
+# Waived players the page still lists as on the roster: (player, team, {season: dead money $}). His contract rows go; what
+# the team still owes stays as dead money, season by season. Checked against capsheets.com, Dec 28, 2026.
+WAIVED = [
+    ('John Konchar', 'MIN', {'2026-27': 2_055_000, '2027-28': 2_055_000}),
+    ('Cam Whitmore', 'CLE', {'2026-27': 1_819_437, '2027-28': 1_819_437}),
+    ('Ricky Rubio', 'CLE', {'2026-27': 424_672}),
+    ('Drew Peterson', 'CHI', {'2026-27': 204_169}),          # partly guaranteed; his 2027-28 team option is gone
+    ('Didi Louzada', 'POR', {'2026-27': 268_032}),          # stretched dead money from an old waiver
+]
+
 # Contracts cut short by the league but still on the team's cap: (BBR_ID, team, last season he's paid). The later seasons
 # stay on the payroll as dead money, not as his salary.
 VOIDED = [
