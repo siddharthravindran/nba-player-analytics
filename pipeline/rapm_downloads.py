@@ -51,12 +51,17 @@ def quiet_hours():
 
 
 def up():
-    """One normal stats request (standings, never play-by-play), through nba_api like the nightly and the downloads
+    """One normal stats request (a day's league game log, never play-by-play), through nba_api like the nightly and the downloads
     themselves. Dec 28: the bare requests.get with three headers timed out (and on Dec 23 all day) while nba_api calls
     worked; stats.nba.com lets thin-header requests hang."""
     try:
-        from nba_api.stats.endpoints import LeagueStandingsV3
-        return len(LeagueStandingsV3(season="2025-26", timeout=30).get_data_frames()[0]) > 0
+        # Dec 29: standings with a 30 s wait timed out twice; this is the request the nightly's final check makes every
+        # night (one day's league game log, team rows), with the nightly's longest wait
+        from nba_api.stats.endpoints import LeagueGameLog
+        day = (dt.date.today() - dt.timedelta(days=1)).strftime("%m/%d/%Y")
+        LeagueGameLog(season="2026-27", season_type_all_star="Regular Season", date_from_nullable=day, date_to_nullable=day,
+                      timeout=180).get_data_frames()
+        return True
     except Exception:
         return False
 
