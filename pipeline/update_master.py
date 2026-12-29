@@ -23,6 +23,7 @@ import argparse
 import os
 import sys
 import time
+from pathlib import Path
 
 import pandas as pd
 
@@ -172,6 +173,7 @@ def extras():
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
     jobs["game of the night card"] = swing_card       # after the site, which saves each game's story
+    jobs["play-type snapshot"] = playtype_snapshot     # before the backup, so it's carried too
     jobs["back up data/ to GitHub"] = backup_data    # last, so it carries today's snapshot
     failed = set()
     for name, job in jobs.items():
@@ -186,6 +188,31 @@ def extras():
     if failed:
         from health import notify
         notify("Nightly job: some steps failed", ", ".join(sorted(failed)) + " (see logs/update_master.log)")
+
+
+def playtype_snapshot():
+    """Tonight's season play-type tables (the 10 player offense ones the master refresh just downloaded), saved as one
+    dated file in data/playtype_snapshots/, so two nights can be subtracted for a "last 7 days" play-type list. No new
+    NBA.com requests. NBA.com gives these per game, rounded (POSS and PTS to 0.1), so totals = per game x GP are off by
+    up to 0.05 x GP each: use a week's difference only with a possessions minimum. Skipped if a table wasn't refreshed today."""
+    from nba_viz_utils import CACHE_DIR
+    out = MASTER.parent / "playtype_snapshots"
+    out.mkdir(exist_ok=True)
+    keep = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ABBREVIATION", "PLAY_TYPE", "GP", "POSS", "PTS", "FGM", "FGA", "PPP", "POSS_PCT"]
+    parts, stale = [], []
+    for f in sorted(Path(CACHE_DIR).glob(f"nba_stats_synergy_*_{ACTIVE_SEASON}_regular_season_player_pergame_offensive.parquet")):
+        if time.time() - f.stat().st_mtime > 18 * 3600:
+            stale.append(f.name.split("_")[3])
+            continue
+        x = pd.read_parquet(f)
+        parts.append(x[[c for c in keep if c in x.columns]])
+    if not parts:
+        print("⚠️ play-type snapshot skipped: no table refreshed today")
+        return
+    snap = pd.concat(parts, ignore_index=True)
+    snap.to_parquet(out / f"{GAME_DAY.date()}.parquet", index=False)
+    print(f"📸 play-type snapshot: {snap['PLAY_TYPE'].nunique()} play types, {len(snap):,} rows"
+          + (f" (stale, left out: {', '.join(stale)})" if stale else ""))
 
 
 def swing_card():
