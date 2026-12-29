@@ -40,7 +40,7 @@ OVERRIDES = {
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
-    "Damian Lillard": (3, "2026-12-28"),           # right calf: still waiting on the fitness-to-play panel (possible new clot); user, Dec 28: 3 more games
+    "Damian Lillard": (0, "2026-12-29"),           # right calf: cleared by the fitness-to-play panel, aiming to play Dec 29 vs BKN (Shams); user, Dec 29: 0
     # "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
