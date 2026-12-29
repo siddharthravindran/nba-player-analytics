@@ -155,6 +155,25 @@ def save(df_master, keep_backups=None):
             print(f"🧹 removed {len(old)} backups older than the newest {keep_backups}")
 
 
+def roll_todo():
+    """TODO.md (local, never committed): the "## Today (...)" heading becomes the morning after this run, so the list
+    reads right when the day starts (Dec 29, the user's ask). Only the date changes; the items are Claude's to move."""
+    import re
+    from datetime import datetime, timedelta
+    f = Path(__file__).resolve().parents[1] / "TODO.md"
+    if not f.exists():
+        return "no TODO.md"
+    now = datetime.now()
+    day = (now + timedelta(hours=6)).date()          # a 10:45pm run is for tomorrow morning; a 1am run, for today
+    text = f.read_text()
+    label = f"{day:%a %b} {day.day}"
+    new = re.sub(r"^## Today \(.*?\)", f"## Today ({label})", text, count=1, flags=re.M)
+    new = re.sub(r"Last updated: [^\n]*", f"Last updated: {now:%b %d, %Y}, {now:%I:%M%p}".replace(", 0", ", "), new, count=1)
+    if new != text:
+        f.write_text(new)
+    return f"Today = {label}"
+
+
 def extras():
     """Tables that live beside the master. A failure here never affects the master."""
     import lineups
@@ -174,6 +193,7 @@ def extras():
     jobs["awards site"] = publish_site               # after the snapshot it draws from
     jobs["game of the night card"] = swing_card       # after the site, which saves each game's story
     jobs["play-type snapshot"] = playtype_snapshot     # before the backup, so it's carried too
+    jobs["to-do date"] = roll_todo                   # TODO.md's "Today" heading, for the morning
     jobs["back up data/ to GitHub"] = backup_data    # last, so it carries today's snapshot
     failed = set()
     for name, job in jobs.items():
