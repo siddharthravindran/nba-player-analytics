@@ -9,7 +9,8 @@
 
 Same source and code as pipeline/pbp_backfill.py, with three guards so it never gets in
 the way of the site:
-  - waits while stats.nba.com isn't answering (one light check every 30 minutes; was 10 until Dec 23)
+  - waits while stats.nba.com isn't answering (one light check every 30 minutes; was 10 until Dec 23). The first start
+    skips that check when last night's nightly finished cleanly within 30 hours (nightly_ok; Dec 29)
   - pauses 5pm-2am Pacific, the nightly update's window, and whenever the nightly is running
   - after 3 failed games in a row, goes back to waiting instead of retrying
 Safe to stop and rerun: games already saved are skipped.
@@ -66,6 +67,28 @@ def up():
         return False
 
 
+NIGHTLY_LOG = ROOT / "logs" / "update_master.log"
+_FIRST = [True]
+
+
+def nightly_ok(hours=30):
+    """True when the last nightly (logs/update_master.log) started within `hours` and finished with its checks passed:
+    its NBA.com requests just went through. Dec 29: the separate one-request check hung three times (Dec 28, Dec 29
+    morning and 1:18pm) while the nightly's and a rebuild's requests worked, so a fresh nightly stands in for it."""
+    try:
+        lines = NIGHTLY_LOG.read_text(errors="ignore").splitlines()
+    except OSError:
+        return False
+    start = max((i for i, l in enumerate(lines) if l.startswith("===== ")), default=None)
+    if start is None:
+        return False
+    m = re.match(r"===== (\d{4}-\d{2}-\d{2} \d{2}:\d{2})", lines[start])
+    if not m or (dt.datetime.now() - dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M")).total_seconds() > hours * 3600:
+        return False
+    rest = lines[start:]
+    return any(l.startswith("✅ checks passed") for l in rest) and any(l.startswith("done in") for l in rest)
+
+
 def gate():
     said = None
     while True:
@@ -82,6 +105,12 @@ def gate():
                 said = "backoff"
             time.sleep(1800)
             continue
+        if _FIRST[0] and nightly_ok():
+            # first start after a good nightly: skip the separate check (after any failure, the check is used again)
+            _FIRST[0] = False
+            log("last night's nightly finished cleanly; starting without the separate check")
+            return
+        _FIRST[0] = False
         if not up():
             if said != "down":
                 log("stats.nba.com not answering; checking again every 30 minutes")
