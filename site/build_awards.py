@@ -6880,6 +6880,8 @@ def publish(out):
                                                        *[out.with_name(team_file(t)) for t in _ALL_TEAMS])
            if f.exists()]
     _canonicals(rel)
+    # player pages the build removed (a waived or retired player) go too; the list above only holds files that exist
+    rel += subprocess.run(git + ["ls-files", "--deleted", "--", "players"], capture_output=True, text=True).stdout.split()
     if not subprocess.run(git + ["status", "--porcelain", "--"] + rel, capture_output=True, text=True).stdout.strip():
         print("page unchanged: nothing to publish")
         return
