@@ -162,6 +162,7 @@ def gather():
         nba_des=_quiet(A.deserving_allnba, df, model, bpm, SEASON, next_up=1000),
         **{"def": _quiet(A.pick_all_defense, model, df, SEASON, top=None, voters=def_v)},
         def_des=_quiet(A.deserving_alldefense, df, model, bpm, SEASON, next_up=1000),
+        def_norep=_quiet(A.pick_all_defense, model, df, SEASON, top=None, reputation=False),    # for the reputation line (user, Dec 28)
         rook=_quiet(A.predict_allrookie, rook_v, df, model, SEASON, top=None),
         coy=_quiet(C.predict_coy, coy_v, asof, co, votes, SEASON, top=100),
         coy_gp=asof[asof["SEASON"] == SEASON].set_index("TEAM")["GP"].to_dict(),
@@ -1511,10 +1512,29 @@ def allrookie_table(d):
                        "rookie's first weeks said much less about his spring than the model's full-season fit assumes.")
 
 
+def reputation_line(d):
+    """The two players past All-Defensive picks help most: chance with the voter model against the same model fitted
+    without past selections (only players with 40%+ either way, gaps of 15+ points). "" if there's no such pair."""
+    r, n = d.get("def"), d.get("def_norep")
+    if r is None or n is None:
+        return ""
+    try:
+        m = r[["Player", "CHANCE"]].merge(n[["Player", "CHANCE"]], on="Player", how="left", suffixes=("", "_N")).fillna({"CHANCE_N": 0.0})
+        m = m[(m["CHANCE"] >= 0.4) & (m["CHANCE"] - m["CHANCE_N"] >= 0.15)].assign(G=lambda z: z["CHANCE"] - z["CHANCE_N"]).sort_values("G", ascending=False).head(2)
+    except Exception:
+        return ""
+    if not len(m):
+        return ""
+    pc = lambda v: f"{v * 100:.0f}%"
+    bits = [f"{show(x.Player)} ({pc(x.CHANCE)} to make a team, {pc(x.CHANCE_N)} on this season alone)" if i == 0
+            else f"{show(x.Player)} ({pc(x.CHANCE)} vs {pc(x.CHANCE_N)})" for i, x in enumerate(m.itertuples())]
+    return f"Voters lean on reputation: past All-Defensive picks help {' and '.join(bits)} most. "
+
+
 def alldef_table(d):
+    rep = reputation_line(d) or "Voters lean on reputation here, so a first-timer needs better numbers than a past pick. "
     return teams_table(d, "alldef", d["def"], d["def_des"], "All-Defensive", ("1st", "2nd"), "defensive wins added",
-                       "Chance is his chance of making the team shown (either team under All teams, which also lists the closest others). Voters lean on reputation here, so a first-timer "
-                       "needs better numbers than a past pick.")
+                       "Chance is his chance of making the team shown (either team under All teams, which also lists the closest others). " + rep.strip())
 
 
 def teams_table(d, key, voters, des, award, tiers, measure, foot):
