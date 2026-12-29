@@ -97,6 +97,17 @@ def positions(m):
     return pos.where(pos.isin(["PG", "SG", "SF", "PF", "C"]), "")
 
 
+def _team_now(names, teams):
+    """Each player's team now: his stats team, or his new one from team_projection.KNOWN_MOVES."""
+    try:
+        from team_projection import KNOWN_MOVES
+        moves = {fold(n): t for n, t in KNOWN_MOVES.items()}
+    except Exception as ex:
+        print(f"⚠️ Ask: trades not applied to teams ({type(ex).__name__}: {ex})")
+        moves = {}
+    return [moves.get(fold(n), t) if isinstance(n, str) else t for n, t in zip(names, teams)]
+
+
 def _write_frame(m, cols, folder):
     """_rows: [season, playoffs (0/1), player, team, position] per row; then one file per column, aligned to it."""
     rows = [[s, int(t == "Playoffs"), n, tm, p] for s, t, n, tm, p in
@@ -781,6 +792,9 @@ def build(d, master, out, B=None):
     if old.get("before") != season or old.get("v") != ROWS_VERSION:
         n_hist = _write_frame(hist, cols, hdir)
         _dump(stamp, {"before": season, "rows": n_hist, "v": ROWS_VERSION})
+    # a traded player counts for his new team (team_projection.KNOWN_MOVES) before he's played for it (Dec 29: "Warriors
+    # rim protection" listed Draymond Green, traded to Washington, and left out Anthony Davis)
+    cur["TEAM_ABBREVIATION"] = _team_now(cur["PLAYER_NAME"], cur["TEAM_ABBREVIATION"])
     n_cur = _write_frame(cur, cols + list(skills), out / "p" / "cur")
 
     # team stats: only this season is on disk (team_stats.build_team_data), one row per team
