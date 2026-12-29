@@ -181,7 +181,7 @@ JS = """
     b.onclick=function(){ if(sp){ local(t,sp,'example'); return; } q.value=t; send('example'); }; });
   // question buttons on the page itself (data-ask, optional data-spec): open Ask and ask it (Dec 25, Contracts page)
   document.querySelectorAll('[data-ask]').forEach(function(b){ if(tab.contains(b)) return; var sp=null; try{ sp=JSON.parse(b.getAttribute('data-spec')||'null'); }catch(e){}
-    var t=b.getAttribute('data-ask'); b.onclick=function(ev){ ev.preventDefault(); set(true); if(sp){ local(t,sp,'example'); return; } q.value=t; send('example'); }; });
+    var t=b.getAttribute('data-ask'); b.onclick=function(ev){ ev.preventDefault(); set(true); if(sp){ local(t,sp,'page'); return; } q.value=t; send('page'); }; });
   body.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a'); if(a&&body.contains(a)&&a.closest('.ans')) beacon('source',{href:a.getAttribute('href')}); });
   function say(text,cls){ var d=document.createElement('div'); d.className='ask-msg '+cls; d.textContent=text;
     body.appendChild(d); return d; }
@@ -308,6 +308,9 @@ _STATIC = {
     "What's the Sixers' projected record?": {"fact": "standings", "teams": ["PHI"]},
     "Best catch-and-shoot shooters": {"chart": "player_bar", "stat": "SKILL_CATCH_AND_SHOOT"},
     "Best isolation scorer": {"chart": "player_bar", "stat": "SKILL_ISOLATION"},
+    "Who's the best in transition?": {"chart": "player_bar", "stat": "SKILL_TRANSITION"},
+    "Best pick-and-roll ball handlers": {"chart": "player_bar", "stat": "SKILL_PICK_AND_ROLL"},
+    "Who deserves to be an All-Star?": {"fact": "deserving", "award": "All-Star"},
     "Biggest scoring jumps from last season": {"chart": "player_season_change", "stat": "PTS", "filters": [{"column": "GP", "op": ">=", "value": 10}]},
 }
 
@@ -391,10 +394,41 @@ def widget(questions, bottom=20, live=False, through=None, specs=None):
             f'</div></div>')
 
 
+def inline_questions(path, team_names):
+    """2-3 questions for a row of buttons under the page's headline (Dec 28: Ask went quiet once visitors stopped landing on
+    Contracts, the one page that had them). Only ones answered on the page, so the row never spends the Claude budget."""
+    if path.name == "index.html" and path.parent.name != "players":
+        return ["Who actually deserves MVP?", "Who deserves to be an All-Star?", "Who's winning MVP?"]
+    if path.name == "play-types.html":
+        return ["Who's the best in transition?", "Best isolation scorer", "Best pick-and-roll ball handlers"]
+    if path.name in team_names:
+        t = team_names[path.name]
+        return [f"Will the {t} make the playoffs?", f"Who's the {t}' best player?" if t.endswith("s") else f"Who's {t}'s best player?",
+                f"Best contracts on the {t}"]
+    return []
+
+
+def inline_row(path, text, team_names):
+    """The button row, put right after the headline's sub line; text unchanged if the page has no such spot."""
+    qs = [(q, example_spec(q, path, team_names)) for q in inline_questions(path, team_names)]
+    qs = [(q, sp) for q, sp in qs if sp]
+    m = re.search(r"<h1[^>]*>.*?</h1>\s*<p[^>]*>.*?</p>", text, re.S)
+    if not qs or not m or "data-ask=" in text[:m.end() + 2000]:
+        return text
+    row = ('<p class="sub ask-row" style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px">'
+           '<span style="color: #A3A8B2">Ask:</span>'
+           + "".join(f'<button type="button" data-ask="{html.escape(q)}" data-spec="{html.escape(json.dumps(_full(sp), ensure_ascii=False))}" '
+                     'style="font: inherit; font-size: 14px; color: #EEF0F3; background: rgba(110,168,255,0.12); border: 1px solid '
+                     'rgba(110,168,255,0.35); border-radius: 999px; padding: 5px 12px; cursor: pointer">'
+                     f'{html.escape(q)}</button>' for q, sp in qs) + "</p>")
+    return text[:m.end()] + "\n" + row + text[m.end():]
+
+
 def add(path, text, team_names, live=False, external=False):
     """The tab, its style and script, added before </body> (once)."""
     if 'id="ask-tab"' in text or "</body>" not in text:
         return text
+    text = inline_row(path, text, team_names)
     bottom = 88 if path.name == "trade.html" else 20          # above the trade machine's sticky verdict bar
     m = re.search(r"games through ([A-Z][a-z]{2} \d{1,2})", text, re.I)    # the page's own date, so the two never disagree
     qs = suggestions(path, text, team_names)
