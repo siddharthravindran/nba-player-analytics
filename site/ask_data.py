@@ -558,6 +558,38 @@ PLAIN = {
          "OPP_PTS_FB": "Opponent fast-break points", "PTS_OFF_TOV": "Points off turnovers", "OPP_PTS_OFF_TOV": "Opponent points off turnovers"}
 
 
+# each team's play types, as play-types.html shows them (Dec 29: the page's Ask buttons answered with players)
+PT_KEYS = {"Spot up": "SPOT_UP", "Transition": "TRANSITION", "P&R handler": "PNR_HANDLER", "Cut": "CUT", "Isolation": "ISOLATION",
+           "P&R roll man": "PNR_ROLL_MAN", "Putback": "PUTBACK", "Handoff": "HANDOFF", "Off screen": "OFF_SCREEN", "Post up": "POST_UP"}
+_PT_NAME = {"Spot up": "Spot-up", "Transition": "Transition", "P&R handler": "Pick-and-roll ball handler", "Cut": "Cut",
+            "Isolation": "Isolation", "P&R roll man": "Pick-and-roll roll man", "Putback": "Putback", "Handoff": "Handoff",
+            "Off screen": "Off-screen", "Post up": "Post-up"}
+PT_LABEL = {}
+for _k, _c in PT_KEYS.items():
+    PT_LABEL[f"PT_{_c}_PPP"] = f"{_PT_NAME[_k]} points per play"
+    PT_LABEL[f"OPP_PT_{_c}_PPP"] = f"{_PT_NAME[_k]} points per play allowed"
+    PT_LABEL[f"PT_{_c}_POSS_PCT"] = f"{_PT_NAME[_k]} share of plays"
+PLAIN.update(PT_LABEL)
+
+
+def _with_play_types(t, season):
+    """The team frame plus PT_<type>_PPP (offense), OPP_PT_<type>_PPP (defense, lower is better) and PT_<type>_POSS_PCT."""
+    f = ROOT / "data" / f"team_play_types_{season.replace('-', '_')}_regular_season.parquet"
+    key = "TEAM" if "TEAM" in t.columns else "TEAM_ABBREVIATION"
+    if not f.exists():
+        return t
+    pt = pd.read_parquet(f)
+    pt = pt[pt["PLAY_TYPE"].isin(PT_KEYS)]
+    t = t.copy()
+    for (side, k), g in pt.groupby(["SIDE", "PLAY_TYPE"]):
+        g = g.set_index("TEAM")
+        pre = "PT_" if side == "offense" else "OPP_PT_"
+        t[f"{pre}{PT_KEYS[k]}_PPP"] = t[key].map(g["PPP"])
+        if side == "offense":
+            t[f"PT_{PT_KEYS[k]}_POSS_PCT"] = t[key].map(g["POSS_PCT"])
+    return t
+
+
 def _label(c):
     """A column's plain name: the site's own label where there is one, else built word by word ("BBR_USG_PCT" ->
     "Usage % (B-Ref)")."""
@@ -664,6 +696,7 @@ def build(d, master, out, B=None):
         if {"PTS", "OPP_PTS", "W", "GP"} <= set(t.columns):   # "fraudulent" / "lucky": record vs point margin (Pythagorean, exponent 14)
             e = t["PTS"] ** 14 / (t["PTS"] ** 14 + t["OPP_PTS"] ** 14)
             t["WINS_VS_POINTS"] = (t["W"] - t["GP"] * e).round(1)
+        t = _with_play_types(t, season)
         team_cols = [c for c in t.select_dtypes(include="number").columns if not c.endswith("_ID") and c not in ("GP_RANK",)]
         _dump(out / "t" / "cur" / "_rows.json", t["TEAM"].tolist() if "TEAM" in t.columns else t["TEAM_ABBREVIATION"].tolist())
         for c in team_cols:
@@ -758,7 +791,8 @@ def build(d, master, out, B=None):
         "minimums": {"rotation": "ROTATION", "floor": "FLOOR", "min": all_stats.MIN_MIN, "gp_share": all_stats.GP_SHARE,
                      "columns": all_stats.minimums()},
         "columns": {c: _tab_info(_col_info(m, c, is_lower_better(c)), c) for c in cols if c not in ("ROTATION", "FLOOR")},
-        "team_columns": {c: _col_info(t, c, _team_lower_better(c, is_lower_better)) for c in team_cols},
+        "team_columns": {c: {**_col_info(t, c, _team_lower_better(c, is_lower_better)), **({"dec": 2} if c.endswith("_PPP") else {}),
+                             **({"page": "play-types.html"} if c in PT_LABEL else {})} for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), **_skill_info(c),
                               "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),

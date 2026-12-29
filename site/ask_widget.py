@@ -68,7 +68,8 @@ def suggestions(path, text, team_names):
         "lineups.html": ["Best defensive players who aren't centers", "Assists vs turnovers for guards"],
         "compare.html": ["Who's better, Luka or Giannis?", "Curry vs SGA this season"],
         "ball-screens.html": ["Who runs the most pick and roll?", "Most efficient roll men"],
-        "play-types.html": ["Best isolation scorer", "Who's the best in transition?", "Best pick-and-roll ball handlers", "Best post-up scorers"],
+        "play-types.html": ["Which team is best in transition?", "Which team defends the pick-and-roll best?",   # Dec 29: team page, team answers
+                             "Which team is best in isolation?", "Which teams run the most pick-and-roll?"],
         "shots.html": ["Which centers shoot the most threes?", "Best three-point shooters this season"],
     }
     return pages.get(name, GENERIC)
@@ -311,6 +312,10 @@ _STATIC = {
     "Who's the best in transition?": {"chart": "player_bar", "stat": "SKILL_TRANSITION"},
     "Best pick-and-roll ball handlers": {"chart": "player_bar", "stat": "SKILL_PICK_AND_ROLL"},
     "Best post-up scorers": {"chart": "player_bar", "stat": "SKILL_POST_UPS"},
+    "Which team is best in transition?": {"chart": "team_bar", "stat": "PT_TRANSITION_PPP"},
+    "Which team defends the pick-and-roll best?": {"chart": "team_bar", "stat": "OPP_PT_PNR_HANDLER_PPP"},
+    "Which team is best in isolation?": {"chart": "team_bar", "stat": "PT_ISOLATION_PPP"},
+    "Which teams run the most pick-and-roll?": {"chart": "team_bar", "stat": "PT_PNR_HANDLER_POSS_PCT"},
     "Who deserves to be an All-Star?": {"fact": "deserving", "award": "All-Star"},
     "Biggest scoring jumps from last season": {"chart": "player_season_change", "stat": "PTS", "filters": [{"column": "GP", "op": ">=", "value": 10}]},
 }
@@ -403,8 +408,8 @@ def inline_questions(path, team_names):
         return [("Who deserves MVP?", "Who actually deserves MVP?"), ("Deserving All-Stars", "Who deserves to be an All-Star?"),
                 ("MVP odds", "Who's winning MVP?")]
     if path.name == "play-types.html":
-        return [("Best in transition?", "Who's the best in transition?"), ("Best isolation scorer?", "Best isolation scorer"),
-                ("Best pick-and-roll?", "Best pick-and-roll ball handlers")]
+        return [("Best in transition?", "Which team is best in transition?"), ("Best P&R defense?", "Which team defends the pick-and-roll best?"),
+                ("Best isolation team?", "Which team is best in isolation?")]
     if path.name in team_names:
         t = team_names[path.name]
         return [("Playoff chances?", f"Will the {t} make the playoffs?"),

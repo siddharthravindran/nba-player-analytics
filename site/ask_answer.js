@@ -435,7 +435,7 @@
           : (rr <= -0.45 ? "No, the opposite: the teams " + hiw + sl + " win clearly less" : "Not so far: if anything, the teams " + hiw + sl + " have won less");
         helps = " " + word + ". The " + tb[0] + k3 + " average " + pct(top3) + " wins, the " + tb[1] + k3 + " " + pct(bot3) + (flat ? "" : "; " + mag) + " (correlation " + rr.toFixed(2) + ", across all 30 teams).";
       } } catch (e) {} }
-    return { html: teamOnly(man, spec) + (await bars(items, inf, lower, { dots: true, avg: tavg })), verdict: (items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "") + helps, source: "teams.html" };
+    return { html: teamOnly(man, spec) + (await bars(items, inf, lower, { dots: true, avg: tavg })), verdict: (items.length ? lead(items, inf, spec.direction === "bottom" ? (lower ? "have the highest" : "have the lowest") : "lead") : "") + helps, source: inf.page || "teams.html" };
   };
   DRAW.team_scatter = async function (man, spec) {
     var ix = tinfo(man, spec.stat), iy = tinfo(man, spec.stat_y), list = await teamRows(man, [spec.stat, spec.stat_y]);
