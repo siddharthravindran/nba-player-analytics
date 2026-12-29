@@ -144,6 +144,19 @@ TEAM_NAMES = {3: "1st", 2: "2nd", 1: "3rd"}
 DEFENSE_TEAM_NAMES = {2: "1st", 1: "2nd"}
 EAST = {"ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"}
 
+
+def _conf_now(names, teams):
+    """East/West for this season's award tables, by the team a player is on now: a traded player who hasn't played for
+    his new team yet (team_projection.KNOWN_MOVES) is voted on in his new conference. Dec 29, 2026: Anthony Davis, traded
+    to Golden State, was still counted in the East."""
+    try:
+        from team_projection import KNOWN_MOVES
+        moves = {norm_name(n): t for n, t in KNOWN_MOVES.items()}
+    except Exception:
+        moves = {}
+    now = [moves.get(norm_name(n), t) if isinstance(n, str) else t for n, t in zip(names, teams)]
+    return np.where(pd.Series(now).isin(EAST), "East", "West")
+
 __all__ = ["KNOWN_ABSENCES", "AWARD_ABSENCES", "use_injury_report", "add_absences", "load_overrides", "fit_allstar_model", "save_award_snapshot", "award_movers", "AllNBAModel", "fit_roy_model", "predict_roy", "fit_mip_winner_model", "fit_smoy_model", "predict_smoy", "fit_allnba_model", "predict_allnba", "predict_allstars", "deserving_allstars", "deserving_allnba", "picked_vs_deserving", "deserving_mvp", "mvp_history", "fit_dpoy_model", "predict_dpoy", "deserving_dpoy", "dpoy_history", "deserving_roy", "deserving_smoy", "deserving_mip", "deserving_alldefense", "award_history", "defense_categories", "fit_alldefense_model", "pick_all_defense",
            "fit_mip_model", "predict_mip", "fit_mvp_model", "predict_mvp",
            "fit_allrookie_model", "predict_allrookie", "deserving_allrookie", "fit_clutch_model", "predict_clutch", "deserving_clutch"]
@@ -1068,7 +1081,7 @@ def predict_allstars(voters, df_master, rating_model, season="2026-27", spots=12
         as_starter = score + np.log(pool["ALLSTAR_OK_STARTER"])
         as_reserve = score + np.log(pool["ALLSTAR_OK_RESERVE"])
     out = pd.DataFrame({
-        "CONF": np.where(pool["TEAM_ABBREVIATION"].isin(EAST), "East", "West"),
+        "CONF": _conf_now(pool["PLAYER_NAME"], pool["TEAM_ABBREVIATION"]),
         "Player": pool["PLAYER_NAME"], "TEAM": pool["TEAM_ABBREVIATION"], "GP": pool["GP"].astype(int),
         **_box(pool), "W_PCT": pool["W_PCT"], "SCORE": score, "CHANCE": chance, "VOTE_SEED": seed.round(1), "TAX": cost.round(2) + 0.0,
         "RATING": pool["RATING"], "WHY": [_reasons(r, 1) for _, r in pull.iterrows()],
@@ -1135,7 +1148,7 @@ def deserving_allstars(df_master, rating_model, bpm_model=None, season="2026-27"
     between them is weaker evidence than it looks. Early in a season all of it is noisy.
     """
     d = _wins_added(df_master, rating_model, bpm_model, season)
-    d["CONF"] = np.where(d["TEAM_ABBREVIATION"].isin(EAST), "East", "West")
+    d["CONF"] = _conf_now(d["PLAYER_NAME"], d["TEAM_ABBREVIATION"])
     by = {"LEBRON_RANK": "LEBRON_W", "BPM_RANK": "BPM_W", "WS_RANK": "BBR_WS"}
     for rank, col in by.items():
         d[rank] = d.groupby("CONF")[col].rank(ascending=False, method="min")
@@ -1358,7 +1371,7 @@ def picked_vs_deserving(award, voters, df_master, rating_model, bpm_model=None, 
         t[c] = t[c].astype("Int64")
     order = ["GROUP"]
     if award == "All-Star":
-        t.insert(0, "CONF", np.where(t["TEAM"].isin(EAST), "East", "West"))
+        t.insert(0, "CONF", _conf_now(t["Player"] if "Player" in t.columns else t["PLAYER_NAME"], t["TEAM"]))
         order = ["CONF", "GROUP"]
     t["GROUP"] = pd.Categorical(t["GROUP"], ["both", "picked only", "deserves only"], ordered=True)
     t = t.sort_values(order + ["PICK_RANK"]).reset_index(drop=True)
