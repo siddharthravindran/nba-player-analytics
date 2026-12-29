@@ -3917,6 +3917,11 @@ def team_page(d, t):
                   f'no games yet, or a two-way deal, which isn’t valued. n/a: too few minutes this season to rate him, so his deal isn’t valued yet (often a rookie or a minimum deal).'
                   + (f' {e(tot)} <a href="contracts.html" style="text-decoration: underline">Every contract</a>.' if tot else "") + '</p></section>')
 
+    import roster_stats as RS                       # the roster's numbers in tabs, with league percentiles (Dec 29)
+    rs = RS.card(sys.modules[__name__], d, t)
+    if rs:
+        blocks.append(rs)
+
     if d.get("lineups") is not None:
         import lineup_cards as LC
         blocks.append(LC.team_card(sys.modules[__name__], d["lineups"], t))
@@ -3951,7 +3956,7 @@ def team_page(d, t):
 
     # jump links: long team pages bury their lower cards, so a row up top links to each one (Since yesterday is
     # right under it and left out). Titles come from each card's h2, so a renamed card keeps working.
-    JUMP = {"Last game": "Last game", "Lately": "Lately", "Strengths and weaknesses": "Strengths", "Award candidates": "Awards", "Roster": "Roster", "Lineups": "Lineups", "Ball screens": "Ball screens",
+    JUMP = {"Last game": "Last game", "Lately": "Lately", "Strengths and weaknesses": "Strengths", "Award candidates": "Awards", "Roster": "Roster", "Roster stats": "Stats", "Lineups": "Lineups", "Ball screens": "Ball screens",
             "Draft picks it holds": "Picks", "How its style changed": "Style"}
     links = []
     for k, b in enumerate(blocks):
