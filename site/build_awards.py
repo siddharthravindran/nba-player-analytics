@@ -3111,6 +3111,11 @@ def night_page(d, dt, latest=False):
             "before tip. It learned from the 2022-23 to 2024-25 seasons and was checked on 2025-26, which it never saw: teams it gave "
             "75% won 76% of the time. Overtime isn't charted.")
     if latest:
+        try:                                     # who's in form, under the newest night (user, Dec 28)
+            import stats_page
+            body += stats_page.hot_cold_html(sys.modules[__name__])
+        except Exception as ex:
+            print(f"⚠️ hot and cold left out ({type(ex).__name__}: {ex})")
         return _page_shell(d, "latest-games", f"NBA Latest Games: Win Probability for Every Game, {day(dt)}", h, sub, "latest-games.html",
                            "Latest games", h, sub, body, foot)
     page_ = _page_shell(d, "latest-games", f"NBA Games, {dt:%B} {dt.day}, {dt.year}: Win Probability and Swings", h, sub, night_file(dt),
