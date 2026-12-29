@@ -286,6 +286,11 @@ def system_prompt(man):
                   "OPP_PT_<type>_PPP = points per play allowed on defense (lower is better), PT_<type>_POSS_PCT = share of the "
                   "team's plays. A question about a TEAM's transition, isolation, pick-and-roll, post-ups etc. uses these with "
                   "team_bar; a question about PLAYERS uses the SKILL columns."]
+    if any(c.startswith(("SHOT_", "BS_")) for c in man["team_columns"]):   # Dec 29: the Shots and Ball screens pages, per team
+        lines += ["Team shot profile (shots.html): SHOT_<zone>_SHARE / _FG_PCT (zones RIM, PAINT, MID_RANGE, CORNER3, ABOVE_BREAK3) and "
+                  "SHOT_<openness>_SHARE / _EFG_PCT (VERY_TIGHT, TIGHT, OPEN, WIDE_OPEN: the closest defender's distance); OPP_SHOT_ is "
+                  "the same allowed on defense. Ball-screen defense (ball-screens.html): BS_<coverage>_PCT = share of ball screens "
+                  "defended in DROP, SWITCH, BLITZ or LEVEL (up to touch, show or contain); OPP_BS_PPP = points per play allowed on them."]
     lines += ["", f"Seasons in the data: {', '.join(man['seasons'])}"]
     return "\n".join(lines)
 

@@ -67,10 +67,12 @@ def suggestions(path, text, team_names):
         "stats.html": ["Best three-point shooters this season", "Best catch-and-shoot shooters", "Best isolation scorer", "Who's the best rim protector?"],
         "lineups.html": ["Best defensive players who aren't centers", "Assists vs turnovers for guards"],
         "compare.html": ["Who's better, Luka or Giannis?", "Curry vs SGA this season"],
-        "ball-screens.html": ["Who runs the most pick and roll?", "Most efficient roll men"],
+        "ball-screens.html": ["Which team defends ball screens best?", "Which teams switch the most?",   # Dec 29: team page, team answers
+                              "Which teams play the most drop?"],
         "play-types.html": ["Which team is best in transition?", "Which team defends the pick-and-roll best?",   # Dec 29: team page, team answers
                              "Which team is best in isolation?", "Which teams run the most pick-and-roll?"],
-        "shots.html": ["Which centers shoot the most threes?", "Best three-point shooters this season"],
+        "shots.html": ["Which teams take the most shots at the rim?", "Which defense allows the lowest FG% at the rim?",   # Dec 29
+                       "Which teams take the most corner threes?", "Which teams get the most wide-open shots?"],
     }
     return pages.get(name, GENERIC)
 
@@ -316,6 +318,13 @@ _STATIC = {
     "Which team defends the pick-and-roll best?": {"chart": "team_bar", "stat": "OPP_PT_PNR_HANDLER_PPP"},
     "Which team is best in isolation?": {"chart": "team_bar", "stat": "PT_ISOLATION_PPP"},
     "Which teams run the most pick-and-roll?": {"chart": "team_bar", "stat": "PT_PNR_HANDLER_POSS_PCT"},
+    "Which team defends ball screens best?": {"chart": "team_bar", "stat": "OPP_BS_PPP"},
+    "Which teams switch the most?": {"chart": "team_bar", "stat": "BS_SWITCH_PCT"},
+    "Which teams play the most drop?": {"chart": "team_bar", "stat": "BS_DROP_PCT"},
+    "Which teams take the most shots at the rim?": {"chart": "team_bar", "stat": "SHOT_RIM_SHARE"},
+    "Which defense allows the lowest FG% at the rim?": {"chart": "team_bar", "stat": "OPP_SHOT_RIM_FG_PCT"},
+    "Which teams take the most corner threes?": {"chart": "team_bar", "stat": "SHOT_CORNER3_SHARE"},
+    "Which teams get the most wide-open shots?": {"chart": "team_bar", "stat": "SHOT_WIDE_OPEN_SHARE"},
     "Who deserves to be an All-Star?": {"fact": "deserving", "award": "All-Star"},
     "Biggest scoring jumps from last season": {"chart": "player_season_change", "stat": "PTS", "filters": [{"column": "GP", "op": ">=", "value": 10}]},
 }

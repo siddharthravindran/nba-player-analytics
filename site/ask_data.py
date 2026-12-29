@@ -571,6 +571,73 @@ for _k, _c in PT_KEYS.items():
     PT_LABEL[f"PT_{_c}_POSS_PCT"] = f"{_PT_NAME[_k]} share of plays"
 PLAIN.update(PT_LABEL)
 
+# the Shots page (where shots come from, how open they are) and ball-screen coverage, per team (Dec 29: Ask couldn't see them)
+ZONE_KEYS = {"Rim": "RIM", "Paint (non-rim)": "PAINT", "Mid-range": "MID_RANGE", "Corner 3": "CORNER3", "Above-break 3": "ABOVE_BREAK3"}
+_ZONE_NAME = {"Rim": "rim", "Paint (non-rim)": "paint (not rim)", "Mid-range": "mid-range", "Corner 3": "corner three",
+              "Above-break 3": "above-the-break three"}
+CONTEST_KEYS = {"Very tight (0-2 ft)": "VERY_TIGHT", "Tight (2-4 ft)": "TIGHT", "Open (4-6 ft)": "OPEN", "Wide open (6+ ft)": "WIDE_OPEN"}
+_CONTEST_NAME = {"Very tight (0-2 ft)": "very tight (defender 0-2 ft)", "Tight (2-4 ft)": "tight (2-4 ft)",
+                 "Open (4-6 ft)": "open (4-6 ft)", "Wide open (6+ ft)": "wide-open (6+ ft)"}
+BS_KEYS = {"Drop": "DROP", "Switch": "SWITCH", "Blitz": "BLITZ", "Level": "LEVEL"}
+_BS_NAME = {"Drop": "drop", "Switch": "switch", "Blitz": "blitz", "Level": "up to touch, show or contain"}
+TEAM_PAGE = {c: "play-types.html" for c in PT_LABEL}
+for _k, _c in ZONE_KEYS.items():
+    n = _ZONE_NAME[_k]
+    for pre, who in (("SHOT_", ""), ("OPP_SHOT_", "Opponent ")):
+        three = _c in ("CORNER3", "ABOVE_BREAK3")
+        where = f"at the {n}" if _c in ("RIM", "PAINT") else f"on {n}s" if three else f"from {n}"
+        PLAIN[f"{pre}{_c}_SHARE"] = (f"{who}{'s' if who else 'S'}hare of shots that are {n}s" if three
+                                     else f"{who}{'s' if who else 'S'}hare of shots {where}")
+        PLAIN[f"{pre}{_c}_FG_PCT"] = f"{who}FG% {where}"
+        TEAM_PAGE[f"{pre}{_c}_SHARE"] = TEAM_PAGE[f"{pre}{_c}_FG_PCT"] = "shots.html"
+for _k, _c in CONTEST_KEYS.items():
+    n = _CONTEST_NAME[_k]
+    for pre, who in (("SHOT_", ""), ("OPP_SHOT_", "Opponent ")):
+        PLAIN[f"{pre}{_c}_SHARE"] = f"{who}{'s' if who else 'S'}hare of shots that are {n}"
+        PLAIN[f"{pre}{_c}_EFG_PCT"] = f"{who}{'e' if who else 'E'}ffective FG% on {n} shots"
+        TEAM_PAGE[f"{pre}{_c}_SHARE"] = TEAM_PAGE[f"{pre}{_c}_EFG_PCT"] = "shots.html"
+for _k, _c in BS_KEYS.items():
+    PLAIN[f"BS_{_c}_PCT"] = f"Share of ball screens defended with {_BS_NAME[_k]}"
+    TEAM_PAGE[f"BS_{_c}_PCT"] = "ball-screens.html"
+PLAIN["OPP_BS_PPP"] = "Points per play allowed on ball screens"
+TEAM_PAGE["OPP_BS_PPP"] = "ball-screens.html"
+
+
+def _team_lower(c, rule):
+    """Shares (how often) have no better direction: ranked most first. The rest follow the team rule (OPP_ = lower is better)."""
+    if c in TEAM_PAGE and (c.endswith("_SHARE") or c.startswith("BS_") or c.endswith("_POSS_PCT")):
+        return False
+    return _team_lower_better(c, rule)
+
+
+def _with_shots_and_screens(t, season):
+    """The team frame plus each team's shot zones and openness (team_zones / team_contest, both sides) and its ball-screen
+    coverage (data/ball_screens_def_<season>.parquet, read from disk: Ask never fetches)."""
+    key = "TEAM" if "TEAM" in t.columns else "TEAM_ABBREVIATION"
+    t = t.copy()
+    sfx = f"{season.replace('-', '_')}_regular_season.parquet"
+    for name, col, keys, fields in (("zones", "ZONE", ZONE_KEYS, ("SHARE", "FG_PCT")), ("contest", "CONTEST", CONTEST_KEYS, ("SHARE", "EFG_PCT"))):
+        f = ROOT / "data" / f"team_{name}_{sfx}"
+        if not f.exists():
+            continue
+        x = pd.read_parquet(f)
+        for (side, k), g in x[x[col].isin(keys)].groupby(["SIDE", col]):
+            g = g.set_index("TEAM")
+            pre = "SHOT_" if side == "offense" else "OPP_SHOT_"
+            for fld in fields:
+                t[f"{pre}{keys[k]}_{fld}"] = t[key].map(g[fld])
+    f = ROOT / "data" / f"ball_screens_def_{season}.parquet"
+    if f.exists():
+        try:
+            import ball_screens as BS
+            tm = BS.team_coverage(pd.read_parquet(f))
+            for k, c in BS_KEYS.items():
+                t[f"BS_{c}_PCT"] = t[key].map(tm[k])
+            t["OPP_BS_PPP"] = t[key].map(tm["PPP"])
+        except Exception as ex:
+            print(f"⚠️ Ask: ball-screen coverage left out ({type(ex).__name__}: {ex})")
+    return t
+
 
 def _with_play_types(t, season):
     """The team frame plus PT_<type>_PPP (offense), OPP_PT_<type>_PPP (defense, lower is better) and PT_<type>_POSS_PCT."""
@@ -696,7 +763,7 @@ def build(d, master, out, B=None):
         if {"PTS", "OPP_PTS", "W", "GP"} <= set(t.columns):   # "fraudulent" / "lucky": record vs point margin (Pythagorean, exponent 14)
             e = t["PTS"] ** 14 / (t["PTS"] ** 14 + t["OPP_PTS"] ** 14)
             t["WINS_VS_POINTS"] = (t["W"] - t["GP"] * e).round(1)
-        t = _with_play_types(t, season)
+        t = _with_shots_and_screens(_with_play_types(t, season), season)
         team_cols = [c for c in t.select_dtypes(include="number").columns if not c.endswith("_ID") and c not in ("GP_RANK",)]
         _dump(out / "t" / "cur" / "_rows.json", t["TEAM"].tolist() if "TEAM" in t.columns else t["TEAM_ABBREVIATION"].tolist())
         for c in team_cols:
@@ -791,8 +858,8 @@ def build(d, master, out, B=None):
         "minimums": {"rotation": "ROTATION", "floor": "FLOOR", "min": all_stats.MIN_MIN, "gp_share": all_stats.GP_SHARE,
                      "columns": all_stats.minimums()},
         "columns": {c: _tab_info(_col_info(m, c, is_lower_better(c)), c) for c in cols if c not in ("ROTATION", "FLOOR")},
-        "team_columns": {c: {**_col_info(t, c, _team_lower_better(c, is_lower_better)), **({"dec": 2} if c.endswith("_PPP") else {}),
-                             **({"page": "play-types.html"} if c in PT_LABEL else {})} for c in team_cols},
+        "team_columns": {c: {**_col_info(t, c, _team_lower(c, is_lower_better)), **({"dec": 2} if c.endswith("_PPP") else {}),
+                             **({"page": TEAM_PAGE[c]} if c in TEAM_PAGE else {})} for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), **_skill_info(c),
                               "page": "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),

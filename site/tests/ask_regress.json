@@ -951,5 +951,37 @@
    "stat": "PT_PNR_HANDLER_POSS_PCT"
   },
   "has": "share of plays at \\d\\d?\\.\\d%"
+ },
+ {
+  "q": "Which team defends ball screens best?",
+  "spec": {
+   "chart": "team_bar",
+   "stat": "OPP_BS_PPP"
+  },
+  "has": "Lower is better"
+ },
+ {
+  "q": "Which teams switch the most?",
+  "spec": {
+   "chart": "team_bar",
+   "stat": "BS_SWITCH_PCT"
+  },
+  "has": "switch at \\d\\d?\\.\\d%"
+ },
+ {
+  "q": "Which teams take the most shots at the rim?",
+  "spec": {
+   "chart": "team_bar",
+   "stat": "SHOT_RIM_SHARE"
+  },
+  "has": "shots at the rim at \\d\\d\\.\\d%"
+ },
+ {
+  "q": "Which defense allows the lowest FG% at the rim?",
+  "spec": {
+   "chart": "team_bar",
+   "stat": "OPP_SHOT_RIM_FG_PCT"
+  },
+  "has": "Lower is better"
  }
 ]
