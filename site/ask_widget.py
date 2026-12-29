@@ -395,32 +395,36 @@ def widget(questions, bottom=20, live=False, through=None, specs=None):
 
 
 def inline_questions(path, team_names):
-    """2-3 questions for a row of buttons under the page's headline (Dec 28: Ask went quiet once visitors stopped landing on
-    Contracts, the one page that had them). Only ones answered on the page, so the row never spends the Claude budget."""
+    """[(button label, question)] for a row of buttons under the page's headline (Dec 28: Ask went quiet once visitors
+    stopped landing on Contracts, the one page that had them). Only ones answered on the page, so the row never spends
+    the Claude budget. Labels are short so the row fits in two lines on a phone; the answer repeats the full question."""
     if path.name == "index.html" and path.parent.name != "players":
-        return ["Who actually deserves MVP?", "Who deserves to be an All-Star?", "Who's winning MVP?"]
+        return [("Who deserves MVP?", "Who actually deserves MVP?"), ("Deserving All-Stars", "Who deserves to be an All-Star?"),
+                ("MVP odds", "Who's winning MVP?")]
     if path.name == "play-types.html":
-        return ["Who's the best in transition?", "Best isolation scorer", "Best pick-and-roll ball handlers"]
+        return [("Best in transition?", "Who's the best in transition?"), ("Best isolation scorer?", "Best isolation scorer"),
+                ("Best pick-and-roll?", "Best pick-and-roll ball handlers")]
     if path.name in team_names:
         t = team_names[path.name]
-        return [f"Will the {t} make the playoffs?", f"Who's the {t}' best player?" if t.endswith("s") else f"Who's {t}'s best player?",
-                f"Best contracts on the {t}"]
+        return [("Playoff chances?", f"Will the {t} make the playoffs?"),
+                ("Best player?", f"Who's the {t}' best player?" if t.endswith("s") else f"Who's {t}'s best player?"),
+                ("Best contracts?", f"Best contracts on the {t}")]
     return []
 
 
 def inline_row(path, text, team_names):
     """The button row, put right after the headline's sub line; text unchanged if the page has no such spot."""
-    qs = [(q, example_spec(q, path, team_names)) for q in inline_questions(path, team_names)]
-    qs = [(q, sp) for q, sp in qs if sp]
+    qs = [(lab, q, example_spec(q, path, team_names)) for lab, q in inline_questions(path, team_names)]
+    qs = [x for x in qs if x[2]]
     m = re.search(r"<h1[^>]*>.*?</h1>\s*<p[^>]*>.*?</p>", text, re.S)
     if not qs or not m or "data-ask=" in text[:m.end() + 2000]:
         return text
-    row = ('<p class="sub ask-row" style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px">'
+    row = ('<p class="sub ask-row" style="margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px">'
            '<span style="color: #A3A8B2">Ask:</span>'
            + "".join(f'<button type="button" data-ask="{html.escape(q)}" data-spec="{html.escape(json.dumps(_full(sp), ensure_ascii=False))}" '
-                     'style="font: inherit; font-size: 14px; color: #EEF0F3; background: rgba(110,168,255,0.12); border: 1px solid '
-                     'rgba(110,168,255,0.35); border-radius: 999px; padding: 5px 12px; cursor: pointer">'
-                     f'{html.escape(q)}</button>' for q, sp in qs) + "</p>")
+                     'style="font: inherit; font-size: 13px; color: #EEF0F3; background: rgba(110,168,255,0.12); border: 1px solid '
+                     'rgba(110,168,255,0.35); border-radius: 999px; padding: 4px 10px; cursor: pointer; white-space: nowrap">'
+                     f'{html.escape(lab)}</button>' for lab, q, sp in qs) + "</p>")
     return text[:m.end()] + "\n" + row + text[m.end():]
 
 
