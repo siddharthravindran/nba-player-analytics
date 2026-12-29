@@ -75,6 +75,66 @@ def search_rows():
     return out
 
 
+HOT_DAYS = 14
+HURT_BACK = {"Jaylen Brown": "2026-12-17"}      # back from an injury inside the window: a ramp-up, not a slump (left off the cold side until his return leaves the window)
+
+
+def hot_cold(B):
+    """(lo, hi, hot rows, cold rows) over the last HOT_DAYS days of games against each player's season before them, or None.
+    Hot: the most added points a game without shooting worse (true shooting no more than 2 points lower). Cold: the most points lost,
+    minutes about the same (a smaller role isn't a slump). 4+ games in the window, 10+ before, 20+ minutes a game, 8+ shots a game both times."""
+    try:
+        import ask_data
+        x = ask_data._log()
+        if x is None or not len(x):
+            return None
+    except Exception as ex:
+        print(f"⚠️ hot and cold left out ({type(ex).__name__}: {ex})")
+        return None
+    x = x.assign(D=pd.to_datetime(x["GAME_DATE"]))
+    hi = x["D"].max()
+    lo = hi - pd.Timedelta(days=HOT_DAYS - 1)
+
+    def agg(g):
+        s = g[["MIN", "PTS", "FGA", "FTA"]].astype(float).sum()
+        n = len(g)
+        return pd.Series(dict(G=n, MPG=s.MIN / n, PTS=s.PTS / n, FGA=s.FGA / n, TS=s.PTS / (2 * (s.FGA + 0.44 * s.FTA)) if s.FGA + s.FTA else float("nan"),
+                              TEAM=g.sort_values("D")["TEAM_ABBREVIATION"].iloc[-1], NAME=g["PLAYER_NAME"].iloc[-1]))
+    a = x[x["D"] >= lo].groupby("PLAYER_ID").apply(agg)
+    b = x[x["D"] < lo].groupby("PLAYER_ID").apply(agg)
+    j = a.join(b, rsuffix="_B", how="inner")
+    for c in ("G", "G_B", "MPG", "MPG_B", "PTS", "PTS_B", "FGA", "FGA_B", "TS", "TS_B"):
+        j[c] = j[c].astype(float)
+    j = j[(j.G >= 4) & (j.G_B >= 10) & (j.MPG_B >= 20) & (j.FGA >= 8) & (j.FGA_B >= 8)]
+    j["DP"] = j.PTS - j.PTS_B
+    hot = j[j.TS >= j.TS_B - 0.02].sort_values("DP", ascending=False).head(SHOWN)
+    back = {n for n, d in HURT_BACK.items() if pd.Timestamp(d) >= lo}
+    cold = j[(j.MPG - j.MPG_B > -5) & ~j.NAME.isin(back)].sort_values("DP").head(SHOWN)
+    hot, cold = hot[hot.DP > 0], cold[cold.DP < 0]
+    if not len(hot) and not len(cold):
+        return None
+    return lo, hi, hot, cold, sorted(back)
+
+
+def hot_cold_html(B):
+    r = hot_cold(B)
+    if not r:
+        return ""
+    lo, hi, hot, cold, back = r
+
+    def card(title, rows, col):
+        li = "".join(f'<li><span class="sr num">{k}</span><span class="sw">{B.plink(x.NAME)} {B.team_tag(x.TEAM)}'
+                     f'<span class="hcs">{x.PTS:.1f} pts (was {x.PTS_B:.1f}) · {x.TS * 100:.0f}% TS (was {x.TS_B * 100:.0f}%) · {int(x.G)} games</span></span>'
+                     f'<span class="num">{"+" if x.DP > 0 else "−"}{abs(x.DP):.1f}</span></li>' for k, (_, x) in enumerate(rows.iterrows(), 1))
+        return f'<div class="stc" style="border-left: 3px solid {col}"><h3>{title}</h3><ol>{li}</ol></div>'
+    note = (f" {', '.join(back)} left off the cold side: back from an injury inside the window." if back else "")
+    return (f'<section class="hcg" id="hot-cold"><h2>Hot and cold, last two weeks</h2>'
+            f'<div class="sub">{B.day(lo)} to {B.day(hi)}: points a game against the same player\'s games before {B.day(lo)}. '
+            f'Hot means scoring more without shooting worse; cold, scoring less in about the same minutes. 4+ games in these two weeks, '
+            f'10+ before, 20+ minutes a game. TS = true shooting.{B.e(note)}</div>'
+            f'<div class="sthub hc">{card("Hottest", hot, "#FB923C")}{card("Coldest", cold, "#6EA8FF")}</div></section>')
+
+
 def build(d, B, master):
     """[(relative path, text)]: the page and its data file."""
     m, groups = tables(master, B)
@@ -133,7 +193,7 @@ def build(d, B, master):
 <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {B.MUTED}">{B.e(sub)}</p>
 <div>{B.share_button()}</div>
 </header>
-<div id="sthubs"><div class="sttabs" role="group" aria-label="Kind of stat">{tabs}</div>
+<div id="sthubs">{hot_cold_html(B)}<div class="sttabs" role="group" aria-label="Kind of stat">{tabs}</div>
 {panels}</div>
 <section id="stlist" hidden><a class="stback" href="{FILE}">← All stats</a><h2 id="stname" tabindex="-1"></h2><div class="sub" id="stwhat"></div>
 <div class="stf"><select id="stteam" aria-label="Team"><option value="">Every team</option>{teams}</select><span id="stpos" role="group" aria-label="Position"><button type="button" class="pill on" data-p="" aria-pressed="true">All</button><button type="button" class="pill" data-p="G" aria-pressed="false">Guards</button><button type="button" class="pill" data-p="F" aria-pressed="false">Forwards</button><button type="button" class="pill" data-p="C" aria-pressed="false">Centers</button></span></div>
@@ -158,6 +218,7 @@ CSS = """
 #stlist{display:flex;flex-direction:column;gap:12px;max-width:720px;scroll-margin-top:70px}#stlist h2{font-size:26px;outline:0}.stback{font-size:13px}
 .stf{display:flex;flex-wrap:wrap;gap:10px;align-items:center}#stpos{display:flex;gap:6px;flex-wrap:wrap}.stf select{font:inherit;font-size:16px;color:#EEF0F3;background:#0C0D10;border:1px solid #2A2E36;border-radius:999px;padding:6px 12px;max-width:100%}
 #strows li{display:grid;grid-template-columns:38px minmax(0,1fr) auto 72px;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid #1A1C21;font-size:14px}#strows .sv{font-size:12px;color:#969CA7;text-align:right}#strows .sx{text-align:right}#stmore{align-self:flex-start}
+.hcg{display:flex;flex-direction:column;gap:12px}#hot-cold{scroll-margin-top:70px}.hc .stc li{align-items:baseline}.hcs{display:block;font-size:12px;color:#969CA7;margin-top:2px}
 @media (max-width:600px){#strows li{grid-template-columns:32px minmax(0,1fr) auto 62px;gap:8px}#stlist h2{font-size:22px}.stf .pill{padding:6px 10px}}
 """
 SCRIPT = r"""<script>(function () {
