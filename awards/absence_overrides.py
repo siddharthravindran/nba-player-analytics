@@ -17,7 +17,7 @@ OVERRIDES = {
     "Kyrie Irving": (1, "2026-12-28"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); user, Dec 28: 1 more game
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
     "Scottie Barnes": (5, "2026-12-28"),         # right knee hyperextension: missed 4 (Dec 20-26), Dec 28 report "at least 1 more week"; user, Dec 28: 5 more games
-    "Aaron Wiggins": (10, "2026-12-19"),         # left Achilles tendinitis (Hawks, Dec 19): re-evaluated in 10-14 days
+    "Aaron Wiggins": (6, "2026-12-28"),         # left Achilles tendinitis: progressing, re-evaluated in 7-10 days (Hawks, Dec 28); user, Dec 28: 6 more games
     "Ajay Mitchell": (55, "2026-12-19"),         # torn left ACL + MCL (Thunder, Dec 19): out for the season, OKC 14-13
     "GG Jackson": (40, "2026-11-14"),            # out about three months
     "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
@@ -35,7 +35,7 @@ OVERRIDES = {
     "Myles Turner": (25, "2026-11-30"), # right MCL sprain: 6-8 weeks
     "Bradley Beal": (40, "2026-10-20"), # right knee inflammation: indefinitely
     "Jordan Miller": (82, "2026-10-20"), # torn leftrotator cuff: 7-8 months,
-    "Mouhamed Gueye": (35, "2026-10-20"), # fractured left foot: 8-10 weeks
+    "Mouhamed Gueye": (10, "2026-12-28"),       # fractured left foot: re-evaluated in about 2 weeks (Hawks, Dec 28); user, Dec 28: 10 more games
     "Dereck Lively II": (10, "2026-12-21"),     # right foot: cleared for full contact Dec 21, no game date; user: 10 games, conservative (injury prone)
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
@@ -45,7 +45,7 @@ OVERRIDES = {
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
     "Franz Wagner": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 7-10 days (ESPN); 10 is my estimate, not back at re-eval
-    "Jalen Johnson": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 10-14 days (ESPN); 10 is my estimate, not back at re-eval
+    "Jalen Johnson": (6, "2026-12-28"),         # left ankle sprain: on-court work, re-evaluated in 7-10 days (Hawks, Dec 28); user, Dec 28: 6 more games
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
     "Jalen Duren": (3, "2026-12-28"),              # hamstring: out since Dec 16 (6 straight), ESPN est. Dec 30; user, Dec 28: 3 more games
     "Jonathan Kuminga": (12, "2026-12-28"),        # right shoulder AC joint sprain: ESPN says 3-4 weeks (10-14 MIN games from Dec 28); user, Dec 28: 12 games
