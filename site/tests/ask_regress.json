@@ -1101,5 +1101,51 @@
    "intent": "suggest"
   },
   "lacks": "Josh Hart and OG Anunoby"
+ },
+ {
+  "q": "which teams have the most injuries right now",
+  "spec": {
+   "chart": "fact",
+   "fact": "injuries",
+   "intent": "rank"
+  },
+  "has": "hit hardest",
+  "lacks": "Goga Bitadze ruptured"
+ },
+ {
+  "q": "anyone day to day tonight",
+  "spec": {
+   "chart": "fact",
+   "fact": "injuries",
+   "intent": "lookup"
+  },
+  "has": "day to day on the latest report"
+ },
+ {
+  "q": "who deserves an all-star spot in the west",
+  "spec": {
+   "chart": "fact",
+   "fact": "deserving",
+   "award": "All-Star",
+   "teams": [
+    "DAL",
+    "DEN",
+    "GSW",
+    "HOU",
+    "LAC",
+    "LAL",
+    "MEM",
+    "MIN",
+    "NOP",
+    "OKC",
+    "PHX",
+    "POR",
+    "SAC",
+    "SAS",
+    "UTA"
+   ],
+   "top_n": null
+  },
+  "has": " 12 [A-Z]"
  }
 ]

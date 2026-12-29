@@ -1839,7 +1839,7 @@
       var fav = ((await get("f/awards.json")).races[spec.award] || [])[0];
       if (fav && !/^All-/.test(spec.award)) vote = '<p class="ask-sub"><b>Voters:</b> our model has ' + esc(fav.player) + " as the favorite, at " + pct(fav.chance) + ".</p>";
     } catch (e) {}
-    if (!(spec.players || []).length) list = list.slice(0, Math.min(spec.top_n || 10, 15));
+    if (!(spec.players || []).length) list = list.slice(0, Math.min(spec.top_n || (spec.award === "All-Star" ? 12 : 10), 15));   // All-Star: 12 a conference (Muse, Dec 29: listed 10)
     var items = [];
     if (race.value == null || list.some(function (r) { return r.value == null; })) {      // races ranked without one number
       var body = [];
@@ -1979,22 +1979,57 @@
     }).join("");
     return { verdict: verdict, html: html, source: list.length === 1 && list[0].page ? list[0].page : "latest-games.html" };
   };
-  FACT.injuries = async function (man, spec) {
+  FACT.injuries = async function (man, spec, extra) {
     var inj = await get("f/injuries.json"), list = inj.out || [];
+    var qx = String((extra && extra.question) || "") + " " + String(spec.title || "");
+    var lc1 = function (w) { w = String(w || "").toLowerCase(); Object.keys(TEAMS).forEach(function (c) { w = w.replace(new RegExp("\\b" + TEAMS[c].toLowerCase() + "\\b", "g"), TEAMS[c]); }); return w; };   // "released by the Nuggets" keeps its capital
+    // "which team is hit hardest" (Muse, Dec 29: got the longest-term player list, no team ranking): teams by the wins
+    // their missing players are expected to cost from here, the Trade machine's formula (rating over the bench, minutes,
+    // games out)
+    if (!(spec.teams || []).length && !(spec.players || []).length && /\b(hardest|worst|most)\b[^?]*\b(injur|hurt|hit)|\b(injur|hurt)[^?]*\b(hardest|worst|most)\b|which teams?\b[^?]*\b(injur|hurt)/i.test(qx)) {
+      var W = await tWinsData(), code = {}; Object.keys(TEAMS).forEach(function (c) { code[TEAMS[c]] = c; });
+      var byT = {};
+      list.forEach(function (r) {
+        var c = null; Object.keys(code).forEach(function (n) { if (String(r.team).indexOf(n) >= 0) c = code[n]; });
+        if (!c) return;
+        var T = byT[c] = byT[c] || { n: 0, g: 0, w: 0, who: [] }, P = W && W.p[r.player], S = W && W.t[c];
+        T.n++; T.g += r.games_out || 0;
+        var lost = P && S ? W.k * 5 * P[1] * Math.max(P[0] - S[0], 0) / 240 * Math.min(r.games_out || 0, S[1]) : 0;
+        T.w += lost; T.who.push([r.player, lost]);
+      });
+      var rk = Object.keys(byT).sort(function (a, b) { return byT[b].w - byT[a].w || byT[b].g - byT[a].g; });
+      if (rk.length) {
+        var bodyT = [];
+        for (var q = 0; q < Math.min(rk.length, 10); q++) {
+          var c2 = rk[q], T2 = byT[c2], top2 = T2.who.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 2).map(function (x) { return x[0]; });
+          bodyT.push([esc(TEAMS[c2]), esc(top2.join(", ") + (T2.n > 2 ? " +" + (T2.n - 2) : "")), esc(T2.w.toFixed(1))]);
+        }
+        var t0 = byT[rk[0]];
+        return { verdict: "The <b>" + esc(TEAMS[rk[0]]) + "</b> are hit hardest: their missing players are expected to cost about " + esc(t0.w.toFixed(1)) + " wins from here" + (rk[1] ? ", then the " + esc(TEAMS[rk[1]]) + " (" + esc(byT[rk[1]].w.toFixed(1)) + ")." : "."),
+          html: table(["Team", "Out", "Wins lost (est.)"], bodyT) + '<p class="ask-sub">Wins lost: each missing player\u2019s rating over his team\u2019s bench, his minutes and the games he\u2019s expected to miss, the Trade machine\u2019s formula. Day-to-day players aren\u2019t counted. As of ' + esc(day(inj.date)) + ".</p>",
+          asof: inj.date, source: "players.html" };
+      }
+    }
+    // "who's day to day around the league" (Muse, Dec 29: got the long-term list and "none"): the day-to-day list first
+    var ddLead = /day.to.day|questionable|probable|game.time decision/i.test(qx);
     var t = (spec.teams || []).map(function (c) { return TEAMS[c]; });
     if (t.length) list = list.filter(function (r) { return t.some(function (n) { return String(r.team).indexOf(n) >= 0; }); });
     list = pick(list, "player", spec);
     // day-to-day players, listed apart (Muse Rockets, Dec 29: "who's hurt rn" left them out): the report's own status
     var dd = inj.dtd || [];
     if (t.length) dd = dd.filter(function (r) { return t.some(function (n) { return String(r.team).indexOf(n) >= 0; }); });
-    dd = (spec.players || []).length ? pick(dd, "player", spec) : t.length ? dd : [];
+    dd = (spec.players || []).length ? pick(dd, "player", spec) : (t.length || ddLead) ? dd : [];
     var ddHtml = "";
     if (dd.length) {
       var rows = [];
-      for (var k = 0; k < Math.min(dd.length, 12); k++) {
+      for (var k = 0; k < Math.min(dd.length, ddLead && !t.length ? 25 : 12); k++) {
         var x = dd[k], what = (String(x.report).match(/^Day To Day \(([^)]+)\)/) || [])[1] || "", st = String(x.report).match(/is (Questionable|Probable|Doubtful|Out|Available) for (\w+)'s \(([A-Z][a-z]{2})\.? (\d+)\)/i);
-        rows.push([await nameLink(x.player), esc(what.toLowerCase()), esc(st ? st[1] + " for " + st[2] + " (" + st[3] + " " + st[4] + ")" : "day to day")]);
+        rows.push([await nameLink(x.player) + (t.length === 1 ? "" : '<div class="ask-dim">' + esc(String(x.team).replace(/^.* /, "")) + "</div>"), esc(lc1(what)), esc(st ? st[1] + " for " + st[2] + " (" + st[3] + " " + st[4] + ")" : "day to day")]);
       }
+      if (ddLead && !t.length && !(spec.players || []).length)
+        return { verdict: dd.length + " " + (dd.length === 1 ? "player is" : "players are") + " day to day on the latest report (" + esc(day(inj.date)) + ").",
+          html: table(["Player", "Injury", "Status"], rows) + '<p class="ask-sub">Day to day: listed on the injury report but not expected to miss several games, so not counted as missing games. Players expected to miss games are on <a href="/players.html">the Players page</a>.</p>',
+          asof: inj.date, source: "players.html" };
       ddHtml = '<p class="ask-sub" style="margin-top:10px"><b>Day to day</b> (not counted as missing games)</p>' + table(["Player", "Injury", "Status"], rows);
     }
     var scope = dd.length ? "" : "Day-to-day players: none on the latest report.";
@@ -2006,7 +2041,7 @@
     var body = [];
     for (var i = 0; i < Math.min(list.length, 15); i++) {
       var r = list[i], what = r.injury || (String(r.report || "").match(/^Out \(([^)]+)\)/) || [])[1] || "";
-      body.push([await nameLink(r.player), esc(what.toLowerCase()), esc(r.games_out != null ? r.games_out + " more" : "—")]);
+      body.push([await nameLink(r.player), esc(lc1(what)), esc(r.games_out != null ? r.games_out + " more" : "—")]);
     }
     // the source: his player page (it shows the same note), else the team's page, else the rankings
     var src = list.length === 1 ? (await pages())[fold(list[0].player)] : null;
