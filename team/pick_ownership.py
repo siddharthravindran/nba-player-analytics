@@ -121,6 +121,9 @@ TRADES_SINCE = [
     ("2026-12-16", "LAC", 2031, 1, "", "CLE"),
     ("2026-12-16", "DEN", 2032, 2, "SAC", ""),
     ("2026-12-16", "LAC", 2032, 2, "", "SAC"),
+    # Dec 29, 2026, Wizards-Warriors (ESPN; reported, not official yet): the Anthony Davis trade
+    ("2026-12-29", "GSW", 2032, 1, "Own", ""),
+    ("2026-12-29", "WAS", 2032, 1, "", "GSW"),
     # Dec 19, 2026: the league took the Bucks' own 2031 and 2032 1sts (Gary Trent Jr. cap circumvention). They keep MIA 2031.
     ("2026-12-19", "MIL", 2031, 1, "Own", ""),
     ("2026-12-19", "MIL", 2032, 1, "Own", ""),
