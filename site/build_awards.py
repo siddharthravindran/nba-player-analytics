@@ -4294,6 +4294,101 @@ def value_tip(worth, owed, years, rights=0.0):
     return out
 
 
+def team_cap_rows():
+    """Each team against the cap, the tax and the aprons this season: standard contracts, payroll (dead money in), apron
+    total (plus bonuses he isn't expected to earn), tax bill, hard cap. Same numbers the trade machine uses (cba_data).
+    Checked against capsheets.com for all 30, Dec 28, 2026."""
+    import trade_fit as F
+    import trade_value as T
+    import team_projection as TP
+    from bbref_stats import fetch_contracts, name_key
+    cba = cba_data()
+    c = fetch_contracts()
+    c = c[c["SEASON"] == SEASON].assign(TEAM=lambda x: x["Tm"].replace(T.BBR_TEAM))
+    moved = {name_key(n): t for n, t in TP.KNOWN_MOVES.items()}
+    c["TEAM"] = c["Player"].map(name_key).map(moved).fillna(c["TEAM"])
+    roster = c[~c["DEAD"].fillna(False).astype(bool)].groupby("TEAM").size()
+    rows = []
+    for t, pay in cba["pay"].items():
+        apron = pay + cba["extra"].get(t, 0.0)
+        level = (4 if apron > cba["apron2"] else 3 if apron > cba["apron1"] else 2 if pay > cba["tax"] else 1 if pay > cba["cap"] else 0)
+        hard = cba["hard"].get(t)
+        line = {"first": cba["apron1"], "second": cba["apron2"]}.get(hard)
+        rows.append(dict(TEAM=t, ROSTER=int(roster.get(t, 0)), PAY=pay, APRON=apron, LEVEL=level,
+                         TAX_BILL=F.tax_bill(pay, repeater=t in F.REPEATERS), REPEATER=t in F.REPEATERS,
+                         HARD=hard, HARD_LEFT=(line - apron) if line else None))
+    return pd.DataFrame(rows).sort_values("APRON", ascending=False).reset_index(drop=True), cba
+
+
+CAP_LEVELS = [("Under the cap", "#34D399"), ("Over the cap", "#A3A8B2"), ("Taxpayer", "#F5B544"),
+              ("Past 1st apron", "#FB923C"), ("Past 2nd apron", "#F87171")]
+
+
+def team_cap_section():
+    """The Contracts page's Teams tab: where every team stands against the cap, the tax and the aprons."""
+    r, cba = team_cap_rows()
+    lines = [cba["cap"], cba["tax"], cba["apron1"], cba["apron2"]]
+    nxt = ["cap room", "under the tax", "under 1st apron", "under 2nd apron"]
+    m1 = lambda v: f"${v:,.1f}M"                                  # payroll: one decimal, the way cap sheets show it
+    gm = lambda v: f"${v * 1000:,.0f}K" if abs(v) < 1 else f"${v:,.1f}M"   # gaps: a $14K margin matters
+
+    def stand(x):
+        lv, (lab, col) = x.LEVEL, CAP_LEVELS[x.LEVEL]
+        if lv == 0:
+            gap = f"{gm(lines[0] - x.PAY)} of cap room"
+        elif lv == 4:
+            gap = f"{gm(x.APRON - lines[3])} over"
+        else:
+            gap = f"{gm(lines[lv] - (x.PAY if lv == 1 else x.APRON))} {nxt[lv]}"
+        return (f'<span><span style="color: {col}">●</span> {e(lab)}<span class="sub" style="display: block; font-size: 12.5px">'
+                f'{e(gap)}</span></span>')
+
+    def hard(x):
+        if not x.HARD:
+            return '<span class="sub">—</span>'
+        left = x.HARD_LEFT
+        txt = f"{gm(left)} left" if left > 0 else "at the line"
+        return f'<span>{"1st" if x.HARD == "first" else "2nd"} apron<span class="sub" style="display: block; font-size: 12.5px">{txt}</span></span>'
+
+    def roster(x):
+        """The count; an open spot under it (on a phone, just "+1" in green)."""
+        if x.ROSTER >= 15:
+            return f'<span class="r num">{x.ROSTER}</span>'
+        k = 15 - x.ROSTER
+        return (f'<span class="r num">{x.ROSTER}<span class="sub opn" style="display: block; font-size: 12.5px">{k} open</span>'
+                f'<span class="opd" style="color: #34D399; font-size: 11px" title="{k} open"> +{k}</span></span>')
+
+    cols = "minmax(0, 1fr) 64px 84px minmax(0, 1.5fr) 84px minmax(0, 1fr)"
+    head = (f'<div role="row" class="trow thead" style="grid-template-columns: {cols}"><span role="columnheader">Team</span>'
+            + "".join(f'<span role="columnheader"{c}>{h}</span>' for h, c in
+                      (('<span class="hdl">Roster</span><span class="hds" style="display: none">#</span>', ' class="r"'), ("Payroll", ' class="r"'), ("Where they stand", ""), ("Tax bill", ' class="r"'), ("Hard cap", ""))) + "</div>")
+    body = "".join(
+        f'<div role="row" class="trow body tcap" style="grid-template-columns: {cols}">'
+        f'<span class="who"><a href="{team_file(x.TEAM)}" class="tlink" style="color: {INK}">{e(team_name(x.TEAM))}</a></span>'
+        f'{roster(x)}'
+        f'<span class="r num">{m1(x.PAY)}<span class="sub ptax" style="display: none; font-size: 11.5px">{("tax " + m1(x.TAX_BILL)) if x.TAX_BILL >= 0.05 else "no tax"}</span></span>'
+        f'{stand(x)}'
+        f'<span class="r num" title="{"Repeater rates: paid the tax in 3 of the last 4 seasons" if x.REPEATER and x.TAX_BILL else ""}">'
+        f'{m1(x.TAX_BILL) if x.TAX_BILL >= 0.05 else "—"}{"*" if x.REPEATER and x.TAX_BILL >= 0.05 else ""}</span>'
+        f'{hard(x)}</div>' for x in r.itertuples())
+    n = r["LEVEL"].value_counts()
+    taxpayers = int((r["LEVEL"] >= 2).sum())
+    summary = (f"{taxpayers} teams are paying the tax, {int(n.get(3, 0)) + int(n.get(4, 0))} of them over the first apron "
+               f"and {int(n.get(4, 0))} over the second. {int(n.get(0, 0))} {'is' if n.get(0, 0) == 1 else 'are'} under the cap.")
+    openn = int((r["ROSTER"] < 15).sum())
+    foot = (f"Lines for {SEASON}, set by the league: cap {m1(lines[0])}, tax {m1(lines[1])}, first apron {m1(lines[2])}, "
+            f"second apron {m1(lines[3])}. Payroll is everyone a team pays this season, money owed to waived players included. "
+            "The aprons also count bonuses a player isn't expected to earn, so a team can be past an apron by more than its payroll shows. "
+            "Roster counts standard contracts (15 at most; two-way players don't count toward it or the cap). "
+            "A hard cap means the team can't go over that apron at any point this season, trades included. "
+            "Tax bill is what the team would owe at this payroll; * marks repeater rates (paid the tax in 3 of the last 4 seasons). "
+            "Checked against capsheets.com for all 30 teams on Dec 28.")
+    return (f'<section class="card tv" id="teams" style="gap: 14px" hidden>'
+            f'{section_head("Every team against the cap", summary + (f" {openn} have an open roster spot." if openn else ""))}'
+            f'<div role="table" class="tbl" aria-label="Teams against the cap and aprons">{head}{body}</div>'
+            f'<p class="foot" style="margin: 0">{e(foot)}</p></section>')
+
+
 def contracts_page(d):
     """Every contract as it's talked about: from the start of this season to the end of the deal, in each season's
     dollars, what he's worth (plus the edge of holding his rights when it ends) minus what he's paid. Best and worst,
@@ -4459,7 +4554,7 @@ def contracts_page(d):
     _picks = [n for n in (t.iloc[-1]["Player"], "Trae Young", "Devin Booker") if n in _names][:2]
     _askq = [(f"Is {n} worth his contract?", {"fact": "contracts", "players": [n]}) for n in _picks]
     _askq.append(("Worst contract in the NBA?", {"fact": "contracts", "direction": "bottom", "top_n": 10}))
-    ask_line = ('<p class="sub" style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px">'
+    ask_line = ('<p class="sub pv" style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px">'
                 f'<span style="color: {MUTED}">Ask about any contract:</span>'
                 + "".join(f'<button type="button" data-ask="{e(q)}" data-spec="{e(json.dumps(ask_widget._full(sp)))}" style="font: inherit; font-size: 14px; '
                           f'color: {INK}; background: rgba(110,168,255,0.12); border: 1px solid rgba(110,168,255,0.35); border-radius: 999px; '
@@ -4522,6 +4617,10 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 .norook [data-rook]{{display:none !important}}
 .tbl .who{{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}}
 .cut{{display:none !important}}
+.tview .pv{{display:none !important}}
+.tcap{{cursor:default !important}}
+@media (max-width:600px){{.tcap,#teams .thead{{grid-template-columns:86px 22px 68px minmax(0,1fr) !important;gap:6px !important;font-size:12.5px}}.tcap>:nth-child(n+5),#teams .thead>:nth-child(n+5){{display:none}}.tcap .ptax{{display:block !important}}#teams .hdl{{display:none}}#teams .hds{{display:inline !important}}.tcap .ptax{{white-space:nowrap;font-size:11px !important}}.tcap .who{{overflow-wrap:normal !important;hyphens:none !important;-webkit-hyphens:none !important}}.tcap .opn{{display:none !important}}.tcap .opd{{display:inline !important}}}}
+.tcap .opd{{display:none}}
 .tbl .trow.body{{cursor:pointer}}
 .tdet{{font-size:12.5px;line-height:1.5;color:#A3A8B2;padding:8px 10px 12px 30px;border-bottom:1px solid #23262D;background:rgba(110,168,255,0.05)}}
 .tdet b{{color:#EEF0F3;font-weight:500}}
@@ -4537,16 +4636,18 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <div style="font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM}">Contract value · {SEASON} · games through {day(d['today'])}</div>
 <h1 data-off="{e(h)}" data-on="{e(h2)}">{e(h)}</h1>
 <p data-off="{e(sub)}" data-on="{e(sub2)}" style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 720px; color: {MUTED}">{e(sub)}</p>
-<p style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
-<style>#by .pill.on{{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}}</style><div class="views" role="group" aria-label="Rank contracts by" id="by" style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 14px">Rank by</span><button type="button" class="pill on" data-by="tv">Total value</button><button type="button" class="pill" data-by="pv">Per season</button></div>
-<label class="sub rookl" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
+<div role="tablist" aria-label="Show" id="ctabs" style="display: flex; gap: 8px"><button type="button" role="tab" class="pill on" data-v="pv" aria-selected="true">Players</button><button type="button" role="tab" class="pill" data-v="tv" aria-selected="false">Teams vs the cap</button></div>
+<p class="pv" style="margin: 0; font-size: 15px"><a href="#every" style="color: {INK}; text-decoration: underline">Pick a team to see its contracts</a></p>
+<style>#ctabs .pill.on,#by .pill.on{{color:#EEF0F3;border-color:#6EA8FF;background:rgba(110,168,255,.12)}}</style><div class="views pv" role="group" aria-label="Rank contracts by" id="by" style="display: flex; gap: 8px; align-items: center"><span class="sub" style="font-size: 14px">Rank by</span><button type="button" class="pill on" data-by="tv">Total value</button><button type="button" class="pill" data-by="pv">Per season</button></div>
+<label class="sub rookl pv" style="display: flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer"><input type="checkbox" id="norook" style="width: 16px; height: 16px; accent-color: #6EA8FF"> Hide rookie deals <span style="color: {DIM}">({n_rook}: first-round picks from the last four drafts, and second-rounders still on their first cheap deal; players past their first deal, on an extension, stay)</span></label>
 {ask_line}
 </header>
-<section class="grid2">
+{team_cap_section()}
+<section class="grid2 pv">
 <div class="card">{section_head("Best contracts", "Most value over what they’re owed, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. Worth also counts holding his rights after the deal, which is why young stars run so high. Under Value: the same per year, so a 2-year deal and a 6-year deal compare fairly")}{card_tbl(best, "Best contracts")}</div>
 <div class="card">{section_head("Worst contracts", "Owed the most beyond what they’re worth, counting this whole season. Paid / yr and Worth / yr: this season → the average per season after it. “If healthy” under a Value: what it would be if he played as often as a healthy player, for regulars we expect to miss a lot of games")}{card_tbl(worst, "Worst contracts")}</div>
 </section>
-<section class="card" id="every" style="gap: 14px">
+<section class="card pv" id="every" style="gap: 14px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px">
 {section_head("Every contract", f"Every player we can value ({len(t)}), by value (contracts too new to value are listed below). This whole season counts, through the end of the deal. The trade machine counts only what’s left from today, so its numbers differ")}
 <label class="sub" style="display: flex; gap: 8px; align-items: center">Team <select id="team"><option value="">All teams</option>{opts}</select></label>
@@ -4558,7 +4659,7 @@ select{{background:#15171C;color:#EEF0F3;border:1px solid #23262D;border-radius:
 <button type="button" id="showall">Show all {len(t)} contracts</button>
 <div id="unval">{unval}</div>
 </section>
-<section class="side" style="max-width: 760px">
+<section class="side pv" style="max-width: 760px">
 <p><span style="color: {INK}">What Value means.</span> A player's projected worth over his contract, from the start of this
 season to the end of the deal, minus what he's paid over the same seasons, plus the edge of holding his rights when it ends.
 Worth prices the wins his rating and minutes add at what wins cost on the market, with extra for moving a team's title odds,
@@ -4648,6 +4749,15 @@ document.getElementById("team").addEventListener("change", ev => {{
   s.textContent = v ? `${{NAMES[v]}} contracts add up to ${{n >= 0 ? "+" : "−"}}$${{Math.abs(n).toLocaleString()}}M, ${{RK[v]}} of 30.` : "";
 }});
 clip();
+// Players / Teams tabs (Dec 28): #teams opens the second one, so it can be linked
+const TABS = document.getElementById("ctabs"), TV = document.getElementById("teams");
+function view(v) {{
+  document.body.classList.toggle("tview", v === "tv"); TV.hidden = v !== "tv";
+  TABS.querySelectorAll("button").forEach(b => {{ const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }});
+}}
+TABS.addEventListener("click", ev => {{ const b = ev.target.closest("button[data-v]"); if (!b) return; view(b.dataset.v);
+  history.replaceState(null, "", b.dataset.v === "tv" ? "#teams" : location.pathname + location.search); }});
+if (location.hash === "#teams") view("tv");
 </script>
 </body>
 </html>
