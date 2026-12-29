@@ -128,10 +128,9 @@ def hot_cold_html(B):
                      f'<span class="hcs">{x.PTS:.1f} pts (was {x.PTS_B:.1f}) · {x.TS * 100:.0f}% TS (was {x.TS_B * 100:.0f}%) · {int(x.G)} games</span></span>'
                      f'<span class="num hcv">{"+" if x.DP > 0 else "−"}{abs(x.DP):.1f}</span></li>' for k, (_, x) in enumerate(rows.iterrows(), 1))
         return f'<div class="hcc" style="border-left-color: {col}"><h3>{title}</h3><ol>{li}</ol></div>'
-    note = (f" {', '.join(back)} left off the cold side: back from an injury inside the window." if back else "")
-    sub = (f"{B.day(lo)} to {B.day(hi)}: points a game against the same player's games before {B.day(lo)}. Hot means scoring more "
-           f"without shooting worse; cold, scoring less in about the same minutes. 4+ games in these two weeks, 10+ before, 20+ minutes "
-           f"a game. TS = true shooting.{note}")
+    note = f" {', '.join(back)}, back from injury, left off." if back else ""
+    sub = (f"{B.day(lo)} to {B.day(hi)}, against each player's games before. Hot: scoring more, shooting no worse. "
+           f"Cold: scoring less in the same minutes. TS = true shooting.{note}")
     style = ('<style>#hot-cold{scroll-margin-top:70px}.hcg2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}'
              '.hcc{border:1px solid #23262D;border-left:3px solid;border-radius:12px;padding:16px}.hcc h3{margin:0 0 6px;font-size:15px;font-weight:600}'
              '.hcc ol{margin:0;padding:0;list-style:none}.hcc li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;font-size:14px;padding:6px 0;align-items:baseline}'
