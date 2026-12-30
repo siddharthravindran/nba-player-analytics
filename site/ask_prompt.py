@@ -122,6 +122,12 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   Spurs", "who should the Warriors trade for Giannis", "what would it take to get Jalen Smith"): fact
   trade, intent suggest, `players` = the player(s) moving, `teams` = the team that would GET them, if named, else [].
   The page builds the idea from contract values and cap rules and says plainly it's our idea, not a report.
+  KEEPING A PLAYER OUT OF IT ("would they have to give up Draymond to get one of those guys", "is there a cheaper
+  way", "can we get him without trading Kuminga"): the SAME trade idea as the earlier answer (fact trade, intent
+  suggest, `players` = the player(s) they'd GET, from the earlier spec, `teams` = the team getting them) with the kept
+  player in `leave_out`. The kept player is never in `players` and this is never fact untouchable. "Would they have
+  to give up X" is a question about keeping X, not a trade the fan proposes: don't grade X for the target; show the
+  idea without X, and the page says if there's no fair deal without him. (Muse, Dec 29)
   "WE", "US", "OUR": the team the visitor has been asking about in this conversation (the last team in the earlier
   question's spec). Never take a team from a player's past team; use our data's current team.
   A TEAM'S CAP ("are the Lakers capped out", "do we have room this summer", "are they over the tax"): fact cap,

@@ -1135,12 +1135,12 @@
   var T_FOOT = "Picks named in the question count the way the Trade machine counts them by default: at what teams have actually paid for picks in real trades, about " + "8% of what our pick model says they\u2019re worth. A \u201cfirst\u201d means the team\u2019s earliest first-round pick that isn\u2019t heavily protected. Trade value: what the contract is worth to an average team from today on, as in the Trade machine: only the games left, in today\u2019s cap dollars, plus the edge of holding his rights after the deal. That\u2019s why it differs from the contract value on the Contracts page, which counts every season of the deal whole, the way contracts are quoted. It doesn\u2019t know fit, need or timeline. Salaries are checked with the Trade machine\u2019s cap rules, for players only (not trade bonuses, recent signings, no-trade clauses or roster spots).";
   // picks said in a trade question (Dec 26, a blind test: "rui + a first for herb jones" was graded without the pick).
   // Each comma/plus/and part of a side that reads as a pick: "a first", "two 2nds", "2029 first round pick", "a protected first"
-  var PICK_PART = /^(?:(a|an|one|two|three|2|3|20[2-3]\d)\s+)?(?:(?:un|lottery[- ]|top[- ]\d+[- ])?protected\s+|future\s+|swap\s+)*(first|1st|second|2nd)s?(?:[- ]round(?:ers?)?)?(?:\s+(?:round\s+)?(?:picks?|swaps?))?$/;
+  var PICK_PART = /^(?:(a|an|one|two|three|four|five|2|3|4|5|20[2-3]\d)\s+)?(?:(?:un|lottery[- ]|top[- ]\d+[- ])?protected\s+|future\s+|swap\s+)*(first|1st|second|2nd)s?(?:[- ]round(?:ers?)?)?(?:\s+(?:round\s+)?(?:picks?|swaps?))?$/;
   function pickParts(seg) {
     var out = [];
     String(seg || "").toLowerCase().replace(/[?!.]/g, " ").split(/\s*(?:,|\band\b|&|\+|\bplus\b|\bwith\b)\s*/).forEach(function (x) {
       var m = x.trim().replace(/^(?:the|and|plus)\s+/, "").match(PICK_PART); if (!m) return;
-      var n = m[1], yr = n && /^20/.test(n) ? +n : null, k = !n || yr ? 1 : ({ a: 1, an: 1, one: 1, two: 2, "2": 2, three: 3, "3": 3 })[n] || 1;
+      var n = m[1], yr = n && /^20/.test(n) ? +n : null, k = !n || yr ? 1 : ({ a: 1, an: 1, one: 1, two: 2, "2": 2, three: 3, "3": 3, four: 4, "4": 4, five: 5, "5": 5 })[n] || 1;
       out.push({ n: k, year: yr, round: /^(first|1st)$/.test(m[2]) ? 1 : 2 });
     });
     return out;
@@ -1157,6 +1157,10 @@
   FACT.trade = async function (man, spec, extra) {
     await tSpell();
     var con = await get("f/contracts.json"), want = spec.players || [], rules = cbaRules(await get("f/cba.json"), con);
+    // a player the fan wants to keep ("would they have to give up Draymond to get one of those guys", Muse, Dec 29):
+    // left out of every package, never the one moving
+    var keepOut = outSet(spec), wantF = want.map(fold);
+    if (Object.keys(keepOut).length) con = con.filter(function (r) { var f = fold(r.Player); return !keepOut[f] || wantF.indexOf(f) >= 0; });
     var find = function (n) { var f = fold(n); return con.filter(function (r) { return r.TEAM && fold(r.Player) === f; })[0]; };
     var rows = want.map(find), none = want.filter(function (n, i) { return !rows[i]; }), unval = rows.filter(function (r) { return r && r.TRADE_VALUE_M == null; });
     if (none.length) return { html: '<p class="ask-none">No contract for ' + esc(none.join(", ")) + " in our data, so Ask can\u2019t value that trade.</p>", source: "trade.html" };
@@ -1455,7 +1459,7 @@
   };
   // ---------- "is X untouchable?" (Dec 26, a blind test: "is kessler untouchable or would u move him for a proper wing";
   // the user: answer yes or no, show options, and let the options decide the answer) ----------
-  FACT.untouchable = async function (man, spec) {
+  FACT.untouchable = async function (man, spec, extra) {
     await tSpell();
     var con = await get("f/contracts.json"), rules = cbaRules(await get("f/cba.json"), con), n0 = (spec.players || [])[0];
     var P = con.filter(function (r) { return r.TEAM && fold(r.Player) === fold(n0 || ""); })[0];
@@ -1488,6 +1492,21 @@
         o.inW.toFixed(1) + " vs " + o.outW.toFixed(1) + '<div class="ask-sub">' + (o.gain >= 1 ? "more" : o.gain <= -1 ? "fewer" : "about the same") + "</div>",
         money(o.val, true)];
     }), true) + '<p class="ask-sub">' + (better.length ? "" : "These are the best offers we found, and each is worse for the " + esc(tn) + " than keeping him. ") + 'Each deal works under the cap rules and gives the other team a reason (value, money or a rebuild), without its young core or best players. Wins: what the players project to add over the next three seasons. Value: what the ' + esc(tn) + " gain or give up in contract value. Our idea, not a report.</p>" : "";
+    // picks offered for him (Muse, Dec 29: "would the Hawks trade Jalen Johnson for 3 first round picks?" never priced
+    // the picks): an average team's picks, counted the Trade machine's two ways, against his trade value
+    var qx = String((extra && extra.question) || ""), km = qx.match(/\b(?:for|offered|offers?|getting|get|giving|give)\b\s*/i);
+    var want = km ? pickParts(qx.slice(km.index + km[0].length)) : [];
+    if (want.length && P.TRADE_VALUE_M != null) { try {
+      var PK = await get("f/picks.json"), all = [];
+      Object.keys(PK.picks).forEach(function (t) { PK.picks[t].forEach(function (x) { all.push(x); }); });
+      var med = function (r) { var v = all.filter(function (x) { return x[3] === r && !/: \w{3} 1-\d+$/.test(x[0]); }).map(function (x) { return x[1]; }).sort(function (a, b) { return a - b; }); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+      var model = 0, words = [];
+      want.forEach(function (w) { model += w.n * med(w.round); words.push((w.n > 1 ? w.n + " " : "a ") + (w.round === 1 ? "first" : "second") + (w.n > 1 ? "s" : "")); });
+      var traded = model * PK.pick_w, tv = P.TRADE_VALUE_M, said = words.join(" and ");
+      var line = " <b>On the picks:</b> " + esc(said) + " from an average team come to about " + money(traded) + " the way teams actually trade picks (the Trade machine\u2019s default), or " + money(model) + " by our pick model, which values the player each pick should become. " + esc(P.Player) + "\u2019s trade value is " + money(tv, true) + ". ";
+      line += tv <= 0 ? "He\u2019s paid more than he\u2019s worth to a trade partner, so for the " + esc(tn) + " any picks back would be a win." : tv <= traded ? "So even counted as teams trade them, the picks cover him." : tv <= model ? "So the picks cover him only if you value them at their full projected worth, more than teams usually pay for picks." : "So the picks fall short either way: he\u2019s worth more than they\u2019re projected to become.";
+      verdict += line;
+    } catch (e) {} }
     return { verdict: verdict, html: html + '<p class="ask-sub"><a href="trade.html?a=' + esc(T) + '">Try your own in the Trade machine</a>.</p>', source: "trade.html?a=" + T };
   };
   // ---------- team needs (Dec 26: a Hawks fan asked "what are the Hawks' weaknesses" and "who should the Hawks get") ----------
@@ -2013,11 +2032,13 @@
     // "who's day to day around the league" (Muse, Dec 29: got the long-term list and "none"): the day-to-day list first
     var ddLead = /day.to.day|questionable|probable|game.time decision/i.test(qx);
     var t = (spec.teams || []).map(function (c) { return TEAMS[c]; });
-    if (t.length) list = list.filter(function (r) { return t.some(function (n) { return String(r.team).indexOf(n) >= 0; }); });
+    var abbrOf = function (r) { if (r.abbr) return r.abbr; var c = null; Object.keys(TEAMS).forEach(function (k) { if (String(r.team || "").indexOf(TEAMS[k]) >= 0) c = k; }); return c; };
+    var onT = function (r) { return (spec.teams || []).indexOf(abbrOf(r)) >= 0; };
+    if (t.length) list = list.filter(onT);
     list = pick(list, "player", spec);
     // day-to-day players, listed apart (Muse Rockets, Dec 29: "who's hurt rn" left them out): the report's own status
     var dd = inj.dtd || [];
-    if (t.length) dd = dd.filter(function (r) { return t.some(function (n) { return String(r.team).indexOf(n) >= 0; }); });
+    if (t.length) dd = dd.filter(onT);
     dd = (spec.players || []).length ? pick(dd, "player", spec) : (t.length || ddLead) ? dd : [];
     var ddHtml = "";
     if (dd.length) {
@@ -2038,16 +2059,25 @@
     if (!list.length) return { verdict: ((spec.players || []).length ? esc(spec.players.join(", ")) + " isn’t expected to miss games as of " + esc(day(inj.date)) + "."
         : "No one on " + esc(tn || "that team") + " is expected to miss games as of " + esc(day(inj.date)) + ".") + ddSay,
       html: ddHtml + (scope ? '<p class="ask-sub">' + scope + "</p>" : ""), asof: inj.date, source: tn ? TEAM_FILE(spec.teams[0]) : "players.html" };
+    // when he's due back: his team's game after the ones he's expected to miss (Muse, Dec 29: answers gave only a count)
+    var backOn = function (r) {
+      var g = (inj.next || {})[abbrOf(r)], n = Math.round(r.games_out || 0);
+      if (!g || r.games_out == null) return null;
+      if (n < g.length) return day(g[n]);
+      return "rest of the season";
+    };
     var body = [];
     for (var i = 0; i < Math.min(list.length, 15); i++) {
       var r = list[i], what = r.injury || (String(r.report || "").match(/^Out \(([^)]+)\)/) || [])[1] || "";
-      body.push([await nameLink(r.player), esc(lc1(what)), esc(r.games_out != null ? r.games_out + " more" : "—")]);
+      body.push([await nameLink(r.player), esc(lc1(what)), esc(r.games_out != null ? r.games_out + " more" : "—"), esc(backOn(r) || "\u2014")]);
     }
     // the source: his player page (it shows the same note), else the team's page, else the rankings
     var src = list.length === 1 ? (await pages())[fold(list[0].player)] : null;
     if (!src && (spec.teams || []).length === 1) src = TEAM_FILE(spec.teams[0]);
-    var verdict = tn && !(spec.players || []).length ? list.length + " " + (list.length === 1 ? "player" : "players") + " on " + esc(tn) + (list.length === 1 ? " is" : " are") + " expected to miss games." + ddSay : "";
-    return { verdict: verdict, html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Players expected to miss games, our estimate from team reports, as of ' + esc(day(inj.date)) + ". " + scope + "</p>" + ddHtml, asof: inj.date, source: src || "players.html" };
+    var one = (spec.players || []).length === 1 && list.length === 1 ? list[0] : null, ob = one && backOn(one);
+    var verdict = one && one.games_out != null ? "<b>" + esc(one.player) + "</b> is expected to miss " + one.games_out + " more game" + (one.games_out === 1 ? "" : "s") + (ob ? (/^rest/.test(ob) ? ", the rest of the regular season" : ", so he\u2019d be due back around " + esc(ob) + " (his team\u2019s next game after those)") : "") + ". That\u2019s our estimate from team reports, not an announced return date."
+      : tn && !(spec.players || []).length ? list.length + " " + (list.length === 1 ? "player" : "players") + " on " + esc(tn) + (list.length === 1 ? " is" : " are") + " expected to miss games." + ddSay : "";
+    return { verdict: verdict, html: table(["Player", "Injury", "Games out (expected)", "Back (est.)"], body) + '<p class="ask-sub">Players expected to miss games, our estimate from team reports, as of ' + esc(day(inj.date)) + ". Back: his team\u2019s next game after the ones he\u2019s expected to miss, from the schedule; an estimate, not an announced date. " + scope + "</p>" + ddHtml, asof: inj.date, source: src || "players.html" };
   };
   // every team against the cap, the tax and the aprons (the Contracts page's Teams tab), with next season's money already
   // committed (Muse, Dec 29: "worst cap situation" got contract value instead)

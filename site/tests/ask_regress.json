@@ -1149,7 +1149,7 @@
   "has": " 12 [A-Z]"
  },
  {
-  "q": "which team has the worst cap situation going forward",
+  "q": "whose payroll looks worst for next season",
   "spec": {
    "chart": "fact",
    "fact": "cap"
@@ -1175,5 +1175,47 @@
    "fact": "cap"
   },
   "has": "most room"
+ },
+ {
+  "q": "would atlanta move jalen johnson for three firsts",
+  "spec": {
+   "chart": "fact",
+   "fact": "untouchable",
+   "players": [
+    "Jalen Johnson"
+   ],
+   "intent": "yes_no"
+  },
+  "has": "On the picks"
+ },
+ {
+  "q": "who's injured on the warriors",
+  "spec": {
+   "chart": "fact",
+   "fact": "injuries",
+   "teams": [
+    "GSW"
+   ]
+  },
+  "has": "Back \\(est\\.\\)"
+ },
+ {
+  "q": "what would it take to get lauri markkanen",
+  "spec": {
+   "chart": "fact",
+   "fact": "trade",
+   "intent": "suggest",
+   "players": [
+    "Lauri Markkanen"
+   ],
+   "teams": [
+    "WAS"
+   ],
+   "leave_out": [
+    "Trae Young"
+   ]
+  },
+  "has": "Leaving out Trae Young",
+  "lacks": "for Trae Young"
  }
 ]

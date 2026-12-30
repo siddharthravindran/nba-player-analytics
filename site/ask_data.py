@@ -560,6 +560,20 @@ def _injuries():
     return f"{newest:%Y-%m-%d}", out
 
 
+def _next_games(day, n=90):
+    """Each team's remaining game dates after day (Eastern dates), from the saved schedule: read directly, since
+    team_projection._schedule fetches when its copy is old."""
+    s = pd.read_parquet(ROOT / "cache" / "schedule_2026-27.parquet")
+    s = s[s["gameId"].astype(str).str[:3].isin(["002", "006"])]        # regular season and NBA Cup games
+    s = s.assign(D=pd.to_datetime(s["gameDateEst"]).dt.strftime("%Y-%m-%d"))
+    s = s[s["D"] > str(day)].sort_values("D")
+    out = {}
+    for side in ("homeTeam", "awayTeam"):
+        for t, g in s.groupby(f"{side}_teamTricode"):
+            out.setdefault(t, []).extend(g["D"].tolist())
+    return {t: sorted(v)[:n] for t, v in out.items() if t}
+
+
 def _day_to_day(out, day):
     """Day-to-day players on the injury report (Basketball-Reference's copy), not already counted as out: Muse Rockets,
     Dec 29 ("who's hurt or missing games rn" said none, with day-to-day left out). Updated in the last week only."""
@@ -906,7 +920,18 @@ def build(d, master, out, B=None):
                 r["team"] = names.get(tm, tm)
     except Exception as ex:
         print(f"⚠️ Ask: injury teams not filled ({type(ex).__name__}: {ex})")
-    _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries, "dtd": _day_to_day(injuries, inj_day)})
+    try:                                     # each team's next games, so Ask can say when a player is due back (Muse, Dec 29)
+        # from the last day of games the counts cover (the nightly's absences date): an override dated today counts
+        # tonight's game, so tonight must stay in the list
+        nxt = _next_games(f"{pd.read_parquet(ROOT / 'data' / 'award_absences.parquet')['DATE'].max():%Y-%m-%d}")
+        tm = dict(zip(cur["PLAYER_NAME"], cur["TEAM_ABBREVIATION"]))
+        for r in injuries + (dtd := _day_to_day(injuries, inj_day)):
+            if tm.get(r["player"]):
+                r["abbr"] = tm[r["player"]]
+    except Exception as ex:
+        nxt, dtd = None, _day_to_day(injuries, inj_day)
+        print(f"⚠️ Ask: next games left out ({type(ex).__name__}: {ex})")
+    _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries, "dtd": dtd, "next": nxt})
     try:                                     # every team against the cap (the Contracts page's Teams tab), plus next season
         _dump(out / "f" / "cap.json", cap_table(B))
     except Exception as ex:
