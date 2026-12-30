@@ -1590,6 +1590,98 @@
     var html = table(["Part of the defense", "Rank", ""], parts.map(function (a) { return [esc(a.n.label), ordinal(a.rank) + " of " + a.of, esc(fmt(a.v, a.inf))]; }), true);
     return { verdict: verdict, html: html, source: TEAM_FILE(me) };
   }
+  // Dec 30: careers (regular season). Totals since 2003-04 from saved season totals + this season's box scores (f/career.json);
+  // all-time ranks from NBA.com's all-time leaders (its top 250), with each complete career's total brought up to date from ours.
+  var CAR_STATS = [["PTS", "points"], ["REB", "rebounds"], ["AST", "assists"], ["STL", "steals"], ["BLK", "blocks"], ["FG3M", "threes made"],
+    ["GP", "games"], ["FGM", "field goals made"], ["FTM", "free throws made"], ["TOV", "turnovers"]];
+  var carWord = function (k) { var x = CAR_STATS.filter(function (c) { return c[0] === k; })[0]; return x ? x[1] : k; };
+  var carStat = function (spec, q) {
+    var k = String(spec.stat || "").toUpperCase().replace(/_PER36$|_PG$/, "");
+    if ({ FG3M: 1, "3PM": 1 }[k]) return "FG3M";
+    if (CAR_STATS.some(function (c) { return c[0] === k; })) return k;
+    var m = [[/\brebound/i, "REB"], [/\bassist/i, "AST"], [/\bsteal/i, "STL"], [/\bblock/i, "BLK"], [/\bthree|3-?pointer|\b3s\b|3pm/i, "FG3M"], [/\bgames\b/i, "GP"], [/\bturnover/i, "TOV"], [/\bfree throw/i, "FTM"]];
+    for (var i = 0; i < m.length; i++) if (m[i][0].test(q)) return m[i][1];
+    return "PTS";
+  };
+  FACT.career = async function (man, spec, extra) {
+    var q = String((extra && extra.question) || ""), C = await get("f/career.json");
+    if (!C || !C.players) return { html: '<p class="ask-none">Career numbers aren\u2019t loaded yet.</p>', source: "players.html" };
+    var col = {}; C.cols.forEach(function (c, i) { col[c] = i; });
+    var byId = {}, byName = {};
+    C.players.forEach(function (r) { byId[r[col.id]] = r; byName[fold(r[col.name])] = r; });
+    var perGame = /\bper game\b|\bppg\b|\brpg\b|\bapg\b|\baverage|\ba game\b/i.test(q), st = carStat(spec, q), mode = perGame && st !== "GP" ? "PerGame" : "Totals";
+    var big = function (x) { return Math.round(x).toLocaleString("en-US"); };
+    var val = function (r, k) { var v = r[col[k]]; return mode === "PerGame" ? (r[col.GP] ? v / r[col.GP] : null) : v; };
+    var show = function (v) { return mode === "PerGame" ? v.toFixed(1) : big(v); };
+    // the all-time list with our up-to-date numbers for complete careers (active players' grid values are a few days old)
+    var board = function (k) {
+      var L = ((C.alltime || {})[mode] || {})[k];
+      if (!L) return null;
+      var m = {}; L.forEach(function (x) { m[x[0]] = { id: x[0], name: x[1], v: x[2], active: !!x[3] }; });
+      C.players.forEach(function (r) {
+        if (r[col.partial]) return;
+        var v = val(r, k); if (v == null) return;
+        if (m[r[col.id]]) { m[r[col.id]].v = v; m[r[col.id]].active = !!r[col.active]; }
+        else if (mode === "Totals" && v > L[L.length - 1][2]) m[r[col.id]] = { id: r[col.id], name: r[col.name], v: v, active: !!r[col.active] };
+      });
+      var out = Object.keys(m).map(function (i) { return m[i]; }).sort(function (a, b) { return b.v - a.v; });
+      return { list: out.slice(0, L.length), floor: L[L.length - 1][2], n: L.length };
+    };
+    var thru = C.through ? " Through " + esc(C.through.slice(5).replace("-", "/")) + "." : "";
+    var foot = '<p class="ask-sub">Regular season. Career totals from our saved season totals since ' + esc(C.since) + " plus this season\u2019s box scores"
+      + (C.alltime ? "; all-time ranks from NBA.com\u2019s all-time leaders (top " + ((C.alltime.Totals || {}).PTS || []).length + ", as of " + esc(C.alltime_date || "") + "), with current players\u2019 totals brought up to date." : ". NBA.com\u2019s all-time list isn\u2019t loaded yet, so no all-time ranks.")
+      + (mode === "PerGame" ? " NBA.com\u2019s per-game list has a games minimum." : "") + "</p>";
+    var names = (spec.players || []).map(function (n) { return byName[fold(n)] || null; });
+    if (names.length && names.every(function (x) { return !x; })) return { html: '<p class="ask-none">No career line for ' + esc(spec.players.join(", ")) + " in our data (it covers players since " + esc(C.since) + ").</p>", source: "players.html" };
+    if (names.length) {
+      var rows = names.filter(Boolean), r = rows[0], nm = r[col.name];
+      var rankOf = function (k, who) {
+        var b = board(k); if (!b) return null;
+        var at = b.list.findIndex(function (x) { return x.id === who[col.id]; });
+        return at >= 0 ? { rank: at + 1, n: b.n } : { rank: null, n: b.n };
+      };
+      if (rows.length > 1) {      // two or more players side by side
+        var head = ["Career"].concat(rows.map(function (x) { return esc(x[col.name]); }));
+        var body = CAR_STATS.filter(function (c) { return c[0] !== "FGM" && c[0] !== "FTM"; }).map(function (c) {
+          return [esc(c[1].charAt(0).toUpperCase() + c[1].slice(1))].concat(rows.map(function (x) { var v = val(x, c[0]), rk = c[0] !== "GP" ? rankOf(c[0], x) : null;
+            return (v == null ? "\u2013" : show(v)) + (rk && rk.rank ? '<div class="ask-sub">' + ordinal(rk.rank) + " all-time</div>" : ""); }));
+        });
+        var partialN = rows.filter(function (x) { return x[col.partial]; });
+        return { verdict: rows.map(function (x) { return "<b>" + esc(x[col.name]) + "</b> " + show(val(x, st)) + " " + carWord(st) + (mode === "PerGame" ? " a game" : ""); }).join(", ") + " in their careers." + thru,
+          html: table(head, body, true) + (partialN.length ? '<p class="ask-sub">' + partialN.map(function (x) { return esc(x[col.name]); }).join(", ") + " started before " + esc(C.since) + ", so those totals are only from " + esc(C.since) + " on.</p>" : "") + foot, source: "players.html" };
+      }
+      var rk = rankOf(st, r), part = !!r[col.partial], v = val(r, st);
+      var verdict;
+      if (part) {
+        var b0 = board(st), g = b0 && b0.list.filter(function (x) { return x.id === r[col.id]; })[0];
+        verdict = g ? "<b>" + esc(nm) + "</b> has " + show(g.v) + " career " + carWord(st) + (mode === "PerGame" ? " a game" : "") + ", " + ordinal(b0.list.indexOf(g) + 1) + " all-time (NBA.com\u2019s list)."
+          : "<b>" + esc(nm) + "</b>\u2019s career started before " + esc(C.since) + ", before our season-by-season data, " + (b0 ? "and he isn\u2019t in NBA.com\u2019s all-time top " + b0.n + " in " + carWord(st) : "so we can\u2019t give his full career total yet") + ". From " + esc(C.since) + " on: " + show(v) + ".";
+      } else {
+        verdict = "<b>" + esc(nm) + "</b> has " + show(v) + " career " + carWord(st) + (mode === "PerGame" ? " a game" : "") + " in " + r[col.seasons] + (r[col.seasons] === 1 ? " season" : " seasons")
+          + (rk ? (rk.rank ? ", " + ordinal(rk.rank) + " all-time." : (mode === "PerGame" ? ". He isn\u2019t on NBA.com\u2019s all-time per-game list (it has a games minimum)." : ", outside the all-time top " + rk.n + ".")) : ".") + thru;
+      }
+      var list = CAR_STATS.filter(function (c) { return c[0] !== "FGM" && c[0] !== "FTM"; }).map(function (c) {
+        var tv = r[col[c[0]]], pg = r[col.GP] ? tv / r[col.GP] : null, kk = mode; mode = "Totals"; var rr = c[0] !== "GP" ? rankOf(c[0], r) : null; mode = kk;
+        return [esc(c[1].charAt(0).toUpperCase() + c[1].slice(1)), part ? "\u2013" : big(tv), c[0] === "GP" || pg == null ? "" : pg.toFixed(1), rr && rr.rank && !part ? ordinal(rr.rank) : ""];
+      });
+      return { verdict: verdict, html: (part ? "" : table(["Career", "Total", "Per game", "All-time"], list, true)) + foot, source: "players.html",
+        follow: [F("Who has the most career " + carWord(st) + "?", { chart: "fact", fact: "career", stat: st })] };
+    }
+    // no player: the all-time leaders
+    var b = board(st);
+    if (!b) {   // no NBA.com list yet: leaders since 2003-04 from ours, labeled
+      var mine = C.players.filter(function (r) { return mode === "Totals" || r[col.GP] >= 400; }).map(function (r) { return { name: r[col.name], v: val(r, st), active: !!r[col.active], part: !!r[col.partial] }; })
+        .sort(function (a, c) { return c.v - a.v; }).slice(0, Math.min(spec.top_n || 10, 25));
+      return { verdict: "Most " + carWord(st) + (mode === "PerGame" ? " a game" : "") + " since " + esc(C.since) + " (NBA.com\u2019s all-time list isn\u2019t loaded yet)." + thru,
+        html: table(["Player", mode === "PerGame" ? "Per game" : "Total"], mine.map(function (x) { return [esc(x.name) + (x.active ? ' <span class="ask-sub">active</span>' : "") + (x.part ? ' <span class="ask-sub">since ' + esc(C.since) + "</span>" : ""), show(x.v)]; }), true) + foot, source: "players.html" };
+    }
+    var top = b.list.slice(0, Math.min(spec.top_n || 10, 50));
+    var act = b.list.filter(function (x) { return x.active; })[0];
+    return { verdict: "All-time " + carWord(st) + (mode === "PerGame" ? " per game" : "") + " leaders: <b>" + esc(top[0].name) + "</b> is 1st with " + show(top[0].v) + "."
+        + (act ? " Top active player: " + esc(act.name) + ", " + ordinal(b.list.indexOf(act) + 1) + " (" + show(act.v) + ")." : "") + thru,
+      html: table(["", "Player", mode === "PerGame" ? "Per game" : "Total"], top.map(function (x, i) { return [String(i + 1), esc(x.name) + (x.active ? ' <span class="ask-sub">active</span>' : ""), show(x.v)]; }), true) + foot,
+      source: "players.html", follow: [F("Where does LeBron James rank all-time in " + carWord(st) + "?", { chart: "fact", fact: "career", players: ["LeBron James"], stat: st })] };
+  };
   // Dec 30: a team's play types ranked against the league (the Play Types page), or every team's best play.
   // Only plays that are at least PT_MIN of a team's plays can be its "best" (a 3%-of-plays post-up rank isn't who they are).
   var PT_TYPES = [["TRANSITION", "Transition"], ["ISOLATION", "Isolation"], ["PNR_HANDLER", "Pick-and-roll ball handler"],

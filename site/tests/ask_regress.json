@@ -1270,5 +1270,59 @@
    "Celtics",
    "5% of the team"
   ]
+ },
+ {
+  "q": "How many career points does LeBron James have?",
+  "spec": {
+   "fact": "career",
+   "players": [
+    "LeBron James"
+   ],
+   "stat": "PTS"
+  },
+  "starts": "LeBron James has [\\d,]+ career points",
+  "has": [
+   "Regular season"
+  ]
+ },
+ {
+  "q": "Kobe Bryant career points",
+  "spec": {
+   "fact": "career",
+   "players": [
+    "Kobe Bryant"
+   ],
+   "stat": "PTS"
+  },
+  "has": [
+   "before 2003-04"
+  ],
+  "lacks": [
+   "^Kobe Bryant has 22"
+  ]
+ },
+ {
+  "q": "Stephen Curry vs Kevin Durant career",
+  "spec": {
+   "fact": "career",
+   "players": [
+    "Stephen Curry",
+    "Kevin Durant"
+   ]
+  },
+  "has": [
+   "Threes made",
+   "Kevin Durant"
+  ]
+ },
+ {
+  "q": "Who has the most career assists?",
+  "spec": {
+   "fact": "career",
+   "stat": "AST"
+  },
+  "has": [
+   "Chris Paul|John Stockton"
+  ]
  }
 ]

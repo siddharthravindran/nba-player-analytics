@@ -804,6 +804,58 @@ def _lineups(d, B):
             "floor": {int(n): int(f) for n, f in x.groupby("N")["FLOOR"].first().items()}, "rows": rows}
 
 
+
+CAREER_COLS = ["GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA"]
+
+
+def career_table(log=None, season="2026-27"):
+    """Regular-season career totals for every player since 2003-04 (Ask's career answers, Dec 30): the saved season
+    totals (cache/player_box_totals_<season>.parquet) for past seasons plus this season's box scores (the game log), so
+    no requests. A player already in the league in 2003-04 has a partial career here (PARTIAL): his all-time rank comes
+    from NBA.com's list (data/alltime_leaders.parquet, pipeline/alltime.py) instead."""
+    from nba_viz_utils import CACHE_DIR
+    first = int(season[:4])
+    seasons = [f"{y}-{str(y + 1)[2:]}" for y in range(2003, first)]
+    parts = []
+    for s in seasons:
+        f = Path(CACHE_DIR) / f"player_box_totals_{s}.parquet"
+        if not f.exists():
+            raise FileNotFoundError(f.name)
+        b = pd.read_parquet(f, columns=["PLAYER_ID", "PLAYER_NAME"] + CAREER_COLS).assign(SEASON=s)
+        parts.append(b)
+    if log is None:
+        log = _log()
+    if log is not None and len(log):
+        g = log.groupby("PLAYER_ID")
+        cur = g[[c for c in CAREER_COLS if c not in ("GP",)]].sum().assign(GP=g.size(), PLAYER_NAME=g["PLAYER_NAME"].last()).reset_index()
+        played = log[log["MIN"] > 0].groupby("PLAYER_ID").size()
+        cur["GP"] = cur["PLAYER_ID"].map(played).fillna(0).astype(int)
+        parts.append(cur[cur["GP"] > 0].assign(SEASON=season))
+    a = pd.concat(parts, ignore_index=True)
+    a["PLAYER_ID"] = a["PLAYER_ID"].astype(int)
+    tot = a.groupby("PLAYER_ID")[CAREER_COLS].sum()
+    info = a.sort_values("SEASON").groupby("PLAYER_ID").agg(NAME=("PLAYER_NAME", "last"), FIRST=("SEASON", "first"),
+                                                            LAST=("SEASON", "last"), SEASONS=("SEASON", "nunique"))
+    t = info.join(tot)
+    t["PARTIAL"] = t["FIRST"].eq(seasons[0])                 # in the league in 2003-04: did he start before it?
+    cap = Path(CACHE_DIR) / "common_all_players.parquet"     # NBA.com's player list (FROM_YEAR = first season's start year)
+    if cap.exists():
+        fy = pd.read_parquet(cap, columns=["PERSON_ID", "FROM_YEAR"]).assign(PERSON_ID=lambda x: x["PERSON_ID"].astype(int))
+        fy = pd.to_numeric(fy.set_index("PERSON_ID")["FROM_YEAR"], errors="coerce")
+        t["PARTIAL"] = t["PARTIAL"] & ~t.index.map(fy).fillna(0).astype(int).isin([2003])
+    t["ACTIVE"] = t["LAST"].eq(season)
+    rows = [[int(i), r.NAME, r.FIRST, r.LAST, int(r.SEASONS), int(r.PARTIAL), int(r.ACTIVE)] + [round(float(r[c]), 1) if c == "MIN" else int(r[c]) for c in CAREER_COLS]
+            for i, r in t.iterrows()]
+    out = {"since": seasons[0], "season": season, "through": f"{pd.to_datetime(log['GAME_DATE']).max():%Y-%m-%d}" if log is not None and len(log) else None,
+           "cols": ["id", "name", "first", "last", "seasons", "partial", "active"] + CAREER_COLS, "players": rows}
+    lead = ROOT / "data" / "alltime_leaders.parquet"
+    if lead.exists():
+        L = pd.read_parquet(lead)
+        out["alltime_date"] = f"{L['FETCHED'].max():%Y-%m-%d}"
+        out["alltime"] = {m: {s: [[int(r.PLAYER_ID), r.PLAYER_NAME, float(r.VALUE), int(bool(r.ACTIVE))] for r in g.sort_values("VALUE", ascending=False).itertuples()]
+                              for s, g in gm.groupby("STAT")} for m, gm in L.groupby("MODE")}
+    return out
+
 def build(d, master, out, B=None):
     """Write everything under `out` (the site's ask/ folder). Returns a short summary for the build log."""
     if B is None:
@@ -932,6 +984,10 @@ def build(d, master, out, B=None):
         nxt, dtd = None, _day_to_day(injuries, inj_day)
         print(f"⚠️ Ask: next games left out ({type(ex).__name__}: {ex})")
     _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries, "dtd": dtd, "next": nxt})
+    try:                                     # careers since 2003-04 + NBA.com's all-time leaders (Dec 30)
+        _dump(out / "f" / "career.json", career_table(season=B.SEASON))
+    except Exception as ex:
+        print(f"⚠️ Ask: careers left out ({type(ex).__name__}: {ex})")
     try:                                     # every team against the cap (the Contracts page's Teams tab), plus next season
         _dump(out / "f" / "cap.json", cap_table(B))
     except Exception as ex:
