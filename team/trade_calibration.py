@@ -46,7 +46,8 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     Script: the Dec 30 scratchpad pa/fit.py.
     Stars (the user asked, Dec 30): a premium on the worth of players whose first-year worth was 20%+ of the cap (27
     players in 22 trades; 17 aged 25-29) comes out -0.12 (90% -0.32 to +0.01), prime stars -0.14; at 25%+ (13 in 12)
-    -0.14. No held-out gain. Title value (TITLE_M) already prices stars above flat wins, and teams add nothing on top.
+    -0.14. No held-out gain. Not because title value covers it: that is small for these stars (median $4M of $39M
+    worth), and with it taken out the premium is still about zero (-0.06, 90% -0.29 to +0.10). Script: pa/title.py.
     Mitchell to CLE (Sep 2022): the model's read is that Cleveland shed Sexton's contract (-$32M) and paid in picks.
     Davis to the Lakers (2019) is before this data. Few star trades, so this rules out a big premium, not a small one.
     Script: pa/star.py.
