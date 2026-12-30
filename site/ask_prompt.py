@@ -26,6 +26,7 @@ CHARTS = {
     "none": "Can't be answered from this data, or isn't about NBA basketball. Say why in explanation and offer one question that works.",
 }
 
+# A new fact also goes in worker/ask/src/validate.js (FACTS and the titles), or the Worker rejects it (Dec 30: playtypes)
 FACTS = {
     "bio": "age, birthday, height, weight, position, draft year/round/pick, college, country, and teams since 2015-16, for every rostered player",
     "players": "the site's player ranking right now: rank, rating, wins per 82 games",
@@ -45,7 +46,7 @@ FACTS = {
     "untouchable": "one player: is he untouchable, should his team trade him; yes/no from the best trade options we find for him and the wins they'd add or lose",
     "cap": "the salary cap, luxury tax and aprons: one team's picture (teams = [it]: payroll against the cap, tax and aprons, what that means for trades, hard cap, tax bill, next season's money already committed, open roster spots) or every team ranked (no teams: \"worst cap situation\", \"most cap space\", \"taxpayers\", \"most expensive roster\", \"most committed next season\", \"financial flexibility\"). Words: cap situation, capped out, cap space, cap room, luxury tax, apron, hard cap, payroll. Not contract value (worth vs pay): that is contracts.",
     "playtypes": "play types (transition, isolation, pick-and-roll, post-ups, spot-ups, handoffs, cuts, off screens, putbacks): one team's play types ranked against the league, its best and worst (teams = [it]); with no team, every team's best play type. On defense when the question says defend/allow. For \"what's the Celtics' best play type\", \"what do the Knicks run best\", \"each team's best play\". Ranking all teams on ONE play type is team_bar, not this",
-    "needs": "one team's strengths and weaknesses, ranked against the league; with intent suggest, also trade targets for its biggest need that the cap rules allow, labeled as ours",
+    "needs": "one team's strengths and weaknesses, ranked against the league; with intent suggest, also trade targets for its biggest need that the cap rules allow, labeled as ours. Not play types: a question that says play type, play, or what a team runs best is playtypes",
 }
 
 _NULL_STR = {"type": ["string", "null"]}
@@ -135,7 +136,7 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   teams [the team]. EVERY TEAM'S CAP ("which team has the worst cap situation", "who has the most cap space", "which teams
   pay the tax"): fact cap, teams []. UNTOUCHABLE / SHOULD WE TRADE HIM ("is Kessler untouchable", "would you move X for a wing", "should we
   keep X"): fact untouchable, players [him], intent yes_no.
-  A TEAM'S NEEDS with no player named ("what are the Kings' weaknesses", "what do the Bulls need", "where are the Suns
+  A TEAM'S PLAY TYPES ("what's the Warriors' best play type", "what do the Spurs run best", "what play are the Knicks best at", "every team's best play type", "how do the Celtics defend isolation"): fact playtypes, teams [the team] (none for every team), intent lookup; never needs or none. A TEAM'S NEEDS with no player named ("what are the Kings' weaknesses", "what do the Bulls need", "where are the Suns
   bad"): fact needs, teams [the team], intent yes_no. TRADE TARGETS for a team ("who should the Kings get", "what players
   should they trade for", "realistic targets for the Bulls"): fact needs, teams [the team], intent suggest.
   The BEST PLAYER BACK for someone's salary ("who should the Warriors get using Porzingis' salary", "what can the
