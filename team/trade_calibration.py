@@ -48,6 +48,15 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     players in 22 trades; 17 aged 25-29) comes out -0.12 (90% -0.32 to +0.01), prime stars -0.14; at 25%+ (13 in 12)
     -0.14. No held-out gain. Not because title value covers it: that is small for these stars (median $4M of $39M
     worth), and with it taken out the premium is still about zero (-0.06, 90% -0.29 to +0.10). Script: pa/title.py.
+    Older trades (Dec 30, the user's idea): Basketball-Reference's 2018-19 and 2019-20 pages (data/trades_bbref_2018_2020
+    .parquet, kept apart from load_trades; 2017-18 can't be priced, the rating model needs two earlier seasons) add 72
+    trades, 294 in all, incl. Kawhi Leonard to TOR, Davis to LAL, George to LAC, Westbrook to HOU. Picks alone: 0.20 (90%
+    0.06 to 0.36) on all 294, but by era 0.79 (2018-20, the summer-2019 star deals), 0.00, 0.15, 0.04 (2024-26): noisy,
+    and the recent market is the low one, so PICK_MARKET_WEIGHT stays 0.08. Stars: the premium is negative on every
+    cut (-0.24, 90% -0.28 to -0.16, all 294; -0.22 without Durant's injured sign-and-trade; -0.15 without summer 2019;
+    title value out: -0.13). Teams paid less for stars than the model's surplus, not more. But stars are mostly bought
+    with picks, so the star and pick weights trade off (with a star term the pick weight goes to ~0): the data can't
+    say whether stars are overpriced or picks are. Script: pa/old.py, fit_all.py, star_all.py, robust_all.py.
     Mitchell to CLE (Sep 2022): the model's read is that Cleveland shed Sexton's contract (-$32M) and paid in picks.
     Davis to the Lakers (2019) is before this data. Few star trades, so this rules out a big premium, not a small one.
     Script: pa/star.py.
