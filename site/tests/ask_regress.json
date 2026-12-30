@@ -1229,5 +1229,46 @@
    "intent": "yes_no"
   },
   "has": "without sending any back"
+ },
+ {
+  "q": "What is the Spurs' best play type?",
+  "spec": {
+   "fact": "playtypes",
+   "teams": [
+    "SAS"
+   ]
+  },
+  "starts": "The Spurs\\W+best play type is",
+  "has": [
+   "of 30",
+   "Play types"
+  ]
+ },
+ {
+  "q": "Which play types do the Knicks defend best?",
+  "spec": {
+   "fact": "playtypes",
+   "teams": [
+    "NYK"
+   ]
+  },
+  "starts": "The Knicks\\W+best play to defend is",
+  "has": [
+   "allowed"
+  ],
+  "lacks": [
+   "of their plays"
+  ]
+ },
+ {
+  "q": "What is each team's best play type?",
+  "spec": {
+   "fact": "playtypes"
+  },
+  "starts": "Every team.s best play type by league rank",
+  "has": [
+   "Celtics",
+   "5% of the team"
+  ]
  }
 ]

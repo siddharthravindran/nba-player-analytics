@@ -44,6 +44,7 @@ FACTS = {
     "picks": "one team's draft picks it owns (its own and other teams'), with protections and trade values",
     "untouchable": "one player: is he untouchable, should his team trade him; yes/no from the best trade options we find for him and the wins they'd add or lose",
     "cap": "the salary cap, luxury tax and aprons: one team's picture (teams = [it]: payroll against the cap, tax and aprons, what that means for trades, hard cap, tax bill, next season's money already committed, open roster spots) or every team ranked (no teams: \"worst cap situation\", \"most cap space\", \"taxpayers\", \"most expensive roster\", \"most committed next season\", \"financial flexibility\"). Words: cap situation, capped out, cap space, cap room, luxury tax, apron, hard cap, payroll. Not contract value (worth vs pay): that is contracts.",
+    "playtypes": "play types (transition, isolation, pick-and-roll, post-ups, spot-ups, handoffs, cuts, off screens, putbacks): one team's play types ranked against the league, its best and worst (teams = [it]); with no team, every team's best play type. On defense when the question says defend/allow. For \"what's the Celtics' best play type\", \"what do the Knicks run best\", \"each team's best play\". Ranking all teams on ONE play type is team_bar, not this",
     "needs": "one team's strengths and weaknesses, ranked against the league; with intent suggest, also trade targets for its biggest need that the cap rules allow, labeled as ours",
 }
 
@@ -300,8 +301,8 @@ def system_prompt(man):
     if any(c.startswith("PT_") for c in man["team_columns"]):     # Dec 29: the Play Types page's numbers, per team
         lines += ["Team play types (NBA.com tracking, as play-types.html shows them): PT_<type>_PPP = points per play on offense, "
                   "OPP_PT_<type>_PPP = points per play allowed on defense (lower is better), PT_<type>_POSS_PCT = share of the "
-                  "team's plays. A question about a TEAM's transition, isolation, pick-and-roll, post-ups etc. uses these with "
-                  "team_bar; a question about PLAYERS uses the SKILL columns."]
+                  "team's plays. A question ranking teams on ONE play type uses these with "
+                  "team_bar; a team's best/worst play type or all its play types is fact playtypes; a question about PLAYERS uses the SKILL columns."]
     if any(c.startswith(("SHOT_", "BS_")) for c in man["team_columns"]):   # Dec 29: the Shots and Ball screens pages, per team
         lines += ["Team shot profile (shots.html): SHOT_<zone>_SHARE / _FG_PCT (zones RIM, PAINT, MID_RANGE, CORNER3, ABOVE_BREAK3) and "
                   "SHOT_<openness>_SHARE / _EFG_PCT (VERY_TIGHT, TIGHT, OPEN, WIDE_OPEN: the closest defender's distance); OPP_SHOT_ is "

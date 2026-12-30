@@ -1590,6 +1590,63 @@
     var html = table(["Part of the defense", "Rank", ""], parts.map(function (a) { return [esc(a.n.label), ordinal(a.rank) + " of " + a.of, esc(fmt(a.v, a.inf))]; }), true);
     return { verdict: verdict, html: html, source: TEAM_FILE(me) };
   }
+  // Dec 30: a team's play types ranked against the league (the Play Types page), or every team's best play.
+  // Only plays that are at least PT_MIN of a team's plays can be its "best" (a 3%-of-plays post-up rank isn't who they are).
+  var PT_TYPES = [["TRANSITION", "Transition"], ["ISOLATION", "Isolation"], ["PNR_HANDLER", "Pick-and-roll ball handler"],
+    ["PNR_ROLL_MAN", "Pick-and-roll roll man"], ["POST_UP", "Post-ups"], ["SPOT_UP", "Spot-ups"], ["HANDOFF", "Handoffs"],
+    ["CUT", "Cuts"], ["OFF_SCREEN", "Off screens"], ["PUTBACK", "Putbacks"]], PT_MIN = 0.05;
+  FACT.playtypes = async function (man, spec, extra) {
+    var q = String((extra && extra.question) || ""), def = /\bdefen[cs]e|\bdefensive|\bdefend|\ballow|\bstop\b|\bagainst\b/i.test(q) && !/\boffen[cs]e\b/i.test(q);
+    var pre = def ? "OPP_PT_" : "PT_", keys = [];
+    PT_TYPES.forEach(function (t) { keys.push(pre + t[0] + "_PPP"); if (!def) keys.push("PT_" + t[0] + "_POSS_PCT"); });    // no share of plays on defense
+    if (keys.some(function (k) { return !(man.team_columns || {})[k]; }))
+      return { html: '<p class="ask-none">Play-type numbers aren\u2019t loaded yet. See <a href="/play-types.html">Play types</a>.</p>', source: "play-types.html" };
+    var rows = await teamRows(man, keys), rk = {};
+    PT_TYPES.forEach(function (t) {
+      var k = pre + t[0] + "_PPP", l = rows.filter(function (r) { return r.v[k] != null; });
+      l.sort(function (a, b) { return def ? a.v[k] - b.v[k] : b.v[k] - a.v[k]; });
+      l.forEach(function (r, i) { rk[r.team + "|" + t[0]] = { rank: i + 1, of: l.length }; });
+    });
+    var parts = function (team) {
+      var r = rows.filter(function (x) { return x.team === team; })[0];
+      return PT_TYPES.map(function (t) { var x = rk[team + "|" + t[0]] || {}; return { k: t[0], label: t[1], ppp: r.v[pre + t[0] + "_PPP"], share: def ? null : r.v["PT_" + t[0] + "_POSS_PCT"], rank: x.rank, of: x.of }; })
+        .filter(function (a) { return a.ppp != null && a.rank; });
+    };
+    var pct = function (x) { return x == null ? "\u2013" : Math.round(x * 1000) / 10 + "%"; }, pp = function (x) { return x.toFixed(2); };
+    var word = def ? "allowed" : "scored", side = def ? "defending" : "running";
+    var foot = '<p class="ask-sub">NBA.com play-type tracking, this season. Points per play ' + word + "; rank of 30" + (def ? " (1st = fewest allowed)" : "") + ". "
+      + (def ? "" : "Best and worst count only plays that are at least " + Math.round(PT_MIN * 100) + "% of the team\u2019s plays. ") + "Full view: <a href=\"/play-types.html\">Play types</a>.</p>";
+    var me = (spec.teams || [])[0];
+    if (me) {
+      var tn = TEAMS[me] || me, all = parts(me);
+      if (!all.length) return { html: '<p class="ask-none">No play-type numbers for the ' + esc(tn) + " yet.</p>", source: "play-types.html" };
+      var main = all.filter(function (a) { return def || (a.share || 0) >= PT_MIN; }).sort(function (a, b) { return a.rank - b.rank; });
+      var best = main[0], worst = main[main.length - 1], most = all.slice().sort(function (a, b) { return (b.share || 0) - (a.share || 0); })[0];
+      var verdict = "The <b>" + esc(tn) + "</b>\u2019 best play " + (def ? "to defend" : "type") + " is <b>" + esc(best.label.toLowerCase()) + "</b>: " + pp(best.ppp) + " points per play " + word + ", "
+        + ordinal(best.rank) + " of " + best.of + (def ? "." : " (" + pct(best.share) + " of their plays).")
+        + (worst && worst !== best ? " Weakest: " + esc(worst.label.toLowerCase()) + ", " + ordinal(worst.rank) + " (" + pp(worst.ppp) + ")." : "")
+        + (!def && most && most !== best ? " Their most common play is " + esc(most.label.toLowerCase()) + " (" + pct(most.share) + ")." : "");
+      var html = table(def ? ["Play", "Pts/play allowed", "Rank"] : ["Play", "Share", "Pts/play", "Rank"], all.sort(function (a, b) { return a.rank - b.rank; }).map(function (a) {
+        return def ? [esc(a.label), pp(a.ppp), ordinal(a.rank) + " of " + a.of]
+          : [esc(a.label) + ((a.share || 0) < PT_MIN ? '<div class="ask-sub">under ' + Math.round(PT_MIN * 100) + "% of plays</div>" : ""), pct(a.share), pp(a.ppp), ordinal(a.rank) + " of " + a.of];
+      }), true);
+      return { verdict: verdict, html: html + foot, source: "play-types.html",
+        follow: [F(def ? "What is the " + tn + "\u2019 best play type?" : "Which play types do the " + tn + " defend best?", null),
+                 F("What is each team\u2019s best play type?", { chart: "fact", fact: "playtypes", intent: "rank" })] };
+    }
+    var list = rows.map(function (r) {
+      var m = parts(r.team).filter(function (a) { return def || (a.share || 0) >= PT_MIN; }).sort(function (a, b) { return a.rank - b.rank || (b.share || 0) - (a.share || 0); });
+      return m.length ? { team: r.team, b: m[0] } : null;
+    }).filter(Boolean).sort(function (a, b) { return a.b.rank - b.b.rank || (def ? a.b.ppp - b.b.ppp : b.b.ppp - a.b.ppp); });
+    var firsts = list.filter(function (x) { return x.b.rank === 1; });
+    var verdict2 = "Every team\u2019s best play type " + (def ? "to defend " : "") + "by league rank. " + (firsts.length ? firsts.length + (firsts.length === 1 ? " team leads" : " teams lead") + " the league in theirs: "
+      + firsts.map(function (x) { return esc(TEAMS[x.team] || x.team) + " (" + esc(x.b.label.toLowerCase()) + ")"; }).join(", ") + "." : "");
+    var html2 = table(["Team", "Best play", "Pts/play", "Rank"], list.map(function (x) {
+      return ['<a href="/' + TEAM_FILE(x.team) + '">' + esc(TEAMS[x.team] || x.team) + "</a>", esc(x.b.label) + (def ? "" : '<div class="ask-sub">' + pct(x.b.share) + " of plays</div>"), pp(x.b.ppp), ordinal(x.b.rank)];
+    }), true);
+    return { verdict: verdict2, html: html2 + foot, source: "play-types.html",
+      follow: [F("Which teams score best in transition?", null), F("Which teams defend isolation best?", null)] };
+  };
   FACT.needs = async function (man, spec, extra) {
     if (!(spec.teams || []).length && (spec.players || []).length) return FACT.untouchable(man, spec);
     var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
