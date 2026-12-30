@@ -5147,9 +5147,10 @@ def changes_card(d, which):
 TRADE_K = 0.0259
 TRADE_BENCH_AFTER = 7
 # How teams have actually priced picks against prime-age players: trade_calibration.calibration_fit over 222 two-team
-# trades (Jul 2020 - Jun 2026), refit Dec 11, 2026: picks 0.08 of model value (90% interval -0.06 to 0.19). The trade
-# machine's "as teams trade them" view multiplies every pick by this. Refit when the pick model or the trade data change.
-PICK_MARKET_WEIGHT = 0.08
+# trades (Jul 2020 - Jun 2026), refit Dec 30, 2026 after draft_picks began charging rookie salary every season (pick
+# values ~11% lower): picks 0.10 of model value (90% interval -0.07 to 0.21; was 0.08). The trade machine's "as teams
+# trade them" view multiplies every pick by this. Refit when the pick model or the trade data change.
+PICK_MARKET_WEIGHT = 0.10
 
 
 def cba_data():

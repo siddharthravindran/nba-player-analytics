@@ -99,7 +99,7 @@ def slot_values(model, df_master, drafts=DRAFTS, years=CONTROL_YEARS, price=None
             if s not in wins:
                 continue
             w = float(wins[s].get(int(p["PERSON_ID"]), 0.0))             # already priced, share of the cap
-            cost = float(paid.get((norm_name(p["PLAYER_NAME"]), s), 0.0)) if w else 0.0
+            cost = float(paid.get((norm_name(p["PLAYER_NAME"]), s), 0.0))   # paid every season, played or not (Dec 30: was only when rated)
             total += max(w, 0.0) - cost
         rows.append({"PICK": int(p["OVERALL_PICK"]), "DRAFT": p["SEASON"], "Player": p["PLAYER_NAME"], "SURPLUS": total})
     picks = pd.DataFrame(rows)
@@ -132,7 +132,7 @@ def _slot_values_by_year(wins, paid, years, price, title_value, bandwidth, verbo
             if s not in wins:
                 continue
             w = float(wins[s].get(int(p["PERSON_ID"]), 0.0))
-            cost = float(paid.get((norm_name(p["PLAYER_NAME"]), s), 0.0)) if w else 0.0
+            cost = float(paid.get((norm_name(p["PLAYER_NAME"]), s), 0.0))   # paid every season, played or not (Dec 30: was only when rated)
             rows.append({"PICK": int(p["OVERALL_PICK"]), "DRAFT": int(p["SEASON"]), "YEAR": k + 1, "Player": p["PLAYER_NAME"],
                          "SURPLUS": max(w, 0.0) - cost})
     seasons = pd.DataFrame(rows)
