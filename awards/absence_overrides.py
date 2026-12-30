@@ -15,7 +15,7 @@ OVERRIDES = {
     "Jaylon Tyson": (6, "2026-12-23"),          # right ankle (Cavs, Dec 23): out tonight at WAS, 7-10 days then re-evaluated; user: 6 games (WAS, WAS, BOS, LAC, CHA, HOU)
     "Jalen Williams": (80, "2026-10-25"),        # ankle/fibula surgery: out for the season (80 = every OKC game from Oct 25)
     "Cason Wallace": (80, "2026-10-25"),         # labrum surgery: out for the season (80 = every OKC game from Oct 25)
-    "Kyrie Irving": (1, "2026-12-28"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); user, Dec 28: 1 more game. Dec 29: listed out vs MIA (injury management), day-to-day per May; user: keep 1
+    "Kyrie Irving": (1, "2026-12-30"),           # left knee soreness (Dec 21); still out after the Dec 20 count ran out (Dec 27 alert); missed Dec 29 vs MIA (injury management); user, Dec 30: 1 more game
     "Goga Bitadze": (57, "2026-12-20"),          # ruptured left pectoral tendon (Dec 20): out for the season (57 = every ORL game left after 13-12)
     "Scottie Barnes": (5, "2026-12-28"),         # right knee hyperextension: missed 4 (Dec 20-26), Dec 28 report "at least 1 more week"; user, Dec 28: 5 more games
     "Aaron Wiggins": (6, "2026-12-28"),         # left Achilles tendinitis: progressing, re-evaluated in 7-10 days (Hawks, Dec 28); user, Dec 28: 6 more games
@@ -24,7 +24,6 @@ OVERRIDES = {
     "Anthony Edwards": (40, "2026-10-27"),       # arthroscopic right knee injury: 8-10 weeks
     "Chet Holmgren": (35, "2026-10-26"),         # patella tendon tear 8-10 weeks
     "Kon Knueppel": (26, "2026-11-4"),          # left hamstring sprain: 3-6 weeks; no timetable as of Dec 10 (SI): +10 games
-    "CJ McCollum": (17, "2026-11-16"),           # left calf sprain: 4-6 weeks; missed 17, returns Dec 29 vs CHI (user, Dec 29)
     "Jimmy Butler": (45, "2026-10-20"),          # torn ACL: 12 months
     "Paolo Banchero": (8, "2026-12-21"),         # right high ankle sprain: non-contact work only, no return date (Sweeney, Dec 14); user: 8 games from tonight vs SAC
     "Kawhi Leonard": (60, "2026-10-24"),          # left knee swelling 4 months; Dec 17: arthroscopic knee surgery, re-evaluated in 2 months
@@ -41,7 +40,6 @@ OVERRIDES = {
     "Mark Williams": (50, "2026-10-20"), # torn left labrum: 5-6 months
     "Shaedon Sharpe": (60, "2026-10-20"), #torn meniscus: 6-7 months
     "Quenton Jackson": (40, "2026-12-4"), # Jones fracture: 10-12 weeks
-    "Damian Lillard": (0, "2026-12-29"),           # right calf: cleared by the fitness-to-play panel, aiming to play Dec 29 vs BKN (Shams); user, Dec 29: 0
     # "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
@@ -59,6 +57,7 @@ OVERRIDES = {
 # Estimates taken out or replaced since: (games, the date set, the first day it no longer held). Used only to recompute past
 # days (pipeline/recompute_history.py), so the days he was out still count him out. Never read for today. A player out twice gets a list of them.
 PAST = {
+    "CJ McCollum": (17, "2026-11-16", "2026-12-28"),
     "Jaren Jackson Jr.": (30, "2026-10-26", "2026-12-14"),
     "Jerami Grant": (13, "2026-11-19", "2026-12-12"),
     "Tobias Harris": (30, "2026-10-20", "2026-12-13"),
