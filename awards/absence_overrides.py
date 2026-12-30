@@ -45,7 +45,7 @@ OVERRIDES = {
     # "Jaylen Brown": (8, "2026-11-26"), # left hamstring sprain: 3-4 weeks
     "Keldon Johnson": (15, "2026-12-10"), # right hamstring sprain: 3-4 weeks
     "Ty Jerome": (15, "2026-12-10"), # moderate right hamstring sprain: 3-4 weeks
-    "Franz Wagner": (10, "2026-12-13"), # left ankle sprain, MRI clean: re-evaluated in 7-10 days (ESPN); 10 is my estimate, not back at re-eval
+    "Franz Wagner": (4, "2026-12-30"),  # left ankle sprain, MRI clean: missed 9 (Dec 13-29); Dec 27 report "unlikely this week, next week a possibility"; user, Dec 30: 4 more games (back ~Jan 7 vs CLE)
     "Jalen Johnson": (6, "2026-12-28"),         # left ankle sprain: on-court work, re-evaluated in 7-10 days (Hawks, Dec 28); user, Dec 28: 6 more games
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
     "Jalen Duren": (3, "2026-12-28"),              # hamstring: out since Dec 16 (6 straight), ESPN est. Dec 30; user, Dec 28: 3 more games
