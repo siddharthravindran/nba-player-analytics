@@ -44,6 +44,12 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     put k below zero too. The 102 sides that paid $5M+ in picks got $0 net player worth at the median; only 28% got
     more prime-age worth. So pick-payers weren't buying fair-contract prime players either; the picks gap is unexplained.
     Script: the Dec 30 scratchpad pa/fit.py.
+    Stars (the user asked, Dec 30): a premium on the worth of players whose first-year worth was 20%+ of the cap (27
+    players in 22 trades; 17 aged 25-29) comes out -0.12 (90% -0.32 to +0.01), prime stars -0.14; at 25%+ (13 in 12)
+    -0.14. No held-out gain. Title value (TITLE_M) already prices stars above flat wins, and teams add nothing on top.
+    Mitchell to CLE (Sep 2022): the model's read is that Cleveland shed Sexton's contract (-$32M) and paid in picks.
+    Davis to the Lakers (2019) is before this data. Few star trades, so this rules out a big premium, not a small one.
+    Script: pa/star.py.
   - Likely-lottery firsts (Dec 29, 2026; the user asked whether a projected top pick is worth more than 8%): split
     by a 50%+ chance of a top-14 slot when traded (47 such picks, in 21 of the 222 trades), they come out 0.06 (90%
     -0.06 to 0.16), other picks 0.09 (-0.11 to 0.23), so one weight stays (0.08). The model's slot curve already
