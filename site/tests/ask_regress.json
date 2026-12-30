@@ -1147,5 +1147,33 @@
    "top_n": null
   },
   "has": " 12 [A-Z]"
+ },
+ {
+  "q": "which team has the worst cap situation going forward",
+  "spec": {
+   "chart": "fact",
+   "fact": "cap"
+  },
+  "has": "already committed",
+  "lacks": "contract value"
+ },
+ {
+  "q": "what's the warriors cap situation",
+  "spec": {
+   "chart": "fact",
+   "fact": "cap",
+   "teams": [
+    "GSW"
+   ]
+  },
+  "has": "payroll"
+ },
+ {
+  "q": "which teams have the most cap space",
+  "spec": {
+   "chart": "fact",
+   "fact": "cap"
+  },
+  "has": "most room"
  }
 ]

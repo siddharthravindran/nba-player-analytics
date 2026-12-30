@@ -1502,7 +1502,7 @@
     { k: "FTA_RATE", label: "getting to the line", who: "slashers", p: "SKILL_DRIVES" }
   ];
   // a team's cap picture (Muse, Dec 26: "are we capped out or do we have room to do anything this summer")
-  FACT.cap = async function (man, spec) {
+  var capTeam = async function (man, spec) {
     var me = (spec.teams || [])[0], tn = TEAMS[me] || me;
     if (!me) return { html: '<p class="ask-none">Name a team, like \u201care the Lakers capped out?\u201d</p>', source: "trade.html" };
     var C = await get("f/cba.json"), con = await get("f/contracts.json");
@@ -2048,6 +2048,49 @@
     if (!src && (spec.teams || []).length === 1) src = TEAM_FILE(spec.teams[0]);
     var verdict = tn && !(spec.players || []).length ? list.length + " " + (list.length === 1 ? "player" : "players") + " on " + esc(tn) + (list.length === 1 ? " is" : " are") + " expected to miss games." + ddSay : "";
     return { verdict: verdict, html: table(["Player", "Injury", "Games out (expected)"], body) + '<p class="ask-sub">Players expected to miss games, our estimate from team reports, as of ' + esc(day(inj.date)) + ". " + scope + "</p>" + ddHtml, asof: inj.date, source: src || "players.html" };
+  };
+  // every team against the cap, the tax and the aprons (the Contracts page's Teams tab), with next season's money already
+  // committed (Muse, Dec 29: "worst cap situation" got contract value instead)
+  FACT.cap = async function (man, spec, extra) {
+    var C = await get("f/cap.json"), rows = C.rows || [], q = String((extra && extra.question) || "") + " " + String(spec.title || "");
+    var m1 = function (v) { return "$" + Number(v).toFixed(1) + "M"; };
+    var cap1 = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
+    var gm = function (v) { return Math.abs(v) < 1 ? "$" + Math.round(v * 1000).toLocaleString() + "K" : m1(v); };   // a $14K margin matters
+    var gap = function (r) {
+      if (r.LEVEL === 0) return gm(C.cap - r.PAY) + " of cap room";
+      if (r.LEVEL === 4) return gm(r.APRON - C.apron2) + " over the 2nd apron";
+      if (r.LEVEL === 3) return gm(C.apron2 - r.APRON) + " under the 2nd apron";
+      if (r.LEVEL === 2) return gm(C.apron1 - r.APRON) + " under the 1st apron";
+      return gm(C.tax - r.PAY) + " under the tax";
+    };
+    var stand = function (r) { return C.levels[r.LEVEL] + " (" + gap(r) + ")"; };
+    var nxt = function (r) { return r.NEXT_M == null ? "\u2014" : m1(r.NEXT_M) + (r.NEXT_M - r.NEXT_FIRM_M >= 0.5 ? '<div class="ask-dim">' + esc(m1(r.NEXT_FIRM_M)) + " without options</div>" : ""); };
+    var foot = '<p class="ask-sub">This season\u2019s lines: cap ' + m1(C.cap) + ", tax " + m1(C.tax) + ", 1st apron " + m1(C.apron1) + ", 2nd apron " + m1(C.apron2) +
+      ". Payroll counts everyone a team pays, waived players included. " + esc(C.next || "Next season") + " committed: salary already on the books for next season; \u201cwithout options\u201d leaves out player and team options and non-guaranteed deals. Next season\u2019s lines aren\u2019t set yet. Hard cap: a team that can\u2019t go over that apron at any point this season, trades included.</p>";
+    if ((spec.teams || []).length === 1) {
+      var o = await capTeam(man, spec), r = rows.filter(function (x) { return x.TEAM === spec.teams[0]; })[0];
+      if (!r || !o.verdict) return o;
+      var add = " " + cap1(gap(r)) + ", " + ordinal(rows.indexOf(r) + 1) + " highest of 30 against the aprons."
+        + (r.TAX_BILL >= 0.05 ? " Their tax bill would be " + esc(m1(r.TAX_BILL)) + (r.REPEATER ? " at repeater rates" : "") + "." : "")
+        + (r.NEXT_M != null ? " " + esc(C.next) + ": " + esc(m1(r.NEXT_M)) + " already committed" + (r.NEXT_M - r.NEXT_FIRM_M >= 0.5 ? " (" + esc(m1(r.NEXT_FIRM_M)) + " without options)" : "") + "." : "")
+        + (r.ROSTER < 15 ? " " + (15 - r.ROSTER) + " open roster spot" + (15 - r.ROSTER > 1 ? "s" : "") + "." : "");
+      return Object.assign({}, o, { verdict: o.verdict + add, html: o.html.replace(/<p class="ask-sub">Next season\u2019s exact cap and their future salaries aren\u2019t in Ask yet[\s\S]*?<\/p>/, "") + foot });
+    }
+    // "most cap space" / "under the cap" ranks the other way; "worst", "most expensive", "tax" from the top
+    var room = /\b(cap space|cap room|most room|under the cap|flexib|best cap|cleanest|least (money|payroll))\b/i.test(q);
+    var nextQ = /\b(next (season|year|summer)|going forward|future|long.term|2027)\b/i.test(q);
+    var list = rows.slice();
+    if (room) list.sort(function (a, b) { return a.APRON - b.APRON; });
+    else if (nextQ) list.sort(function (a, b) { return (b.NEXT_FIRM_M || 0) - (a.NEXT_FIRM_M || 0); });
+    var top = list.slice(0, Math.max(5, Math.min(spec.top_n || 10, 30))), body = [];
+    top.forEach(function (r) { body.push([esc(TEAMS[r.TEAM] || r.TEAM), esc(m1(r.PAY)), esc(stand(r)), r.TAX_BILL >= 0.05 ? esc(m1(r.TAX_BILL)) + (r.REPEATER ? "*" : "") : "\u2014", nxt(r)]); });
+    var a = top[0], b = top[1], nm = function (r) { return "the <b>" + esc(TEAMS[r.TEAM] || r.TEAM) + "</b>"; };
+    var verdict = room ? cap1(nm(a)) + " have the most room: " + esc(m1(a.PAY)) + " payroll, " + esc(gap(a)) + ". Then " + nm(b).replace("<b>", "").replace("</b>", "") + " (" + esc(gap(b)) + ")."
+      : nextQ ? cap1(nm(a)) + " have the most already committed for " + esc(C.next) + ": " + esc(m1(a.NEXT_FIRM_M)) + " without options (" + esc(m1(a.NEXT_M)) + " with them). This season they\u2019re " + esc(C.levels[a.LEVEL].toLowerCase()) + "."
+      : cap1(nm(a)) + " are tightest against the aprons: " + esc(m1(a.APRON)) + " counted for the aprons, " + esc(gap(a)) + (a.TAX_BILL >= 0.05 ? ", with a " + esc(m1(a.TAX_BILL)) + " tax bill" : "") + ". Then " + nm(b).replace("<b>", "").replace("</b>", "") + " (" + esc(gap(b)) + ").";
+    var n = { tax: rows.filter(function (r) { return r.LEVEL >= 2; }).length, under: rows.filter(function (r) { return r.LEVEL === 0; }).length };
+    return { verdict: verdict, html: '<p class="ask-sub">' + n.tax + " teams are paying the tax; " + n.under + " " + (n.under === 1 ? "is" : "are") + " under the cap.</p>" + table(["Team", "Payroll", "Where they stand", "Tax bill", esc(C.next || "Next") + " committed"], body) + foot + (rows.some(function (r) { return r.REPEATER && r.TAX_BILL >= 0.05; }) ? '<p class="ask-sub">* repeater tax rates (paid the tax in 3 of the last 4 seasons).</p>' : ""),
+      source: "contracts.html" };
   };
   FACT.lineups = async function (man, spec) {
     var L = await get("f/lineups.json"), n = spec.group_size || ((spec.players || []).length > 1 ? Math.max(5, spec.players.length) : (spec.players || []).length ? 2 : 5);

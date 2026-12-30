@@ -43,7 +43,7 @@ FACTS = {
     "bench": "one team's bench against its starters (starters: the five with the most starts), each ranked of 30 by wins added, with the players; with no team, every team's bench ranked (best or worst bench). For \"how's our bench\", \"bench vs starters\", \"deepest team\"",
     "picks": "one team's draft picks it owns (its own and other teams'), with protections and trade values",
     "untouchable": "one player: is he untouchable, should his team trade him; yes/no from the best trade options we find for him and the wins they'd add or lose",
-    "cap": "one team's salary-cap picture this season: payroll against the cap, tax and aprons, hard cap, how many contracts run into next season (capped out, cap space, room this summer, over the tax)",
+    "cap": "the salary cap, luxury tax and aprons: one team's picture (teams = [it]: payroll against the cap, tax and aprons, what that means for trades, hard cap, tax bill, next season's money already committed, open roster spots) or every team ranked (no teams: \"worst cap situation\", \"most cap space\", \"taxpayers\", \"most expensive roster\", \"most committed next season\", \"financial flexibility\"). Words: cap situation, capped out, cap space, cap room, luxury tax, apron, hard cap, payroll. Not contract value (worth vs pay): that is contracts.",
     "needs": "one team's strengths and weaknesses, ranked against the league; with intent suggest, also trade targets for its biggest need that the cap rules allow, labeled as ours",
 }
 
@@ -125,7 +125,8 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   "WE", "US", "OUR": the team the visitor has been asking about in this conversation (the last team in the earlier
   question's spec). Never take a team from a player's past team; use our data's current team.
   A TEAM'S CAP ("are the Lakers capped out", "do we have room this summer", "are they over the tax"): fact cap,
-  teams [the team]. UNTOUCHABLE / SHOULD WE TRADE HIM ("is Kessler untouchable", "would you move X for a wing", "should we
+  teams [the team]. EVERY TEAM'S CAP ("which team has the worst cap situation", "who has the most cap space", "which teams
+  pay the tax"): fact cap, teams []. UNTOUCHABLE / SHOULD WE TRADE HIM ("is Kessler untouchable", "would you move X for a wing", "should we
   keep X"): fact untouchable, players [him], intent yes_no.
   A TEAM'S NEEDS with no player named ("what are the Kings' weaknesses", "what do the Bulls need", "where are the Suns
   bad"): fact needs, teams [the team], intent yes_no. TRADE TARGETS for a team ("who should the Kings get", "what players

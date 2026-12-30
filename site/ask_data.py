@@ -138,6 +138,35 @@ def _skills(d, B, raw):
 RIM_COL = "SKILL_RIM_POINTS_SAVED"
 
 
+def cap_table(B):
+    """The Contracts page's "Teams vs the cap" rows (build_awards.team_cap_rows) for Ask's cap answers, with next season's
+    money already committed (salary by year, waived players' money included, traded players on their new team): all of
+    it, and the part not tied to a player or team option or a non-guaranteed deal. Dec 29 (Muse): "worst cap situation"
+    was answered with contract value."""
+    r, cba = B.team_cap_rows()
+    from bbref_stats import fetch_contract_years, name_key
+    import team_projection as TP
+    import trade_value as T
+    y = fetch_contract_years()
+    seasons = sorted(y["SEASON"].unique())
+    nxt = seasons[1] if len(seasons) > 1 else None
+    out = {"season": B.SEASON, "next": nxt, "cap": cba["cap"], "tax": cba["tax"], "apron1": cba["apron1"], "apron2": cba["apron2"],
+           "levels": [x[0] for x in B.CAP_LEVELS], "rows": []}
+    nx = y[y["SEASON"] == nxt].assign(TEAM=lambda x: x["Tm"].replace(T.BBR_TEAM)) if nxt else None
+    if nx is not None:
+        moved = {name_key(n): t for n, t in TP.KNOWN_MOVES.items()}
+        nx["TEAM"] = nx["Player"].map(name_key).map(moved).fillna(nx["TEAM"])
+        firm = nx["OPTION"].fillna("") == ""
+        all_m, firm_m = nx.groupby("TEAM")["Salary"].sum() / 1e6, nx[firm].groupby("TEAM")["Salary"].sum() / 1e6
+    for x in r.itertuples():
+        out["rows"].append({"TEAM": x.TEAM, "ROSTER": int(x.ROSTER), "PAY": round(float(x.PAY), 2), "APRON": round(float(x.APRON), 2),
+                            "LEVEL": int(x.LEVEL), "TAX_BILL": round(float(x.TAX_BILL), 1), "REPEATER": bool(x.REPEATER),
+                            "HARD": x.HARD or None, "HARD_LEFT": None if x.HARD_LEFT is None or pd.isna(x.HARD_LEFT) else round(float(x.HARD_LEFT), 2),
+                            "NEXT_M": round(float(all_m.get(x.TEAM, 0.0)), 1) if nx is not None else None,
+                            "NEXT_FIRM_M": round(float(firm_m.get(x.TEAM, 0.0)), 1) if nx is not None else None})
+    return out
+
+
 def _skill_info(col):
     """A skill column's label (the Skills page's title and ranking unit) and its one-line meaning, from skills.SKILLS, so
     Ask describes it the way the page does."""
@@ -878,6 +907,10 @@ def build(d, master, out, B=None):
     except Exception as ex:
         print(f"⚠️ Ask: injury teams not filled ({type(ex).__name__}: {ex})")
     _dump(out / "f" / "injuries.json", {"date": inj_day, "out": injuries, "dtd": _day_to_day(injuries, inj_day)})
+    try:                                     # every team against the cap (the Contracts page's Teams tab), plus next season
+        _dump(out / "f" / "cap.json", cap_table(B))
+    except Exception as ex:
+        print(f"⚠️ Ask: cap table left out ({type(ex).__name__}: {ex})")
     try:
         past = _past_awards()
     except Exception as ex:
