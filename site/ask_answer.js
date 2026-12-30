@@ -1503,8 +1503,20 @@
       var model = 0, words = [];
       want.forEach(function (w) { model += w.n * med(w.round); words.push((w.n > 1 ? w.n + " " : "a ") + (w.round === 1 ? "first" : "second") + (w.n > 1 ? "s" : "")); });
       var traded = model * PK.pick_w, tv = P.TRADE_VALUE_M, said = words.join(" and ");
-      var line = " <b>On the picks:</b> " + esc(said) + " from an average team come to about " + money(traded) + " the way teams actually trade picks (the Trade machine\u2019s default), or " + money(model) + " by our pick model, which values the player each pick should become. " + esc(P.Player) + "\u2019s trade value is " + money(tv, true) + ". ";
+      var line = " <b>On the picks:</b> " + esc(said) + " from an average team " + (want.reduce(function (t, w) { return t + w.n; }, 0) > 1 ? "come" : "comes") + " to about " + money(traded) + " the way teams actually trade picks (the Trade machine\u2019s default), or " + money(model) + " by our pick model, which values the player each pick should become. " + esc(P.Player) + "\u2019s trade value is " + money(tv, true) + ". ";
       line += tv <= 0 ? "He\u2019s paid more than he\u2019s worth to a trade partner, so for the " + esc(tn) + " any picks back would be a win." : tv <= traded ? "So even counted as teams trade them, the picks cover him." : tv <= model ? "So the picks cover him only if you value them at their full projected worth, more than teams usually pay for picks." : "So the picks fall short either way: he\u2019s worth more than they\u2019re projected to become.";
+      // picks carry no salary, so the team getting him has to fit his salary without sending any back (user, Dec 29):
+      // cap room for all of it, or a trade exception that big (using one hard-caps them at the first apron)
+      var CB = await get("f/cba.json"), sal = +P.SALARY_NOW_M || 0, fits = [];
+      Object.keys(CB.pay).forEach(function (t) {
+        if (t === T) return;
+        var pay = CB.pay[t], ap = pay + ((CB.extra || {})[t] || 0);
+        var byRoom = pay + sal <= CB.cap + 1e-6;
+        var byTpe = (CB.tpe[t] || []).some(function (x) { return x[0] >= sal - 1e-6; }) && ap + sal <= CB.apron1 + 1e-6;
+        if (byRoom || byTpe) fits.push(t);
+      });
+      line += !fits.length ? " <b>But picks alone can\u2019t work under the cap rules:</b> no team has the cap room or a trade exception to take his " + money(sal) + " salary without sending salary back, so a real offer would have to include players."
+        : " Picks alone only work for a team that can take his " + money(sal) + " salary without sending any back (cap room or a trade exception): " + (fits.length <= 4 ? fits.map(function (t) { return "the " + esc(TEAMS[t] || t); }).join(", ") : fits.length + " teams") + ". Anyone else would have to add salary.";
       verdict += line;
     } catch (e) {} }
     return { verdict: verdict, html: html + '<p class="ask-sub"><a href="trade.html?a=' + esc(T) + '">Try your own in the Trade machine</a>.</p>', source: "trade.html?a=" + T };

@@ -1217,5 +1217,17 @@
   },
   "has": "Leaving out Trae Young",
   "lacks": "for Trae Young"
+ },
+ {
+  "q": "would the spurs trade wembanyama for 4 firsts",
+  "spec": {
+   "chart": "fact",
+   "fact": "untouchable",
+   "players": [
+    "Victor Wembanyama"
+   ],
+   "intent": "yes_no"
+  },
+  "has": "without sending any back"
  }
 ]
