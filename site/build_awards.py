@@ -3,6 +3,7 @@
     python3 site/build_awards.py                    # writes ../nothing-but-numbers/index.html (the site's own repo)
     python3 site/build_awards.py --publish          # ... then commits and pushes it: live in a minute or two
     python3 site/build_awards.py --out /tmp/a.html  # somewhere else, to look at first
+    python3 site/build_awards.py --refit --publish  # a daytime rebuild after an override change: award odds refit too
 
 Live at https://nothingbutnumbers.net/ (Pages serves that repo's main branch).
 docs/ in this repo only redirects there now.
@@ -6351,7 +6352,16 @@ def main():
     ap.add_argument("--out", default=str(SITE / "index.html"))
     ap.add_argument("--players", action="store_true", help="build the player pages, links and search even while PLAYER_PAGES is off")
     ap.add_argument("--publish", action="store_true", help="commit and push the page (only with the default --out)")
+    ap.add_argument("--refit", action="store_true", help="refit the latest award snapshot first (new absence overrides; "
+                    "saved data and the saved injury report only, no network), replacing that night's snapshot")
     args = ap.parse_args()
+    if args.refit:
+        import update_master as UM
+        os.environ["NBN_OFFLINE"] = "1"             # saved data only (nba_viz_utils.cached_fetch, the injury report)
+        try:
+            UM.award_snapshot(refresh=False, day=pd.read_parquet(A.AWARD_HISTORY, columns=["DATE"])["DATE"].max())
+        finally:
+            os.environ.pop("NBN_OFFLINE", None)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     FREEZE[0] = args.publish

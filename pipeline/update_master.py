@@ -262,11 +262,16 @@ def backup_data():
     backup_to_github()
 
 
-def award_snapshot():
+def award_snapshot(refresh=True, day=None):
     """Today's chances in every award race, added to data/award_history.parquet (awards.save_award_snapshot), counting
     the injury report read fresh plus your overrides (awards/absence_overrides.py), as the notebook's absences cell
     does. Dated the game night it covers (GAME_DAY): the 11:30pm run tonight's, the 4am backup last night's. Until
-    Dec 11, 2026 the job ran at 4am and dated each snapshot the morning after."""
+    Dec 11, 2026 the job ran at 4am and dated each snapshot the morning after.
+
+    refresh=False reads the injury report saved last time instead of fetching it, and `day` dates the snapshot (a
+    daytime rebuild passes the latest saved snapshot's date, so it replaces that one rather than adding a night with no
+    games yet): build_awards.py --refit
+    uses both, so an override change shows in the award odds with no network requests."""
     sys.path.insert(0, str(MASTER.parent.parent))
     import nba_paths  # noqa: F401  (the awards and ratings folders)
     from awards import KNOWN_ABSENCES, add_absences, load_overrides, save_award_snapshot, use_injury_report
@@ -275,7 +280,7 @@ def award_snapshot():
     df = pd.read_parquet(MASTER).set_index(INDEX_COLS).sort_index()
     KNOWN_ABSENCES.clear()
     try:
-        use_injury_report(df, refresh=True)
+        use_injury_report(df, refresh=refresh)
     except Exception as e:
         print(f"⚠️ injury report not read ({type(e).__name__}: {e}); overrides only")
     stale = add_absences(df, load_overrides()).attrs.get("stale", [])
@@ -283,7 +288,7 @@ def award_snapshot():
         from health import notify
         notify("Injury count ran out", ", ".join(stale) + ": still out, set a new number of games")
     print(f"🩹 {len(KNOWN_ABSENCES)} absences counted")
-    snap = save_award_snapshot(df, fit_rating_model(df, verbose=False), date=GAME_DAY)
+    snap = save_award_snapshot(df, fit_rating_model(df, verbose=False), date=day or GAME_DAY)
     print(f"🏆 award snapshot saved: {len(snap):,} rows, {snap['AWARD'].nunique()} races ({time.time() - started:.0f}s)")
 
 

@@ -23,6 +23,7 @@ confounds: a coach can bring players with him, a team can hire a coach to fit
 its roster, and a firing often comes with a teardown (the turnover term is
 there for that). Small samples: a few dozen movers. Read the intervals.
 """
+import os
 import time
 from dataclasses import dataclass
 from io import StringIO
@@ -76,6 +77,8 @@ def fetch_coaches(seasons=None, refresh=False):
     seasons = seasons or _seasons(last="2026-27")
     have = pd.read_parquet(path) if path.exists() and not refresh else pd.DataFrame(columns=["SEASON"])
     todo = [s for s in seasons if s not in set(have["SEASON"]) or s == seasons[-1]]
+    if os.environ.get("NBN_OFFLINE") == "1":                 # build_awards.py --refit: the saved copy only
+        todo = [s for s in todo if s not in set(have["SEASON"])]
     rows = [have[~have["SEASON"].isin(todo)]]
     for s in todo:
         html = _get(f"https://www.basketball-reference.com/leagues/NBA_{int(s[:4]) + 1}_coaches.html")

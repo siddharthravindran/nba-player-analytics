@@ -8,6 +8,7 @@ import seaborn as sns
 import holoviews as hv
 import hvplot.pandas  # noqa: F401
 import re
+import os
 import time
 import unicodedata
 from unidecode import unidecode
@@ -381,7 +382,8 @@ def safe_cache_name(*parts):
 
 def cached_fetch(cache_name, fetch_fn, force_refresh=False, retries=3, backoff=2.0):
     path = CACHE_DIR / f"{cache_name}.parquet"
-    if path.exists() and not force_refresh:
+    # NBN_OFFLINE=1 (build_awards.py --refit): saved copies only, even where a fresh fetch was asked for
+    if path.exists() and (not force_refresh or os.environ.get("NBN_OFFLINE") == "1"):
         print(f"📂 Loading cache: {path.name}")
         return pd.read_parquet(path)
 

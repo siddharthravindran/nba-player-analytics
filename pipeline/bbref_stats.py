@@ -18,6 +18,7 @@ traded player gets his combined line (the "2TM" row), matching how the master
 keeps one row per player-season.
 """
 import re
+import os
 import time
 from datetime import date
 from pathlib import Path
@@ -518,7 +519,8 @@ def fetch_injuries(force=False, max_age_hours=6):
     """Basketball-Reference's injury report: Player, Team, Update (a date), Description. Cached for six hours."""
     from io import StringIO
     cache = DATA_DIR / "bbref_injuries.parquet"
-    if cache.exists() and not force and (time.time() - cache.stat().st_mtime) < max_age_hours * 3600:
+    if cache.exists() and (os.environ.get("NBN_OFFLINE") == "1"
+                           or not force and (time.time() - cache.stat().st_mtime) < max_age_hours * 3600):
         return pd.read_parquet(cache)
     html = _get(f"{BASE}/friv/injuries.fcgi")
     at = html.find('id="injuries"')
@@ -539,7 +541,8 @@ def fetch_mvp_tracker(force=False, max_age_hours=6):
     """
     from io import StringIO
     cache = DATA_DIR / "bbref_mvp_tracker.parquet"
-    if cache.exists() and not force and (time.time() - cache.stat().st_mtime) < max_age_hours * 3600:
+    if cache.exists() and (os.environ.get("NBN_OFFLINE") == "1"
+                           or not force and (time.time() - cache.stat().st_mtime) < max_age_hours * 3600):
         return pd.read_parquet(cache)
     html = _get(f"{BASE}/friv/mvp.html")
     at = html.find('id="players"')
