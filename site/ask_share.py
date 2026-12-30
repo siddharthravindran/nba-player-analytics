@@ -21,6 +21,7 @@ SHARES = {   # slug: (question, card image under /cards/)
     "warriors-porzingis": ("Who should the Warriors trade for using Porzingis' salary?", "warriors-porzingis.jpg"),
     # Dec 30: the Play Types post (every team's best play; Ask answers one team's too)
     "best-play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),
+    "play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),   # Dec 30: X had cached best-play-types with the old banner
 }
 DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
 
