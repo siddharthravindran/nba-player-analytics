@@ -49,7 +49,7 @@ OVERRIDES = {
     "Jalen Johnson": (6, "2026-12-28"),         # left ankle sprain: on-court work, re-evaluated in 7-10 days (Hawks, Dec 28); user, Dec 28: 6 more games
     "De'Aaron Fox": (20, "2026-12-13"), # right hamstring sprain: 5-6 weeks
     "Jalen Duren": (3, "2026-12-28"),              # hamstring: out since Dec 16 (6 straight), ESPN est. Dec 30; user, Dec 28: 3 more games
-    "Stephen Curry": (1, "2026-12-28"),           # right knee bone bruise, day-to-day (NBCS, Dec 28); not traveling to PHX (Kerr); user, Dec 28: 1 game
+    "Stephen Curry": (1, "2026-12-29"),           # right knee bone bruise; missed Dec 28 at PHX; listed out Wed Dec 30 vs HOU (user, Dec 29: 1 game)
     "Jonathan Kuminga": (12, "2026-12-28"),        # right shoulder AC joint sprain: ESPN says 3-4 weeks (10-14 MIN games from Dec 28); user, Dec 28: 12 games
     "Darryn Peterson": (5, "2026-12-28"),          # adductor: re-evaluated in one week (Dec 26); user, Dec 28: 5 more games
     "Joan Beringer": (8, "2026-12-16"), # left knee sprain: 1-2 weeks
