@@ -65,6 +65,14 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     what it paid (90% 1.05-1.5), so moving up costs less than the slot curve says, mostly in deals with seconds; the
     6 all-first deals come out 1.07. Neither explains picks at 0.08 of players. Left to check: the slot curve out of
     sample (fit on early drafts, scored on later ones) and the price of a win. Scripts: pa/picks.py, check1.py, check2.py.
+    (3) Out of sample (check34.py): slot values fit on the 2012-16 drafts undershot 2017-22 (firsts 1.20x; top 5 1.53x,
+    seconds 1.37x); fit on 2017-22 they overshoot 2012-16 (0.86x; top 5 0.65x). Picks 6-30 hold (0.96-1.12); the top 5
+    and seconds swing with the draft class. DRAFTS (2015-22) leans on the strong 2017-22 classes, so top picks may run
+    ~10-30% high. (4) Counting: draft_picks charges salary only in seasons a player is rated and floors negative
+    worth at 0; charging the salary every season cuts firsts ~11% (0.165 -> 0.147 of the cap) and seconds ~24%, both
+    changes ~15% / ~29%. Price of a win: one scale for players and picks fits x0.62 (222 trades) / x0.72 (294), but
+    picks still need ~5% of that on top (check4a.py: pick multiplier = 1 + both coefficients). So nothing here comes
+    near 0.08: the pick values may be 10-30% high at most, and teams discount picks well beyond that.
     Mitchell to CLE (Sep 2022): the model's read is that Cleveland shed Sexton's contract (-$32M) and paid in picks.
     Davis to the Lakers (2019) is before this data. Few star trades, so this rules out a big premium, not a small one.
     Script: pa/star.py.
