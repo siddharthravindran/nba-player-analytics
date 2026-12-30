@@ -38,6 +38,12 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     0.07, seconds 0.08, draftees 0.29; young players -0.08, players 30+ 0.64). Salary dumps price near even (-$2.5M
     median, n=11). So it isn't picks: teams pay heavily for prime-age players on fair contracts, which this model
     values at about zero (a team over the cap can't buy those wins in free agency at the model's price of a win).
+    Tested Dec 30, 2026, and it doesn't hold: priced as surplus + k x worth (worth = the wins part of his value), the
+    222 trades give k = -0.02 for players 25-29 (90% -0.15 to +0.14), -0.11 for all ages; picks stay at 0.07-0.09, and
+    no premium predicts held-out seasons better (RMS $12.6M without, $12.5-13.3M with). Least-absolute-deviation fits
+    put k below zero too. The 102 sides that paid $5M+ in picks got $0 net player worth at the median; only 28% got
+    more prime-age worth. So pick-payers weren't buying fair-contract prime players either; the picks gap is unexplained.
+    Script: the Dec 30 scratchpad pa/fit.py.
   - Likely-lottery firsts (Dec 29, 2026; the user asked whether a projected top pick is worth more than 8%): split
     by a 50%+ chance of a top-14 slot when traded (47 such picks, in 21 of the 222 trades), they come out 0.06 (90%
     -0.06 to 0.16), other picks 0.09 (-0.11 to 0.23), so one weight stays (0.08). The model's slot curve already
