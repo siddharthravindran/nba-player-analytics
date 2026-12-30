@@ -1734,9 +1734,11 @@
     var verdict2 = "Every team\u2019s best play type " + (def ? "to defend " : "") + "by league rank. " + (firsts.length ? firsts.length + (firsts.length === 1 ? " team leads" : " teams lead") + " the league in theirs: "
       + firsts.map(function (x) { return esc(TEAMS[x.team] || x.team) + " (" + esc(x.b.label.toLowerCase()) + ")"; }).join(", ") + "." : "");
     var html2 = table(["Team", "Best play", "Pts/play", "Rank"], list.map(function (x) {
-      return ['<a href="/' + TEAM_FILE(x.team) + '">' + esc(TEAMS[x.team] || x.team) + "</a>", esc(x.b.label) + (def ? "" : '<div class="ask-sub">' + pct(x.b.share) + " of plays</div>"), pp(x.b.ppp), ordinal(x.b.rank)];
+      var tq = def ? "Which play types do the " + (TEAMS[x.team] || x.team) + " defend best?" : "What is the " + (TEAMS[x.team] || x.team) + "\u2019 best play type?";
+      var ts = JSON.stringify(Object.assign({}, BLANK, { chart: "fact", fact: "playtypes", teams: [x.team], intent: "lookup" }));
+      return ['<button type="button" class="ask-tlink" data-ask="' + esc(tq) + '" data-spec="' + esc(ts) + '">' + esc(TEAMS[x.team] || x.team) + "</button>", esc(x.b.label) + (def ? "" : '<div class="ask-sub">' + pct(x.b.share) + " of plays</div>"), pp(x.b.ppp), ordinal(x.b.rank)];
     }), true);
-    return { verdict: verdict2, html: html2 + foot, source: "play-types.html",
+    return { verdict: verdict2, html: '<p class="ask-sub">Tap a team for all 10 of its play types.</p>' + html2 + foot, source: "play-types.html",
       follow: [F("Which teams score best in transition?", null), F("Which teams defend isolation best?", null)] };
   };
   FACT.needs = async function (man, spec, extra) {
@@ -2619,6 +2621,7 @@
     + ".at th,.at td{overflow-wrap:normal;word-wrap:normal;word-break:normal}"   // the bubble breaks words anywhere; tables break only between words (Dec 27: RAN/K, NY/K on phones)
     + ".ask-follow{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.ask-follow button{background:#1A1D24;color:#EEF0F3;border:1px solid #2E3340;border-radius:999px;padding:6px 11px;font:13px Inter,system-ui,sans-serif;cursor:pointer}"
     + ".ask-follow button:hover{border-color:var(--ask)}"
+    + ".ask-tlink{background:none;border:0;padding:0;margin:0;color:var(--ask);font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px}"
     + ".ask-share{display:block;margin-top:8px;background:none;border:0;color:#7C8290;font:inherit;font-size:12px;cursor:pointer;padding:2px 0}.ask-share:hover{color:#EEF0F3}";
   var st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
 

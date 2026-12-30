@@ -187,6 +187,10 @@ JS = """
   document.querySelectorAll('[data-ask]').forEach(function(b){ if(tab.contains(b)) return; var sp=null; try{ sp=JSON.parse(b.getAttribute('data-spec')||'null'); }catch(e){}
     var t=b.getAttribute('data-ask'); b.onclick=function(ev){ ev.preventDefault(); set(true); if(sp){ local(t,sp,'page'); return; } q.value=t; send('page'); }; });
   body.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a'); if(a&&body.contains(a)&&a.closest('.ans')) beacon('source',{href:a.getAttribute('href')}); });
+  // question buttons inside an answer (data-ask, optional data-spec), e.g. each team in the every-team play types table (Dec 30)
+  body.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('[data-ask]'); if(!b||!body.contains(b)||busy) return; e.preventDefault();
+    var sp=null; try{ sp=JSON.parse(b.getAttribute('data-spec')||'null'); }catch(x){} var t=b.getAttribute('data-ask');
+    if(sp){ local(t,sp,'answer'); return; } q.value=t; send('answer'); });
   function say(text,cls){ var d=document.createElement('div'); d.className='ask-msg '+cls; d.textContent=text;
     body.appendChild(d); return d; }
   function show(d){ var top=d.offsetTop-body.offsetTop-8, fit=d.offsetHeight+16<=body.clientHeight;   // the chat scrolls, never the page
