@@ -19,6 +19,8 @@ SHARES = {   # slug: (question, card image under /cards/)
     # Dec 26: Ask builds and grades trades; a Warriors angle for the first post
     "warriors-giannis": ("Who should the Warriors trade for Giannis?", "warriors-trade.jpg"),
     "warriors-porzingis": ("Who should the Warriors trade for using Porzingis' salary?", "warriors-porzingis.jpg"),
+    # Dec 30: the Play Types post (every team's best play; Ask answers one team's too)
+    "best-play-types": ("What is every team's best play type?", "play-types.jpg"),
 }
 DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
 
