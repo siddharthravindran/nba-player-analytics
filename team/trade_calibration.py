@@ -57,6 +57,14 @@ Findings (Dec 2026; 348 trades from July 2020 to June 2026, 444 sides of two-tea
     title value out: -0.13). Teams paid less for stars than the model's surplus, not more. But stars are mostly bought
     with picks, so the star and pick weights trade off (with a star term the pick weight goes to ~0): the data can't
     say whether stars are overpriced or picks are. Script: pa/old.py, fit_all.py, star_all.py, robust_all.py.
+    Are the pick values themselves too high? (Dec 30, two checks, 2018-26 trades; slots from BBR's "X was later selected"
+    text matched to draft history, 353 of 758 traded picks.) (2) Projection: for 88 conveyed future firsts the value at
+    the slot they landed in is 1.00x what price_trades projected at the time (90% 0.94-1.07; 0.88 for this year's
+    pick, 1.21 for 3+ drafts out, small n); 256 seconds 1.19x (1.10-1.30). Projections aren't inflated. (1) Pick-for-
+    pick trades (64 two-team deals of only picks and draftees): the team getting the best pick got 1.3x our value of
+    what it paid (90% 1.05-1.5), so moving up costs less than the slot curve says, mostly in deals with seconds; the
+    6 all-first deals come out 1.07. Neither explains picks at 0.08 of players. Left to check: the slot curve out of
+    sample (fit on early drafts, scored on later ones) and the price of a win. Scripts: pa/picks.py, check1.py, check2.py.
     Mitchell to CLE (Sep 2022): the model's read is that Cleveland shed Sexton's contract (-$32M) and paid in picks.
     Davis to the Lakers (2019) is before this data. Few star trades, so this rules out a big premium, not a small one.
     Script: pa/star.py.
