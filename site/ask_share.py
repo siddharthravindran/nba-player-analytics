@@ -18,7 +18,8 @@ SHARES = {   # slug: (question, card image under /cards/)
     "team-value": ("Which teams have the best contracts?", "team-contracts.jpg"),
     # Dec 26: Ask builds and grades trades; a Warriors angle for the first post
     "warriors-giannis": ("Who should the Warriors trade for Giannis?", "warriors-trade.jpg"),
-    "warriors-porzingis": ("Who should the Warriors trade for using Porzingis' salary?", "warriors-porzingis.jpg"),
+    # warriors-porzingis removed Dec 31 (user): Porzingis went to Washington in the Anthony Davis trade. Its page now
+    # just forwards to the Warriors page, so the Dec 26 post's link doesn't break.
     # Dec 30: the Play Types post (every team's best play; Ask answers one team's too)
     "best-play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),
     "play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),   # Dec 30: X had cached best-play-types with the old banner
