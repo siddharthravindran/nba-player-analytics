@@ -24,16 +24,19 @@ SHARES = {   # slug: (question, card image under /cards/)
     "play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),   # Dec 30: X had cached best-play-types with the old banner
     # Dec 31: switching-bigs card; Ask has no player switch numbers, so this one opens the page (a team click shows its bigs)
     "switch-bigs": ("Who are the NBA's best switching bigs?", "share-switch-bigs.jpg", "/ball-screens.html"),
+    # Dec 31: Clutch Player of the Year card; opens the awards page on the clutch race
+    "clutch": ("Who's the NBA's most clutch player?", "share-clutch.jpg", "/#clutch",
+               "The Clutch Player of the Year race: clutch points, shooting and odds. From Nothing But Numbers."),
 }
 DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
 PAGE_DESC = "Every team's ball-screen coverage, and its bigs. From Nothing But Numbers."
 
 
-def page(slug, question, card, dest=None):
-    """dest: a site page to open instead of asking Ask (for numbers Ask doesn't have)."""
+def page(slug, question, card, dest=None, page_desc=PAGE_DESC):
+    """dest: a site page to open instead of asking Ask (for numbers Ask doesn't have); page_desc: its preview text."""
     q, url = html.escape(question), f"{BASE}/q/{slug}.html"
     go = dest or "/?ask=" + urllib.parse.quote_plus(question.rstrip("?"))
-    desc = PAGE_DESC if dest else DESC
+    desc = page_desc if dest else DESC
     img = f"{BASE}/cards/{card}"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>{q} · Nothing But Numbers</title>
