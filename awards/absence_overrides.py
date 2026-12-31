@@ -9,6 +9,7 @@ Edit and save; the next notebook run or morning job reads it fresh (awards.load_
 
 OVERRIDES = {
     "Coby White": (10, "2026-12-29"),            # left groin strain: out at least two weeks (Hornets, Dec 29); user, Dec 29: 10 games (ORL through GSW Jan 13 and UTA Jan 14)
+    "Brandin Podziemski": (8, "2026-12-31"),    # oblique strain, "at least two weeks" (Dec 31 report); user: 8 games (Jan 2 vs BKN through Jan 17 at MIA)
     "De'Anthony Melton": (1, "2026-12-31"),     # knee tendinitis; still out after the Dec 28 count ran out (Dec 30 alert); user, Dec 31: 1 more game (Sat Jan 2 vs BKN; next GSW game Wed Jan 6)
     "DeMar DeRozan": (54, "2026-12-24"),         # away from the Nuggets while both sides work on parting ways (ESPN, Dec 24); user: rest of season (54 = every DEN game left after 16-12). Stops counting if he plays for a new team
     "Keegan Murray": (5, "2026-12-23"),         # left ankle capsulitis, MRI clean (Kings, Dec 23): out, re-evaluated in ~1 week; user: 5 games (DAL, UTA, PHI, BKN, PHX)
@@ -75,6 +76,7 @@ PAST = {
 # The injury, in a few words, for the site's "why it moved" lines (optional; players left out just say "out N games").
 INJURY = {
     "Coby White": "left groin strain",
+    "Brandin Podziemski": "oblique strain",
     "De'Anthony Melton": "knee tendinitis",
     "DeMar DeRozan": "released by the Nuggets",
     "Joel Embiid": "left ankle sprain and bone bruise",
