@@ -28,6 +28,8 @@ SHARES = {   # slug: (question, card image under /cards/)
     "point-of-attack": ("Who are the NBA's best point-of-attack defenders?", "share-poa.jpg", "/ball-screens.html"),
     "pull-up-threes": ("Who are the NBA's best pull-up shooters from three?", "share-pull-up-threes.jpg", "/skills/pull-up.html",
                        "Every player's pull-up shooting this season. From Nothing But Numbers."),
+    "undersold-defenders": ("Which defenders do our ratings undersell?", "share-undersold-defenders.jpg", "/players.html",
+                            "Every player's offense and defense ratings. From Nothing But Numbers."),
     "derik-queen": ("Should the Pelicans start Derik Queen?", "share-derik-queen.jpg", "/players/derik-queen.html",
                     "Derik Queen's stats, ratings and contract. From Nothing But Numbers."),
     # Dec 31: Clutch Player of the Year card; opens the awards page on the clutch race
