@@ -26,6 +26,10 @@ SHARES = {   # slug: (question, card image under /cards/)
     # Dec 31: switching-bigs card; Ask has no player switch numbers, so this one opens the page (a team click shows its bigs)
     "switch-bigs": ("Who are the NBA's best switching bigs?", "share-switch-bigs.jpg", "/ball-screens.html"),
     "point-of-attack": ("Who are the NBA's best point-of-attack defenders?", "share-poa.jpg", "/ball-screens.html"),
+    "pull-up-threes": ("Who are the NBA's best pull-up shooters from three?", "share-pull-up-threes.jpg", "/skills/pull-up.html",
+                       "Every player's pull-up shooting this season. From Nothing But Numbers."),
+    "derik-queen": ("Should the Pelicans start Derik Queen?", "share-derik-queen.jpg", "/players/derik-queen.html",
+                    "Derik Queen's stats, ratings and contract. From Nothing But Numbers."),
     # Dec 31: Clutch Player of the Year card; opens the awards page on the clutch race
     "clutch": ("Who's the NBA's most clutch player?", "share-clutch.jpg", "/#clutch",
                "The Clutch Player of the Year race: clutch points, shooting and odds. From Nothing But Numbers."),
