@@ -1629,8 +1629,8 @@
     };
     var thru = C.through ? " Through " + esc(C.through.slice(5).replace("-", "/")) + "." : "";
     var foot = '<p class="ask-sub">Regular season. Career totals from our saved season totals since ' + esc(C.since) + " plus this season\u2019s box scores"
-      + (C.alltime ? "; all-time ranks from NBA.com\u2019s all-time leaders (top " + ((C.alltime.Totals || {}).PTS || []).length + ", as of " + esc(C.alltime_date || "") + "), with current players\u2019 totals brought up to date." : ". NBA.com\u2019s all-time list isn\u2019t loaded yet, so no all-time ranks.")
-      + (mode === "PerGame" ? " NBA.com\u2019s per-game list has a games minimum." : "") + "</p>";
+      + (C.alltime ? "; all-time ranks from " + esc(C.alltime_source || "NBA.com") + "\u2019s all-time leaders (top " + ((C.alltime.Totals || {}).PTS || []).length + ", as of " + esc(C.alltime_date || "") + "), with current players\u2019 totals brought up to date." : ". The all-time list isn\u2019t loaded yet, so no all-time ranks.")
+      + (mode === "PerGame" ? " The per-game list has a games minimum." : "") + "</p>";
     var names = (spec.players || []).map(function (n) { return byName[fold(n)] || null; });
     if (names.length && names.every(function (x) { return !x; })) return { html: '<p class="ask-none">No career line for ' + esc(spec.players.join(", ")) + " in our data (it covers players since " + esc(C.since) + ").</p>", source: "players.html" };
     if (names.length) {

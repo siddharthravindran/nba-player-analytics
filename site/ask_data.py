@@ -852,6 +852,7 @@ def career_table(log=None, season="2026-27"):
     if lead.exists():
         L = pd.read_parquet(lead)
         out["alltime_date"] = f"{L['FETCHED'].max():%Y-%m-%d}"
+        out["alltime_source"] = str(L["SOURCE"].iloc[0]) if "SOURCE" in L else "NBA.com"     # alltime_bbref.py since Dec 31
         out["alltime"] = {m: {s: [[int(r.PLAYER_ID), r.PLAYER_NAME, float(r.VALUE), int(bool(r.ACTIVE))] for r in g.sort_values("VALUE", ascending=False).itertuples()]
                               for s, g in gm.groupby("STAT")} for m, gm in L.groupby("MODE")}
     return out
