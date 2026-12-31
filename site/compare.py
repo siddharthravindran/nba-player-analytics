@@ -224,7 +224,10 @@ function choose(s, i) {
   const o = s === "a" ? "b" : "a";
   if (pair[o] === i) pair[o] = pair[s];               // picked the other one: trade places
   pair[s] = i; draw();
-  if (window.goatcounter && goatcounter.count) goatcounter.count({path: "compare/pick", title: "compare/pick", event: true});
+  if (window.goatcounter && goatcounter.count) {       // which pair (names only, A-Z so either order counts as one)
+    const pr = "compare/" + [P[pair.a][1], P[pair.b][1]].sort().join(" vs ");
+    goatcounter.count({path: pr, title: pr, event: true});
+  }
 }
 
 for (const s of ["a", "b"]) {
