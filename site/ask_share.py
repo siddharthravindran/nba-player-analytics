@@ -27,6 +27,9 @@ SHARES = {   # slug: (question, card image under /cards/)
     # Dec 31: Clutch Player of the Year card; opens the awards page on the clutch race
     "clutch": ("Who's the NBA's most clutch player?", "share-clutch.jpg", "/#clutch",
                "The Clutch Player of the Year race: clutch points, shooting and odds. From Nothing But Numbers."),
+    # same page, new address: the 10:46 post went out before clutch.html had deployed, so X cached it with no banner
+    "clutch-race": ("Who's the NBA's most clutch player?", "share-clutch.jpg", "/#clutch",
+                    "The Clutch Player of the Year race: clutch points, shooting and odds. From Nothing But Numbers."),
 }
 DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
 PAGE_DESC = "Every team's ball-screen coverage, and its bigs. From Nothing But Numbers."
