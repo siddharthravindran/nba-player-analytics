@@ -796,12 +796,19 @@ def race_data(d, heads=None):
             teams_view = {}
             for t in sorted(set(proj["PROJECTED"]) - {""}, key=TEAM_ORDER.get):
                 word = {"1st": "First", "2nd": "Second", "3rd": "Third"}[t]
-                ht = d["hist"][d["hist"]["AWARD"] == f"{award} ({t})"]
-                wt = ht.pivot_table(index="DATE", columns="Player", values="CHANCE").fillna(0.0).sort_index() if len(ht) else wide
+                # "this team or better" (Dec 31, user): the Second Team chart is 1st + 2nd, so a projected Second Teamer's
+                # number isn't split with the First Team he narrowly misses. Players projected for a better team are left off.
+                tiers_up = [u for u in TEAM_ORDER if TEAM_ORDER[u] <= TEAM_ORDER[t]]
+                ht = d["hist"][d["hist"]["AWARD"].isin([f"{award} ({u})" for u in tiers_up])]
+                wt = (ht.pivot_table(index="DATE", columns="Player", values="CHANCE", aggfunc="sum").fillna(0.0).sort_index().clip(upper=1.0)
+                      if len(ht) else wide)
                 now_t = wt.iloc[-1]
+                placed_at = dict(zip(proj["Player"], proj["PROJECTED"]))
+                higher = {p for p, u in placed_at.items() if u and TEAM_ORDER.get(u, 9) < TEAM_ORDER[t]}
                 members = [p for p in proj.loc[proj["PROJECTED"] == t, "Player"] if p in wt.columns]
-                # the projected five, plus anyone else with a real shot at this team
-                extra = [p for p in now_t.sort_values(ascending=False).index if len(ht) and now_t[p] >= TEAM_SHOW_MIN and p not in members]
+                # the projected five, plus anyone else (not projected higher) with a real shot at this team or better
+                extra = [p for p in now_t.sort_values(ascending=False).index
+                         if len(ht) and now_t[p] >= TEAM_SHOW_MIN and p not in members and p not in higher]
                 shown = sorted(members + extra[:TEAM_SHOW_MAX - len(members)], key=lambda p: -now_t[p])
                 f0 = wt.index[0]
                 th = team_headline(label, word, members, now_t, dict(zip(proj["Player"], proj["PROJECTED"])), week_ago(wt)) if len(ht) else (*hl, None)
@@ -811,15 +818,15 @@ def race_data(d, heads=None):
                         shown = [p for p in shown if p not in drop]
                     shown = shown + [th[2]]
                     shown = sorted(shown, key=lambda p: -now_t[p])
-                teams_view[t] = dict(label=f"{label} {word} Team", h=th[0], sub=th[1],
-                                     what=f"chance of making the {word} Team" if len(ht) else what,
-                                     moves=week_moves(wt, teams) if len(ht) else moves,
+                teams_view[t] = dict(label=f"{label} {word} Team" + (" or better" if TEAM_ORDER[t] > 1 else ""), h=th[0], sub=th[1],
+                                     what=(f"chance of making the {word} Team" + (" or better" if TEAM_ORDER[t] > 1 else "")) if len(ht) else what,
+                                     moves=week_moves(wt.drop(columns=[p for p in higher if p in wt.columns]), teams) if len(ht) else moves,
                                      start=f"{f0:%Y-%m-%d}", days=[(x - f0).days for x in wt.index], labels=[day(x) for x in wt.index],
                                      series=[dict(name=show(p), vals=[round(float(v), 4) for v in wt[p]]) for p in shown],
                                      today=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now_t[p]), 4)) for p in shown],
                                      # Save image's player picker: the twelve likeliest for this team, more than the chart draws
                                      pool=[dict(name=show(p), team=teams.get(p, ""), v=round(float(now_t[p]), 4),
-                                                vals=[round(float(v), 4) for v in wt[p]]) for p in now_t.sort_values(ascending=False).index[:12]]
+                                                vals=[round(float(v), 4) for v in wt[p]]) for p in now_t.sort_values(ascending=False).index if p not in higher][:12]
                                      if len(ht) else None)
         if key == "allstar" and d.get("star") is not None:
             teams_view = conference_views(d, wide, teams, label, hl)
@@ -1123,15 +1130,19 @@ function tier(box, t) {
   box.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.tier === t));
   const all = [...box.querySelectorAll('.tan .trow.body')];
   all.forEach((r, i) => { if (r.dataset.i == null) r.dataset.i = i; });
-  const chOf = (r) => r.dataset.ch ? (JSON.parse(r.dataset.ch)[t] || 0) : 0;
+  // a team's chance is "this team or better" (Dec 31, user): 2nd = 1st + 2nd, so a projected Second Teamer's number
+  // isn't split with the First Team he narrowly misses; players projected for a better team leave that team's list
+  const ORD = ['1st', '2nd', '3rd'], upto = (ch) => ORD.slice(0, ORD.indexOf(t) + 1).reduce((s, k) => s + (ch[k] || 0), 0);
+  const chOf = (r) => !r.dataset.ch ? 0 : t === 'all' ? (JSON.parse(r.dataset.ch).all || 0) : upto(JSON.parse(r.dataset.ch));
+  const above = (r) => r.dataset.v && ORD.indexOf(r.dataset.v) < ORD.indexOf(t);
   const byTeam = t !== 'all' && all.some((r) => r.dataset.ch);
-  // one team: the players likeliest to make that team (5 spots and the next two), highest first, plus whoever deserves it
-  const top = byTeam ? new Set([...all].sort((a, b) => chOf(b) - chOf(a)).slice(0, 7)) : null;
+  // one team: the players likeliest to make that team or better (5 spots and the next two), highest first, plus whoever deserves it
+  const top = byTeam ? new Set([...all].filter((r) => !above(r)).sort((a, b) => chOf(b) - chOf(a)).slice(0, 7)) : null;
   all.forEach((r) => {
     r.hidden = byTeam ? !(top.has(r) || r.dataset.d === t)
       : !(t === 'all' || r.dataset.d === t || r.dataset.v === t || r.dataset.c === t);
     if (r.dataset.ch) {                       // chance of making the team shown (any team under "All")
-      const v = JSON.parse(r.dataset.ch)[t], c = r.querySelectorAll('[role=cell]:not(.pstat)'), last = c[c.length - 1];
+      const v = chOf(r), c = r.querySelectorAll('[role=cell]:not(.pstat)'), last = c[c.length - 1];
       last.dataset.v = v || 0;                // so Chance sorts by the team shown
       const acc = RACES[box.closest('.view').dataset.view].accent, a = .10 + .55 * Math.pow(Math.min(v, 1), .6);
       const rgb = [1, 3, 5].map((i) => parseInt(acc.slice(i, i + 2), 16)).join(',');
@@ -1147,7 +1158,7 @@ function tier(box, t) {
         who.insertAdjacentHTML('beforeend', `<span class="dsub split">${bits.join(' · ')}</span>`); } } });
   const hd = box.querySelectorAll('.tan .thead [role=columnheader]');
   if (box.querySelector('[data-ch]') && hd.length) { const b = hd[hd.length - 1].querySelector('button.sort');
-    b.firstChild.textContent = t === 'all' ? 'Any team' : 'This team'; }
+    b.firstChild.textContent = t === 'all' ? 'Any team' : t === '1st' ? 'This team' : 'This team or better'; }
   box.querySelectorAll('.tbl.sortable').forEach(resort);          // keep the order you picked
 }
 // put a sortable table in the order its header shows; blanks last both ways
@@ -1501,14 +1512,14 @@ def coy_table(d):
 
 def allnba_table(d):
     return teams_table(d, "allnba", d["nba"], d["nba_des"], "All-NBA", ("1st", "2nd", "3rd"), "wins added",
-                       "Chance is his chance of making the team shown (any team under All teams, which also lists the closest others). It comes from simulating "
+                       "Chance is his chance of making the team shown or a better one (any team under All teams, which also lists the closest others). It comes from simulating "
                        "the vote 20,000 times, so each team's chances add up to its five spots; even the top players stop "
                        "near 80% for some team, because they still have to play 65 games.")
 
 
 def allrookie_table(d):
     return teams_table(d, "allrookie", d["rook"], d["rook_des"], "All-Rookie", ("1st", "2nd"), "wins added",
-                       "Chance is his chance of making the team shown (either team under All teams, which also lists the closest others). There is no games minimum "
+                       "Chance is his chance of making the team shown or a better one (either team under All teams, which also lists the closest others). There is no games minimum "
                        "for this one. Early in the season the chances are pulled toward each other: in past seasons a "
                        "rookie's first weeks said much less about his spring than the model's full-season fit assumes.")
 
@@ -1535,7 +1546,7 @@ def reputation_line(d):
 def alldef_table(d):
     rep = reputation_line(d) or "Voters lean on reputation here, so a first-timer needs better numbers than a past pick. "
     return teams_table(d, "alldef", d["def"], d["def_des"], "All-Defensive", ("1st", "2nd"), "defensive wins added",
-                       "Chance is his chance of making the team shown (either team under All teams, which also lists the closest others). " + rep.strip())
+                       "Chance is his chance of making the team shown or a better one (either team under All teams, which also lists the closest others). " + rep.strip())
 
 
 def teams_table(d, key, voters, des, award, tiers, measure, foot):
