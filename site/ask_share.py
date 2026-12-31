@@ -22,24 +22,29 @@ SHARES = {   # slug: (question, card image under /cards/)
     # Dec 30: the Play Types post (every team's best play; Ask answers one team's too)
     "best-play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),
     "play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),   # Dec 30: X had cached best-play-types with the old banner
+    # Dec 31: switching-bigs card; Ask has no player switch numbers, so this one opens the page (a team click shows its bigs)
+    "switch-bigs": ("Who are the NBA's best switching bigs?", "share-switch-bigs.jpg", "/ball-screens.html"),
 }
 DESC = "Ask Nothing But Numbers. Answers from the site's models, in plain English."
+PAGE_DESC = "Every team's ball-screen coverage, and its bigs. From Nothing But Numbers."
 
 
-def page(slug, question, card):
+def page(slug, question, card, dest=None):
+    """dest: a site page to open instead of asking Ask (for numbers Ask doesn't have)."""
     q, url = html.escape(question), f"{BASE}/q/{slug}.html"
-    go = "/?ask=" + urllib.parse.quote_plus(question.rstrip("?"))
+    go = dest or "/?ask=" + urllib.parse.quote_plus(question.rstrip("?"))
+    desc = PAGE_DESC if dest else DESC
     img = f"{BASE}/cards/{card}"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>{q} · Nothing But Numbers</title>
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Nothing But Numbers">
-<meta property="og:title" content="{q}"><meta property="og:description" content="{DESC}">
+<meta property="og:title" content="{q}"><meta property="og:description" content="{desc}">
 <meta property="og:url" content="{url}"><meta property="og:image" content="{img}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{q}">
-<meta name="twitter:description" content="{DESC}"><meta name="twitter:image" content="{img}">
+<meta name="twitter:description" content="{desc}"><meta name="twitter:image" content="{img}">
 <meta http-equiv="refresh" content="0; url={go}">
 <script>location.replace({go!r});</script>
 </head><body><p><a href="{go}">{q}</a></p></body></html>
@@ -48,7 +53,7 @@ def page(slug, question, card):
 
 if __name__ == "__main__":
     (SITE / "q").mkdir(exist_ok=True)
-    for slug, (question, card) in SHARES.items():
+    for slug, (question, card, *dest) in SHARES.items():
         assert (SITE / "cards" / card).exists(), card
-        (SITE / "q" / f"{slug}.html").write_text(page(slug, question, card))
+        (SITE / "q" / f"{slug}.html").write_text(page(slug, question, card, *dest))
         print(f"{BASE}/q/{slug}.html")
