@@ -25,6 +25,7 @@ SHARES = {   # slug: (question, card image under /cards/)
     "play-types": ("What is every team's best play type?", "ask-best-play-types.jpg"),   # Dec 30: X had cached best-play-types with the old banner
     # Dec 31: switching-bigs card; Ask has no player switch numbers, so this one opens the page (a team click shows its bigs)
     "switch-bigs": ("Who are the NBA's best switching bigs?", "share-switch-bigs.jpg", "/ball-screens.html"),
+    "point-of-attack": ("Who are the NBA's best point-of-attack defenders?", "share-poa.jpg", "/ball-screens.html"),
     # Dec 31: Clutch Player of the Year card; opens the awards page on the clutch race
     "clutch": ("Who's the NBA's most clutch player?", "share-clutch.jpg", "/#clutch",
                "The Clutch Player of the Year race: clutch points, shooting and odds. From Nothing But Numbers."),
