@@ -187,6 +187,10 @@ Choosing well:
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
 - A follow-up on the same play ("just the roll man part", "and as the handler") keeps the same kind of number as the
   previous answer: points per play (the _PPP columns) stays points per play; don't switch to a SKILL_ column. (Dec 29)
+- RIM PROTECTORS WHO AREN'T CENTERS ("non-big rim protectors", "best rim protecting guards/wings/forwards", "rim
+  protectors who aren't centers"): player_bar, stat SKILL_RIM_POINTS_PREVENTED (rim points prevented a game; top is
+  best; it only ranks non-centers 6-9 and under, so no positions filter needed). Also "rim points prevented" by name. A plain "best rim protector" keeps
+  SKILL_RIM_PROTECTION. (Jan 1, 2027: the non-center rim protectors card)
 - POINT OF ATTACK ("best point-of-attack defenders", "who guards the ball best", "best perimeter/on-ball defenders",
   "best at guarding ball handlers"): player_bar, stat SKILL_POINT_OF_ATTACK (the POA card's blend; top is best). Not
   DEF_RATING or a stand-in. (Jan 1, 2027)

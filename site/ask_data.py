@@ -172,6 +172,12 @@ def _skills(d, B, raw):
             out[SWITCH_COL] = sw
     except Exception as ex:
         print(f"⚠️ Ask: switch points saved left out ({type(ex).__name__}: {ex})")
+    try:                       # the non-center rim protectors card's stat (Jan 1, 2027)
+        rp = _rim_prevented(raw)
+        if rp:
+            out[RIMPREV_COL] = rp
+    except Exception as ex:
+        print(f"⚠️ Ask: rim points prevented left out ({type(ex).__name__}: {ex})")
     try:                       # the point-of-attack defenders card's blend (Jan 1, 2027)
         pa = _poa_score(raw)
         if pa:
@@ -184,6 +190,35 @@ def _skills(d, B, raw):
 RIM_COL = "SKILL_RIM_POINTS_SAVED"
 SWITCH_COL, SWITCH_MIN = "SKILL_SWITCH_POINTS_SAVED", 50
 POA_COL, POA_MIN, POA_K = "SKILL_POINT_OF_ATTACK", 150, 150
+RIMPREV_COL = "SKILL_RIM_POINTS_PREVENTED"
+
+
+def _rim_prevented(raw, season=None):
+    """Rim points prevented a game, as on the non-center rim protectors card: rim shots he contests a game x (league
+    opponents' FG% at the rim - his) x 2. League = every player with 15+ games and 20+ minutes, weighted by contests.
+    Ranked: 15+ games, 20+ minutes and 2+ rim contests a game; others blank. NBA.com shot tracking (the master)."""
+    import build_awards as B
+    season = season or B.SEASON
+    need = ["DEF_RIM_FGA", "DEF_RIM_FG_PCT", "DEF_RIM_FGM", "GP", "MIN", "PLAYER_NAME"]
+    m = raw[(raw["SEASON"] == season) & (raw["SEASON_TYPE"] == "Regular Season")]
+    if not set(need) <= set(m.columns):
+        return {}
+    q = m[(m["GP"] >= 15) & (m["MIN"] >= 20) & (m["DEF_RIM_FGA"] > 0)].dropna(subset=need[:3])
+    if len(q) < 20:
+        return {}
+    lg = (q["DEF_RIM_FGM"] * q["GP"]).sum() / (q["DEF_RIM_FGA"] * q["GP"]).sum()
+    r = q[q["DEF_RIM_FGA"] >= 2.0]
+    from player_bio import load_bio                    # the card ranks non-centers 6-9 and under (NBA.com's listed position
+    bio = load_bio(refresh=False)                      # calls Giannis, Davis and Markkanen forwards)
+    pos = r["BBR_POS"].astype(str).str.split("-").str[0] if "BBR_POS" in r else pd.Series("", index=r.index)   # Ask's own position
+    def small(pid, p):
+        try:
+            f, i = str(bio.loc[int(pid)]["HEIGHT"]).split("-")
+            return int(f) * 12 + int(i) <= 81 and p != "C"
+        except Exception:
+            return False
+    r = r[[small(a, b) for a, b in zip(r["PLAYER_ID"], pos)]]
+    return {fold(n): round(float(a * (lg - p) * 2), 2) for n, a, p in zip(r["PLAYER_NAME"], r["DEF_RIM_FGA"], r["DEF_RIM_FG_PCT"])}
 
 
 def _poa_score(raw, season=None):
@@ -261,6 +296,13 @@ def cap_table(B):
 def _skill_info(col):
     """A skill column's label (the Skills page's title and ranking unit) and its one-line meaning, from skills.SKILLS, so
     Ask describes it the way the page does."""
+    if col == RIMPREV_COL:
+        return {"label": "Rim points prevented, non-centers (per game)", "dec": 2,
+                "means": "Rim shots he contests a game x (league opponents' FG% at the rim minus opponents' FG% against him) x 2: "
+                         "points he keeps off the board at the rim each game, so volume counts. NBA.com shot tracking (closest "
+                         "defender). Ranks non-centers 6-9 and under with 15+ games, 20+ minutes and 2+ rim contests a game; for bigs "
+                         "use rim protection.",
+                "needs": "a non-center 6-9 or under, with 15+ games, 20+ minutes and 2+ rim contests a game"}
     if col == POA_COL:
         return {"label": "Point-of-attack defense (score)", "dec": 2,
                 "means": "Guarding the ball handler: a blend of points allowed per pick-and-roll guarding the ball (35%), points his "
@@ -1145,7 +1187,7 @@ def build(d, master, out, B=None):
         "team_columns": {c: {**_col_info(t, c, _team_lower(c, is_lower_better)), **({"dec": 2} if c.endswith("_PPP") else {}),
                              **({"page": TEAM_PAGE[c]} if c in TEAM_PAGE else {})} for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), **_skill_info(c),
-                              "page": "skills/rim-protection.html" if c == RIM_COL else "ball-screens.html" if c in (SWITCH_COL, POA_COL) else "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
+                              "page": "skills/rim-protection.html" if c in (RIM_COL, RIMPREV_COL) else "ball-screens.html" if c in (SWITCH_COL, POA_COL) else "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
                   "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()},

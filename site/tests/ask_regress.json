@@ -1463,5 +1463,22 @@
   "has": [
    "point-of-attack defense"
   ]
+ },
+ {
+  "q": "best rim protectors who aren't centers",
+  "spec": {
+   "chart": "player_bar",
+   "stat": "SKILL_RIM_POINTS_PREVENTED",
+   "season": "2026-27",
+   "top_n": 10
+  },
+  "starts": "Peyton Watson",
+  "has": [
+   "rim points prevented"
+  ],
+  "lacks": [
+   "Wembanyama",
+   "Antetokounmpo"
+  ]
  }
 ]
