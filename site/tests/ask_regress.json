@@ -1381,5 +1381,32 @@
    "fact": "year"
   },
   "starts": "Ask has the calendar-year ranking for 2026 only"
+ },
+ {
+  "q": "Where did Jalen Brunson rank in the 2026 season?",
+  "spec": {
+   "chart": "player_bar",
+   "stat": "OUR_RATING",
+   "season": "2025-26",
+   "players": [
+    "Jalen Brunson"
+   ]
+  },
+  "has": [
+   "[Oo]ur rating"
+  ],
+  "lacks": [
+   "[Bb]ox plus-minus"
+  ]
+ },
+ {
+  "q": "Best players in 2025-26",
+  "spec": {
+   "chart": "player_bar",
+   "stat": "OUR_RATING",
+   "season": "2025-26",
+   "top_n": 20
+  },
+  "starts": "Victor Wembanyama leads in our rating"
  }
 ]

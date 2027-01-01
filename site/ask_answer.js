@@ -1717,7 +1717,7 @@
       var body = [];
       for (var i = 0; i < got.length; i++) { var r = got[i]; body.push([r.rank ? ordinal(r.rank) : "\u2013", await nameLink(r.name), esc(r.team || ""), rt(r.rating), String(r.games)]); }
       return { verdict: verdict, html: (got.length > 1 ? table(["Rank", "Player", "Team", "Rating", "Games"], body, true) : "") + foot, source: "players.html",
-        follow: [F("Who were the best players of " + Y.year + "?", { chart: "fact", fact: "year", top_n: 20 }), F("Where did " + got[0].name + " rank in " + Y.seasons[0] + "?", null),
+        follow: [F("Who were the best players of " + Y.year + "?", { chart: "fact", fact: "year", top_n: 20 }), F("Where did " + got[0].name + " rank in " + Y.seasons[0] + "?", { chart: "player_bar", stat: "OUR_RATING", season: Y.seasons[0], players: [got[0].name] }),
                  F("Where does " + got[0].name + " rank this season?", null)] };
     }
     var team = (spec.teams || [])[0], pool = rows.filter(function (r) { return r.rank && (!team || r.team === team); });
@@ -1729,7 +1729,7 @@
     var verdict2 = (team ? "The <b>" + esc(TEAMS[team] || team) + "</b>\u2019 best player of " + Y.year + " was <b>" + esc(a.name) + "</b> (" + ordinal(a.rank) + " in the league)"
       : "In the " + Y.year + " calendar year (January to December), <b>" + esc(a.name) + "</b> was the best player by our ratings, at " + rt(a.rating) + (b ? ", then " + esc(b.name) + " at " + rt(b.rating) : "")) + ".";
     return { verdict: verdict2, html: '<p class="ask-sub">Ask where any player ranked, like \u201cwhere did Jalen Brunson rank in ' + Y.year + '?\u201d</p>' + table(["Rank", "Player", "Team", "Rating", "Games"], body2) + foot, source: "players.html",
-      follow: [F("Meant the " + Y.seasons[0] + " season? Best players of " + Y.seasons[0], null), F("Who are the best players this season?", null), F("Who were the best players of " + Y.year + " on the Lakers?", { chart: "fact", fact: "year", teams: ["LAL"], top_n: 10 })] };
+      follow: [F("Meant the " + Y.seasons[0] + " season? Best players of " + Y.seasons[0], { chart: "player_bar", stat: "OUR_RATING", season: Y.seasons[0], top_n: 20 }), F("Who are the best players this season?", null), F("Who were the best players of " + Y.year + " on the Lakers?", { chart: "fact", fact: "year", teams: ["LAL"], top_n: 10 })] };
   };
   FACT.playtypes = async function (man, spec, extra) {
     var q = String((extra && extra.question) || ""), def = /\bdefen[cs]e|\bdefensive|\bdefend|\ballow|\bstop\b|\bagainst\b/i.test(q) && !/\boffen[cs]e\b/i.test(q);

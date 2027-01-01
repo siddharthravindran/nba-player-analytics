@@ -118,6 +118,40 @@ def _write_frame(m, cols, folder):
     return len(rows)
 
 
+OUR = {"OUR_RATING": "RATING", "OUR_O_RATING": "O_RATING", "OUR_D_RATING": "D_RATING"}
+
+
+def _our_ratings(raw, seasons):
+    """Our rating (points per 100 possessions over an average player, the Players page's model) for each past season's
+    regular-season rotation players: {(season, player id): (rating, offense, defense)}. Dec 31, 2026 (user): past-season
+    questions ranked by box plus-minus because our rating wasn't a column. ~25 s for 11 seasons, so it runs only when the
+    frozen history is written. No requests."""
+    import contextlib, io
+    import player_ranking as P
+    from nba_viz_utils import INDEX_COLS
+    df = raw.set_index(INDEX_COLS).sort_index() if not isinstance(raw.index, pd.MultiIndex) else raw
+    out = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        model = P.fit_rating_model(df)
+        for se in seasons:
+            try:
+                r = P.rank_players(model, df, se)
+            except Exception as ex:
+                print(f"⚠️ Ask: our rating for {se} left out ({type(ex).__name__}: {ex})")
+                continue
+            for pid, a, o, dd in zip(r["PLAYER_ID"], r["RATING"], r["O_RATING"], r["D_RATING"]):
+                out[(se, int(pid))] = (float(a), float(o), float(dd))
+    return out
+
+
+def _set_our(frame, vals):
+    """Fill OUR_* on the regular-season rows from {(season, id): (rating, offense, defense)}; playoffs stay blank."""
+    key = list(zip(frame["SEASON"], pd.to_numeric(frame["PLAYER_ID"], errors="coerce").fillna(-1).astype(int)))
+    reg = (frame["SEASON_TYPE"] == "Regular Season").to_numpy()
+    for i, c in enumerate(OUR):
+        frame[c] = [vals.get(k, (np.nan,) * 3)[i] if ok else np.nan for k, ok in zip(key, reg)]
+
+
 def _skills(d, B, raw):
     """Each skill's points added a game (the skills pages' VAL), as SKILL_<SLUG> columns for this season's rows."""
     import skills as SK
@@ -633,6 +667,7 @@ WORDS = {"PTS": "points", "REB": "rebounds", "OREB": "offensive rebounds", "DREB
 
 # names that don't come out right word by word (Dec 21: "opponent points paint", "rebounds %")
 PLAIN = {
+    "OUR_RATING": "Our rating", "OUR_O_RATING": "Our offense rating", "OUR_D_RATING": "Our defense rating",
     "WINS_VS_POINTS": "Wins above what their point margin predicts",
     "REB_PCT": "Rebound %", "OREB_PCT": "Offensive rebound %", "DREB_PCT": "Defensive rebound %",
          "PTS_PAINT": "Points in the paint", "OPP_PTS_PAINT": "Opponent points in the paint",
@@ -868,9 +903,19 @@ def build(d, master, out, B=None):
     import all_stats                       # the stats tab's open/contested threes and its rule for who can be ranked
     m = all_stats._derived(m)
     m["ROTATION"], m["FLOOR"] = all_stats.rotation(m).astype(int), all_stats.floor(m).astype(int)
+    for c in OUR:
+        m[c] = np.nan
     cols = stat_columns(m)
     season = B.SEASON
-    hist, cur = m[m["SEASON"] != season], m[m["SEASON"] == season].copy()
+    hist, cur = m[m["SEASON"] != season].copy(), m[m["SEASON"] == season].copy()
+    # this season's rating: the Players page's own numbers, so Ask and the page never disagree
+    ranking = _players(d)
+    try:
+        ids = dict(zip(d["players"]["Player"], d["players"]["PLAYER_ID"])) if "PLAYER_ID" in d["players"] else {}
+        _set_our(cur, {(season, int(ids[r["Player"]])): (r["RATING"], r.get("O_RATING"), r.get("D_RATING"))
+                       for r in ranking if r["Player"] in ids and r.get("RATING") is not None})
+    except Exception as ex:
+        print(f"⚠️ Ask: this season's rating column left out ({type(ex).__name__}: {ex})")
 
     # this season's skill columns, matched by folded name (the skills pages show the site's spelling)
     try:
@@ -886,8 +931,17 @@ def build(d, master, out, B=None):
     stamp = hdir / "_season.json"
     old = json.loads(stamp.read_text()) if stamp.exists() else {}
     if old.get("before") != season or old.get("v") != ROWS_VERSION:
+        _set_our(hist, _our_ratings(raw, sorted(hist["SEASON"].unique())))
         n_hist = _write_frame(hist, cols, hdir)
         _dump(stamp, {"before": season, "rows": n_hist, "v": ROWS_VERSION})
+    elif not (hdir / "OUR_RATING.json").exists():        # added Dec 31, 2026: write just these columns, aligned to the frozen rows
+        _set_our(hist, _our_ratings(raw, sorted(hist["SEASON"].unique())))
+        rows = json.loads((hdir / "_rows.json").read_text())
+        if len(rows) == len(hist) and all(r[0] == s_ and r[2] == n for r, s_, n in zip(rows, hist["SEASON"], hist["PLAYER_NAME"])):
+            for c in OUR:
+                _dump(hdir / f"{c}.json", [_num(v) for v in pd.to_numeric(hist[c], errors="coerce").to_numpy()])
+        else:
+            print("⚠️ Ask: history rows don't line up; our rating for past seasons left out (bump ROWS_VERSION to rewrite)")
     # a traded player counts for his new team (team_projection.KNOWN_MOVES) before he's played for it (Dec 29: "Warriors
     # rim protection" listed Draymond Green, traded to Washington, and left out Anthony Davis)
     cur["TEAM_ABBREVIATION"] = _team_now(cur["PLAYER_NAME"], cur["TEAM_ABBREVIATION"])
@@ -909,7 +963,6 @@ def build(d, master, out, B=None):
 
     bio = _bio(raw, season)
     _dump(out / "f" / "bio.json", bio)
-    ranking = _players(d)
     _dump(out / "f" / "players.json", ranking)
     contracts = _contracts(d)
     award_day, awards = _awards(d)

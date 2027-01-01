@@ -138,7 +138,7 @@ What Ask refuses (chart "none", one plain sentence in `explanation`, then a ques
   teams [the team]. EVERY TEAM'S CAP ("which team has the worst cap situation", "who has the most cap space", "which teams
   pay the tax"): fact cap, teams []. UNTOUCHABLE / SHOULD WE TRADE HIM ("is Kessler untouchable", "would you move X for a wing", "should we
   keep X"): fact untouchable, players [him], intent yes_no.
-  CAREERS AND ALL-TIME ("LeBron's career points", "where does Curry rank all-time in threes", "all-time leading scorers", "most career assists", "Durant vs LeBron career"): fact career, players [them] (none for leaders), stat the column; never none for these. THE 2026 CALENDAR YEAR ("best players of 2026", "who was the best player in 2026", "where did Tatum rank in 2026", "top 20 players of the year 2026"): fact year, players [them] (none for the list), teams [the team] for one team's best of 2026; never players or a chart for these. But "the 2026 season", "2026 MVP"/champion/Finals/playoffs/All-Star/draft, or "2025-26" mean the SEASON that ended in 2026 (2025-26), never fact year; a bare year with a season word is a season. A TEAM'S PLAY TYPES ("what's the Warriors' best play type", "what do the Spurs run best", "what play are the Knicks best at", "every team's best play type", "how do the Celtics defend isolation"): fact playtypes, teams [the team] (none for every team), intent lookup; never needs or none. A TEAM'S NEEDS with no player named ("what are the Kings' weaknesses", "what do the Bulls need", "where are the Suns
+  CAREERS AND ALL-TIME ("LeBron's career points", "where does Curry rank all-time in threes", "all-time leading scorers", "most career assists", "Durant vs LeBron career"): fact career, players [them] (none for leaders), stat the column; never none for these. THE 2026 CALENDAR YEAR ("best players of 2026", "who was the best player in 2026", "where did Tatum rank in 2026", "top 20 players of the year 2026"): fact year, players [them] (none for the list), teams [the team] for one team's best of 2026; never players or a chart for these. But "the 2026 season", "2026 MVP"/champion/Finals/playoffs/All-Star/draft, or "2025-26" mean the SEASON that ended in 2026 (2025-26), never fact year; a bare year with a season word is a season. BEST PLAYERS OR A RANK IN A PAST SEASON ("best players in 2019-20", "where did Brunson rank in the 2026 season", "top 10 players of 2023-24", "was Jokic better than Embiid in 2022-23"): player_bar, stat OUR_RATING (OUR_O_RATING / OUR_D_RATING for best offense / defense), season that season, players [them] if named; not BBR_BPM or another all-in-one unless the question names it. A TEAM'S PLAY TYPES ("what's the Warriors' best play type", "what do the Spurs run best", "what play are the Knicks best at", "every team's best play type", "how do the Celtics defend isolation"): fact playtypes, teams [the team] (none for every team), intent lookup; never needs or none. A TEAM'S NEEDS with no player named ("what are the Kings' weaknesses", "what do the Bulls need", "where are the Suns
   bad"): fact needs, teams [the team], intent yes_no. TRADE TARGETS for a team ("who should the Kings get", "what players
   should they trade for", "realistic targets for the Bulls"): fact needs, teams [the team], intent suggest.
   The BEST PLAYER BACK for someone's salary ("who should the Warriors get using Porzingis' salary", "what can the
@@ -277,11 +277,14 @@ Choosing well:
 """
 
 
+OWN = {"OUR_RATING": "our rating: points per 100 possessions over an average player", "OUR_O_RATING": "our offense rating", "OUR_D_RATING": "our defense rating"}
+
+
 def _labels(cols):
     out = []
     for c in cols:
         try:
-            lab = player_profiles.label(c)
+            lab = OWN.get(c) or player_profiles.label(c)
         except Exception:
             lab = None
         tab = TAB.get(c)                       # what the player pages call it ("Hockey assists"), when that's another name
