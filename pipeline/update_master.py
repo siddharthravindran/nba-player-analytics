@@ -190,6 +190,7 @@ def extras():
     jobs["lineups"] = lambda: lineups.refresh(GAME_DAY)
     jobs["play-by-play"] = play_by_play             # before the site: the Last night page and team pages draw from it
     jobs["rim points saved"] = rim_points_saved     # after the play-by-play it reads, before the site; if it fails, pages use the last file or leave the column out
+    jobs["best of 2026"] = year_ranking_2026          # before the site, which carries ask/f into the push; skips after 2026
     jobs["award snapshot"] = award_snapshot          # last: the slowest, and it reads the master just saved
     jobs["awards site"] = publish_site               # after the snapshot it draws from
     jobs["game of the night card"] = swing_card       # after the site, which saves each game's story
@@ -255,6 +256,15 @@ def rim_points_saved():
     """Rim points saved per 100 opponent shots (pipeline/rim_saved.py), from the play-by-play just saved. No requests."""
     import rim_saved
     rim_saved.build()
+
+
+def year_ranking_2026():
+    """The best players of 2026 for Ask (pipeline/year_ranking.py -> ask/f/year2026.json), from the master just saved.
+    No requests. Only while the game night is in 2026: after Dec 31 the year is final (Dec 31, 2026)."""
+    if str(GAME_DAY)[:4] != "2026":
+        return
+    import year_ranking
+    year_ranking.year_ranking(2026)
 
 
 def backup_data():

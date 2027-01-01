@@ -1687,6 +1687,50 @@
   var PT_TYPES = [["TRANSITION", "Transition"], ["ISOLATION", "Isolation"], ["PNR_HANDLER", "Pick-and-roll ball handler"],
     ["PNR_ROLL_MAN", "Pick-and-roll roll man"], ["POST_UP", "Post-ups"], ["SPOT_UP", "Spot-ups"], ["HANDOFF", "Handoffs"],
     ["CUT", "Cuts"], ["OFF_SCREEN", "Off screens"], ["PUTBACK", "Putbacks"]], PT_MIN = 0.05;
+  // the best players of a calendar year (Dec 31, 2026: the "best players of 2026" card): pipeline/year_ranking.py blends
+  // each player's two season ratings by his games in the year (Jan-Apr the end of one season, Oct-Dec the start of the next)
+  FACT.year = async function (man, spec, extra) {
+    var q = String((extra && extra.question) || ""), ym = q.match(/\b(20\d\d)\b/), yr = ym ? +ym[1] : 2026;
+    if (yr !== 2026) return { html: '<p class="ask-none">Ask has the calendar-year ranking for 2026 only so far. For one season, ask like \u201cbest players in 2024-25\u201d.</p>', source: "players.html" };
+    var Y = await get("f/year2026.json");
+    if (!Y || !Y.players) return { html: '<p class="ask-none">The 2026 ranking isn\u2019t loaded yet.</p>', source: "players.html" };
+    var col = {}; Y.cols.forEach(function (c, i) { col[c] = i; });
+    var rows = Y.players.map(function (r) { var o = {}; Y.cols.forEach(function (c) { o[c] = r[col[c]]; }); return o; });
+    var byName = {}; rows.forEach(function (r) { byName[fold(r.name)] = r; });
+    var rt = function (v) { return v == null ? "\u2013" : (+v).toFixed(1); };
+    var foot = '<p class="ask-sub">Calendar year ' + Y.year + ", games through " + esc(day(Y.through)) + ". Each player\u2019s " + esc(Y.seasons[0]) + " and " + esc(Y.seasons[1])
+      + " ratings (points per 100 possessions he adds over an average player, from our model), weighted by his regular-season games in " + Y.year
+      + ". Ranked: " + Y.min_games + "+ games (" + Y.ranked + " players). Playoffs left out.</p>";
+    var named = (spec.players || []).map(function (n) { return byName[fold(n)] || { missing: n }; });
+    if (named.length) {
+      var miss = named.filter(function (r) { return r.missing; }), got = named.filter(function (r) { return !r.missing; });
+      if (!got.length) return { html: '<p class="ask-none">' + esc(miss.map(function (r) { return r.missing; }).join(", ")) + " didn\u2019t play enough in " + Y.year + " to be rated.</p>", source: "players.html" };
+      var say = function (r) {
+        var first = r.g_prev ? r.g_prev + " games in " + Y.seasons[0] + (r.r_prev != null ? " (rating " + rt(r.r_prev) + ")" : " (too few to be rated that season)") : "";
+        var second = r.g_cur ? r.g_cur + " in " + Y.seasons[1] + (r.r_cur != null ? " (" + rt(r.r_cur) + ")" : " (too few to be rated)") : "";
+        var parts = [first, second].filter(Boolean).join(" and ");
+        if (r.rank) return "<b>" + esc(r.name) + "</b> ranks <b>" + ordinal(r.rank) + "</b> of " + Y.ranked + " in the " + Y.year + " calendar year, with a rating of " + rt(r.rating) + " over " + r.games + " games: " + parts + ".";
+        var would = rows.filter(function (x) { return x.rank && x.rating > r.rating; }).length + 1;
+        return "<b>" + esc(r.name) + "</b> played " + r.games + " games in " + Y.year + ", under the " + Y.min_games + "-game minimum, so he isn\u2019t ranked. His rating, " + rt(r.rating) + ", would put him about " + ordinal(would) + ". " + parts.charAt(0).toUpperCase() + parts.slice(1) + ".";
+      };
+      var verdict = got.map(say).join(" ") + (miss.length ? " " + esc(miss.map(function (r) { return r.missing; }).join(", ")) + " didn\u2019t play enough in " + Y.year + " to be rated." : "");
+      var body = [];
+      for (var i = 0; i < got.length; i++) { var r = got[i]; body.push([r.rank ? ordinal(r.rank) : "\u2013", await nameLink(r.name), esc(r.team || ""), rt(r.rating), String(r.games)]); }
+      return { verdict: verdict, html: (got.length > 1 ? table(["Rank", "Player", "Team", "Rating", "Games"], body, true) : "") + foot, source: "players.html",
+        follow: [F("Who were the best players of " + Y.year + "?", { chart: "fact", fact: "year", top_n: 20 }), F("Where did " + got[0].name + " rank in " + Y.seasons[0] + "?", null),
+                 F("Where does " + got[0].name + " rank this season?", null)] };
+    }
+    var team = (spec.teams || [])[0], pool = rows.filter(function (r) { return r.rank && (!team || r.team === team); });
+    if (!pool.length) return { html: '<p class="ask-none">No ranked players' + (team ? " on the " + esc(TEAMS[team] || team) : "") + " in " + Y.year + ".</p>", source: "players.html" };
+    var n = Math.min(Math.max(spec.top_n || 20, 5), 50);
+    if (spec.direction === "bottom") pool = pool.slice().reverse();
+    var list = pool.slice(0, n), a = list[0], b = list[1], body2 = [];
+    for (var j = 0; j < list.length; j++) { var x = list[j]; body2.push([ordinal(x.rank), await nameLink(x.name), esc(x.team || ""), rt(x.rating), String(x.games)]); }
+    var verdict2 = (team ? "The <b>" + esc(TEAMS[team] || team) + "</b>\u2019 best player of " + Y.year + " was <b>" + esc(a.name) + "</b> (" + ordinal(a.rank) + " in the league)"
+      : "In the " + Y.year + " calendar year (January to December), <b>" + esc(a.name) + "</b> was the best player by our ratings, at " + rt(a.rating) + (b ? ", then " + esc(b.name) + " at " + rt(b.rating) : "")) + ".";
+    return { verdict: verdict2, html: '<p class="ask-sub">Ask where any player ranked, like \u201cwhere did Jalen Brunson rank in ' + Y.year + '?\u201d</p>' + table(["Rank", "Player", "Team", "Rating", "Games"], body2) + foot, source: "players.html",
+      follow: [F("Meant the " + Y.seasons[0] + " season? Best players of " + Y.seasons[0], null), F("Who are the best players this season?", null), F("Who were the best players of " + Y.year + " on the Lakers?", { chart: "fact", fact: "year", teams: ["LAL"], top_n: 10 })] };
+  };
   FACT.playtypes = async function (man, spec, extra) {
     var q = String((extra && extra.question) || ""), def = /\bdefen[cs]e|\bdefensive|\bdefend|\ballow|\bstop\b|\bagainst\b/i.test(q) && !/\boffen[cs]e\b/i.test(q);
     var pre = def ? "OPP_PT_" : "PT_", keys = [];

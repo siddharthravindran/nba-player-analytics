@@ -1324,5 +1324,62 @@
   "has": [
    "Chris Paul|John Stockton"
   ]
+ },
+ {
+  "q": "Who were the best players of 2026?",
+  "spec": {
+   "fact": "year",
+   "top_n": 20
+  },
+  "starts": "In the 2026 calendar year \\(January to December\\), Victor Wembanyama was the best player",
+  "has": [
+   "weighted by his regular-season games in 2026",
+   "Ranked: 45\\+ games"
+  ]
+ },
+ {
+  "q": "Where did Jalen Brunson rank in 2026?",
+  "spec": {
+   "fact": "year",
+   "players": [
+    "Jalen Brunson"
+   ]
+  },
+  "starts": "Jalen Brunson ranks \\d+(st|nd|rd|th) of \\d+ in the 2026 calendar year",
+  "has": [
+   "games in 2025-26",
+   "in 2026-27"
+  ]
+ },
+ {
+  "q": "Where did Stephen Curry rank in 2026?",
+  "spec": {
+   "fact": "year",
+   "players": [
+    "Stephen Curry"
+   ]
+  },
+  "starts": "Stephen Curry played \\d+ games in 2026, under the 45-game minimum",
+  "lacks": [
+   "ranks \\d"
+  ]
+ },
+ {
+  "q": "Best Lakers players of 2026",
+  "spec": {
+   "fact": "year",
+   "teams": [
+    "LAL"
+   ],
+   "top_n": 10
+  },
+  "starts": "The Lakers ?’ best player of 2026 was Luka Doncic"
+ },
+ {
+  "q": "Best players of 2024?",
+  "spec": {
+   "fact": "year"
+  },
+  "starts": "Ask has the calendar-year ranking for 2026 only"
  }
 ]
