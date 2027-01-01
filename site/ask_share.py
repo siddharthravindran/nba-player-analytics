@@ -15,6 +15,7 @@ SHARES = {   # slug: (question, card image under /cards/)
     "heat-contenders": ("Are the Heat contenders?", "heat.jpg"),
     "team-contracts": ("Which teams have the best contracts?", "team-contracts.jpg"),
     "best-players": ("Who were the best players of 2026?", "share-best-players.jpg"),
+    "underpaid-defenders": ("Are defenders underpaid?", "share-defpay.jpg"),
     # same question under a new address: X keeps the first picture it saw for a link (Dec 25 post showed contracts.jpg)
     "team-value": ("Which teams have the best contracts?", "team-contracts.jpg"),
     # Dec 26: Ask builds and grades trades; a Warriors angle for the first post
