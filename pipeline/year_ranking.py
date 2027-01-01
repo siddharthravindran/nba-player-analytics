@@ -6,7 +6,7 @@ A calendar year spans two seasons: January to April is the end of one, October t
 player's rating for the year is his two season ratings (ratings/player_ranking.py, the site's model) weighted by his
 regular-season games in that year. Games: the earlier season's from its saved play-by-play (a player counts in a game he
 has any play in), the current season's from the master (GP). A part he wasn't rated in (too few games that season to
-qualify) counts in his games but not in his rating; the file marks him "partial". Ranked: MIN_GAMES or more in the year.
+qualify) counts in his games but not in his rating; the file marks him "partial". Ranked: MIN_GAMES or more games in the year and MIN_MPG or more minutes a game.
 Playoffs are left out. No NBA.com requests. Dec 31, 2026: built for the "best players of 2026" card (user).
 """
 import contextlib
@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / x) for x in ("", "pipeline", "ratings", "awards", "team")]
 OUT = ROOT.parent / "nothing-but-numbers" / "ask" / "f"
 MIN_GAMES = 45
+MIN_MPG = 25.0          # Dec 31 (user): a 20-minute role player (Alex Caruso) isn't one of the "best players"
 
 
 def year_ranking(year=2026):
@@ -52,6 +53,11 @@ def year_ranking(year=2026):
     m = m[(m["SEASON"] == cur) & (m["SEASON_TYPE"] == "Regular Season")]
     m = m.assign(k=m["PLAYER_NAME"].map(name_key), GP=pd.to_numeric(m["GP"], errors="coerce"))
     g_cur, team = m.groupby("k")["GP"].max(), m.groupby("k")["TEAM_ABBREVIATION"].last()
+    # minutes a game in each season (the master's season average): the year's is weighted by his games in each part
+    mp = df.reset_index()
+    mp = mp[(mp["SEASON"] == prev) & (mp["SEASON_TYPE"] == "Regular Season")]
+    min_prev = pd.to_numeric(mp["MIN"], errors="coerce").groupby(mp["PLAYER_NAME"].map(name_key)).max()
+    min_cur = pd.to_numeric(m["MIN"], errors="coerce").groupby(m["k"]).max()
     through = str(pd.read_parquet(ROOT / "data" / "player_games.parquet", columns=["DATE"])["DATE"].max())[:10]
     # the site's current team for each player (the master lags trades: Dec 30, Anthony Davis)
     pl = json.loads((OUT / "players.json").read_text())
@@ -67,15 +73,17 @@ def year_ranking(year=2026):
         if wa + wb == 0:
             continue
         rating = ((ra or 0) * wa + (rb or 0) * wb) / (wa + wb)
-        rows.append(dict(name=shown.get(k, k), team=site_team.get(k) or team.get(k), games=int(a + b), rating=round(rating, 2),
+        ma, mb = float(min_prev.get(k, 0) or 0), float(min_cur.get(k, 0) or 0)
+        mpg = (ma * a + mb * b) / (a + b) if a + b else 0.0
+        rows.append(dict(name=shown.get(k, k), team=site_team.get(k) or team.get(k), games=int(a + b), mpg=round(mpg, 1), rating=round(rating, 2),
                          partial=int((a > 0 and ra is None) or (b > 0 and rb is None)), g_prev=int(a), g_cur=int(b),
                          r_prev=None if ra is None else round(float(ra), 2), r_cur=None if rb is None else round(float(rb), 2)))
     t = pd.DataFrame(rows).sort_values("rating", ascending=False)
-    q = t["games"] >= MIN_GAMES
+    q = (t["games"] >= MIN_GAMES) & (t["mpg"] >= MIN_MPG)
     t["rank"] = None
     t.loc[q, "rank"] = range(1, int(q.sum()) + 1)
-    cols = ["rank", "name", "team", "games", "rating", "partial", "g_prev", "g_cur", "r_prev", "r_cur"]
-    out = {"year": year, "seasons": [prev, cur], "min_games": MIN_GAMES, "ranked": int(q.sum()), "through": through,
+    cols = ["rank", "name", "team", "games", "mpg", "rating", "partial", "g_prev", "g_cur", "r_prev", "r_cur"]
+    out = {"year": year, "seasons": [prev, cur], "min_games": MIN_GAMES, "min_mpg": MIN_MPG, "ranked": int(q.sum()), "through": through,
            "cols": cols, "players": [[None if pd.isna(r[c]) else r[c] for c in cols] for _, r in t.iterrows()]}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"year{year}.json").write_text(json.dumps(out, separators=(",", ":"), default=int))

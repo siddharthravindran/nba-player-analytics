@@ -1700,7 +1700,7 @@
     var rt = function (v) { return v == null ? "\u2013" : (+v).toFixed(1); };
     var foot = '<p class="ask-sub">Calendar year ' + Y.year + ", games through " + esc(day(Y.through)) + ". Each player\u2019s " + esc(Y.seasons[0]) + " and " + esc(Y.seasons[1])
       + " ratings (points per 100 possessions he adds over an average player, from our model), weighted by his regular-season games in " + Y.year
-      + ". Ranked: " + Y.min_games + "+ games (" + Y.ranked + " players). Playoffs left out.</p>";
+      + ". Ranked: " + Y.min_games + "+ games" + (Y.min_mpg ? " and " + Y.min_mpg + "+ minutes a game" : "") + " (" + Y.ranked + " players). Playoffs left out.</p>";
     var named = (spec.players || []).map(function (n) { return byName[fold(n)] || { missing: n }; });
     if (named.length) {
       var miss = named.filter(function (r) { return r.missing; }), got = named.filter(function (r) { return !r.missing; });
@@ -1711,7 +1711,9 @@
         var parts = [first, second].filter(Boolean).join(" and ");
         if (r.rank) return "<b>" + esc(r.name) + "</b> ranks <b>" + ordinal(r.rank) + "</b> of " + Y.ranked + " in the " + Y.year + " calendar year, with a rating of " + rt(r.rating) + " over " + r.games + " games: " + parts + ".";
         var would = rows.filter(function (x) { return x.rank && x.rating > r.rating; }).length + 1;
-        return "<b>" + esc(r.name) + "</b> played " + r.games + " games in " + Y.year + ", under the " + Y.min_games + "-game minimum, so he isn\u2019t ranked. His rating, " + rt(r.rating) + ", would put him about " + ordinal(would) + ". " + parts.charAt(0).toUpperCase() + parts.slice(1) + ".";
+        var why = r.games < Y.min_games ? "played " + r.games + " games in " + Y.year + ", under the " + Y.min_games + "-game minimum"
+          : "played " + r.mpg + " minutes a game in " + Y.year + ", under the " + Y.min_mpg + "-minute minimum";
+        return "<b>" + esc(r.name) + "</b> " + why + ", so he isn\u2019t ranked. His rating, " + rt(r.rating) + ", would put him about " + ordinal(would) + ". " + parts.charAt(0).toUpperCase() + parts.slice(1) + ".";
       };
       var verdict = got.map(say).join(" ") + (miss.length ? " " + esc(miss.map(function (r) { return r.missing; }).join(", ")) + " didn\u2019t play enough in " + Y.year + " to be rated." : "");
       var body = [];

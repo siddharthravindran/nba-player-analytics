@@ -1334,7 +1334,7 @@
   "starts": "In the 2026 calendar year \\(January to December\\), Victor Wembanyama was the best player",
   "has": [
    "weighted by his regular-season games in 2026",
-   "Ranked: 45\\+ games"
+   "Ranked: 45\\+ games and 25\\+ minutes a game"
   ]
  },
  {
@@ -1408,5 +1408,15 @@
    "top_n": 20
   },
   "starts": "Victor Wembanyama leads in our rating"
+ },
+ {
+  "q": "Where did Alex Caruso rank in 2026?",
+  "spec": {
+   "fact": "year",
+   "players": [
+    "Alex Caruso"
+   ]
+  },
+  "starts": "Alex Caruso played [\\d.]+ minutes a game in 2026, under the 25-minute minimum"
  }
 ]
