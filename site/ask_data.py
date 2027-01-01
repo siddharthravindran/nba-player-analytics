@@ -172,11 +172,44 @@ def _skills(d, B, raw):
             out[SWITCH_COL] = sw
     except Exception as ex:
         print(f"⚠️ Ask: switch points saved left out ({type(ex).__name__}: {ex})")
+    try:                       # the point-of-attack defenders card's blend (Jan 1, 2027)
+        pa = _poa_score(raw)
+        if pa:
+            out[POA_COL] = pa
+    except Exception as ex:
+        print(f"⚠️ Ask: point-of-attack score left out ({type(ex).__name__}: {ex})")
     return out
 
 
 RIM_COL = "SKILL_RIM_POINTS_SAVED"
 SWITCH_COL, SWITCH_MIN = "SKILL_SWITCH_POINTS_SAVED", 50
+POA_COL, POA_MIN, POA_K = "SKILL_POINT_OF_ATTACK", 150, 150
+
+
+def _poa_score(raw, season=None):
+    """The point-of-attack card's ranking score: among players with 150+ pick-and-rolls guarding the ball handler, a
+    blend of z-scores: points allowed per play there, steadied toward the league by 150 plays (35%, lower is better),
+    points his matchups score vs their normal per 100 (35%, lower is better), assignment difficulty (15%) and
+    deflections a game (15%). 0 = the average qualified player. Ball screens from disk; the rest from the master."""
+    import build_awards as B
+    season = season or B.SEASON
+    f = ROOT / "data" / f"ball_screens_def_{season}.parquet"
+    if not f.exists():
+        return {}
+    b = pd.read_parquet(f)
+    a = b[b["COVERAGE"] == "All"].groupby("BALL_HANDLER_DEFENDER_PLAYER_ID")[["POSS", "PTS"]].sum()
+    lg = a["PTS"].sum() / a["POSS"].sum()
+    a = a[a["POSS"] >= POA_MIN]
+    a["PPP_S"] = (a["PTS"] + POA_K * lg) / (a["POSS"] + POA_K)
+    m = raw[(raw["SEASON"] == season) & (raw["SEASON_TYPE"] == "Regular Season")]
+    m = m.assign(PID=pd.to_numeric(m["PLAYER_ID"], errors="coerce")).dropna(subset=["PID"]).drop_duplicates("PID").set_index("PID")
+    need = ["PLAYER_NAME", "MU_PTS_VS_EXP_PER_100", "MU_DIFFICULTY_PER_100", "DEFLECTIONS"]
+    x = a.join(m[need], how="inner").dropna(subset=need[1:])
+    if len(x) < 10:
+        return {}
+    z = lambda v: (v - v.mean()) / v.std()
+    sc = 0.35 * z(-x["PPP_S"]) + 0.35 * z(-x["MU_PTS_VS_EXP_PER_100"]) + 0.15 * z(x["MU_DIFFICULTY_PER_100"]) + 0.15 * z(x["DEFLECTIONS"])
+    return {fold(n): round(float(v), 2) for n, v in zip(x["PLAYER_NAME"], sc)}
 
 
 def _switch_saved(season=None):
@@ -228,10 +261,17 @@ def cap_table(B):
 def _skill_info(col):
     """A skill column's label (the Skills page's title and ranking unit) and its one-line meaning, from skills.SKILLS, so
     Ask describes it the way the page does."""
+    if col == POA_COL:
+        return {"label": "Point-of-attack defense (score)", "dec": 2,
+                "means": "Guarding the ball handler: a blend of points allowed per pick-and-roll guarding the ball (35%), points his "
+                         "matchups score vs their normal (35%), how tough his assignments are (15%) and deflections (15%). 0 = average "
+                         "of the 150+ pick-and-roll defenders ranked; higher is better. NBA.com tracking.",
+                "needs": "150+ pick-and-rolls guarding the ball handler"}
     if col == SWITCH_COL:
         return {"label": "Switch points saved (season)", "dec": 1,
                 "means": "Points he saved on pick-and-rolls where he switched onto the ball handler, compared with the league's "
-                         "points per switch, times how often he switched (so volume counts). 50+ switches. NBA.com ball-screen tracking."}
+                         "points per switch, times how often he switched (so volume counts). 50+ switches. NBA.com ball-screen tracking.",
+                "needs": "50+ switches onto the ball handler"}
     if col == RIM_COL:
         return {"label": "Rim points saved (per 100 opponent shots)", "dec": 1,
                 "means": "Points he saves per 100 opponent shots while he's on the floor, by keeping shots away from the rim and "
@@ -1105,7 +1145,7 @@ def build(d, master, out, B=None):
         "team_columns": {c: {**_col_info(t, c, _team_lower(c, is_lower_better)), **({"dec": 2} if c.endswith("_PPP") else {}),
                              **({"page": TEAM_PAGE[c]} if c in TEAM_PAGE else {})} for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), **_skill_info(c),
-                              "page": "skills/rim-protection.html" if c == RIM_COL else "ball-screens.html" if c == SWITCH_COL else "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
+                              "page": "skills/rim-protection.html" if c == RIM_COL else "ball-screens.html" if c in (SWITCH_COL, POA_COL) else "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
                   "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()},

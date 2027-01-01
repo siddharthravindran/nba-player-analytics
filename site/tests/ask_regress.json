@@ -1450,5 +1450,18 @@
    "switch points saved",
    "Bigs only"
   ]
+ },
+ {
+  "q": "best on-ball defenders (point of attack)",
+  "spec": {
+   "chart": "player_bar",
+   "stat": "SKILL_POINT_OF_ATTACK",
+   "season": "2026-27",
+   "top_n": 10
+  },
+  "starts": "Matisse Thybulle|Ausar Thompson",
+  "has": [
+   "point-of-attack defense"
+  ]
  }
 ]

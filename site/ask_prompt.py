@@ -187,6 +187,9 @@ Choosing well:
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
 - A follow-up on the same play ("just the roll man part", "and as the handler") keeps the same kind of number as the
   previous answer: points per play (the _PPP columns) stays points per play; don't switch to a SKILL_ column. (Dec 29)
+- POINT OF ATTACK ("best point-of-attack defenders", "who guards the ball best", "best perimeter/on-ball defenders",
+  "best at guarding ball handlers"): player_bar, stat SKILL_POINT_OF_ATTACK (the POA card's blend; top is best). Not
+  DEF_RATING or a stand-in. (Jan 1, 2027)
 - SWITCHING ("best switching bigs", "who switches best", "best at switching onto guards"): player_bar, stat
   SKILL_SWITCH_POINTS_SAVED (points saved on switches; top is best); "bigs" adds positions ["C","PF"]. Not the
   shooting-defense columns (DEFGT15_*). (Jan 1, 2027: asked three times, answered with a stand-in)

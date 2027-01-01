@@ -353,6 +353,8 @@
     var st = spec.stat, inf = R.inf, list = R.named.slice().sort(function (a, b) { return R.lower ? a.v[st] - b.v[st] : b.v[st] - a.v[st]; });
     if (!list.length && R.unratedNamed && R.unratedNamed.length)
       return { html: R.unratedNamed.map(function (r) { var cur = !spec.season || spec.season === man.season; return "<p><b>" + esc(r.player) + "</b> " + (cur ? "isn’t rated yet" : "wasn’t rated in " + esc(spec.season)) + ": " + esc(r.ourNeed.long) + ".</p>"; }).join("") };
+    if (!list.length && inf.needs)
+      return { html: (spec.players || []).map(function (p) { return "<p><b>" + esc(p) + "</b> isn’t ranked in " + esc(lc(inf.label)) + " yet: it takes " + esc(inf.needs) + ".</p>"; }).join("") };
     if (!list.length) return { html: '<p class="ask-none">' + esc((spec.players || []).join(", ")) + ": no " + esc(lc(inf.label)) + " to show for that.</p>" };
     var place = function (r) { return R.ranks[r.player] ? ordinal(R.ranks[r.player]) + " of " + R.pool.length : null; };
     if (list.length === 1) {
