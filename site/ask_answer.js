@@ -163,19 +163,39 @@
   function unit(man, v) { return info(man, v.stat).unit || "attempts"; }
   // everyone who can be ranked in spec.stat, best first, with ties sharing a rank; and the named players' own rows
   async function ranking(man, spec) {
-    var season = spec.season || man.season, st = spec.stat, inf = info(man, st), sm = siteMin(man, spec), sel = await selected(man, spec, [season], sm.cols);
+    var season = spec.season || man.season, st = spec.stat, inf = info(man, st), sm = siteMin(man, spec), ours = /^OUR_/.test(st || "");
+    var sel = await selected(man, spec, [season], ours ? sm.cols.concat(["GP", "MIN"]) : sm.cols);
     var of = function (anyone, filters) { return onePer(sel.all.filter(function (r) { return r.season === season && sel.keep(r, filters, anyone) && r.v[st] != null; })); };
     var any = of(true, true), pool = any.filter(function (r) { return qualifies(r, sm, man); }), lower = !!inf.lower_better, ranks = {};
     pool.sort(function (a, b) { return lower ? a.v[st] - b.v[st] : b.v[st] - a.v[st]; });
     pool.forEach(function (r, i) { ranks[r.player] = i && pool[i - 1].v[st] === r.v[st] ? ranks[pool[i - 1].player] : i + 1; });
+    // our ratings leave out players under the rating's own minimum (no number at all), so say who and why (Dec 31: "best
+    // Pistons player" skipped Cade Cunningham silently; "include Elijah Harkless" said "no our rating to show for that")
+    var stn = ours && season === man.season ? await get("f/standings.json") : [];
+    var unrated = function (anyone, filters) {
+      if (!ours) return [];
+      var all = sel.all.filter(function (r) { return r.season === season; }), top = {};
+      all.forEach(function (r) { top[r.team] = Math.max(top[r.team] || 0, r.v.GP || 0); });
+      stn.forEach(function (x) { if (x.W + x.L) top[x.TEAM] = x.W + x.L; });     // this season: the team's real games played
+      return onePer(all.filter(function (r) { return sel.keep(r, filters, anyone) && r.v[st] == null && (r.v.GP || 0) > 0; }))
+        .map(function (r) { return Object.assign({}, r, { ourNeed: ourNeed(r, season === man.season, top) }); });
+    };
     return { pool: pool, ranks: ranks, named: sel.named ? of(false, false) : null, sm: sm, inf: inf, lower: lower,
-             rest: any.filter(function (r) { return !qualifies(r, sm, man); }) };
+             rest: any.filter(function (r) { return !qualifies(r, sm, man); }),
+             unratedTeam: unrated(true, true), unratedNamed: sel.named ? unrated(false, false) : [] };
   }
   function whyNot(man, sm, r) {          // why a named player has a number but no rank
     if (sm.rot && r.v[man.minimums.rotation] !== 1) return "he hasn’t played enough to be ranked";
     var v = sm.vols.filter(function (x) { return !enough(r, x, man); })[0];
     if (v && aGame(r, v) >= v.need) return "that’s on only " + (r.season === man.season && EXACT[v.col] ? "" : "about ") + total(r, v) + " " + unit(man, v) + " all season, and it takes " + r.v[man.minimums.floor] * v.times + " to be ranked";
     return v ? "that’s on " + (+(r.v[v.col] || 0)).toFixed(1) + " " + unit(man, v) + " a game, and it takes " + v.need + "+ to be ranked" : "he doesn’t meet the minimum you set";
+  }
+  function ourNeed(r, cur, top) {
+    var gp = r.v.GP || 0, mn = +(r.v.MIN || 0), minMin = cur ? 10 : 15, games = cur ? top[r.team] || 0 : Math.max.apply(null, Object.keys(top).map(function (k) { return top[k]; }));
+    var needG = Math.ceil(games / 2), g = gp + (gp === 1 ? " game" : " games");
+    if (mn < minMin) return { short: mn.toFixed(1) + " minutes a game", long: cur ? "he plays " + mn.toFixed(1) + " minutes a game (" + g + "), and our rating needs " + minMin + "+" : "he played " + mn.toFixed(1) + " minutes a game (" + g + "), and our rating needs " + minMin + "+" };
+    if (gp < needG) return { short: gp + " of " + games + " games", long: cur ? "he’s played " + g + " of his team’s " + games + ", and our rating needs half (" + needG + ")" : "he played " + g + ", and our rating needs " + needG + " (half the season)" };
+    return { short: "under the minimum", long: "he’s under our rating’s minimum" };
   }
   function lc(label) { return label.replace(/^[A-Z](?=[a-z])/, function (c) { return c.toLowerCase(); }); }
 
@@ -322,11 +342,17 @@
           : "Not ranked: " + off.map(function (r, i) { return esc(r.player) + " (" + esc(why[i]) + ")"; }).join("; ")) + ".</p>";
       }
     }
+    if ((spec.teams || []).length && !(spec.players || []).length && R.unratedTeam && R.unratedTeam.length) {
+      var un = R.unratedTeam.filter(function (r) { return (r.v.MIN || 0) >= 15; }).sort(function (a, b) { return (b.v.MIN || 0) - (a.v.MIN || 0); }).slice(0, 4);
+      if (un.length) cutNote += '<p class="ask-sub">Not rated yet, under half the team’s games or 10 minutes a game: ' + un.map(function (r) { return esc(r.player) + " (" + esc(r.ourNeed.short) + ")"; }).join(", ") + ".</p>";
+    }
     return { html: await bars(items, inf, lower, { dots: true, avg: avg, league: lg }) + cutNote + (items.length ? minNote(man, R.sm) : ""), verdict: verdict, source: inf.page || "players.html", follow: barFollow(man, spec) };
   };
   // "where does Flagg rank in steals": his number and his rank among everyone who qualifies, never "he leads" a list of one
   async function namedBar(man, spec, R, q) {
     var st = spec.stat, inf = R.inf, list = R.named.slice().sort(function (a, b) { return R.lower ? a.v[st] - b.v[st] : b.v[st] - a.v[st]; });
+    if (!list.length && R.unratedNamed && R.unratedNamed.length)
+      return { html: R.unratedNamed.map(function (r) { var cur = !spec.season || spec.season === man.season; return "<p><b>" + esc(r.player) + "</b> " + (cur ? "isn’t rated yet" : "wasn’t rated in " + esc(spec.season)) + ": " + esc(r.ourNeed.long) + ".</p>"; }).join("") };
     if (!list.length) return { html: '<p class="ask-none">' + esc((spec.players || []).join(", ")) + ": no " + esc(lc(inf.label)) + " to show for that.</p>" };
     var place = function (r) { return R.ranks[r.player] ? ordinal(R.ranks[r.player]) + " of " + R.pool.length : null; };
     if (list.length === 1) {
