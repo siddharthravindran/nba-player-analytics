@@ -1700,7 +1700,7 @@
     var rt = function (v) { return v == null ? "\u2013" : (+v).toFixed(1); };
     var foot = '<p class="ask-sub">Calendar year ' + Y.year + ", games through " + esc(day(Y.through)) + ". Each player\u2019s " + esc(Y.seasons[0]) + " and " + esc(Y.seasons[1])
       + (Y.cols.indexOf("g_po") >= 0 ? " ratings and his " + Y.year + " playoffs" : " ratings") + " (points per 100 possessions he adds over an average player, from our model), weighted by his games in " + Y.year
-      + ". Ranked: " + Y.min_games + "+ games" + (Y.min_mpg ? " and " + Y.min_mpg + "+ minutes a game" : "") + " (" + Y.ranked + " players)." + (Y.cols.indexOf("g_po") >= 0 ? " Each playoff game counts like a regular-season game, rated against how the whole playoff field held up (4+ games to be rated)." : " Playoffs left out.") + "</p>";
+      + ". Ranked: " + Y.min_games + "+ regular-season games" + (Y.min_mpg ? " and " + Y.min_mpg + "+ minutes a game" : "") + " (" + Y.ranked + " players)." + (Y.cols.indexOf("g_po") >= 0 ? " Each playoff game counts like a regular-season game, rated against how the whole playoff field held up (4+ games to be rated)." : " Playoffs left out.") + "</p>";
     var named = (spec.players || []).map(function (n) { return byName[fold(n)] || { missing: n }; });
     if (named.length) {
       var miss = named.filter(function (r) { return r.missing; }), got = named.filter(function (r) { return !r.missing; });
@@ -1712,7 +1712,8 @@
         var parts = [first, second, third].filter(Boolean); parts = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts.join("");
         if (r.rank) return "<b>" + esc(r.name) + "</b> ranks <b>" + ordinal(r.rank) + "</b> of " + Y.ranked + " in the " + Y.year + " calendar year, with a rating of " + rt(r.rating) + " over " + r.games + " games: " + parts + ".";
         var would = rows.filter(function (x) { return x.rank && x.rating > r.rating; }).length + 1;
-        var why = r.games < Y.min_games ? "played " + r.games + " games in " + Y.year + ", under the " + Y.min_games + "-game minimum"
+        var rg = r.g_prev + r.g_cur;
+        var why = rg < Y.min_games ? "played " + rg + " regular-season games in " + Y.year + ", under the " + Y.min_games + "-game minimum"
           : "played " + r.mpg + " minutes a game in " + Y.year + ", under the " + Y.min_mpg + "-minute minimum";
         return "<b>" + esc(r.name) + "</b> " + why + ", so he isn\u2019t ranked. His rating, " + rt(r.rating) + ", would put him about " + ordinal(would) + ". " + parts.charAt(0).toUpperCase() + parts.slice(1) + ".";
       };

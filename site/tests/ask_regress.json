@@ -1335,7 +1335,7 @@
   "has": [
    "weighted by his games in 2026",
    "2026 playoffs",
-   "Ranked: 45\\+ games and 25\\+ minutes a game"
+   "Ranked: 45\\+ regular-season games and 25\\+ minutes a game"
   ]
  },
  {
@@ -1361,7 +1361,7 @@
     "Stephen Curry"
    ]
   },
-  "starts": "Stephen Curry played \\d+ games in 2026, under the 45-game minimum",
+  "starts": "Stephen Curry played \\d+ regular-season games in 2026, under the 45-game minimum",
   "lacks": [
    "ranks \\d"
   ]
@@ -1420,5 +1420,18 @@
    ]
   },
   "starts": "Alex Caruso played [\\d.]+ minutes a game in 2026, under the 25-minute minimum"
+ },
+ {
+  "q": "Where did Jalen Duren rank in 2026?",
+  "spec": {
+   "fact": "year",
+   "players": [
+    "Jalen Duren"
+   ]
+  },
+  "starts": "Jalen Duren played 44 regular-season games in 2026, under the 45-game minimum",
+  "has": [
+   "in the 2026 playoffs"
+  ]
  }
 ]

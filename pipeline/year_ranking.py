@@ -6,7 +6,7 @@ A calendar year spans two seasons: January to April is the end of one, October t
 player's rating for the year is his two season ratings (ratings/player_ranking.py, the site's model) weighted by his
 regular-season games in that year. Games: the earlier season's from its saved play-by-play (a player counts in a game he
 has any play in), the current season's from the master (GP). A part he wasn't rated in (too few games that season to
-qualify) counts in his games but not in his rating; the file marks him "partial". Ranked: MIN_GAMES or more games in the year and MIN_MPG or more minutes a game.
+qualify) counts in his games but not in his rating; the file marks him "partial". Ranked: MIN_GAMES or more regular-season games in the year and MIN_MPG or more minutes a game.
 The 2026 playoffs count: each playoff game weighs like a regular-season game, rated by P._playoff_ratings (the regular-season scale, shifted for tougher playoff defenses). No NBA.com requests. Dec 31, 2026: built for the "best players of 2026" card (user).
 """
 import contextlib
@@ -89,7 +89,9 @@ def year_ranking(year=2026):
                          partial=int((a > 0 and ra is None) or (b > 0 and rb is None)), g_prev=int(a), g_cur=int(b), g_po=int(c), r_po=None if rc_ is None else round(float(rc_), 2),
                          r_prev=None if ra is None else round(float(ra), 2), r_cur=None if rb is None else round(float(rb), 2)))
     t = pd.DataFrame(rows).sort_values("rating", ascending=False)
-    q = (t["games"] >= MIN_GAMES) & (t["mpg"] >= MIN_MPG)
+    # the games minimum counts regular-season games only (Dec 31, user): a lottery team's players can't add playoff
+    # games, and Jalen Duren (44 + 14 weak playoff games) qualified on them
+    q = (t["g_prev"] + t["g_cur"] >= MIN_GAMES) & (t["mpg"] >= MIN_MPG)
     t["rank"] = None
     t.loc[q, "rank"] = range(1, int(q.sum()) + 1)
     cols = ["rank", "name", "team", "games", "mpg", "rating", "partial", "g_prev", "g_cur", "r_prev", "r_cur", "g_po", "r_po"]
