@@ -1763,6 +1763,41 @@
     return { verdict: verdict2, html: '<p class="ask-sub">Ask where any player ranked, like \u201cwhere did Jalen Brunson rank in ' + Y.year + '?\u201d</p>' + table(["Rank", "Player", "Team", "Rating", "Games"], body2) + foot, source: "players.html",
       follow: [F("Meant the " + Y.seasons[0] + " season? Best players of " + Y.seasons[0], { chart: "player_bar", stat: "OUR_RATING", season: Y.seasons[0], top_n: 20 }), F("Who are the best players this season?", null), F("Who were the best players of " + Y.year + " on the Lakers?", { chart: "fact", fact: "year", teams: ["LAL"], top_n: 10 })] };
   };
+  // market inefficiencies (pipeline/market.py -> f/market.json, Jan 1, 2027): what teams pay for vs what wins. First
+  // entry: offense vs defense ("are defenders underpaid", "does defense get paid", "most underpaid defenders")
+  FACT.market = async function (man, spec, extra) {
+    var M = await get("f/market.json"), od = M && M.offense_defense;
+    if (!od) return { html: '<p class="ask-none">The market numbers aren\u2019t loaded yet.</p>', source: "contracts.html" };
+    var col = {}; od.cols.forEach(function (c, i) { col[c] = i; });
+    var rows = od.defenders.map(function (r) { var o = {}; od.cols.forEach(function (c) { o[c] = r[col[c]]; }); return o; });
+    var df = rows.filter(function (r) { return r.type === "defense-first"; }), pos = df.filter(function (r) { return r.value_m > 0; }).length;
+    var team = (spec.teams || [])[0], money = function (v) { return (v < 0 ? "\u2212$" : "+$") + Math.abs(Math.round(v)) + "M"; };
+    var G = od.groups || {}, g = function (t) { return G[t] ? (G[t].median_value_m >= 0 ? "+$" : "\u2212$") + Math.abs(G[t].median_value_m).toFixed(1) + "M" : "\u2013"; };
+    var named = (spec.players || []).map(function (n) { return rows.filter(function (r) { return fold(r.name) === fold(n); })[0] || { missing: n }; });
+    var verdict = "Yes, by our numbers: teams pay for scoring, not defense. Each point of our offense rating comes with about <b>$" + od.per_point_m.offense.toFixed(1)
+      + "M</b> more salary; each point of defense, about <b>$" + od.per_point_m.defense.toFixed(1) + "M</b>. Salary tracks offense (correlation " + od.corr.offense.toFixed(2)
+      + ") and barely tracks defense (" + od.corr.defense.toFixed(2) + "). So defense-first players are the best deals: " + pos + " of the " + df.length
+      + " among the top " + od.top_d + " defenders are worth more than they\u2019re paid (median " + g("defense-first") + ", vs " + g("offense-first") + " for offense-first players).";
+    var list = team ? rows.filter(function (r) { return r.team === team; }) : df;
+    if (named.length) {
+      var got = named.filter(function (r) { return !r.missing; });
+      verdict = got.map(function (r) { return "<b>" + esc(r.name) + "</b> is No. " + r.d_rank + " of " + od.n + " on defense (" + (r.d_rating >= 0 ? "+" : "") + r.d_rating.toFixed(1)
+        + "), paid $" + r.salary_m.toFixed(1) + "M this season, and worth " + money(r.value_m) + " vs what he\u2019s owed through " + esc(r.through) + "."; }).join(" ")
+        + (named.length > got.length ? " " + esc(named.filter(function (r) { return r.missing; }).map(function (r) { return r.missing; }).join(", ")) + " isn\u2019t among the top " + od.top_d + " defenders (veterans, 15+ minutes)." : "");
+      list = got;
+    } else if (team) {
+      var tn = TEAMS[team] || team, tp = esc(tn) + (/s$/.test(tn) ? "\u2019" : "\u2019s");
+      verdict = list.length ? "The " + tp + " top-" + od.top_d + " defenders: " + list.map(function (r) { return esc(r.name) + " (" + money(r.value_m) + ")"; }).join(", ") + ". " + verdict.replace(/^Yes, by our numbers: /, "League-wide, ")
+        : "The " + esc(TEAMS[team] || team) + " have no one among the top " + od.top_d + " defenders (veterans, 15+ minutes). " + verdict.replace(/^Yes, by our numbers: /, "League-wide, ");
+    }
+    var body = [];
+    for (var i = 0; i < Math.min(list.length, 12); i++) { var r = list[i]; body.push([await nameLink(r.name), esc(r.team), (r.d_rating >= 0 ? "+" : "") + r.d_rating.toFixed(1) + " (No. " + r.d_rank + ")", "$" + r.salary_m.toFixed(1) + "M", esc(r.through), money(r.value_m)]); }
+    var foot = '<p class="ask-sub">Per point: this season\u2019s salary vs our offense and defense ratings (points per 100 possessions over an average player), ' + od.n
+      + " veterans (no rookie deals) with " + od.min_mpg + "+ minutes a game. Defense-first: defense rating " + od.gap + "+ above offense. Worth vs pay: what we expect his play to be worth over the rest of his contract minus what he\u2019s owed. Our model counts a point of defense like a point of offense, so \u201cunderpaid\u201d is by our model; the salary split stands on its own.</p>";
+    return { verdict: verdict, html: (body.length ? '<p class="ask-sub">' + (named.length ? "" : team ? "" : "The best-value defenders (defense-first, top " + od.top_d + " on defense):") + "</p>" + table(["Player", "Team", "Defense", "Salary now", "Through", "Worth vs pay"], body) : "") + foot,
+      source: "contracts.html",
+      follow: [F("Who are the best defenders this season?", { chart: "player_bar", stat: "OUR_D_RATING", season: man.season, top_n: 15 }), F("Which contracts are the best value?", null), F("Who are the best point-of-attack defenders?", { chart: "player_bar", stat: "SKILL_POINT_OF_ATTACK", season: man.season, top_n: 10 })] };
+  };
   FACT.playtypes = async function (man, spec, extra) {
     var q = String((extra && extra.question) || ""), def = /\bdefen[cs]e|\bdefensive|\bdefend|\ballow|\bstop\b|\bagainst\b/i.test(q) && !/\boffen[cs]e\b/i.test(q);
     var pre = def ? "OPP_PT_" : "PT_", keys = [];

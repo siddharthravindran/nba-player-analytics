@@ -1079,6 +1079,11 @@ def build(d, master, out, B=None):
     standings = _standings(d)
     game_day, games = _games()
     _dump(out / "f" / "contracts.json", contracts)
+    try:                       # market inefficiencies (what teams pay for vs what wins), from the two facts just written
+        import market
+        market.build(contracts, ranking, out / "f", season=season)
+    except Exception as ex:
+        print(f"⚠️ Ask: market inefficiencies left out ({type(ex).__name__}: {ex})")
     # every team's picks with the Trade machine's values (Dec 26, a blind test: "rui + a first for herb jones" was graded
     # without the pick). [label, model value $M, year, round]; Ask counts them at pick_w, the machine's default view
     tr = d.get("trade") or {}

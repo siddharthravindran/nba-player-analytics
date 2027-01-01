@@ -1480,5 +1480,39 @@
    "Wembanyama",
    "Antetokounmpo"
   ]
+ },
+ {
+  "q": "are defenders underpaid",
+  "spec": {
+   "chart": "fact",
+   "fact": "market"
+  },
+  "starts": "Yes, by our numbers",
+  "has": [
+   "per",
+   "Dyson Daniels"
+  ]
+ },
+ {
+  "q": "Thunder's underpaid defenders",
+  "spec": {
+   "chart": "fact",
+   "fact": "market",
+   "teams": [
+    "OKC"
+   ]
+  },
+  "starts": "The Thunder\u2019s top-30"
+ },
+ {
+  "q": "is Alex Caruso underpaid for his defense",
+  "spec": {
+   "chart": "fact",
+   "fact": "market",
+   "players": [
+    "Alex Caruso"
+   ]
+  },
+  "starts": "Alex Caruso is No\\. \\d+ of"
  }
 ]
