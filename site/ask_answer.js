@@ -1776,8 +1776,8 @@
     var named = (spec.players || []).map(function (n) { return rows.filter(function (r) { return fold(r.name) === fold(n); })[0] || { missing: n }; });
     var verdict = "Yes, by our numbers: teams pay for scoring, not defense. Each point of our offense rating comes with about <b>$" + od.per_point_m.offense.toFixed(1)
       + "M</b> more salary; each point of defense, about <b>$" + od.per_point_m.defense.toFixed(1) + "M</b>. Salary tracks offense (correlation " + od.corr.offense.toFixed(2)
-      + ") and barely tracks defense (" + od.corr.defense.toFixed(2) + "). So defense-first players are the best deals: " + pos + " of the " + df.length
-      + " among the top " + od.top_d + " defenders are worth more than they\u2019re paid (median " + g("defense-first") + ", vs " + g("offense-first") + " for offense-first players).";
+      + ") and barely tracks defense (" + od.corr.defense.toFixed(2) + "). So defense is where the bargains are: " + (od.top_underpaid != null ? od.top_underpaid : pos) + " of the " + od.top_d
+      + " best defenders are worth more than they\u2019re paid. Players better at defense than offense are worth a median " + g("defense-first") + " more than they\u2019re owed, vs " + g("offense-first") + " for scorers.";
     var list = team ? rows.filter(function (r) { return r.team === team; }) : df;
     if (named.length) {
       var got = named.filter(function (r) { return !r.missing; });
@@ -1794,7 +1794,7 @@
     for (var i = 0; i < Math.min(list.length, 12); i++) { var r = list[i]; body.push([await nameLink(r.name), esc(r.team), (r.d_rating >= 0 ? "+" : "") + r.d_rating.toFixed(1) + " (No. " + r.d_rank + ")", "$" + r.salary_m.toFixed(1) + "M", esc(r.through), money(r.value_m)]); }
     var foot = '<p class="ask-sub">Per point: this season\u2019s salary vs our offense and defense ratings (points per 100 possessions over an average player), ' + od.n
       + " veterans (no rookie deals) with " + od.min_mpg + "+ minutes a game. Defense-first: defense rating " + od.gap + "+ above offense. Worth vs pay: what we expect his play to be worth over the rest of his contract minus what he\u2019s owed. Our model counts a point of defense like a point of offense, so \u201cunderpaid\u201d is by our model; the salary split stands on its own.</p>";
-    return { verdict: verdict, html: (body.length ? '<p class="ask-sub">' + (named.length ? "" : team ? "" : "The best-value defenders (defense-first, top " + od.top_d + " on defense):") + "</p>" + table(["Player", "Team", "Defense", "Salary now", "Through", "Worth vs pay"], body) : "") + foot,
+    return { verdict: verdict, html: (body.length ? '<p class="ask-sub">' + (named.length ? "" : team ? "" : "The best-value defensive specialists (top " + od.top_d + " on defense, better at defense than offense):") + "</p>" + table(["Player", "Team", "Defense", "Salary now", "Through", "Worth vs pay"], body) : "") + foot,
       source: "contracts.html",
       follow: [F("Who are the best defenders this season?", { chart: "player_bar", stat: "OUR_D_RATING", season: man.season, top_n: 15 }), F("Which contracts are the best value?", null), F("Who are the best point-of-attack defenders?", { chart: "player_bar", stat: "SKILL_POINT_OF_ATTACK", season: man.season, top_n: 10 })] };
   };

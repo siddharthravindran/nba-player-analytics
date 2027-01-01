@@ -49,6 +49,7 @@ def offense_defense(contracts, players):
     rows = [[r.Player, r.TEAM, round(float(r.D_RATING), 2), int(r.D_RANK), round(float(r.O_RATING), 2), round(float(r.SALARY_NOW_M), 2),
              round(float(r.VALUE_M), 1), r.THROUGH, r.TYPE] for r in top.sort_values("VALUE_M", ascending=False).itertuples()]
     return {"n": int(len(d)), "min_mpg": MIN_MPG, "top_d": TOP_D, "gap": GAP,
+            "top_underpaid": int((top["VALUE_M"] > 0).sum()),       # "25 of the 30 best defenders are worth more than they're paid"
             "per_point_m": {"offense": round(float(b[1]), 1), "defense": round(float(b[2]), 1)},
             "corr": {"offense": round(float(d["SALARY_NOW_M"].corr(d["O_RATING"])), 2),
                      "defense": round(float(d["SALARY_NOW_M"].corr(d["D_RATING"])), 2)},
