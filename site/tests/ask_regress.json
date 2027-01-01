@@ -1333,7 +1333,8 @@
   },
   "starts": "In the 2026 calendar year \\(January to December\\), Victor Wembanyama was the best player",
   "has": [
-   "weighted by his regular-season games in 2026",
+   "weighted by his games in 2026",
+   "2026 playoffs",
    "Ranked: 45\\+ games and 25\\+ minutes a game"
   ]
  },
@@ -1348,7 +1349,8 @@
   "starts": "Jalen Brunson ranks \\d+(st|nd|rd|th) of \\d+ in the 2026 calendar year",
   "has": [
    "games in 2025-26",
-   "in 2026-27"
+   "in 2026-27",
+   "in the 2026 playoffs"
   ]
  },
  {

@@ -1699,8 +1699,8 @@
     var byName = {}; rows.forEach(function (r) { byName[fold(r.name)] = r; });
     var rt = function (v) { return v == null ? "\u2013" : (+v).toFixed(1); };
     var foot = '<p class="ask-sub">Calendar year ' + Y.year + ", games through " + esc(day(Y.through)) + ". Each player\u2019s " + esc(Y.seasons[0]) + " and " + esc(Y.seasons[1])
-      + " ratings (points per 100 possessions he adds over an average player, from our model), weighted by his regular-season games in " + Y.year
-      + ". Ranked: " + Y.min_games + "+ games" + (Y.min_mpg ? " and " + Y.min_mpg + "+ minutes a game" : "") + " (" + Y.ranked + " players). Playoffs left out.</p>";
+      + (Y.cols.indexOf("g_po") >= 0 ? " ratings and his " + Y.year + " playoffs" : " ratings") + " (points per 100 possessions he adds over an average player, from our model), weighted by his games in " + Y.year
+      + ". Ranked: " + Y.min_games + "+ games" + (Y.min_mpg ? " and " + Y.min_mpg + "+ minutes a game" : "") + " (" + Y.ranked + " players)." + (Y.cols.indexOf("g_po") >= 0 ? " Each playoff game counts like a regular-season game, rated against how the whole playoff field held up (4+ games to be rated)." : " Playoffs left out.") + "</p>";
     var named = (spec.players || []).map(function (n) { return byName[fold(n)] || { missing: n }; });
     if (named.length) {
       var miss = named.filter(function (r) { return r.missing; }), got = named.filter(function (r) { return !r.missing; });
@@ -1708,7 +1708,8 @@
       var say = function (r) {
         var first = r.g_prev ? r.g_prev + " games in " + Y.seasons[0] + (r.r_prev != null ? " (rating " + rt(r.r_prev) + ")" : " (too few to be rated that season)") : "";
         var second = r.g_cur ? r.g_cur + " in " + Y.seasons[1] + (r.r_cur != null ? " (" + rt(r.r_cur) + ")" : " (too few to be rated)") : "";
-        var parts = [first, second].filter(Boolean).join(" and ");
+        var third = r.g_po ? r.g_po + " in the " + Y.year + " playoffs" + (r.r_po != null ? " (" + rt(r.r_po) + ")" : " (too few to be rated)") : "";
+        var parts = [first, second, third].filter(Boolean); parts = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts.join("");
         if (r.rank) return "<b>" + esc(r.name) + "</b> ranks <b>" + ordinal(r.rank) + "</b> of " + Y.ranked + " in the " + Y.year + " calendar year, with a rating of " + rt(r.rating) + " over " + r.games + " games: " + parts + ".";
         var would = rows.filter(function (x) { return x.rank && x.rating > r.rating; }).length + 1;
         var why = r.games < Y.min_games ? "played " + r.games + " games in " + Y.year + ", under the " + Y.min_games + "-game minimum"
