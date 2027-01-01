@@ -420,7 +420,7 @@
   "has": "Dennis Schroder is owed"
  },
  {
-  "q": "show the thunder’s contracts",
+  "q": "show the thunder\u2019s contracts",
   "route": "must",
   "has": "Thunder contracts come to"
  },
@@ -538,7 +538,7 @@
   "spec": {
    "fact": "trade",
    "players": [
-    "Kristaps Porziņģis"
+    "Kristaps Porzi\u0146\u0123is"
    ],
    "intent": "suggest",
    "stat": "UPGRADE"
@@ -690,7 +690,7 @@
    ],
    "intent": "lookup"
   },
-  "has": "Only barely|isn’t negative by our numbers"
+  "has": "Only barely|isn\u2019t negative by our numbers"
  },
  {
   "q": "lakers draft picks",
@@ -1375,7 +1375,7 @@
    ],
    "top_n": 10
   },
-  "starts": "The Lakers ?’ best player of 2026 was Luka Doncic"
+  "starts": "The Lakers ?\u2019 best player of 2026 was Luka Doncic"
  },
  {
   "q": "Best players of 2024?",
@@ -1432,6 +1432,23 @@
   "starts": "Jalen Duren played 44 regular-season games in 2026, under the 45-game minimum",
   "has": [
    "in the 2026 playoffs"
+  ]
+ },
+ {
+  "q": "which bigs are best on switches",
+  "spec": {
+   "chart": "player_bar",
+   "stat": "SKILL_SWITCH_POINTS_SAVED",
+   "season": "2026-27",
+   "positions": [
+    "C",
+    "PF"
+   ],
+   "top_n": 10
+  },
+  "has": [
+   "switch points saved",
+   "Bigs only"
   ]
  }
 ]

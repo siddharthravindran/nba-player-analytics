@@ -166,10 +166,34 @@ def _skills(d, B, raw):
             out[RIM_COL] = {fold(n): float(v) for n, v in r["saved"].items()}
     except Exception as ex:
         print(f"⚠️ Ask: rim points saved left out ({type(ex).__name__}: {ex})")
+    try:                       # points saved switching onto the ball handler (the switching-bigs card, Jan 1, 2027)
+        sw = _switch_saved()
+        if sw:
+            out[SWITCH_COL] = sw
+    except Exception as ex:
+        print(f"⚠️ Ask: switch points saved left out ({type(ex).__name__}: {ex})")
     return out
 
 
 RIM_COL = "SKILL_RIM_POINTS_SAVED"
+SWITCH_COL, SWITCH_MIN = "SKILL_SWITCH_POINTS_SAVED", 50
+
+
+def _switch_saved(season=None):
+    """Points a screener's defender saved on the pick-and-rolls where he switched onto the ball handler, vs the league's
+    points per switch: (league - his) x his switches, season total. 50+ switches (the card's minimum); others blank.
+    From data/ball_screens_def_<season>.parquet (NBA.com ball-screen tracking, read from disk)."""
+    import build_awards as B
+    f = ROOT / "data" / f"ball_screens_def_{season or B.SEASON}.parquet"
+    if not f.exists():
+        return {}
+    b = pd.read_parquet(f)
+    s = b[b["COVERAGE"] == "Switch"].groupby("SCREENER_DEFENDER_PLAYER_NAME")[["POSS", "PTS"]].sum()
+    if not len(s) or s["POSS"].sum() == 0:
+        return {}
+    lg = s["PTS"].sum() / s["POSS"].sum()
+    q = s[s["POSS"] >= SWITCH_MIN]
+    return {fold(n): round(float((lg - r.PTS / r.POSS) * r.POSS), 1) for n, r in q.iterrows()}
 
 
 def cap_table(B):
@@ -204,6 +228,10 @@ def cap_table(B):
 def _skill_info(col):
     """A skill column's label (the Skills page's title and ranking unit) and its one-line meaning, from skills.SKILLS, so
     Ask describes it the way the page does."""
+    if col == SWITCH_COL:
+        return {"label": "Switch points saved (season)", "dec": 1,
+                "means": "Points he saved on pick-and-rolls where he switched onto the ball handler, compared with the league's "
+                         "points per switch, times how often he switched (so volume counts). 50+ switches. NBA.com ball-screen tracking."}
     if col == RIM_COL:
         return {"label": "Rim points saved (per 100 opponent shots)", "dec": 1,
                 "means": "Points he saves per 100 opponent shots while he's on the floor, by keeping shots away from the rim and "
@@ -1077,7 +1105,7 @@ def build(d, master, out, B=None):
         "team_columns": {c: {**_col_info(t, c, _team_lower(c, is_lower_better)), **({"dec": 2} if c.endswith("_PPP") else {}),
                              **({"page": TEAM_PAGE[c]} if c in TEAM_PAGE else {})} for c in team_cols},
         "skill_columns": {c: {**_col_info(cur, c, False), **_skill_info(c),
-                              "page": "skills/rim-protection.html" if c == RIM_COL else "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
+                              "page": "skills/rim-protection.html" if c == RIM_COL else "ball-screens.html" if c == SWITCH_COL else "skills/" + c[6:].lower().replace("_", "-") + ".html"} for c in skills},
         "facts": {"contracts": len(contracts), "awards": sorted(awards), "standings": len(standings),
                   "games_date": game_day, "games": len(games),
                   "injuries": len(injuries), "players": len(ranking), "bio": len(bio), "deserving": sorted(deserving), "stories": len(stories), "past_awards": {k: sorted(v) for k, v in past.items()},

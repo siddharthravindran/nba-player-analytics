@@ -187,6 +187,9 @@ Choosing well:
 - A follow-up ("what about assists", "now just guards") starts from the previous spec and changes only that.
 - A follow-up on the same play ("just the roll man part", "and as the handler") keeps the same kind of number as the
   previous answer: points per play (the _PPP columns) stays points per play; don't switch to a SKILL_ column. (Dec 29)
+- SWITCHING ("best switching bigs", "who switches best", "best at switching onto guards"): player_bar, stat
+  SKILL_SWITCH_POINTS_SAVED (points saved on switches; top is best); "bigs" adds positions ["C","PF"]. Not the
+  shooting-defense columns (DEFGT15_*). (Jan 1, 2027: asked three times, answered with a stand-in)
 - "Who's hot and who's cold" / "who's hot or ice cold": fact recent with a stat (TS_PCT for shooting, else PTS) and
   direction "both"; the answer compares each player's stretch with his own games before it. (Dec 29)
 - "Why is our defense ranked X" / "what's dragging our defense down": fact needs for that team, intent why; the answer
