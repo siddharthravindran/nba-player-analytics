@@ -446,55 +446,56 @@ def widget(questions, bottom=20, live=False, through=None, specs=None):
 # The home page's Ask box (Jan 2, 2027, from the PointForward comparison: their Ask is the front door, ours was a tab in
 # the corner). A real question box on the phone's first screen, and one example answer under it that cycles through
 # these. Curated only, never visitors' questions. Each carries its own spec, so a tap is drawn on the page: free.
-HERO = [("What's the worst contract in the NBA?", {"fact": "contracts", "direction": "bottom"}),
-        ("What would it take for Luka Dončić to win MVP?", {"fact": "awards", "award": "MVP", "players": ["Luka Dončić"]}),
-        ("Who's overpaid on the Lakers?", {"fact": "contracts", "teams": ["LAL"], "direction": "bottom", "top_n": 5}),
-        ("Who's the best bargain in the NBA?", {"fact": "contracts"}),
-        ("Are defenders underpaid?", {"fact": "market"})]
+HERO = [("What's the worst contract in the NBA?", "Worst contract", {"fact": "contracts", "direction": "bottom"}),
+        ("What would it take for Luka Dončić to win MVP?", "Luka's MVP path", {"fact": "awards", "award": "MVP", "players": ["Luka Dončić"]}),
+        ("Who's overpaid on the Lakers?", "Overpaid Lakers", {"fact": "contracts", "teams": ["LAL"], "direction": "bottom", "top_n": 5}),
+        ("Who's the best bargain in the NBA?", "Best bargain", {"fact": "contracts"}),
+        ("Are defenders underpaid?", "Are defenders underpaid?", {"fact": "market"})]
+# Jan 2 redesign (user: "clunky, not sleek"; likes the follow-up buttons): no box around it, one input like the panel's,
+# a single quiet answer line that cycles, and the examples as follow-up-style chips in one scrolling row
 HERO_CSS = """<style>
-#askhero{margin:14px 0 4px;padding:14px;border:1px solid rgba(110,168,255,.35);border-radius:14px;
- background:linear-gradient(180deg,rgba(110,168,255,.10),rgba(167,139,250,.05));font-family:Inter,system-ui,sans-serif}
-#askhero .askh-l{display:block;font-weight:700;font-size:17px;color:#EEF0F3;margin:0 0 8px;letter-spacing:-.01em}
-#askhero .askh-l em{font-style:normal;color:#6EA8FF}
-#askhero .askh-row{display:flex;gap:8px}
-#askhero input{flex:1;min-width:0;font:16px Inter,system-ui,sans-serif;color:#EEF0F3;background:#0B0D12;border:1px solid #2E323B;
- border-radius:10px;padding:11px 12px;-webkit-appearance:none;appearance:none}
-#askhero input:focus{outline:2px solid #6EA8FF;outline-offset:1px;border-color:transparent}
+#askhero{margin:16px 0 6px;font-family:Inter,system-ui,sans-serif;max-width:640px}
+#askhero form{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 16px;background:#0C0E12;border:1px solid #2A2E37;border-radius:14px;
+ transition:border-color .15s,box-shadow .15s}
+#askhero form:focus-within{border-color:#6EA8FF;box-shadow:0 0 0 3px rgba(110,168,255,.15)}
+#askhero input{flex:1;min-width:0;font:16px Inter,system-ui,sans-serif;color:#EEF0F3;background:transparent;border:0;padding:8px 0;
+ -webkit-appearance:none;appearance:none}
+#askhero input:focus{outline:none}
 #askhero input::placeholder{color:#7A808C}
-#askhero .askh-go{flex:none;font:700 16px Inter,system-ui,sans-serif;color:#0B0D12;border:0;border-radius:10px;padding:0 15px;cursor:pointer;
- background:linear-gradient(135deg,#6EA8FF,#A78BFA)}
-#askhero .askh-ex{display:block;width:100%;text-align:left;margin:10px 0 0;padding:10px 12px;border:1px solid #2E323B;border-radius:10px;
- background:#12141A;color:#EEF0F3;font:inherit;cursor:pointer;height:108px;overflow:hidden;transition:opacity .25s}
+#askhero input::-webkit-search-cancel-button{display:none}
+#askhero .askh-go{flex:none;width:40px;height:40px;border-radius:10px;border:0;cursor:pointer;display:grid;place-items:center;
+ background:linear-gradient(135deg,#6EA8FF,#A78BFA);color:#0B0D12}
+#askhero .askh-ex{display:block;width:100%;text-align:left;margin:9px 0 0;padding:0 2px;border:0;background:none;font:13.5px/1.45 Inter,system-ui,sans-serif;
+ color:#969CA7;cursor:pointer;height:40px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;transition:opacity .3s}
 #askhero .askh-ex.fade{opacity:0}
-#askhero .askh-ex:hover{border-color:rgba(110,168,255,.55)}
-#askhero .askh-q{display:block;font-weight:600;font-size:14px;line-height:1.35;color:#EEF0F3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#askhero .askh-a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;line-height:1.4;color:#B4B9C3;margin:4px 0 0;height:38px}
-#askhero .askh-more{display:block;font-size:12.5px;color:#6EA8FF;margin:5px 0 0}
-#askhero .askh-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 0;font-size:12px;color:#969CA7}
-#askhero .askh-dots{display:flex;gap:2px}
-#askhero .askh-dots button{width:24px;height:24px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}
-#askhero .askh-dots button::after{content:"";width:6px;height:6px;border-radius:50%;background:#3A3F4A}
-#askhero .askh-dots button[aria-current=true]::after{background:#6EA8FF}
-@media (max-width:600px){#askhero{margin:10px 0 2px;padding:12px}#askhero .askh-l{font-size:16px}}
+#askhero .askh-ex b{color:#EEF0F3;font-weight:600}
+#askhero .askh-ex:hover b{color:#6EA8FF}
+#askhero .askh-chips{display:flex;gap:6px;margin:8px 0 0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:1px}
+#askhero .askh-chips::-webkit-scrollbar{display:none}
+#askhero .askh-chips button{flex:none;background:#1A1D24;color:#EEF0F3;border:1px solid #2E3340;border-radius:999px;padding:6px 12px;
+ font:13px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+#askhero .askh-chips button:hover,#askhero .askh-chips button[aria-current=true]{border-color:#6EA8FF}
+@media (min-width:601px){#askhero{max-width:720px}#askhero .askh-chips{flex-wrap:wrap;overflow:visible}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>"""
 HERO_JS = r"""<script>
 (function(){ var box=document.getElementById('askhero'); if(!box) return;
   var X=[]; try{ X=JSON.parse(document.getElementById('askh-data').textContent); }catch(e){}
-  var f=box.querySelector('form'), inp=box.querySelector('input'), ex=box.querySelector('.askh-ex'), dots=box.querySelectorAll('.askh-dots button');
+  var f=box.querySelector('form'), inp=box.querySelector('input'), ex=box.querySelector('.askh-ex'), chips=box.querySelectorAll('.askh-chips button');
   var i=0, held=false, tm=null, still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   function ask(t,sp){ if(window.NBNAskUI){ window.NBNAskUI.ask(t,sp,'hero'); return true; } return false; }
+  function go(x){ if(!ask(x.q,x.spec)) location.href='/?ask='+encodeURIComponent(x.q); }
   function show(n){ i=(n+X.length)%X.length; var x=X[i];
-    ex.querySelector('.askh-q').textContent=x.q; var a=ex.querySelector('.askh-a'); a.textContent=x.a||''; a.style.visibility=x.a?'':'hidden';
-    ex.setAttribute('aria-label','Ask: '+x.q); dots.forEach(function(d,k){ d.setAttribute('aria-current',k===i?'true':'false'); }); }
-  function next(){ if(held||document.hidden) return; ex.classList.add('fade'); setTimeout(function(){ show(i+1); ex.classList.remove('fade'); },250); }
+    ex.innerHTML=''; var b=document.createElement('b'); b.textContent=x.q; ex.appendChild(b); if(x.a) ex.appendChild(document.createTextNode(' '+x.a));
+    ex.setAttribute('aria-label','Ask: '+x.q); chips.forEach(function(c,k){ c.setAttribute('aria-current',k===i?'true':'false'); }); }
+  function next(){ if(held||document.hidden) return; ex.classList.add('fade'); setTimeout(function(){ show(i+1); ex.classList.remove('fade'); },300); }
   function hold(){ held=true; if(tm){ clearInterval(tm); tm=null; } }
-  box.addEventListener('pointerdown',hold); box.addEventListener('focusin',hold); box.addEventListener('mouseenter',hold);
-  box.addEventListener('mouseleave',function(){ if(document.activeElement!==inp&&!still&&!tm){ held=false; tm=setInterval(next,5500); } });
-  dots.forEach(function(d,k){ d.onclick=function(e){ e.preventDefault(); hold(); show(k); }; });
-  ex.onclick=function(){ hold(); var x=X[i]; if(!ask(x.q,x.spec)) location.href='/?ask='+encodeURIComponent(x.q); };
-  f.onsubmit=function(e){ e.preventDefault(); var t=inp.value.trim(); if(!t) { inp.focus(); return; }
+  box.addEventListener('pointerdown',hold); box.addEventListener('focusin',hold);
+  chips.forEach(function(c,k){ c.onclick=function(){ hold(); show(k); go(X[k]); }; });
+  ex.onclick=function(){ hold(); go(X[i]); };
+  f.onsubmit=function(e){ e.preventDefault(); var t=inp.value.trim(); if(!t){ inp.focus(); return; }
     if(ask(t,null)){ inp.value=''; inp.blur(); } else location.href='/?ask='+encodeURIComponent(t); };
-  if(X.length){ show(0); if(!still) tm=setInterval(next,5500); }
+  if(X.length){ show(0); if(!still) tm=setInterval(next,6000); }
 })();
 </script>"""
 _HERO_CACHE = {}
@@ -509,7 +510,7 @@ def hero_examples(site_dir=None):
     key = str(site_dir)
     if key in _HERO_CACHE:
         return _HERO_CACHE[key]
-    xs = [{"q": q, "spec": _full(sp)} for q, sp in HERO]
+    xs = [{"q": q, "label": lab, "spec": _full(sp)} for q, lab, sp in HERO]
     here = site_dir and (Path(site_dir) / "ask" / "f" / "contracts.json").exists()   # a preview folder has no data: the live site's
     env = dict(os.environ, **({"NBN_SITE": str(site_dir)} if here else {}))
     try:
@@ -525,18 +526,20 @@ def hero_examples(site_dir=None):
 
 
 def hero(site_dir=None):
-    """The home page's Ask box: question box, one cycling example answer, its data and script."""
+    """The home page's Ask box: the input, one cycling example answer, the examples as chips, its data and script."""
     xs = hero_examples(site_dir)
     x0 = xs[0]
     data = json.dumps(xs, ensure_ascii=False).replace("</", "<\\/")
-    dots = "".join(f'<button type="button" aria-label="Example {k + 1}"{" aria-current=true" if not k else ""}></button>' for k in range(len(xs)))
+    chips = "".join(f'<button type="button"{" aria-current=true" if not k else ""}>{html.escape(x["label"])}</button>' for k, x in enumerate(xs))
+    line = f'<b>{html.escape(x0["q"])}</b> {html.escape(x0["a"])}' if x0["a"] else f'<b>{html.escape(x0["q"])}</b>'
     return (HERO_CSS + '<section id="askhero" aria-label="Ask the numbers">'
-            '<form role="search" action="/" method="get"><label class="askh-l" for="askh-q">Ask the <em>numbers</em></label>'
-            '<div class="askh-row"><input id="askh-q" name="ask" type="search" enterkeyhint="go" maxlength="300" autocomplete="off" '
-            'placeholder="Player, team or contract"><button class="askh-go" type="submit">Ask</button></div></form>'
-            f'<button type="button" class="askh-ex" aria-label="Ask: {html.escape(x0["q"])}"><span class="askh-q">{html.escape(x0["q"])}</span>'
-            f'<span class="askh-a">{html.escape(x0["a"])}</span><span class="askh-more">See the full answer →</span></button>'
-            f'<div class="askh-foot"><span>Free, from our numbers. No news or rumors.</span><span class="askh-dots">{dots}</span></div>'
+            '<form role="search" action="/" method="get"><label class="vh" for="askh-q">Ask the numbers</label>'
+            '<input id="askh-q" name="ask" type="search" enterkeyhint="go" maxlength="300" autocomplete="off" '
+            'placeholder="Ask about any player or team">'
+            '<button class="askh-go" type="submit" aria-label="Ask"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+            'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>'
+            f'<button type="button" class="askh-ex" aria-label="Ask: {html.escape(x0["q"])}">{line}</button>'
+            f'<div class="askh-chips" aria-label="Example questions">{chips}</div>'
             f'<script type="application/json" id="askh-data">{data}</script></section>' + HERO_JS)
 
 
