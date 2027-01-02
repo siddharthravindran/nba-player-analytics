@@ -243,7 +243,7 @@ JS = """
     if(!tab.hasAttribute('data-live')){ var w0=start(t); setTimeout(function(){ w0.textContent="Ask isn't open yet. It's coming soon: answers from this site's data, with the date and a link to the page."; show(w0); done(); },600); return; }
     // a bare player name is answered here: one match -> his card, several -> "which one?" (never picked silently).
     // So are the commonest whole questions (NBNAsk.route): two players compared, an award race, a team or player's last N games
-    if(entry==='typed'||entry==='link'){ busy=true; answer().then(function(){ return window.NBNAsk.byName(t).then(function(m){ return m||window.NBNAsk.route(t); }); }).catch(function(){ return null; }).then(function(m){
+    if(entry==='typed'||entry==='link'||entry==='hero'){ busy=true; answer().then(function(){ return window.NBNAsk.byName(t).then(function(m){ return m||window.NBNAsk.route(t); }); }).catch(function(){ return null; }).then(function(m){
       busy=false; if(m) local(t,m.spec,'name',m.choices); else model(t,entry); }); return; }
     model(t,entry);
   }
@@ -294,6 +294,9 @@ JS = """
       .then(function(){ restoring=false; busy=false; grow(); var last=slots[slots.length-1]; if(last&&last.w.isConnected) show(last.w); else body.scrollTop=body.scrollHeight; });
   }
   document.getElementById('ask-form').onsubmit=function(e){ e.preventDefault(); send('typed'); };
+  // the home page's Ask box (Jan 2, 2027) asks through here: a spec is drawn here, free; typed text is routed like the panel's
+  window.NBNAskUI={ask:function(t,sp,entry){ t=String(t||'').trim(); if(!t) return; set(true); if(sp){ local(t,sp,entry||'hero'); return; } q.value=t; send(entry||'hero'); }};
+  document.dispatchEvent(new Event('nbn-ask-ready'));
   grow();
   if(ss(CK+':open')&&(ss(CK)||[]).length) set(true);
   // a shared link that asks a question for you: nothingbutnumbers.net/?ask=Are+the+Knicks+still+a+playoff+team (Dec 24).
@@ -310,6 +313,7 @@ ICONS = [("rank", "#"), ("odds", "%"), ("contract", "$"), ("salary", "$"), ("inj
          ("mvp", "★"), ("deserve", "★"), ("record", "%"), ("play", "▶"), ("game", "▶"), ("comeback", "▶"), ("last night", "▶")]
 
 
+HOME_BOX = [True]   # the home page's Ask box (off: the old button row)
 CODES = {}      # team page file -> team code, set by build_awards.finish_page
 
 _POS = {"guards": ["PG", "SG"], "centers": ["C"], "point guards": ["PG"], "forwards": ["SF", "PF"]}
@@ -439,6 +443,111 @@ def widget(questions, bottom=20, live=False, through=None, specs=None):
             f'</div></div>')
 
 
+# The home page's Ask box (Jan 2, 2027, from the PointForward comparison: their Ask is the front door, ours was a tab in
+# the corner). A real question box on the phone's first screen, and one example answer under it that cycles through
+# these. Curated only, never visitors' questions. Each carries its own spec, so a tap is drawn on the page: free.
+HERO = [("What's the worst contract in the NBA?", {"fact": "contracts", "direction": "bottom"}),
+        ("What would it take for Luka Dončić to win MVP?", {"fact": "awards", "award": "MVP", "players": ["Luka Dončić"]}),
+        ("Who's overpaid on the Lakers?", {"fact": "contracts", "teams": ["LAL"], "direction": "bottom", "top_n": 5}),
+        ("Who's the best bargain in the NBA?", {"fact": "contracts"}),
+        ("Are defenders underpaid?", {"fact": "market"})]
+HERO_CSS = """<style>
+#askhero{margin:14px 0 4px;padding:14px;border:1px solid rgba(110,168,255,.35);border-radius:14px;
+ background:linear-gradient(180deg,rgba(110,168,255,.10),rgba(167,139,250,.05));font-family:Inter,system-ui,sans-serif}
+#askhero .askh-l{display:block;font-weight:700;font-size:17px;color:#EEF0F3;margin:0 0 8px;letter-spacing:-.01em}
+#askhero .askh-l em{font-style:normal;color:#6EA8FF}
+#askhero .askh-row{display:flex;gap:8px}
+#askhero input{flex:1;min-width:0;font:16px Inter,system-ui,sans-serif;color:#EEF0F3;background:#0B0D12;border:1px solid #2E323B;
+ border-radius:10px;padding:11px 12px;-webkit-appearance:none;appearance:none}
+#askhero input:focus{outline:2px solid #6EA8FF;outline-offset:1px;border-color:transparent}
+#askhero input::placeholder{color:#7A808C}
+#askhero .askh-go{flex:none;font:700 16px Inter,system-ui,sans-serif;color:#0B0D12;border:0;border-radius:10px;padding:0 15px;cursor:pointer;
+ background:linear-gradient(135deg,#6EA8FF,#A78BFA)}
+#askhero .askh-ex{display:block;width:100%;text-align:left;margin:10px 0 0;padding:10px 12px;border:1px solid #2E323B;border-radius:10px;
+ background:#12141A;color:#EEF0F3;font:inherit;cursor:pointer;height:108px;overflow:hidden;transition:opacity .25s}
+#askhero .askh-ex.fade{opacity:0}
+#askhero .askh-ex:hover{border-color:rgba(110,168,255,.55)}
+#askhero .askh-q{display:block;font-weight:600;font-size:14px;line-height:1.35;color:#EEF0F3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#askhero .askh-a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;line-height:1.4;color:#B4B9C3;margin:4px 0 0;height:38px}
+#askhero .askh-more{display:block;font-size:12.5px;color:#6EA8FF;margin:5px 0 0}
+#askhero .askh-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 0;font-size:12px;color:#969CA7}
+#askhero .askh-dots{display:flex;gap:2px}
+#askhero .askh-dots button{width:24px;height:24px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}
+#askhero .askh-dots button::after{content:"";width:6px;height:6px;border-radius:50%;background:#3A3F4A}
+#askhero .askh-dots button[aria-current=true]::after{background:#6EA8FF}
+@media (max-width:600px){#askhero{margin:10px 0 2px;padding:12px}#askhero .askh-l{font-size:16px}}
+</style>"""
+HERO_JS = r"""<script>
+(function(){ var box=document.getElementById('askhero'); if(!box) return;
+  var X=[]; try{ X=JSON.parse(document.getElementById('askh-data').textContent); }catch(e){}
+  var f=box.querySelector('form'), inp=box.querySelector('input'), ex=box.querySelector('.askh-ex'), dots=box.querySelectorAll('.askh-dots button');
+  var i=0, held=false, tm=null, still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function ask(t,sp){ if(window.NBNAskUI){ window.NBNAskUI.ask(t,sp,'hero'); return true; } return false; }
+  function show(n){ i=(n+X.length)%X.length; var x=X[i];
+    ex.querySelector('.askh-q').textContent=x.q; var a=ex.querySelector('.askh-a'); a.textContent=x.a||''; a.style.visibility=x.a?'':'hidden';
+    ex.setAttribute('aria-label','Ask: '+x.q); dots.forEach(function(d,k){ d.setAttribute('aria-current',k===i?'true':'false'); }); }
+  function next(){ if(held||document.hidden) return; ex.classList.add('fade'); setTimeout(function(){ show(i+1); ex.classList.remove('fade'); },250); }
+  function hold(){ held=true; if(tm){ clearInterval(tm); tm=null; } }
+  box.addEventListener('pointerdown',hold); box.addEventListener('focusin',hold); box.addEventListener('mouseenter',hold);
+  box.addEventListener('mouseleave',function(){ if(document.activeElement!==inp&&!still&&!tm){ held=false; tm=setInterval(next,5500); } });
+  dots.forEach(function(d,k){ d.onclick=function(e){ e.preventDefault(); hold(); show(k); }; });
+  ex.onclick=function(){ hold(); var x=X[i]; if(!ask(x.q,x.spec)) location.href='/?ask='+encodeURIComponent(x.q); };
+  f.onsubmit=function(e){ e.preventDefault(); var t=inp.value.trim(); if(!t) { inp.focus(); return; }
+    if(ask(t,null)){ inp.value=''; inp.blur(); } else location.href='/?ask='+encodeURIComponent(t); };
+  if(X.length){ show(0); if(!still) tm=setInterval(next,5500); }
+})();
+</script>"""
+_HERO_CACHE = {}
+
+
+def hero_examples(site_dir=None):
+    """[{q, spec, a}]: each example with its answer's first sentence, drawn by site/ask_preview.js from tonight's ask/ data.
+    If node or a file fails, the question still shows with no answer line (a tap still answers it)."""
+    import os
+    import subprocess
+    from pathlib import Path
+    key = str(site_dir)
+    if key in _HERO_CACHE:
+        return _HERO_CACHE[key]
+    xs = [{"q": q, "spec": _full(sp)} for q, sp in HERO]
+    here = site_dir and (Path(site_dir) / "ask" / "f" / "contracts.json").exists()   # a preview folder has no data: the live site's
+    env = dict(os.environ, **({"NBN_SITE": str(site_dir)} if here else {}))
+    try:
+        r = subprocess.run(["node", str(Path(__file__).with_name("ask_preview.js")), json.dumps(xs, ensure_ascii=False)],
+                           capture_output=True, text=True, timeout=60, env=env)
+        got = {x["q"]: x["a"] for x in json.loads(r.stdout or "[]")}
+    except Exception as ex:
+        print(f"⚠️ home Ask box: no example answers ({type(ex).__name__}: {ex})")
+        got = {}
+    out = [dict(x, a=got.get(x["q"], "")) for x in xs]
+    _HERO_CACHE[key] = out
+    return out
+
+
+def hero(site_dir=None):
+    """The home page's Ask box: question box, one cycling example answer, its data and script."""
+    xs = hero_examples(site_dir)
+    x0 = xs[0]
+    data = json.dumps(xs, ensure_ascii=False).replace("</", "<\\/")
+    dots = "".join(f'<button type="button" aria-label="Example {k + 1}"{" aria-current=true" if not k else ""}></button>' for k in range(len(xs)))
+    return (HERO_CSS + '<section id="askhero" aria-label="Ask the numbers">'
+            '<form role="search" action="/" method="get"><label class="askh-l" for="askh-q">Ask the <em>numbers</em></label>'
+            '<div class="askh-row"><input id="askh-q" name="ask" type="search" enterkeyhint="go" maxlength="300" autocomplete="off" '
+            'placeholder="Player, team or contract"><button class="askh-go" type="submit">Ask</button></div></form>'
+            f'<button type="button" class="askh-ex" aria-label="Ask: {html.escape(x0["q"])}"><span class="askh-q">{html.escape(x0["q"])}</span>'
+            f'<span class="askh-a">{html.escape(x0["a"])}</span><span class="askh-more">See the full answer →</span></button>'
+            f'<div class="askh-foot"><span>Free, from our numbers. No news or rumors.</span><span class="askh-dots">{dots}</span></div>'
+            f'<script type="application/json" id="askh-data">{data}</script></section>' + HERO_JS)
+
+
+def add_hero(path, text, site_dir=None):
+    """The Ask box right after the home page's headline and its sub line (where the button row goes on other pages)."""
+    m = re.search(r"<h1[^>]*>.*?</h1>\s*<p[^>]*>.*?</p>", text, re.S)
+    if not m or 'id="askhero"' in text:
+        return text
+    return text[:m.end()] + "\n" + hero(site_dir) + text[m.end():]
+
+
 def inline_questions(path, team_names):
     """[(button label, question)] for a row of buttons under the page's headline (Dec 28: Ask went quiet once visitors
     stopped landing on Contracts, the one page that had them). Only ones answered on the page, so the row never spends
@@ -477,7 +586,10 @@ def add(path, text, team_names, live=False, external=False):
     """The tab, its style and script, added before </body> (once)."""
     if 'id="ask-tab"' in text or "</body>" not in text:
         return text
-    text = inline_row(path, text, team_names)
+    if path.name == "index.html" and path.parent.name != "players" and HOME_BOX[0]:
+        text = add_hero(path, text, path.parent)       # the home page: the Ask box in place of the button row
+    else:
+        text = inline_row(path, text, team_names)
     bottom = 88 if path.name == "trade.html" else 20          # above the trade machine's sticky verdict bar
     m = re.search(r"games through ([A-Z][a-z]{2} \d{1,2})", text, re.I)    # the page's own date, so the two never disagree
     qs = suggestions(path, text, team_names)
